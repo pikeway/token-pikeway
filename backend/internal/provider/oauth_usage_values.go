@@ -301,9 +301,8 @@ type UsageInfo struct {
 	ValidationURL string `json:"validation_url,omitempty"`
 
 	// NeedsVerify, IsBanned, and NeedsReauth are distinct account recovery
-	// signals derived by platform error handling. Verification, violation, and
-	// unauthenticated observations can therefore direct different administrator
-	// actions.
+	// signals derived by platform error handling. Verification, violation, and a
+	// confirmed need to authorize again direct different administrator actions.
 	// account manual verification required
 	NeedsVerify bool `json:"needs_verify,omitempty"`
 	// account violation recovery required
@@ -312,7 +311,7 @@ type UsageInfo struct {
 	NeedsReauth bool `json:"needs_reauth,omitempty"`
 
 	// Machine-readable failure code, such as forbidden, unauthenticated,
-	// rate_limited, or network_error.
+	// access_token_expired, rate_limited, or network_error.
 	// machine-readable usage failure category
 	ErrorCode string `json:"error_code,omitempty"`
 

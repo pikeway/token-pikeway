@@ -1300,7 +1300,7 @@ export default {
     autoPause5hDisabled: 'Disable 5h auto-pause',
     autoPause7dDisabled: 'Disable 7d auto-pause',
     autoPauseDisabledHint:
-      'When enabled, this provider is never auto-paused (even if a global default threshold is configured).',
+      'When enabled, usage of this window never auto-pauses the provider (even if a global default or platform scheduling threshold is configured).',
     // Cost windows, session limits, and client affinity controls
     quotaControl: {
       title: 'Quota Control',
@@ -2373,7 +2373,11 @@ export default {
     openVerification: 'Open Verification Link',
     copyLink: 'Copy Link',
     linkCopied: 'Link Copied',
+    refreshProjectIdMissing:
+      'Token refreshed, but project_id is still unavailable. It will be retried automatically.',
     needsReauth: 'Re-auth Required',
+    accessTokenExpired: 'Access Token Expired',
+    usageAuthenticationFailed: 'Quota Authentication Failed',
     rateLimited: 'Rate Limited',
     usageError: 'Fetch Error',
   },

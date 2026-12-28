@@ -103,6 +103,32 @@ func (r *ProviderStore) SetError(ctx context.Context, id int64, errorMsg string)
 	return err
 }
 
+// SetOAuthErrorIfCredentialsUnchanged stores an error on an active OAuth
+// provider of the platform while its credentials still equal
+// expectedCredentials, so a rejection never lands on newer authorization.
+func (r *ProviderStore) SetOAuthErrorIfCredentialsUnchanged(ctx context.Context, id int64, platform string, expectedCredentials map[string]any, errorMsg string) (bool, error) {
+	expectedJSON, err := json.Marshal(normalizeJSONMap(expectedCredentials))
+	if err != nil {
+		return false, err
+	}
+	return r.runStateUpdateWithOutbox(ctx, id, stateSyncDetachedAfterCommit, func(txCtx context.Context, _ *dbent.Client, exec postgresinfra.Executor) (bool, error) {
+		return execAffectsRow(txCtx, exec, `
+			UPDATE providers
+			SET status = $1,
+				error_message = $2,
+				schedulable = FALSE,
+				version = version + 1,
+				updated_at = NOW()
+			WHERE id = $3
+				AND deleted_at IS NULL
+				AND platform = $4
+				AND type = $5
+				AND status = $6
+				AND credentials = $7::jsonb
+		`, acctcore.StatusError, errorMsg, id, platform, capability.ProviderTypeOAuth, acctcore.StatusActive, string(expectedJSON))
+	})
+}
+
 // ClearError transitions a provider from error status to active with an empty
 // error message, incrementing version and writing its outbox row in one
 // transaction. Non-error rows (including disabled providers) remain unchanged.
@@ -150,15 +176,15 @@ func (r *ProviderStore) SetRateLimitedIfLater(ctx context.Context, id int64, res
 	return err
 }
 
-// ClearRateLimitIfObserved clears Grok OAuth limit timestamps that still equal
-// the observed pair, incrementing version and writing its outbox row in one
-// transaction.
+// ClearRateLimitIfObserved clears Grok or Anthropic OAuth limit timestamps that
+// still equal the observed pair, incrementing version and writing its outbox
+// row in one transaction.
 func (r *ProviderStore) ClearRateLimitIfObserved(ctx context.Context, id int64, observedLimitedAt, observedResetAt time.Time) (bool, error) {
 	return r.runStateUpdateWithOutbox(ctx, id, stateSyncAfterCommitEvenIfUnchanged, func(txCtx context.Context, client *dbent.Client, _ postgresinfra.Executor) (bool, error) {
 		updated, saveErr := client.Provider.Update().
 			Where(
 				dbprovider.IDEQ(id),
-				dbprovider.PlatformEQ(capability.PlatformGrok),
+				dbprovider.PlatformIn(capability.PlatformGrok, capability.PlatformAnthropic),
 				dbprovider.TypeEQ(capability.ProviderTypeOAuth),
 				dbprovider.RateLimitedAtEQ(observedLimitedAt),
 				dbprovider.RateLimitResetAtEQ(observedResetAt),
@@ -220,6 +246,25 @@ func (r *ProviderStore) SetModelRateLimit(ctx context.Context, id int64, scope s
 		return true, nil
 	})
 	return err
+}
+
+// ClearModelRateLimitIfObserved removes one model scope whose stored reset and
+// reason still equal the observed pair, incrementing version and writing its
+// outbox row in one transaction. Other scopes and a newer limit under the same
+// scope stay in place.
+func (r *ProviderStore) ClearModelRateLimitIfObserved(ctx context.Context, id int64, scope string, observedResetAt time.Time, observedReason string) (bool, error) {
+	return r.runStateUpdateWithOutbox(ctx, id, stateSyncAfterCommitEvenIfUnchanged, func(txCtx context.Context, _ *dbent.Client, exec postgresinfra.Executor) (bool, error) {
+		return execAffectsRow(txCtx, exec, `
+			UPDATE providers
+			SET extra = extra #- ARRAY['model_rate_limits', $2::text],
+				version = version + 1,
+				updated_at = NOW()
+			WHERE id = $1
+				AND deleted_at IS NULL
+				AND extra->'model_rate_limits'->$2::text->>'rate_limit_reset_at' = $3
+				AND extra->'model_rate_limits'->$2::text->>'reason' = $4
+		`, id, scope, observedResetAt.UTC().Format(time.RFC3339), observedReason)
+	})
 }
 
 // SetOverloaded replaces the provider's overload deadline, incrementing
@@ -355,12 +400,13 @@ func (r *ProviderStore) UpdateSessionWindow(ctx context.Context, id int64, start
 	return err
 }
 
-// UpdateSessionWindowEnd replaces the stored session-window end, increments
-// version, and writes its outbox row in one transaction.
+// UpdateSessionWindowEnd replaces the stored five-hour session window by its
+// new end, increments version, and writes its outbox row in one transaction.
 func (r *ProviderStore) UpdateSessionWindowEnd(ctx context.Context, id int64, end time.Time) error {
 	_, err := r.runStateUpdateWithOutbox(ctx, id, stateSyncNone, func(txCtx context.Context, client *dbent.Client, _ postgresinfra.Executor) (bool, error) {
 		updated, saveErr := client.Provider.Update().
 			Where(dbprovider.IDEQ(id)).
+			SetSessionWindowStart(end.Add(-5 * time.Hour)).
 			SetSessionWindowEnd(end).
 			AddVersion(1).
 			Save(txCtx)

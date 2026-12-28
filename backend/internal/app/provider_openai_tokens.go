@@ -96,6 +96,13 @@ func provideOpenAIQuota(admin *provider.Admin, store *postgres.ProviderStore, pr
 		Configured: func() bool { return admin != nil && transport != nil },
 		Token:      token.GetAccessToken, Client: factory.Client,
 		SaveExtra: store.UpdateExtra, RedeemID: openai.GenerateOpenAIQuotaRedeemRequestID,
+		MarkRevoked: func(ctx context.Context, record *provider.Record, message string) (bool, error) {
+			applied, err := store.SetOAuthErrorIfCredentialsUnchanged(ctx, record.ID, record.Platform, record.Credentials, message)
+			if applied {
+				token.StopServing(ctx, record, "token_revoked")
+			}
+			return applied, err
+		},
 		Warn: slog.Warn, Info: slog.Info,
 	}
 	// Reset checks the provider before transport readiness. A missing reader

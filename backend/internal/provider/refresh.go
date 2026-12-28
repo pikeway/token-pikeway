@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -37,6 +38,11 @@ const (
 	defaultRefreshLockReleaseTimeout = 2 * time.Second
 	// defaultRefreshPostPersistCleanupTimeout sets the Grok cleanup deadline.
 	defaultRefreshPostPersistCleanupTimeout = 2 * time.Second
+	// defaultRefreshPersistTimeout bounds saving a completed exchange after the
+	// caller's own context may have ended.
+	defaultRefreshPersistTimeout = 10 * time.Second
+	// refreshPersistAttempts bounds repeated comparisons against unrelated edits.
+	refreshPersistAttempts = 3
 )
 
 // Refresh errors distinguish unavailable current state, changed request
@@ -199,9 +205,9 @@ func (api *OAuthRefreshAPI) RefreshWithAttemptSnapshot(ctx context.Context, valu
 // Background work skips inactive or unrefreshable current records; marked
 // request work reports state errors and applies Grok eligibility and credential
 // snapshots. The pre-exchange record is copied for comparison, with
-// CloneValues's supported-container limits. Cancellation observed before
-// persistence discards returned credentials, retaining that attempted copy only
-// for the requested unmarked background result.
+// CloneValues's supported-container limits. Cancellation without
+// returned credentials ends the call, retaining that attempted copy only for the
+// requested unmarked background result; returned credentials are still saved.
 //
 // Nonnil exchange maps receive a version stamp, then conditional writers
 // decide whether their attempted identity still matches. A conflict rereads
@@ -308,9 +314,11 @@ func (api *OAuthRefreshAPI) refreshIfNeeded(
 		return nil, err
 	}
 	newCredentials, refreshErr := executor.Refresh(ctx, freshProvider)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		// An executor can ignore cancellation and return credentials after shutdown.
-		// Discard that observed late response before beginning any credential write.
+	// Credentials that arrive with or after a cancellation are still saved: the
+	// exchange already happened upstream. Only a finished shutdown discards them,
+	// since the store may be closed by then.
+	exchanged := refreshErr == nil && newCredentials != nil && !api.activity.stopFailed()
+	if ctxErr := ctx.Err(); ctxErr != nil && !exchanged {
 		if retainCancelledAttempt && !requestPath {
 			return &OAuthRefreshResult{Provider: attemptedProvider}, ctxErr
 		}
@@ -355,93 +363,21 @@ func (api *OAuthRefreshAPI) refreshIfNeeded(
 		cloned["_token_version"] = api.options.Now().UnixMilli()
 		newCredentials = cloned
 
-		if freshProvider.IsGrokOAuth() {
-			conditionalRepo, ok := api.providerRepo.(GrokRefreshSuccessWriter)
-			if !ok {
-				return nil, &ProviderConfigurationRefreshError{Cause: fmt.Errorf("grok OAuth refresh success CAS repository is not configured")}
+		saved, applied, err := api.persistRefreshedCredentials(ctx, cacheKey, attemptedProvider, newCredentials)
+		if err != nil {
+			return nil, err
+		}
+		if !applied {
+			// Newer credentials won this comparison. Return their record without
+			// another exchange, rejecting lost request eligibility when reached.
+			if requestPath && !saved.IsGrokOAuth() && (!saved.IsActive() || !executor.CanRefresh(saved)) {
+				return nil, fmt.Errorf("%w: provider changed during refresh", ErrRefreshProviderStateChanged)
 			}
-			applied, updateErr := conditionalRepo.UpdateGrokOAuthCredentialsIfUnchanged(
-				ctx,
-				freshProvider.ID,
-				attemptedProvider.Credentials,
-				attemptedProvider.ProxyID,
-				newCredentials,
-			)
-			if updateErr != nil {
-				api.options.Error("oauth_refresh_update_failed",
-					"provider_id", freshProvider.ID,
-					"platform", freshProvider.Platform,
-					"error", updateErr,
-				)
-				// An exchange may have consumed the input
-				// refresh token before this uncertain
-				// local write. Contain the outcome so
-				// another attempt does not reuse that
-				// token as if persistence had safely
-				// failed before rotation.
-				return nil, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("OAuth refresh succeeded but credential persistence failed: %w", updateErr)}
-			}
-			// Discard rotated values when the comparison loses to a newer identity;
-			// reread that row rather than exchanging its refresh token a second time.
-			if !applied {
-				currentProvider, readErr := api.providerRepo.GetByID(ctx, freshProvider.ID)
-				if readErr != nil || currentProvider == nil {
-					if readErr == nil {
-						readErr = fmt.Errorf("provider not found after Grok OAuth success CAS miss")
-					}
-					return nil, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("grok OAuth success CAS lost and current state is unavailable: %w", readErr)}
-				}
-				api.options.Info("oauth_refresh_success_cas_skipped_stale_credentials",
-					"provider_id", freshProvider.ID,
-					"platform", freshProvider.Platform,
-				)
-				return &OAuthRefreshResult{Provider: currentProvider}, nil
-			}
-			durableProvider, readErr := api.loadGrokDurableProviderAfterPersist(ctx, cacheKey, freshProvider.ID)
-			if readErr != nil || durableProvider == nil {
-				if readErr == nil {
-					readErr = fmt.Errorf("provider not found after Grok OAuth success CAS")
-				}
-				return nil, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("grok OAuth success persisted but durable provider state is unavailable: %w", readErr)}
-			}
-			// Readback carries current administrative
-			// and scheduling fields after the
-			// credential statement, which compares
-			// credentials and proxy rather than every
-			// later field in the exchanged working
-			// record.
-			freshProvider = durableProvider
-		} else {
-			writer, ok := api.providerRepo.(CredentialRefreshWriter)
-			if !ok {
-				return nil, fmt.Errorf("%w: conditional credential writer is not configured", ErrRefreshCredentialPersist)
-			}
-			applied, updateErr := writer.UpdateOAuthCredentialsIfUnchanged(ctx, CredentialVersion{ID: attemptedProvider.ID, Version: attemptedProvider.Version, Platform: attemptedProvider.Platform, Type: attemptedProvider.Type, Status: attemptedProvider.Status, ProxyID: attemptedProvider.ProxyID, Credentials: attemptedProvider.Credentials}, newCredentials)
-			if updateErr != nil {
-				api.options.Error("oauth_refresh_update_failed", "provider_id", freshProvider.ID, "error", updateErr)
-				return nil, fmt.Errorf("%w: %v", ErrRefreshCredentialPersist, updateErr)
-			}
-			if !applied {
-				current, readErr := api.providerRepo.GetByID(ctx, freshProvider.ID)
-				if readErr != nil {
-					return nil, &RefreshStateUnavailableError{err: readErr}
-				}
-				if current == nil || current.ID != attemptedProvider.ID {
-					return nil, fmt.Errorf("%w: provider not found after credential comparison", ErrRefreshProviderStateChanged)
-				}
-				// The administrator's matching-row update
-				// won this comparison. Return its current
-				// record without reexchange, rejecting
-				// lost request eligibility when reached.
-				if requestPath && (!current.IsActive() || !executor.CanRefresh(current)) {
-					return nil, fmt.Errorf("%w: provider changed during refresh", ErrRefreshProviderStateChanged)
-				}
-				return &OAuthRefreshResult{Provider: current}, nil
-			}
-			freshProvider.Credentials = CloneValues(newCredentials)
-			if freshProvider.Version > 0 {
-				freshProvider.Version++
-			}
+			return &OAuthRefreshResult{Provider: saved}, nil
+		}
+		freshProvider = saved
+		if requestPath && !freshProvider.IsActive() {
+			return nil, fmt.Errorf("%w: provider changed during refresh", ErrRefreshProviderStateChanged)
 		}
 	}
 
@@ -593,4 +529,119 @@ func snapshotRefreshRecord(value *Record) *Record {
 		copy.Credentials = map[string]any{}
 	}
 	return copy
+}
+
+// persistRefreshedCredentials stores an exchange result and returns the saved
+// record, or the current record and false when newer credentials won. The old
+// refresh token may already be spent, so caller cancellation does not stop the
+// write, and an unrelated edit such as a new proxy or a health update leads to
+// another comparison instead of a lost token.
+func (api *OAuthRefreshAPI) persistRefreshedCredentials(ctx context.Context, cacheKey string, attempted *Record, credentials map[string]any) (*Record, bool, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRefreshPersistTimeout)
+	defer cancel()
+	expected, replacement := attempted, credentials
+	for range refreshPersistAttempts {
+		applied, err := api.writeRefreshedCredentials(ctx, expected, replacement)
+		if err != nil {
+			api.options.Error("oauth_refresh_update_failed", "provider_id", attempted.ID, "platform", attempted.Platform, "error", err)
+			return nil, false, err
+		}
+		if applied {
+			saved, err := api.savedRefreshRecord(ctx, cacheKey, expected, replacement)
+			return saved, err == nil, err
+		}
+		current, err := api.providerRepo.GetByID(ctx, attempted.ID)
+		if err == nil && (current == nil || current.ID != attempted.ID) {
+			err = fmt.Errorf("%w: provider not found after credential comparison", ErrRefreshProviderStateChanged)
+		}
+		if err != nil {
+			if attempted.IsGrokOAuth() {
+				return nil, false, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("grok OAuth success CAS lost and current state is unavailable: %w", err)}
+			}
+			if errors.Is(err, ErrRefreshProviderStateChanged) {
+				return nil, false, err
+			}
+			return nil, false, &RefreshStateUnavailableError{err: err}
+		}
+		merged, ok := rebaseCredentials(attempted.Credentials, credentials, current.Credentials)
+		if !ok || current.Platform != attempted.Platform || current.Type != attempted.Type {
+			api.options.Info("oauth_refresh_success_cas_skipped_stale_credentials", "provider_id", attempted.ID, "platform", attempted.Platform)
+			return current, false, nil
+		}
+		expected, replacement = snapshotRefreshRecord(current), merged
+	}
+	return nil, false, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("%w: provider kept changing during the write", ErrRefreshCredentialPersist)}
+}
+
+// writeRefreshedCredentials runs the platform's conditional writer once. A
+// failed Grok write contains the cycle, because its token was possibly spent
+// before that uncertain result.
+func (api *OAuthRefreshAPI) writeRefreshedCredentials(ctx context.Context, expected *Record, credentials map[string]any) (bool, error) {
+	if expected.IsGrokOAuth() {
+		writer, ok := api.providerRepo.(GrokRefreshSuccessWriter)
+		if !ok {
+			return false, &ProviderConfigurationRefreshError{Cause: fmt.Errorf("grok OAuth refresh success CAS repository is not configured")}
+		}
+		applied, err := writer.UpdateGrokOAuthCredentialsIfUnchanged(ctx, expected.ID, expected.Credentials, expected.ProxyID, credentials)
+		if err != nil {
+			return false, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("OAuth refresh succeeded but credential persistence failed: %w", err)}
+		}
+		return applied, nil
+	}
+	writer, ok := api.providerRepo.(CredentialRefreshWriter)
+	if !ok {
+		return false, fmt.Errorf("%w: conditional credential writer is not configured", ErrRefreshCredentialPersist)
+	}
+	applied, err := writer.UpdateOAuthCredentialsIfUnchanged(ctx, CredentialVersion{ID: expected.ID, Version: expected.Version, Platform: expected.Platform, Type: expected.Type, Status: expected.Status, ProxyID: expected.ProxyID, Credentials: expected.Credentials}, credentials)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrRefreshCredentialPersist, err)
+	}
+	return applied, nil
+}
+
+// savedRefreshRecord returns the record after a matching write. Grok reads the
+// durable row, because its comparison covers only credentials and proxy while
+// the row also carries newer scheduling fields.
+func (api *OAuthRefreshAPI) savedRefreshRecord(ctx context.Context, cacheKey string, expected *Record, credentials map[string]any) (*Record, error) {
+	if !expected.IsGrokOAuth() {
+		saved := snapshotRefreshRecord(expected)
+		saved.Credentials = CloneValues(credentials)
+		if saved.Version > 0 {
+			saved.Version++
+		}
+		return saved, nil
+	}
+	saved, err := api.loadGrokDurableProviderAfterPersist(ctx, cacheKey, expected.ID)
+	if err == nil && saved == nil {
+		err = fmt.Errorf("provider not found after Grok OAuth success CAS")
+	}
+	if err != nil {
+		return nil, &ProviderCycleContainmentRefreshError{Cause: fmt.Errorf("grok OAuth success persisted but durable provider state is unavailable: %w", err)}
+	}
+	return saved, nil
+}
+
+// rebaseCredentials applies the changes between attempted and refreshed to
+// current. It returns false when current changed one of the same keys, which
+// means another exchange or an administrator already replaced the token.
+func rebaseCredentials(attempted, refreshed, current map[string]any) (map[string]any, bool) {
+	merged := CloneValues(current)
+	if merged == nil {
+		merged = map[string]any{}
+	}
+	for key, value := range refreshed {
+		if reflect.DeepEqual(attempted[key], value) {
+			continue
+		}
+		if !reflect.DeepEqual(attempted[key], current[key]) {
+			return nil, false
+		}
+		merged[key] = value
+	}
+	for key := range attempted {
+		if _, kept := refreshed[key]; !kept {
+			delete(merged, key)
+		}
+	}
+	return merged, true
 }

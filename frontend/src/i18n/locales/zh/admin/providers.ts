@@ -839,7 +839,10 @@ export default {
     openVerification: '打开验证链接',
     copyLink: '复制链接',
     linkCopied: '链接已复制',
+    refreshProjectIdMissing: '令牌已刷新，但暂时无法获取 project_id，系统会自动重试。',
     needsReauth: '需要重新授权',
+    accessTokenExpired: '访问令牌已过期',
+    usageAuthenticationFailed: '额度查询认证失败',
     rateLimited: '限流中',
     usageError: '获取失败',
     testing: '测试中...',
@@ -1321,7 +1324,8 @@ export default {
       '留空或填 0 表示使用全局默认阈值（在运维设置中配置）；填具体值则覆盖全局默认。达到阈值后仅在调度时跳过提供商，不修改 schedulable。',
     autoPause5hDisabled: '禁用 5h 自动暂停',
     autoPause7dDisabled: '禁用 7d 自动暂停',
-    autoPauseDisabledHint: '开启后该提供商永不进入自动暂停（即使全局默认阈值已配置）。',
+    autoPauseDisabledHint:
+      '开启后该提供商永不因此窗口用量自动暂停（即使已配置全局默认阈值或平台调度阈值）。',
     // Cost windows, session limits, and client affinity controls
     quotaControl: {
       title: '配额控制',

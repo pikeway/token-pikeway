@@ -14,6 +14,7 @@ import (
 	"time"
 
 	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
+	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -254,7 +255,24 @@ func (s *QuotaClient) DoJSONRaw(req *http.Request, expectedTaskID string) ([]byt
 			message = http.StatusText(resp.StatusCode)
 		}
 		s.Options.Failure(resp.StatusCode, message)
-		return nil, infraerrors.Newf(infraerrors.Category(MapOpenAIQuotaUpstreamStatus(resp.StatusCode)), "OPENAI_QUOTA_UPSTREAM_ERROR", "openai quota upstream returned %d: %s", resp.StatusCode, message)
+		failure := infraerrors.Newf(infraerrors.Category(MapOpenAIQuotaUpstreamStatus(resp.StatusCode)), "OPENAI_QUOTA_UPSTREAM_ERROR", "openai quota upstream returned %d: %s", resp.StatusCode, message)
+		if resp.StatusCode == http.StatusUnauthorized && !s.Options.IsAgentIdentity() && quotaTokenRevoked(body) {
+			return nil, failure.WithCause(wire.ErrQuotaTokenRevoked)
+		}
+		return nil, failure
+	}
+}
+
+// quotaTokenRevoked reports an explicit revocation code, or the known message
+// when the response carries no code.
+func quotaTokenRevoked(body []byte) bool {
+	switch strings.TrimSpace(upstream.ExtractErrorCode(body)) {
+	case "token_revoked", "token_invalidated":
+		return true
+	case "":
+		return strings.HasPrefix(strings.ToLower(strings.TrimSpace(upstream.ExtractErrorMessage(body))), "encountered invalidated oauth token")
+	default:
+		return false
 	}
 }
 

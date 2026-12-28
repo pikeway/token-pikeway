@@ -131,3 +131,51 @@ func TestGetAntigravityUsage_ForceBypassAndFamilyWindowStats(t *testing.T) {
 	require.Equal(t, int32(2), fetchCalls.Load())
 	require.Equal(t, 20, forced.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
 }
+
+// TestAntigravityUsageAuthorizationState reports expired and rejected tokens.
+// Only a missing or rejected refresh token asks for reauthorization, a token in
+// its refresh margin still queries, and a recorded refresh failure survives.
+func TestAntigravityUsageAuthorizationState(t *testing.T) {
+	const rejected = "token refresh failed (non-retryable): invalid_grant"
+	for name, tc := range map[string]struct {
+		expires     time.Duration // stored deadline relative to now
+		refresh     string        // stored refresh token
+		failure     string        // recorded provider error
+		fetched     string        // error code of the quota answer
+		wantCode    string
+		wantReauth  bool
+		wantFetches int
+	}{
+		"expired":                 {-6 * time.Minute, "refresh", "", "", ErrorCodeAccessTokenExpired, false, 0},
+		"expired without refresh": {-6 * time.Minute, "", "", "", ErrorCodeAccessTokenExpired, true, 0},
+		"refresh margin":          {-4 * time.Minute, "refresh", "", "", "", false, 1},
+		"access rejected":         {time.Hour, "refresh", "", ErrorCodeUnauthenticated, ErrorCodeUnauthenticated, false, 1},
+		"refresh rejected":        {time.Hour, "refresh", rejected, ErrorCodeUnauthenticated, ErrorCodeUnauthenticated, true, 1},
+		"quota works":             {time.Hour, "refresh", rejected, "", "", false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			value := &Record{ID: 3, Platform: capability.PlatformAntigravity, Type: capability.ProviderTypeOAuth, Status: StatusActive, ErrorMessage: tc.failure, Credentials: map[string]any{
+				"access_token": "access", "refresh_token": tc.refresh, "expires_at": time.Now().Add(tc.expires).Format(time.RFC3339),
+			}}
+			if tc.failure != "" {
+				value.Status = StatusError
+			}
+			repo, fetches := &usageRecoveryRaceRepo{current: value}, 0
+			core := NewOAuthUsageService(repo, NewOAuthUsageCache(), nil, OAuthUsageOptions{Antigravity: AntigravityUsageOptions{
+				CanFetch: func(*Record) bool { return true },
+				Enrich:   func(*UsageInfo, *Record) {},
+				Fetch: func(context.Context, *Record) (*UsageInfo, error) {
+					fetches++
+					return &UsageInfo{ErrorCode: tc.fetched}, nil
+				},
+			}})
+			usage, err := core.GetUsageForProvider(t.Context(), value, false)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantCode, usage.ErrorCode)
+			require.Equal(t, tc.wantReauth, usage.NeedsReauth)
+			require.Equal(t, tc.wantFetches, fetches)
+			require.Zero(t, repo.writes)
+			require.Equal(t, tc.failure, value.ErrorMessage)
+		})
+	}
+}

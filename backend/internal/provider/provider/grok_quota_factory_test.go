@@ -69,6 +69,9 @@ func TestGrokQuotaServiceProbeUsageStoresHeaders(t *testing.T) {
 	t.Parallel()
 
 	provider := healthyGrokQuotaOAuthProvider(42)
+	// Quota has to stay readable while a cooldown keeps the provider out of scheduling.
+	cooldown := time.Now().Add(time.Hour)
+	provider.TempUnschedulableUntil = &cooldown
 	repo := &grokQuotaProviderRepo{
 		grokQuotaReadStore: &grokQuotaReadStore{
 			providersByID: map[int64]*providercore.Record{42: provider},

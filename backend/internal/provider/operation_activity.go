@@ -162,3 +162,11 @@ func (state *operationActivity) stop(ctx context.Context, label string) error {
 	state.mu.Unlock()
 	return err
 }
+
+// stopFailed reports whether a stop gave up waiting for active operations.
+// Owners may close shared resources from then on.
+func (state *operationActivity) stopFailed() bool {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return state.stopErr != nil
+}

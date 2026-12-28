@@ -107,6 +107,34 @@ func (s *ClaudeTokenSource) GetAccessToken(ctx context.Context, value *Record) (
 	return GetClaudeAccessToken(ctx, value, s.Options)
 }
 
+// RotatedAccessToken returns the stored token when it is newer than the one the
+// upstream just rejected, and empty text otherwise. A request in flight during
+// a refresh still carries the previous token; its 401 says nothing about the
+// provider. The cached token is dropped, since it may be the rejected one.
+func (s *ClaudeTokenSource) RotatedAccessToken(ctx context.Context, value *Record, rejected string) string {
+	if s == nil || s.Options.Repository == nil || rejected == "" || value == nil || value.Platform != capability.PlatformAnthropic || !value.IsOAuth() {
+		return ""
+	}
+	latest, err := s.Options.Repository.GetByID(ctx, value.ID)
+	if err != nil {
+		s.Options.warn("claude_oauth_401_reload_failed", "provider_id", value.ID, "error", err)
+		return ""
+	}
+	if latest == nil || latest.Platform != value.Platform || !latest.IsOAuth() || !latest.IsConfiguredSchedulable() {
+		return ""
+	}
+	token := strings.TrimSpace(latest.GetCredential("access_token"))
+	if token == "" || token == rejected {
+		return ""
+	}
+	if s.Options.Cache != nil {
+		if err := s.Options.Cache.DeleteAccessToken(ctx, ClaudeTokenCacheKey(latest)); err != nil {
+			s.Options.warn("claude_oauth_401_invalidate_cache_failed", "provider_id", value.ID, "error", err)
+		}
+	}
+	return token
+}
+
 // ClaudeTokenCacheKey formats a nonnil record ID into the Claude token
 // namespace. All Claude records with the same row ID use the same key
 // regardless of credential contents.

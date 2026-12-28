@@ -128,7 +128,10 @@
           :show-now-when-idle="true"
           color="emerald"
         />
-        <OpenAIQuotaResetCell :provider="provider">
+        <OpenAIQuotaResetCell
+          :provider="provider"
+          @provider-updated="emit('provider-updated', $event)"
+        >
           <template #pre-actions>
             <ProviderUsageQueryButton :loading="activeQueryLoading" @click="loadActiveUsage" />
           </template>
@@ -154,7 +157,11 @@
       </div>
       <div v-else>
         <div class="text-xs text-gray-400">-</div>
-        <OpenAIQuotaResetCell :provider="provider" class="mt-1" />
+        <OpenAIQuotaResetCell
+          :provider="provider"
+          class="mt-1"
+          @provider-updated="emit('provider-updated', $event)"
+        />
       </div>
     </template>
 
@@ -1097,6 +1104,8 @@ const needsReauth = computed(() => !!usageInfo.value?.needs_reauth)
 const usageErrorLabel = computed(() => {
   const code = usageInfo.value?.error_code
   if (code === 'rate_limited') return t('admin.providers.rateLimited')
+  if (code === 'access_token_expired') return t('admin.providers.accessTokenExpired')
+  if (code === 'unauthenticated') return t('admin.providers.usageAuthenticationFailed')
   return t('admin.providers.usageError')
 })
 

@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"fmt"
 )
 
 // refresh_import.go refreshes imported credentials under shared locks and
@@ -15,9 +14,9 @@ import (
 //
 // Under the lock it rereads ID, status and authentication identity before one
 // exchange, then snapshots the attempted record for conditional persistence.
-// Cancellation observed after exchange discards its returned credentials. A
-// comparison miss rereads existence and treats a surviving updated provider as
-// handled; it does not repeat the exchange or overwrite the newer identity. The
+// Returned credentials are saved even when the caller was cancelled meanwhile. A
+// comparison miss rereads the row: unrelated edits are kept and the credentials
+// are saved on top, while newer credentials win without another exchange. The
 // returned map is copied through CloneValues and saved with its metadata as
 // supplied.
 
@@ -33,9 +32,9 @@ import (
 // unencodable expected credentials before persistence. The caller decides status
 // eligibility, and returned metadata is saved as supplied rather than receiving
 // a new coordinator token version.
-// Cancellation observed after exchange prevents starting persistence. A
-// conditional-write conflict rereads the row and returns nil when it still
-// exists, discarding that exchange result. Supported credential containers are
+// Cancellation after a successful exchange does not prevent persistence. A
+// conflict with newer credentials returns nil and discards that exchange
+// result. Supported credential containers are
 // copied; unsupported mutable values retain CloneValues sharing and need caller
 // stability.
 func (api *OAuthRefreshAPI) RefreshImported(ctx context.Context, value *Record, key string, exchange func(context.Context, *Record) map[string]any) error {
@@ -75,34 +74,15 @@ func (api *OAuthRefreshAPI) RefreshImported(ctx context.Context, value *Record, 
 		return err
 	}
 	credentials := exchange(ctx, current)
-	// A callback may return after shutdown cancellation. Check that observation
-	// before persistence so its late credentials are discarded while locks
-	// unwind.
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	if credentials == nil {
-		return nil
+		return ctx.Err()
 	}
-	writer, ok := api.providerRepo.(CredentialRefreshWriter)
-	if !ok {
-		return fmt.Errorf("%w: conditional credential writer is not configured", ErrRefreshCredentialPersist)
+	if api.activity.stopFailed() {
+		// The store may be closed after an unfinished shutdown.
+		return context.Canceled
 	}
-	applied, err := writer.UpdateOAuthCredentialsIfUnchanged(ctx, CredentialVersion{ID: attempted.ID, Version: attempted.Version, Platform: attempted.Platform, Type: attempted.Type, Status: attempted.Status, ProxyID: attempted.ProxyID, Credentials: attempted.Credentials}, CloneValues(credentials))
-	if err != nil {
-		return err
-	}
-	if !applied {
-		// A concurrent identity update takes precedence over these exchanged values.
-		// Confirm the row still exists, then let its new state stand without reexchange.
-		latest, readErr := api.providerRepo.GetByID(ctx, value.ID)
-		if readErr != nil {
-			return readErr
-		}
-		if latest == nil || latest.ID != value.ID {
-			return ErrRefreshProviderStateChanged
-		}
-		return nil
-	}
-	return nil
+	// The exchange already happened upstream, so its result is saved even when
+	// the caller has gone. Newer credentials in the row still win.
+	_, _, err = api.persistRefreshedCredentials(ctx, key, attempted, CloneValues(credentials))
+	return err
 }

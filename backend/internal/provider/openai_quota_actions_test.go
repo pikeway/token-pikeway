@@ -34,6 +34,12 @@ func (s quotaActionsSource) QueryUsage(ctx context.Context, _ int64) (*openai.Op
 	return s.query(ctx)
 }
 
+// RefreshUsage shares the configured query result; revocation handling belongs
+// to the quota service.
+func (s quotaActionsSource) RefreshUsage(ctx context.Context, id int64) (*openai.OpenAIQuotaUsage, error) {
+	return s.QueryUsage(ctx, id)
+}
+
 // ResetCredit delegates supplied context to required reset and ignores
 // provider ID. The callback supplies the observed consumption result, and
 // tests serialize its configured use before shutdown assertions.

@@ -67,6 +67,7 @@ func provideMessageCredentials(claude *providerauth.ClaudeTokenSource) *provider
 	result := &providerauth.MessageCredentialSource{}
 	if claude != nil {
 		result.Claude = claude.GetAccessToken
+		result.RotatedClaude = claude.RotatedAccessToken
 	}
 	return result
 }

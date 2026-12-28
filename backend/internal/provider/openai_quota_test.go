@@ -12,6 +12,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
@@ -115,6 +116,76 @@ func TestOpenAIQuotaResetLookupOrder(t *testing.T) {
 	_, err = service.ResetCredit(t.Context(), record.ID)
 	require.ErrorIs(t, err, clientErr)
 	require.Equal(t, 3, reads)
+}
+
+// quotaFailureClient rejects each quota request with one configured error.
+type quotaFailureClient struct {
+	quotaLifecycleClient
+	err error // rejection returned by GetJSON
+}
+
+// GetJSON returns the configured rejection.
+func (c *quotaFailureClient) GetJSON(context.Context, string, map[string]string) (map[string]any, error) {
+	return nil, c.err
+}
+
+// TestOpenAIQuotaRefreshMarksRevokedToken checks that only an explicit refresh
+// whose rejected token is the stored one changes the provider, and that the
+// error names the provider only after the write was accepted.
+func TestOpenAIQuotaRefreshMarksRevokedToken(t *testing.T) {
+	rejected := apperror.New(401, "OPENAI_QUOTA_UPSTREAM_ERROR", "rejected")
+	revoked := rejected.WithCause(openai.ErrQuotaTokenRevoked)
+	for _, test := range []struct {
+		name    string // observed rejection
+		err     error  // client failure
+		token   string // token sent upstream
+		query   bool   // plain query instead of refresh
+		applied bool   // conditional write result
+		writes  int    // expected write attempts
+	}{
+		{name: "revoked", err: revoked, token: "stored", applied: true, writes: 1},
+		{name: "credentials changed during write", err: revoked, token: "stored", writes: 1},
+		{name: "another token was rejected", err: revoked, token: "cached", applied: true},
+		{name: "expired token", err: rejected, token: "stored", applied: true},
+		{name: "plain query", err: revoked, token: "stored", query: true, applied: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			writes := 0
+			service := NewOpenAIQuotaService(OpenAIQuotaOptions{
+				Configured: func() bool { return true },
+				Read: func(context.Context, int64) (*Record, error) {
+					return &Record{
+						ID: 42, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth,
+						Credentials: map[string]any{"chatgpt_account_id": "fixture", "access_token": "stored"},
+					}, nil
+				},
+				Token: func(context.Context, *Record) (string, error) { return test.token, nil },
+				Client: func(context.Context, *Record, string) (OpenAIQuotaClient, error) {
+					return &quotaFailureClient{err: test.err}, nil
+				},
+				MarkRevoked: func(_ context.Context, record *Record, message string) (bool, error) {
+					writes++
+					require.Equal(t, int64(42), record.ID)
+					require.Equal(t, OpenAIQuotaTokenRevokedMessage, message)
+					return test.applied, nil
+				},
+			})
+			call := service.RefreshUsage
+			if test.query {
+				call = service.QueryUsage
+			}
+			_, err := call(t.Context(), 42)
+			require.ErrorIs(t, err, rejected)
+			require.Equal(t, test.writes, writes)
+			failure, ok := errors.AsType[*apperror.ApplicationError](err)
+			require.True(t, ok)
+			if test.writes > 0 && test.applied {
+				require.Equal(t, "42", failure.Metadata["provider_error_id"])
+			} else {
+				require.Empty(t, failure.Metadata)
+			}
+		})
+	}
 }
 
 // TestOpenAIQuotaLifecycleCancelsAndWaits starts a blocked query then shuts

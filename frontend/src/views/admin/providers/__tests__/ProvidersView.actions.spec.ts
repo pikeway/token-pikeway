@@ -19,7 +19,9 @@ const {
   getAllProxies,
   getAllGroups,
   duplicateProvider,
+  refreshCredentials,
   showSuccess,
+  showWarning,
   showError,
 } = vi.hoisted(() => ({
   listProviders: vi.fn(),
@@ -28,7 +30,9 @@ const {
   getAllProxies: vi.fn(),
   getAllGroups: vi.fn(),
   duplicateProvider: vi.fn(),
+  refreshCredentials: vi.fn(),
   showSuccess: vi.fn(),
+  showWarning: vi.fn(),
   showError: vi.fn(),
 }))
 
@@ -39,6 +43,7 @@ vi.mock('@/api/admin', () => ({
       listWithEtag,
       getBatchTodayStats,
       duplicate: duplicateProvider,
+      refreshCredentials,
       delete: vi.fn(),
       batchClearError: vi.fn(),
       batchRefresh: vi.fn(),
@@ -53,7 +58,7 @@ vi.mock('@/api/admin', () => ({
 }))
 
 vi.mock('@/stores/app', () => ({
-  useAppStore: () => ({ showError, showSuccess, showInfo: vi.fn() }),
+  useAppStore: () => ({ showError, showSuccess, showWarning, showInfo: vi.fn() }),
 }))
 
 vi.mock('@/stores/auth', () => ({
@@ -122,7 +127,9 @@ describe('admin ProvidersView — 复制提供商', () => {
       getAllProxies,
       getAllGroups,
       duplicateProvider,
+      refreshCredentials,
       showSuccess,
+      showWarning,
       showError,
     ]) {
       fn.mockReset()
@@ -155,6 +162,29 @@ describe('admin ProvidersView — 复制提供商', () => {
     expect(listProviders.mock.calls.length).toBeGreaterThan(1)
     wrapper.unmount()
   })
+
+  // A refresh can succeed while project_id is still missing. The row takes the refreshed
+  // provider and the administrator sees a warning; a complete refresh stays silent.
+  it.each([['missing_project_id_temporary'], [undefined]])(
+    'patches the row after a refresh with warning %s',
+    async (warning) => {
+      const row = { id: 42, name: 'before', platform: 'antigravity', type: 'oauth' }
+      listProviders.mockResolvedValue({ items: [row], total: 1, page: 1, page_size: 20, pages: 1 })
+      refreshCredentials.mockResolvedValue({ provider: { ...row, name: 'after' }, warning })
+      const wrapper = mountView()
+      await flushPromises()
+
+      wrapper.findComponent(ProviderActionMenu).vm.$emit('refresh-token', row)
+      await flushPromises()
+
+      const [table] = wrapper.findAllComponents({ name: 'DataTable' })
+      expect(table.props('data')).toMatchObject([{ id: 42, name: 'after' }])
+      expect(showWarning.mock.calls).toEqual(
+        warning ? [['admin.providers.refreshProjectIdMissing']] : [],
+      )
+      wrapper.unmount()
+    },
+  )
 
   // Two duplicate events arrive while the first request remains unresolved.
   // Only one API call starts for that provider, and releasing it allows the

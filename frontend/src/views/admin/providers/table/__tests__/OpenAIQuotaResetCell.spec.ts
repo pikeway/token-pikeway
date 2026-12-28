@@ -136,4 +136,24 @@ describe('OpenAIQuotaResetCell — fork 查询-only 语义', () => {
     expect(wrapper.findAll('button')).toHaveLength(1)
     wrapper.unmount()
   })
+
+  // The server adds provider_error_id only after it stored the error status.
+  it.each([
+    [{ provider_error_id: '1' }, true],
+    [undefined, false],
+  ])('令牌被撤销且已落库时更新该行状态 (%j)', async (metadata, updated) => {
+    vi.mocked(refreshOpenAIQuota).mockRejectedValue({ status: 401, message: 'revoked', metadata })
+    const provider = makeProvider({})
+    const wrapper = mount(OpenAIQuotaResetCell, { props: { provider } })
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('revoked')
+    expect(wrapper.emitted('provider-updated')).toEqual(
+      updated
+        ? [[{ ...provider, status: 'error', error_message: 'revoked', schedulable: false }]]
+        : undefined,
+    )
+    wrapper.unmount()
+  })
 })

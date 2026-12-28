@@ -46,7 +46,6 @@ func AntigravityDegradedUsage(err error, now time.Time) *providercore.UsageInfo 
 		strings.Contains(errStr, "UNAUTHENTICATED") ||
 		strings.Contains(errStr, "invalid_grant"):
 		info.ErrorCode = providercore.ErrorCodeUnauthenticated
-		info.NeedsReauth = true
 	case strings.Contains(errStr, "HTTP 429"):
 		info.ErrorCode = providercore.ErrorCodeRateLimited
 	default:

@@ -48,6 +48,9 @@ type OpenAIQuotaOperations interface {
 	// The action treats nil successful data as unusable and retains nested values
 	// in its returned shallow observation.
 	QueryUsage(context.Context, int64) (*wire.OpenAIQuotaUsage, error)
+	// RefreshUsage is QueryUsage that also records a confirmed token revocation
+	// on the provider.
+	RefreshUsage(context.Context, int64) (*wire.OpenAIQuotaUsage, error)
 	// CacheResetCreditsSnapshot persists credit details for later display.
 	// The action retains live usage on failure, so error reports persistence
 	// separately from the successful upstream query observation.
@@ -278,7 +281,7 @@ func (s *OpenAIQuotaActions) Refresh(ctx context.Context, providerID int64) (*Op
 		return nil, err
 	}
 	defer done()
-	usage, err := s.Quota.QueryUsage(ctx, providerID)
+	usage, err := s.Quota.RefreshUsage(ctx, providerID)
 	if err != nil {
 		return nil, err
 	}

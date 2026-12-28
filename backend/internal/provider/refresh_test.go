@@ -809,12 +809,11 @@ func TestRefreshIfNeeded_RequestPathDBRereadMissingGrokRefreshCredentialReturnsP
 	require.Zero(t, repo.updateCalls)
 }
 
-// TestRefreshIfNeeded_LateSuccessAfterDeadlineDoesNotPersist uses an executor
-// that sleeps beyond its context deadline and returns credentials. The
-// coordinator returns that deadline error with a nil result and no credential
-// write.
-func TestRefreshIfNeeded_LateSuccessAfterDeadlineDoesNotPersist(t *testing.T) {
-	provider := &Record{ID: 85, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth, Status: billing.StatusActive}
+// TestRefreshIfNeeded_LateSuccessAfterDeadlinePersists uses an executor that
+// sleeps beyond its context deadline and returns credentials. The upstream may
+// have spent the old refresh token, so the coordinator still saves the result.
+func TestRefreshIfNeeded_LateSuccessAfterDeadlinePersists(t *testing.T) {
+	provider := &Record{ID: 85, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth, Status: billing.StatusActive, Credentials: map[string]any{"access_token": "old-token"}}
 	repo := &refreshAPIProviderRepo{provider: provider}
 	executor := &refreshAPIExecutorStub{
 		needsRefresh: true,
@@ -827,9 +826,10 @@ func TestRefreshIfNeeded_LateSuccessAfterDeadlineDoesNotPersist(t *testing.T) {
 
 	result, err := api.RefreshIfNeeded(ctx, provider, executor, time.Hour)
 
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	require.Nil(t, result)
-	require.Zero(t, repo.updateCredentialsCalls, "late credentials must not cross the unified API persistence boundary")
+	require.NoError(t, err)
+	require.True(t, result.Refreshed)
+	require.Equal(t, 1, repo.updateCredentialsCalls)
+	require.Equal(t, "late-token", repo.provider.GetGrokAccessToken())
 }
 
 // TestRefreshIfNeeded_NilCredentials completes an eligible exchange with nil
@@ -1118,7 +1118,7 @@ func TestRefreshIfNeeded_LocalMutexSerializesConcurrent(t *testing.T) {
 // deadline error within the asserted tolerance, and the released owner later
 // completes successfully.
 func TestRefreshIfNeeded_LocalLockWaitHonorsContextCancellation(t *testing.T) {
-	provider := &Record{ID: 21, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth, Status: billing.StatusActive}
+	provider := &Record{ID: 21, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth, Status: billing.StatusActive, Credentials: map[string]any{"access_token": "old-at"}}
 	repo := &refreshAPIProviderRepo{provider: provider}
 	refreshStarted := make(chan struct{})
 	releaseRefresh := make(chan struct{})
@@ -1160,8 +1160,8 @@ func TestRefreshIfNeeded_LocalLockWaitHonorsContextCancellation(t *testing.T) {
 }
 
 // TestRefreshIfNeeded_ReleasesDistributedLockWithCleanupContext cancels during
-// an exchange that still returns a token map. No credentials or version are
-// stored, and the release fixture receives one live cleanup context.
+// an exchange that still returns a token map. The credentials are stored, and
+// the release fixture receives one live cleanup context.
 func TestRefreshIfNeeded_ReleasesDistributedLockWithCleanupContext(t *testing.T) {
 	provider := &Record{
 		ID:       22,
@@ -1189,11 +1189,10 @@ func TestRefreshIfNeeded_ReleasesDistributedLockWithCleanupContext(t *testing.T)
 
 	result, err := api.RefreshIfNeeded(ctx, provider, executor, 3*time.Minute)
 
-	require.ErrorIs(t, err, context.Canceled)
-	require.Nil(t, result)
-	require.Zero(t, repo.updateCalls)
-	require.Equal(t, "old-access", provider.GetGrokAccessToken())
-	require.Zero(t, provider.GetCredentialAsInt64("_token_version"))
+	require.NoError(t, err)
+	require.True(t, result.Refreshed)
+	require.Equal(t, 1, repo.updateCalls)
+	require.Equal(t, "new-at", provider.GetGrokAccessToken())
 	require.Equal(t, 1, cache.releaseCalls)
 	require.NoError(t, cache.releaseCtxErr)
 }
@@ -1358,4 +1357,34 @@ func TestRefreshAttemptSnapshotIsolation(t *testing.T) {
 	expected, ok := attempted.Credentials["session"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "initial", expected["cookie"])
+}
+
+// TestRefreshIfNeeded_SavesRotatedTokenDespiteCancellationAndEdits cancels the
+// caller and edits a credential setting while the exchange runs. The upstream
+// has already replaced the refresh token, so the result must still be saved
+// next to that edit.
+func TestRefreshIfNeeded_SavesRotatedTokenDespiteCancellationAndEdits(t *testing.T) {
+	repo := &refreshAPIProviderRepo{provider: &Record{
+		ID: 1002, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth, Status: billing.StatusActive,
+		Credentials: map[string]any{"access_token": "old-access", "refresh_token": "old-refresh"},
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	executor := &refreshAPIExecutorStub{
+		needsRefresh: true,
+		credentials:  map[string]any{"access_token": "new-access", "refresh_token": "new-refresh"},
+		onRefresh: func() {
+			edited := *repo.provider
+			edited.Credentials = map[string]any{"access_token": "old-access", "refresh_token": "old-refresh", "intercept_warmup_requests": true}
+			repo.provider = &edited
+			cancel()
+		},
+	}
+
+	result, err := newRefreshAPIForTest(repo, nil).RefreshIfNeeded(ctx, repo.provider, executor, time.Hour)
+
+	require.NoError(t, err)
+	require.True(t, result.Refreshed)
+	require.Equal(t, "new-refresh", repo.provider.Credentials["refresh_token"])
+	require.Equal(t, "new-access", repo.provider.Credentials["access_token"])
+	require.Equal(t, true, repo.provider.Credentials["intercept_warmup_requests"])
 }

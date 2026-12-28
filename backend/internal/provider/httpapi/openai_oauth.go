@@ -61,6 +61,9 @@ type OpenAIQuotaService interface {
 	// snapshot separately, so a successful read alone does not imply saved cache
 	// state.
 	QueryUsage(ctx context.Context, providerID int64) (*wire.OpenAIQuotaUsage, error)
+	// RefreshUsage is QueryUsage that also records a confirmed token revocation
+	// on the provider.
+	RefreshUsage(ctx context.Context, providerID int64) (*wire.OpenAIQuotaUsage, error)
 	// CacheResetCreditsSnapshot persists the reset-credit observation required for
 	// management display. The caller retains live usage if this write fails,
 	// marking its cache-persistence flag false rather than discarding the

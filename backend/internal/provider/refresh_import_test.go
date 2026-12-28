@@ -113,8 +113,8 @@ func TestRefreshImportedPreservesExplicitStatusAndTokenVersion(t *testing.T) {
 
 // TestRefreshImportedStaleResultRereadsWithoutSecondExchange changes
 // credentials, proxy or status during the exchange callback. Each conflict
-// performs one exchange and zero writes, with the read count showing the final
-// existence reread.
+// performs one exchange and one reread. Newer credentials win, while a proxy or
+// status edit stays in place and still receives the rotated token.
 func TestRefreshImportedStaleResultRereadsWithoutSecondExchange(t *testing.T) {
 	for _, change := range []string{"credentials", "proxy", "status"} {
 		t.Run(change, func(t *testing.T) {
@@ -142,8 +142,16 @@ func TestRefreshImportedStaleResultRereadsWithoutSecondExchange(t *testing.T) {
 				return map[string]any{"refresh_token": "late"}
 			}))
 			require.Equal(t, 1, calls)
-			require.Zero(t, s.writes)
 			require.Equal(t, 3, s.reads)
+			if change == "credentials" {
+				require.Zero(t, s.writes)
+				require.Equal(t, "admin", s.current.Credentials["refresh_token"])
+				return
+			}
+			require.Equal(t, 1, s.writes)
+			require.Equal(t, "late", s.current.Credentials["refresh_token"])
+			require.Equal(t, change == "proxy", s.current.ProxyID != nil)
+			require.Equal(t, change == "status", s.current.Status == "inactive")
 		})
 	}
 }

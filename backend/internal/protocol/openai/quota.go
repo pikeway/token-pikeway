@@ -1,11 +1,18 @@
 package openai
 
+import "errors"
+
 // quota.go defines OpenAI quota windows, account usage observations, and
 // reset-credit results for provider queries.
 // OpenAI quota observations carry primary and optional secondary windows with
 // their own utilization, duration, and reset metadata. The reduced usage value
 // also retains account identity and feature-specific limits, while provider-side
 // querying fills its fetch timestamp and merges reset-credit details for display.
+
+// ErrQuotaTokenRevoked is the cause of a quota failure whose response confirms
+// that the bearer token was revoked. A plain 401 can also mean an expired token
+// and carries no cause.
+var ErrQuotaTokenRevoked = errors.New("openai quota token revoked")
 
 // OpenAIRateLimitWindow holds utilization, duration, and reset metadata for
 // one quota window.

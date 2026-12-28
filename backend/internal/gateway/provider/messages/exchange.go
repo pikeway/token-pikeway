@@ -47,7 +47,7 @@ func (r *Runtime) exchangeOptions(reqCtx context.Context, output HTTPBoundary, s
 			state.PrepareRecorded = true
 			timing.ObserveProviderPrepare(request.Context(), time.Since(state.PrepareStartedAt))
 		}
-		return r.dependencies.Transport.DoWithTLS(request, proxy, target.Record.ID, target.Record.Concurrency, profile)
+		return r.send(request, proxy, target, profile, &token)
 	}
 	options.ShouldRectify = func(ctx context.Context, body []byte) bool {
 		return r.shouldRectify(ctx, target, body, model)

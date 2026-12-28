@@ -53,7 +53,8 @@ func NewGrokQuota(store GrokQuotaStore, token *provider.GrokTokenSource, request
 	}
 	options := provider.GrokQuotaOptions{
 		Timeout: 20 * time.Second, Available: func() bool { return token != nil && requests != nil && requests.Do != nil },
-		Token: token.GetAccessToken, ResolveProxy: requests.ResolveProxy, Active: requests.ActiveQuota, Billing: requests.FetchBilling,
+		// Quota stays readable while scheduling is paused, so skip the request gate.
+		Token: token.GetAccessTokenForManualTest, ResolveProxy: requests.ResolveProxy, Active: requests.ActiveQuota, Billing: requests.FetchBilling,
 		ProbeModel: func() string { return grok.DefaultResponsesModel }, ScheduleModels: func(value *provider.Record) { provider.ScheduleGrokObservedModels(models, value) },
 		MergeBilling: grok.MergeBillingProbeResult, StampBilling: grok.StampBillingSummary,
 		StampQuota: func(value *provider.Record, snapshot *usageview.QuotaSnapshot, model string) {
