@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
@@ -89,6 +90,9 @@ func (l *entryLeases) user(ctx context.Context) (func(), *ClientCloseError) {
 
 func (l *entryLeases) provider(ctx context.Context, id int64, limit int) (func(), *ClientCloseError) {
 	release, ok, err := l.ports.AcquireProvider(ctx, id, limit)
+	if requeststate.IsProfitLimit(err) { // Pikeway
+		return nil, NewClientCloseError(1013, requeststate.ProfitLimitMessage, nil)
+	}
 	if err != nil {
 		return nil, NewClientCloseError(1011, "failed to acquire provider concurrency slot", err)
 	}

@@ -117,6 +117,7 @@ import {
 import { createModelsListCandidatesTracker } from '@/components/admin/group/groupsModelsListCandidates'
 import { useKeyedDebouncedSearch } from '@/composables/useKeyedDebouncedSearch'
 import { SEARCH_DEBOUNCE_MS } from '@/constants/ui'
+import { useProfitControl } from '@/composables/usePikewayProfitControl' // Pikeway
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { createStableObjectKeyResolver } from '@/utils/stableObjectKey'
 import {
@@ -165,6 +166,23 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const appStore = useAppStore()
 const onboardingStore = useOnboardingStore()
+
+// Pikeway: the margin rule has its own administrator endpoint and is saved after the group.
+const profitControl = useProfitControl()
+watch(
+  () => [props.show, props.group?.id] as const,
+  ([show]) => {
+    if (show) void profitControl.open(props.mode === 'edit' ? props.group?.id : undefined)
+  },
+  { immediate: true },
+)
+async function saveProfitControl(groupId: number) {
+  try {
+    await profitControl.save(groupId)
+  } catch (error: unknown) {
+    appStore.showError(t('profitControl.saveFailed', { error: extractApiErrorMessage(error) }))
+  }
+}
 
 // form, modelRoutingRules, and modelsListState hold the active dialog draft.
 const form = reactive(createGroupFormDraft())
@@ -494,6 +512,7 @@ async function validateForm(): Promise<boolean> {
 const handleSubmit = async () => {
   if (props.mode === 'edit' && !props.group) return
   if (!protocolCatalog.value || submitting.value || !(await validateForm())) return
+  if (!profitControl.isValid()) return appStore.showError(t('profitControl.invalid')) // Pikeway
   if (submitting.value || !props.show) return
   if (props.mode === 'edit' && !props.group) return
 
@@ -507,7 +526,8 @@ const handleSubmit = async () => {
         protocolCatalog.value,
         t,
       )
-      await adminAPI.groups.create(requestData)
+      const created = await adminAPI.groups.create(requestData)
+      await saveProfitControl(created.id) // Pikeway
       appStore.showSuccess(t('admin.groups.groupCreated'))
       resetEditorDraft()
       emit('close')
@@ -526,6 +546,7 @@ const handleSubmit = async () => {
       t,
     )
     await adminAPI.groups.update(props.group!.id, payload)
+    await saveProfitControl(props.group!.id) // Pikeway
     appStore.showSuccess(t('admin.groups.groupUpdated'))
     resetEditorDraft()
     emit('close')

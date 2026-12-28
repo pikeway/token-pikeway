@@ -64,8 +64,8 @@ func provideGatewayRouteMiddleware(
 		ClientRequestID:       middleware.ClientRequestID(),
 		OpsErrorLogger:        pikewayHooks.conversationMiddleware(gatewayhttp.OpsErrorLoggerMiddleware(opsService, queue, provideOpsObservationAccess())), // Pikeway
 		EndpointNormalization: gatewayhttp.InboundEndpointMiddleware(),
-		RequireGroupAnthropic: pikewayHooks.antigravityGate(provideGroupAssignmentGuard(gatewayhttp.AnthropicErrorWriter)), // Pikeway
-		RequireGroupGoogle:    pikewayHooks.antigravityGate(provideGroupAssignmentGuard(gatewayhttp.GoogleErrorWriter)),    // Pikeway
+		RequireGroupAnthropic: pikewayHooks.groupChecks(provideGroupAssignmentGuard(gatewayhttp.AnthropicErrorWriter)), // Pikeway
+		RequireGroupGoogle:    pikewayHooks.groupChecks(provideGroupAssignmentGuard(gatewayhttp.GoogleErrorWriter)),    // Pikeway
 		ForceAntigravity:      keyhttp.ForcePlatform(capability.PlatformAntigravity),
 		ForcedPlatform:        keyhttp.GetForcePlatformFromContext,
 		Access: func(c *gin.Context) gatewayhttp.RouteAccess {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/modeldisplay"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
@@ -33,6 +34,11 @@ import (
 // list filter displayed alternatives using the effective key; the catalogue
 // argument is currently unused.
 func WriteGroupSelectionBusinessError(c *gin.Context, err error, streamStarted bool, readAccess func(*gin.Context) (*apikey.APIKey, bool), catalogue modeldisplay.Catalog, writeError func(int, string, string, bool)) bool {
+	if requeststate.IsProfitLimit(err) { // Pikeway
+		MarkOpsRoutingCapacityLimited(c)
+		writeError(http.StatusServiceUnavailable, "api_error", requeststate.ProfitLimitMessage, streamStarted)
+		return true
+	}
 	if errors.Is(err, routing.ErrClaudeCodeOnly) {
 		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalFeatureGate)
 		writeError(http.StatusForbidden, "permission_error", routing.ErrClaudeCodeOnly.Error(), streamStarted)

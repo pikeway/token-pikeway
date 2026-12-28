@@ -50,7 +50,7 @@ var gatewayExecutionProviders = wire.NewSet(
 	provideDeepSeekToolsExecutor,
 	provideOpenAIImages,
 	provideGatewayBillingRates,
-	provideCreativeExecutor,
+	providePikewayCreativeExecutor, // Pikeway: wraps provideCreativeExecutor
 	provideImageDependencies,
 	provideGeminiToolCalls,
 	provideGeminiForward,

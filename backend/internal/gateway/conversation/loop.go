@@ -7,6 +7,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
@@ -103,6 +104,11 @@ func Run(options Options, p Ports) (result execution.ExecutionResult, err error)
 		}
 		if !p.Acquire() {
 			return result, ErrExecutionRejected
+		}
+		if !requeststate.ProfitStillAllows(p.Context(), selected.Provider.ID) { // Pikeway: refused for the rest of the request
+			p.Release()
+			state.Exclude(selected.Provider.ID)
+			continue
 		}
 		// Capacity and queue waits may consume the remaining provider window.
 		if !state.CanDispatch(p.Context(), selected.Provider.ID) {
