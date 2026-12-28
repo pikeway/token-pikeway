@@ -202,7 +202,7 @@ export const userRoutes: RouteRecordRaw[] = [
       requiresAdmin: false,
       allowedInBackendMode: true,
       title: 'Payment Result',
-      titleKey: 'payment.result.success',
+      titleKey: 'payment.result.title',
       requiresPayment: false,
     },
   },

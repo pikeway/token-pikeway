@@ -12,6 +12,7 @@ const verifyOrder = vi.hoisted(() => vi.fn())
 const verifyOrderPublic = vi.hoisted(() => vi.fn())
 const resolveOrderPublicByResumeToken = vi.hoisted(() => vi.fn())
 const refreshUser = vi.hoisted(() => vi.fn())
+const fetchActiveSubscriptions = vi.hoisted(() => vi.fn())
 
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
@@ -41,7 +42,12 @@ vi.mock('@/stores/payment', () => ({
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({
     refreshUser,
+    isAuthenticated: true,
   }),
+}))
+
+vi.mock('@/stores/subscriptions', () => ({
+  useSubscriptionStore: () => ({ fetchActiveSubscriptions }),
 }))
 
 vi.mock('@/api/payment', () => ({
@@ -158,6 +164,7 @@ describe('PaymentResultView', () => {
     resolveOrderPublicByResumeToken.mockReset()
     refreshUser.mockReset()
     refreshUser.mockResolvedValue({})
+    fetchActiveSubscriptions.mockReset().mockResolvedValue([])
     window.localStorage.clear()
   })
 
@@ -717,5 +724,52 @@ describe('PaymentResultView', () => {
 
     expect(wrapper.text()).toContain('payment.methods.alipay')
     expect(wrapper.text()).not.toContain('payment.methods.alipay_direct')
+  })
+
+  // A paid order is not credited yet. The page keeps checking until fulfillment completes
+  // and then refreshes what the purchase changed.
+  it.each([
+    ['balance', 'PAID', refreshUser, fetchActiveSubscriptions],
+    ['subscription', 'RECHARGING', fetchActiveSubscriptions, refreshUser],
+  ] as const)(
+    'follows a paid %s order through fulfillment',
+    async (orderType, status, used, idle) => {
+      vi.useFakeTimers()
+      routeState.query = { resume_token: 'resume-paid' }
+      resolveOrderPublicByResumeToken
+        .mockResolvedValueOnce({ data: { ...orderFactory(status), order_type: orderType } })
+        .mockResolvedValueOnce({ data: { ...orderFactory('COMPLETED'), order_type: orderType } })
+      const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+      await flushPromises()
+      expect(used).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(used).toHaveBeenCalledTimes(1)
+      expect(idle).not.toHaveBeenCalled()
+      wrapper.unmount()
+    },
+  )
+
+  // Another tab started a newer checkout while this page was open. Finishing the older
+  // order must not remove the newer recovery data.
+  it('keeps the recovery snapshot of a newer checkout', async () => {
+    vi.useFakeTimers()
+    routeState.query = { resume_token: 'resume-old' }
+    window.localStorage.setItem(
+      PAYMENT_RECOVERY_STORAGE_KEY,
+      JSON.stringify(recoverySnapshotFactory('resume-old')),
+    )
+    resolveOrderPublicByResumeToken
+      .mockResolvedValueOnce({ data: orderFactory('PENDING') })
+      .mockResolvedValueOnce({ data: orderFactory('COMPLETED') })
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    const newer = JSON.stringify({ ...recoverySnapshotFactory('resume-new'), orderId: 43 })
+    window.localStorage.setItem(PAYMENT_RECOVERY_STORAGE_KEY, newer)
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(wrapper.text()).toContain('payment.result.success')
+    expect(window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY)).toBe(newer)
+    wrapper.unmount()
   })
 })

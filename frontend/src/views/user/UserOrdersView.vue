@@ -8,7 +8,7 @@
             v-model="currentFilter"
             :options="statusFilters"
             class="w-36"
-            @change="fetchOrders"
+            @change="handlePageChange(1)"
           />
           <div class="flex flex-1 items-center justify-end gap-2">
             <button

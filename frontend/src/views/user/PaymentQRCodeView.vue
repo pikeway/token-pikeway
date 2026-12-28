@@ -239,8 +239,10 @@ function startCountdown(seconds: number) {
     expired.value = true
     return
   }
+  // Background tabs throttle intervals, so each tick reads the remaining time from the clock.
+  const deadline = Date.now() + remainingSeconds.value * 1000
   countdownTimer = setInterval(() => {
-    remainingSeconds.value--
+    remainingSeconds.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
     if (remainingSeconds.value <= 0) {
       expired.value = true
       cleanup()
