@@ -405,3 +405,17 @@ func TestReadPassthroughStreamingBareErrorClearedByCompleted(t *testing.T) {
 	require.NotContains(t, emitted.String(), `"transient warning"`)
 	require.NotContains(t, emitted.String(), `response.failed`)
 }
+
+// TestPassthroughReadsUnlabeledSSEForOAuth covers ChatGPT sign-in answers that
+// stream events without a Content-Type.
+func TestPassthroughReadsUnlabeledSSEForOAuth(t *testing.T) {
+	for _, oauth := range []bool{false, true} {
+		var calls []string
+		options := passthroughTestOptions(&calls)
+		options.NonStream.OAuthProvider = oauth
+		_, sink, err := readPassthroughFixture(passthroughFixtureBody(passthroughToolFixture(), true), false, options, &calls)
+		require.NoError(t, err)
+		require.Len(t, sink.bodies, 1)
+		require.Equal(t, oauth, gjson.ValidBytes(sink.bodies[0]))
+	}
+}

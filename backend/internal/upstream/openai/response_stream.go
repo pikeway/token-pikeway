@@ -155,7 +155,7 @@ type StreamOptions struct {
 	// RecordError retains upstream failure evidence before a matched error rule
 	// writes its client JSON, keeping monitoring separate from customized
 	// presentation.
-	RecordError func(string, StreamFailure)
+	RecordError func(id string, f StreamFailure, outputStarted bool)
 	// CompactFallback can classify an error for configured Compact recovery before
 	// client output; a nonnil result ends this reader's attempt immediately.
 	CompactFallback func([]byte, string) error
@@ -498,12 +498,14 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 		eventStartsFirstFlush = false
 		eventShouldFlush = false
 	}
-	sendErrorEvent := func(reason string) {
+	sendErrorEvent := func(code, message string) {
 		if errorEventSent || clientDisconnected {
 			return
 		}
 		errorEventSent = true
-		payload := `{"type":"error","sequence_number":0,"error":{"type":"upstream_error","message":` + strconv.Quote(reason) + `,"code":` + strconv.Quote(reason) + `}}`
+		// Responses error events carry code, message and param at the top level.
+		// Strict clients lose the reason in a nested Chat-style error object.
+		payload := `{"type":"error","sequence_number":0,"code":` + strconv.Quote(code) + `,"message":` + strconv.Quote(message) + `,"param":null}`
 		if err := flushBuffered(); err != nil {
 			clientDisconnected = true
 			return
@@ -511,7 +513,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 		// Pending upstream bytes have been delivered before this local failure.
 		// Keep its write outside upstream buffering so the error cannot establish
 		// an upstream delivery timestamp or become mixed with genuine response data.
-		if _, err := options.WriteLocalStreamError([]byte("data: " + payload + "\n\n")); err != nil {
+		if _, err := options.WriteLocalStreamError([]byte("event: error\ndata: " + payload + "\n\n")); err != nil {
 			clientDisconnected = true
 			return
 		}
@@ -663,7 +665,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 		}
 		if errors.Is(scanErr, bufio.ErrTooLong) {
 			options.Logf("SSE line too long: provider=%d max_size=%d error=%v", options.ProviderID, maxLineSize, scanErr)
-			sendErrorEvent("response_too_large")
+			sendErrorEvent("response_too_large", "Upstream response exceeded the size limit")
 			return resultWithUsage(), scanErr, true
 		}
 		if !options.ClientOutputStarted(clientOutputStarted) && !eventShouldFlush {
@@ -681,7 +683,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 			return resultWithUsage(), fmt.Errorf("stream usage incomplete after disconnect: %w", scanErr), true
 		}
 		options.RecordDisconnect(scanErr, upstreamRequestID)
-		sendErrorEvent("stream_read_error")
+		sendErrorEvent(ClassifyUpstreamStreamReadError(scanErr))
 		return resultWithUsage(), fmt.Errorf("stream read error: %w", scanErr), true
 	}
 	processOutputLine := func(line string, queueDrained bool) {
@@ -1112,7 +1114,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 				options.MarkSafeFailover(idleErr)
 				return resultWithUsage(), idleErr
 			}
-			sendErrorEvent("stream_timeout")
+			sendErrorEvent("stream_timeout", "Upstream response stream timed out")
 			return resultWithUsage(), fmt.Errorf("stream data interval timeout")
 
 		case <-firstOutputCh:
@@ -1176,7 +1178,7 @@ func (options StreamOptions) resolveHeldFailure(lifecycle *responseStreamLifecyc
 // recordTerminalFailure binds the original event before deciding whether an
 // uncommitted stream can return an HTTP rejection instead of a failed frame.
 func (options StreamOptions) recordTerminalFailure(id string, f StreamFailure, started bool) error {
-	options.RecordError(id, f)
+	options.RecordError(id, f, started)
 	if !started {
 		if status, kind, message, ok := options.ErrorRule(f); ok {
 			options.WriteRejection(status, kind, message)

@@ -78,7 +78,11 @@ func ProjectOpenAIFailoverError(err *failover.UpstreamFailoverError) *OpenAIFail
 		f.Default = errorpolicy.Response{Status: errorpolicy.Classify(f.Status, 0, 502).Status, Type: "invalid_request_error", Message: f.UpstreamMessage}
 	default:
 		f.Protected = false
-		f.Headers = err.ResponseHeaders
+		// An overloaded upstream can ask for minutes of delay. Clients retry
+		// sooner on their own, and another provider may be free by then.
+		if !openai.IsOpenAIRequestScopedCapacityShed("", err.ResponseBody) {
+			f.Headers = err.ResponseHeaders
+		}
 		f.Body = err.ResponseBody
 		f.UpstreamMessage = logredact.RedactText(logredact.SanitizeUpstreamQueries(upstream.ExtractErrorMessage(f.Body)))
 		// Qoder transport failures follow the gateway server-error policy.

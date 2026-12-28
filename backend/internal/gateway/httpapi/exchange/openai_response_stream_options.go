@@ -62,7 +62,12 @@ func (p *OpenAIResponseOutput) StreamOptions(ctx context.Context, c *gin.Context
 	options.GrokIdlePolicy = provider != nil && provider.Record.Platform == capability.PlatformGrok
 	options.Observe = observer.ObserveOpenAI
 	options.WriteLocalStreamError = func(frame []byte) (int, error) {
-		return c.Writer.Write(frame)
+		n, err := c.Writer.Write(frame)
+		if err == nil {
+			// The handler must not append its generic failure to this error event.
+			gatewayhttp.MarkResponseCommitted(c)
+		}
+		return n, err
 	}
 	options.IsCommitted = func() bool { return gatewayhttp.IsResponseCommitted(c) }
 	options.MarkSafeFailover = func(err error) {
@@ -169,8 +174,14 @@ func (p *OpenAIResponseOutput) sharedStreamOptions(ctx context.Context, c *gin.C
 		FailoverWithModel: func(id string, f openai.StreamFailure, model string, headers http.Header) error {
 			return p.recoverStreamFailure(c, provider, passthrough, id, f, model, headers)
 		},
-		RecordError: func(id string, f openai.StreamFailure) {
-			p.RecordStreamError(c, provider, passthrough, id, "http_error", f)
+		RecordError: func(id string, f openai.StreamFailure, outputStarted bool) {
+			kind := "http_error"
+			if outputStarted {
+				// The stream can no longer be replayed. Keep these failures apart
+				// from the ones that ended before output.
+				kind = "stream_failed_after_output"
+			}
+			p.RecordStreamError(c, provider, passthrough, id, kind, f)
 		},
 		CompactFallback: func(body []byte, message string) error { return NewOpenAICompactFailure(c, body, message) },
 		ProjectFailure:  streamFailureProjection(c, provider),

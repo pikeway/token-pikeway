@@ -159,3 +159,16 @@ func TestOpenAIFirstOutputStageUnlinkFailurePermanentlyFallsBackToMemoryAndRetri
 	require.ErrorIs(t, err, os.ErrNotExist)
 	require.NoError(t, stage.Close())
 }
+
+func TestFirstOutputStageSurvivesMissingTempDir(t *testing.T) {
+	stage := NewDefaultOpenAIFirstOutputStage()
+	stage.memoryOnly = false
+	stage.createTemp = func() (*os.File, error) { return nil, errors.New("disk full") }
+	payload := bytes.Repeat([]byte("m"), 68*1024)
+	_, err := stage.Write(payload)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, stage.CommitTo(&out))
+	require.Equal(t, payload, out.Bytes())
+	require.NoError(t, stage.Close())
+}

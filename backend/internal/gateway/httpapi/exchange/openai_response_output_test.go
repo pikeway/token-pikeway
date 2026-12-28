@@ -2931,9 +2931,9 @@ func TestOpenAIStreamingTooLong(t *testing.T) {
 	if !errors.Is(err, bufio.ErrTooLong) {
 		t.Fatalf("expected ErrTooLong, got %v", err)
 	}
-	if !strings.Contains(rec.Body.String(), "\"type\":\"error\"") || !strings.Contains(rec.Body.String(), "response_too_large") {
-		t.Fatalf("expected OpenAI-compatible error SSE event, got %q", rec.Body.String())
-	}
+	want := "event: error\ndata: {\"type\":\"error\",\"sequence_number\":0,\"code\":\"response_too_large\",\"message\":\"Upstream response exceeded the size limit\",\"param\":null}\n\n"
+	require.Equal(t, want, rec.Body.String())
+	require.True(t, gatewayhttp.IsResponseCommitted(c))
 }
 
 // TestOpenAINonStreamingContentTypePassThrough disables response-header

@@ -669,3 +669,38 @@ func TestReadRawChatStreamingRestoresModel(t *testing.T) {
 	require.Contains(t, sink.buf.String(), `"model":"client"`)
 	require.NotContains(t, sink.buf.String(), "served")
 }
+
+// flushSignalSink reports each client flush.
+type flushSignalSink struct {
+	convertedTestSink
+	flushed chan struct{}
+}
+
+func (s *flushSignalSink) Emit(ev upstream.OutputEvent) error {
+	if ev.Flush {
+		s.flushed <- struct{}{}
+	}
+	return s.convertedTestSink.Emit(ev)
+}
+
+// TestReadRawChatStreamingFlushesOncePerRead sends 50 frames in one upstream
+// write. The upstream then stays silent until the client has seen them, and one
+// flush must cover all 50.
+func TestReadRawChatStreamingFlushesOncePerRead(t *testing.T) {
+	frame := "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\n"
+	sink := &flushSignalSink{flushed: make(chan struct{}, 100)}
+	reader, writer := io.Pipe()
+	batchFlushes := make(chan int, 1)
+	go func() {
+		_, _ = io.WriteString(writer, strings.Repeat(frame, 50))
+		<-sink.flushed
+		batchFlushes <- 1 + len(sink.flushed)
+		_, _ = io.WriteString(writer, "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		_ = writer.Close()
+	}()
+	response := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: reader}
+	_, err := ReadRawChatStreaming(upstream.NewDeferredOutputContext(sink), response, rawChatTestOptions(), "m", "m", nil, time.Now(), 0)
+	require.NoError(t, err)
+	require.Equal(t, 1, <-batchFlushes)
+	require.Contains(t, sink.buf.String(), "[DONE]")
+}
