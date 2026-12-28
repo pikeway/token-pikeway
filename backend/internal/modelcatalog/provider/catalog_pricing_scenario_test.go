@@ -955,13 +955,17 @@ func TestModelRulesReturnIndependentValues(t *testing.T) {
 // version remain unavailable.
 func TestJevOfflineCatalogPricesKeepProviderIdentity(t *testing.T) {
 	service := newOfflinePricingFixture(t)
-	for _, model := range []string{"jev-latest", "jev-preview", "jev-1.13.0", "jev-1.14.0"} {
+	for _, model := range []string{"jev-latest", "jev-preview", "jev-1.13.0", "jev-1.14.0", "jev-1.16.0"} {
 		p := service.GetModelPricing(model)
 		require.NotNil(t, p, model)
 		require.InDelta(t, 4.2e-8, p.InputCostPerToken, 1e-15)
 		require.Zero(t, p.OutputCostPerToken)
 		require.Zero(t, p.CacheReadInputTokenCost)
-		require.Equal(t, "models.dev", p.Source)
+		source := "models.dev"
+		if model == "jev-1.16.0" {
+			source = "local_supplement" // Newer than the bundled catalog.
+		}
+		require.Equal(t, source, p.Source)
 		attributes := service.ModelAttributes(model)
 		require.NotNil(t, attributes.InputModalities)
 		require.NotNil(t, attributes.OutputModalities)

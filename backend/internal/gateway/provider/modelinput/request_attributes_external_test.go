@@ -2556,3 +2556,26 @@ func TestConversionDialectGoogleSearch(t *testing.T) {
 		require.True(t, got.Tools.Has(ir.ToolSupportHostedWebSearch))
 	}
 }
+
+// TestDeepSeekChatTemperatureStaysInRange moves only out-of-range numbers.
+func TestDeepSeekChatTemperatureStaysInRange(t *testing.T) {
+	resolved := testkit.OfflineView().Resolve(modelrules.Target{Platform: "deepseek", Model: "deepseek-v4.1-flash", ClientProtocol: "openai_chat_completions", UpstreamProtocol: "openai_chat_completions"}, modelcatalog.Attributes{})
+	for value, want := range map[string]string{"2": "1.99", "-0.1": "0", "1.99": "1.99", "0.7": "0.7", `"2"`: `"2"`} {
+		body, err := modelinput.ApplyModelAttributeParameters([]byte(`{"temperature":`+value+`}`), resolved)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"temperature":`+want+`}`, string(body))
+	}
+}
+
+// TestKimiK31DropsNoneEffort offers the K3.1 levels and removes none, which
+// upstream rejects, while other efforts reach it.
+func TestKimiK31DropsNoneEffort(t *testing.T) {
+	resolved := testkit.OfflineView().Resolve(modelrules.Target{Platform: "kimi", Model: "k3.1-pro", ClientProtocol: "openai_responses", UpstreamProtocol: "openai_responses"}, modelcatalog.Attributes{})
+	require.Equal(t, []string{"low", "high", "max"}, resolved.Attributes.Efforts())
+	require.Equal(t, "high", resolved.Attributes.DefaultEffort())
+	for effort, kept := range map[string]bool{"none": false, "max": true} {
+		body, err := modelinput.ApplyModelAttributeParameters([]byte(`{"reasoning":{"effort":"`+effort+`"}}`), resolved)
+		require.NoError(t, err)
+		require.Equal(t, kept, gjson.GetBytes(body, "reasoning.effort").Exists())
+	}
+}

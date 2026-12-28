@@ -48,6 +48,13 @@ func (r *Resolution) applyPlatform(entry modelcatalog.Entry, hasReference bool) 
 	patch := modelcatalog.Attributes{}
 	conditions := modelcatalog.ParameterConditions{}
 	r.applyModelEncoding(author, model, hasReference, &patch, conditions)
+	if IsKimiK31(model) && r.Attributes.ReasoningOptions == nil {
+		// K3.1 always thinks, so clients must not offer or send none for it.
+		patch.ReasoningOptions = &[]modelcatalog.ReasoningOption{{Type: "effort", Values: []*string{new("low"), new("high"), new("max")}}}
+		if r.Attributes.DefaultReasoningEffort == nil {
+			patch.DefaultReasoningEffort = new("high")
+		}
+	}
 	switch t.servicePlatform() {
 	case "openai":
 		r.applyOpenAIAccess(model, &patch)
@@ -59,7 +66,7 @@ func (r *Resolution) applyPlatform(entry modelcatalog.Entry, hasReference bool) 
 		r.Rules.SignatureMode = "passback"
 	case "zhipu":
 		r.Rules.SignatureMode = "passback"
-		if model == "glm-5.3" {
+		if HasLowEffortGLM(model) {
 			r.Rules.ThinkingMode = "glm53"
 		}
 	case "deepseek":
@@ -104,6 +111,21 @@ func (r *Resolution) applyPlatform(entry modelcatalog.Entry, hasReference bool) 
 			}
 		}
 	}
+}
+
+// IsKimiK31 reports whether a model name, optionally qualified by its provider,
+// is one of the official K3.1 Pro names. Other k3.1 names stay unrecognized.
+func IsKimiK31(model string) bool {
+	model = normalize(model)
+	model = model[strings.LastIndexByte(model, '/')+1:]
+	return model == "k3.1-pro" || model == "k3.1-pro-highspeed"
+}
+
+// HasLowEffortGLM reports whether a normalized GLM name belongs to the
+// versions that always think and accept low, high, and max effort. Older
+// versions only know high and max.
+func HasLowEffortGLM(model string) bool {
+	return model == "glm-5.3" || model == "glm-5.4" || strings.HasPrefix(model, "glm-5.3-") || strings.HasPrefix(model, "glm-5.4-")
 }
 
 // applyAdapter restricts resolved attributes to the selected converter's

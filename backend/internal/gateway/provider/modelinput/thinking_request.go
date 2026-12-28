@@ -75,7 +75,7 @@ func NormalizeChineseLLMThinkingWithResolution(body []byte, res *modelrules.Reso
 
 // thinkingRequestOptions selects replay and family flags from the first
 // optional mapped model. With no model it enables initial and retry filters;
-// passback identity, native DeepSeek effort, GLM family, and exact GLM 5.3 are
+// passback identity, native DeepSeek effort, GLM family, and GLM 5.3/5.4 are
 // resolved independently.
 func thinkingRequestOptions(models ...string) requeststate.ThinkingRequestOptions {
 	return thinkingRequestOptionsForResolution(nil, models...)
@@ -97,6 +97,6 @@ func thinkingRequestOptionsForResolution(res *modelrules.Resolution, models ...s
 	options.ThinkingByDefault = modelrules.ClaudeThinksByDefault(normalized)
 	options.NativeReasoningEffort = strings.HasPrefix(normalized, "deepseek-")
 	options.GLM = strings.HasPrefix(normalized, "glm-") || (res != nil && res.Rules.ThinkingMode == "glm53")
-	options.GLM53 = normalized == "glm-5.3" || (res != nil && res.Rules.ThinkingMode == "glm53")
+	options.GLM53 = modelrules.HasLowEffortGLM(normalized) || (res != nil && res.Rules.ThinkingMode == "glm53")
 	return options
 }

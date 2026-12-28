@@ -45,7 +45,7 @@
 
 - Token 记录与价卡：分别记录 `usage.input_tokens` 与 `usage.output_tokens`。TypeSafe 官方输出零价由价卡配置，输出 token 仍写入使用记录；计费模型来源、用户倍率、订阅与提供商成本沿用现有规则。
 - 无效用量容错：成功响应的用量缺失、为负、类型错误或超出整数范围时，答案照常交付；网关记录 `systemone.usage_invalid` 告警与关联请求的 `usage_unknown` 尝试，跳过资金结算与正常账单，并结束本次尝试。合法零用量按正常响应处理。
-- 目录与补充定价：models.dev v2 离线快照保留 Jev 原厂属性与报价；`model_supplements.json` 补充 `jev-latest`、`jev-preview`、`jev-1.13.0`、`jev-1.14.0` 的直连价、缺失属性与核验来源（目录明确值优先；渠道价可按完整 ID 配置，显式 `0` 有效）。
+- 目录与补充定价：models.dev v2 离线快照保留 Jev 原厂属性与报价；`model_supplements.json` 补充 `jev-latest`、`jev-preview`、`jev-1.13.0`、`jev-1.14.0`、`jev-1.16.0` 的直连价、缺失属性与核验来源（目录明确值优先；渠道价可按完整 ID 配置，显式 `0` 有效）。
 - 模态声明：输入模态为文本与图片，输出在模态分类中标为 `text` 并声明 `structured_output`。
 
 ## 管理、测试与品牌展示

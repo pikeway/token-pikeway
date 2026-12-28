@@ -2,12 +2,14 @@ package provider
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/provider/qodermodel"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // model_attributes.go builds model catalogue targets from provider identity and
@@ -83,7 +85,7 @@ func (r *Record) ModelAttributeRoute(model, clientProtocol, upstreamProtocol str
 		chat = ResolveUpstreamTextProtocol(r.Extra, openai.TextProtocolResponses) == openai.TextProtocolChatCompletions
 	}
 	if r.Platform == "openai" && r.Type == "apikey" && chat {
-		target.Ollama = egress.IsOllamaCloudBaseURL(target.BaseURL)
+		target.Ollama = egress.IsOllamaCloudUpstream(target.BaseURL)
 		// Saved usage markers can identify an Ollama route whose configured address
 		// is a relay. Their presence counts even when the marker value is empty,
 		// matching the provider metadata used by its execution rules.
@@ -92,11 +94,16 @@ func (r *Record) ModelAttributeRoute(model, clientProtocol, upstreamProtocol str
 				target.Ollama = true
 			}
 		}
-		if target.Ollama {
-			value, present := r.Extra[modelrules.OllamaOutputCapExtraKey]
-			limit := int(modelrules.OllamaOutputCap(value, present))
-			target.OllamaOutputCap = &limit
-		}
+	} else if r.Type == capability.ProviderTypeAPIKey && strings.Contains(strings.ToLower(model), "deepseek") {
+		// Ollama Cloud also rejects larger limits for DeepSeek models on its
+		// Responses and Messages endpoints, whatever platform holds the key.
+		endpoint := ProtocolTarget{Record: r, Protocol: protocol.ProtocolID(upstreamProtocol)}
+		target.Ollama = egress.IsOllamaCloudUpstream(endpoint.BaseURL())
+	}
+	if target.Ollama {
+		value, present := r.Extra[modelrules.OllamaOutputCapExtraKey]
+		limit := int(modelrules.OllamaOutputCap(value, present))
+		target.OllamaOutputCap = &limit
 	}
 	return target.WithServiceIdentity()
 }

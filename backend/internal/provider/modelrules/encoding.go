@@ -83,11 +83,11 @@ func (r *Resolution) applyMessagesEncoding(author, model string, conditions mode
 	if signature != "" {
 		r.Rules.SignatureMode = signature
 	}
-	// MiniMax Messages uses adaptive thinking and GLM 5.3 uses glm53 thinking
+	// MiniMax Messages uses adaptive thinking and GLM 5.3 and 5.4 use glm53 thinking
 	// even when served or referenced through non-native relay aliases.
 	if strings.HasPrefix(model, "minimax-m") {
 		r.Rules.ThinkingMode = "adaptive"
-	} else if model == "glm-5.3" {
+	} else if HasLowEffortGLM(model) {
 		r.Rules.ThinkingMode = "glm53"
 	}
 }
@@ -142,7 +142,7 @@ func (t Target) encodingIdentity(canonicalAuthor string, hasReference bool) (str
 func thinkingSignatureMode(model string) string {
 	canonicalClaude := canonicalClaudeModelName(model)
 	switch {
-	case strings.HasPrefix(model, "deepseek-"), strings.HasPrefix(model, "kimi-"), strings.HasPrefix(model, "moonshot-"), strings.HasPrefix(model, "glm-"), model == "k3", model == "k3-256k", strings.HasPrefix(model, "minimax-m"):
+	case strings.HasPrefix(model, "deepseek-"), strings.HasPrefix(model, "kimi-"), strings.HasPrefix(model, "moonshot-"), strings.HasPrefix(model, "glm-"), model == "k3", model == "k3-256k", IsKimiK31(model), strings.HasPrefix(model, "minimax-m"):
 		return "passback"
 	case strings.Contains(model, "-thinking") && (strings.HasPrefix(model, "qwen-") || strings.HasPrefix(model, "qwen2-") || strings.HasPrefix(model, "qwen3-") || strings.HasPrefix(model, "qwen4-")):
 		return "passback"

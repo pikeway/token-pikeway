@@ -160,7 +160,8 @@ func resolveEligibleAnthropicCacheTTLAction(ctx context.Context) string {
 //
 // Breakpoints are applied before EnforceCacheControlLimit so combined block
 // and top-level markers stay within Anthropic's four-slot cap, followed by TTL
-// normalization where 1h writes "ttl":"1h" and 5m strips explicit ttl fields
+// normalization where 1h writes "ttl":"1h" (except on Claude Code compaction
+// requests, which use 5m) and 5m strips explicit ttl fields
 // for universal five-minute compatibility across Anthropic, Bedrock, Vertex,
 // and compatible relays.
 // @project-doc docs/interfaces/anthropic_upstream.md#claude_cache_ttl_policy
@@ -182,6 +183,12 @@ func ApplyAnthropicCachePolicy(
 
 	settings := GroupAnthropicSettings(ctx)
 	ttlAction := resolveEligibleAnthropicCacheTTLAction(ctx)
+	// The summary replaces the conversation, so nothing reads the tokens a
+	// compaction adds to the cache again. Writing them at 5m is cheaper and
+	// still reads the prefix that the main thread cached at 1h.
+	if ttlAction == routing.GroupAnthropicCacheTTLPolicy1h && anthropic.IsClaudeCodeCompaction(body) {
+		ttlAction = routing.GroupAnthropicCacheTTLPolicy5m
+	}
 	applyBreakpoints := shouldApplyAnthropicCacheBreakpoints(settings.CacheBreakpointPolicy, body, opts)
 
 	if applyBreakpoints {

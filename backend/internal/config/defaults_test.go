@@ -30,6 +30,7 @@ func TestLoadDefaultSecurityToggles(t *testing.T) {
 	// Default upstream hosts include the Chinese suppliers' official endpoints.
 	for _, host := range []string{
 		"api.kimi.com",
+		"api.kimi.ai",
 		"api.moonshot.ai",
 		"api.moonshot.cn",
 		"open.bigmodel.cn",

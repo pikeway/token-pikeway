@@ -52,7 +52,10 @@ type ExecutionRules struct {
 	// OutputParameter, ToolSearch, and Verbosity retain nil
 	// when no control rule is declared. Populated booleans distinguish declared
 	// support from a declared restriction in the serialized execution metadata.
-	ClampOutput     bool     `json:"clamp_output,omitempty"`     // clamp supplied output token parameters
+	ClampOutput bool `json:"clamp_output,omitempty"` // clamp supplied output token parameters
+	// MaxTemperature is the highest temperature the route accepts; zero means no
+	// limit. Values outside zero to this limit are moved to the nearest bound.
+	MaxTemperature  float64  `json:"max_temperature,omitempty"`
 	OutputParameter *bool    `json:"output_parameter,omitempty"` // output token parameter support
 	CacheTTL        []string `json:"cache_ttl,omitempty"`        // registered cache duration labels
 	ToolSearch      *bool    `json:"tool_search,omitempty"`      // tool search control support

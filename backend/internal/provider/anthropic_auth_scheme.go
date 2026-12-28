@@ -3,6 +3,8 @@ package provider
 import (
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/egress"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
@@ -23,11 +25,16 @@ const (
 
 // GetAnthropicAPIKeyAuthScheme selects the Messages authentication scheme for
 // Anthropic or Kimi, Zhipu, and DeepSeek API-key records. A trimmed
-// authorization_bearer value selects bearer authentication; nil records, other
+// authorization_bearer value or an Ollama Cloud address selects bearer
+// authentication; nil records, other
 // providers, and unrecognized values select the x-api-key scheme.
 func (r *Record) GetAnthropicAPIKeyAuthScheme() string {
 	if r == nil || r.Type != capability.ProviderTypeAPIKey {
 		return AnthropicAPIKeyAuthSchemeXAPIKey
+	}
+	// Ollama Cloud only accepts a bearer header on its Messages endpoint.
+	if egress.IsOllamaCloudUpstream((ProtocolTarget{Record: r, Protocol: protocol.ProtocolAnthropicMessages}).BaseURL()) {
+		return AnthropicAPIKeyAuthSchemeAuthorizationBearer
 	}
 	if !r.rules().messagesAuthOverride {
 		return AnthropicAPIKeyAuthSchemeXAPIKey

@@ -10,9 +10,9 @@ import (
 // when their integer interpretation exceeds a positive cap, leaving missing
 // fields available for the upstream's own default.
 
-// ClampMaxTokens lowers numeric max_tokens and max_completion_tokens fields
-// whose gjson integer interpretation exceeds cap, and reports whether either
-// field changed. Nonpositive caps, invalid JSON, and update errors return the
+// ClampMaxTokens lowers numeric max_tokens, max_completion_tokens, and
+// max_output_tokens fields whose gjson integer interpretation exceeds cap, and
+// reports whether any field changed. Nonpositive caps, invalid JSON, and update errors return the
 // supplied body with false; missing, nonnumeric, and integer-within-cap values
 // remain as supplied. For example, max_tokens=10.9 remains unchanged at cap=10
 // because its integer interpretation is ten.
@@ -22,13 +22,13 @@ func ClampMaxTokens(body []byte, cap int64) ([]byte, bool) {
 	}
 	clamped := false
 	out := body
-	for _, key := range []string{"max_tokens", "max_completion_tokens"} {
+	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
 		result := gjson.GetBytes(out, key)
 		if !result.Exists() || result.Type != gjson.Number || result.Int() <= cap {
 			continue
 		}
-		// Apply the cap to either supported output-limit spelling after
-		// the integer comparison, so both request representations share
+		// Apply the cap to each supported output-limit spelling after
+		// the integer comparison, so all request representations share
 		// the same configured threshold.
 		updated, err := sjson.SetBytes(out, key, cap)
 		if err != nil {

@@ -38,3 +38,9 @@ func IsOllamaCloudBaseURL(raw string) bool {
 	}
 	return parsed.Path == "" || parsed.Path == "/v1"
 }
+
+// IsOllamaCloudUpstream reports whether requests built from raw reach Ollama
+// Cloud. Request construction drops trailing slashes, so they count here.
+func IsOllamaCloudUpstream(raw string) bool {
+	return IsOllamaCloudBaseURL(strings.TrimRight(strings.TrimSpace(raw), "/"))
+}

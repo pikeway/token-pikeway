@@ -43,7 +43,7 @@ func kimiRules() platformRules {
 		usage: usageMonitoringRules{
 			enabled:       true,
 			fixedAdapter:  true,
-			officialHosts: []string{"api.moonshot.cn", "api.kimi.com"},
+			officialHosts: []string{"api.moonshot.cn", "api.kimi.com", "api.kimi.ai"},
 		},
 		countForbidden:           true,
 		temporaryBalanceCooldown: true,
