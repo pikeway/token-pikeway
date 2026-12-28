@@ -37,6 +37,9 @@ import (
 // decision; the probe cap separately bounds charged acquisition and
 // database-recheck attempts.
 const (
+	// RejectionModelUnsupported is the eligibility reason of a provider that does
+	// not serve the requested model.
+	RejectionModelUnsupported                   = "model_not_supported"
 	OpenAIProviderScheduleLayerPreviousResponse = "previous_response_id" // accepted previous-response hard affinity.
 	OpenAIProviderScheduleLayerGuardianParent   = "guardian_parent"      // accepted guardian-parent provider affinity.
 	OpenAIProviderScheduleLayerSessionSticky    = "session_hash"         // accepted hard session affinity.
@@ -74,6 +77,9 @@ type PlatformSelectionInput struct {
 	// later load-balance rebinding. Feedback escape and guardian-parent reuse set
 	// it for the selected request path.
 	PreserveStickyBinding bool // suppress session binding mutations
+	// unsupportedSticky is the bound provider when it only lacks this request's
+	// model. A replacement on the same platform then leaves the binding alone.
+	unsupportedSticky *FlowProvider
 	// RequirePrivacySet is strengthened by GroupRequiresPrivacy in Select before
 	// affinity and candidate filtering, so supplied false cannot bypass that
 	// resolved group requirement.
@@ -580,6 +586,42 @@ func (s *PlatformSelector) requestCompatible(ctx context.Context, a *FlowProvide
 	return ok
 }
 
+// findUnsupportedSticky returns the bound provider when the requested model is
+// the only reason it cannot serve this request, or nil.
+func (s *PlatformSelector) findUnsupportedSticky(ctx context.Context, req PlatformSelectionInput) *FlowProvider {
+	if req.StickyProviderID <= 0 {
+		return nil
+	}
+	if _, excluded := req.ExcludedIDs[req.StickyProviderID]; excluded {
+		return nil
+	}
+	provider, err := s.ports.GetSchedulable(ctx, req.StickyProviderID)
+	if err != nil || provider == nil {
+		return nil
+	}
+	if !s.ports.MatchesGroup(provider, req.GroupID) || s.ports.ClearSticky(provider, req.routingModel()) ||
+		req.Platform != "" && provider.Platform != strings.TrimSpace(req.Platform) ||
+		!s.ports.IsCompatible(provider) || !s.ports.IsSchedulable(provider) ||
+		!s.ports.TransportCompatible(provider, req.RequiredTransport) {
+		return nil
+	}
+	if _, reason := s.ports.RequestCompatible(ctx, provider, req); reason != RejectionModelUnsupported {
+		return nil
+	}
+	req.RequestedModel, req.RoutingModel = "", ""
+	if !s.requestCompatible(ctx, provider, req) {
+		return nil
+	}
+	return provider
+}
+
+// keepsUnsupportedSticky reports whether selecting a replacement leaves the
+// session bound to sticky. A session that moves to another platform's model
+// follows the replacement.
+func keepsUnsupportedSticky(sticky, selected *FlowProvider) bool {
+	return sticky != nil && selected != nil && sticky.Platform == selected.Platform
+}
+
 // canRecheck permits rechecking without charging when database recheck
 // dependencies are unavailable. With RecheckAvailable enabled, the caller's
 // nonnil budget decides admission through recordRecheck; this does not skip
@@ -779,6 +821,9 @@ func (s *PlatformSelector) Select(
 		}
 	}
 
+	if !req.PreserveStickyBinding && req.SessionHash != "" {
+		req.unsupportedSticky = s.findUnsupportedSticky(ctx, req)
+	}
 	selection, candidateCount, topK, loadSkew, err := s.SelectByLoadBalance(ctx, req)
 	decision.Layer = OpenAIProviderScheduleLayerLoadBalance
 	decision.CandidateCount = candidateCount
@@ -790,6 +835,9 @@ func (s *PlatformSelector) Select(
 	if selection != nil && selection.Provider != nil {
 		decision.SelectedProviderID = selection.Provider.ID
 		decision.SelectedProviderType = selection.Provider.Type
+		if keepsUnsupportedSticky(req.unsupportedSticky, selection.Provider) {
+			selection.PreserveStickyBinding = true
+		}
 		if !callerPreservedSticky &&
 			IsHealthStickyEscapeReason(escapedStickyReason) &&
 			escapedStickyProviderID > 0 &&

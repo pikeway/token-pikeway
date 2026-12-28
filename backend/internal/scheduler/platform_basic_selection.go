@@ -50,6 +50,7 @@ func (s *PlatformSelector) selectBasicOnlyRoutes(ctx context.Context, groupID *i
 		return provider, nil
 	}
 
+	unsupportedSticky := s.findUnsupportedBasicSticky(ctx, groupID, platform, sessionHash, routingModel, excludedIDs, stickyProviderID, requiredCapability)
 	providers, err := s.ports.ListCandidates(ctx, groupID, platform)
 	if err != nil {
 		return nil, fmt.Errorf("query providers failed: %w", err)
@@ -66,7 +67,7 @@ func (s *PlatformSelector) selectBasicOnlyRoutes(ctx context.Context, groupID *i
 		return nil, err
 	}
 
-	if sessionHash != "" {
+	if sessionHash != "" && !keepsUnsupportedSticky(unsupportedSticky, selected) {
 		// This ordinary auxiliary choice has already passed hydration. Binding
 		// failure leaves that provider available, and request callers may acquire
 		// its capacity afterward.
@@ -74,6 +75,31 @@ func (s *PlatformSelector) selectBasicOnlyRoutes(ctx context.Context, groupID *i
 	}
 
 	return hydrated, nil
+}
+
+// findUnsupportedBasicSticky returns the bound provider when the requested model
+// is the only reason basic selection cannot use it, or nil.
+func (s *PlatformSelector) findUnsupportedBasicSticky(ctx context.Context, groupID *int64, platform, sessionHash, routingModel string, excludedIDs map[int64]struct{}, stickyProviderID int64, requiredCapability provider.OpenAIEndpointCapability) *FlowProvider {
+	if sessionHash == "" || !s.ports.CacheAvailable {
+		return nil
+	}
+	if stickyProviderID <= 0 {
+		var err error
+		if stickyProviderID, err = s.ports.GetSticky(ctx, groupID, sessionHash); err != nil || stickyProviderID <= 0 {
+			return nil
+		}
+	}
+	if _, excluded := excludedIDs[stickyProviderID]; excluded {
+		return nil
+	}
+	sticky, err := s.ports.GetSchedulable(ctx, stickyProviderID)
+	if err != nil || sticky == nil || s.ports.ClearSticky(sticky, routingModel) || !s.ports.MatchesGroup(sticky, groupID) ||
+		s.ports.BasicFailureReason(ctx, sticky, platform, routingModel, false, requiredCapability) != RejectionModelUnsupported ||
+		s.ports.BasicFailureReason(ctx, sticky, platform, "", false, requiredCapability) != "" ||
+		!s.ports.PrivacyAllowed(ctx, groupID, sticky) || s.ports.RuntimeBlocked(sticky, "") {
+		return nil
+	}
+	return sticky
 }
 
 // tryBasicSticky returns current metadata for an eligible session binding, or
@@ -280,6 +306,22 @@ func (s *PlatformSelector) selectBasicRoutes(ctx context.Context, groupID *int64
 			stickyProviderID = providerID
 		}
 	}
+	unsupportedSticky := s.findUnsupportedBasicSticky(ctx, groupID, platform, sessionHash, routingModel, excludedIDs, stickyProviderID, requiredCapability)
+	// When current sticky capacity and its bounded queue cannot serve this
+	// request, remember spillover. A replacement then leaves the binding for
+	// subsequent requests, as does one chosen only for this request's model.
+	stickySpillover := false
+	keepsSticky := func(selected *FlowProvider) bool {
+		return stickySpillover || keepsUnsupportedSticky(unsupportedSticky, selected)
+	}
+	completeWait := func(selected *FlowProvider, plan *ProviderWaitPlan) (*FlowSelection, error) {
+		selection, err := s.ports.Complete(ctx, selected, false, nil, plan)
+		if selection != nil && keepsSticky(selected) {
+			selection.PreserveStickyBinding = true
+		}
+		return selection, err
+	}
+
 	// The auxiliary choice can already write stickiness. Try physical acquisition
 	// afterward; errors or denied capacity select a wait policy rather than
 	// undoing that earlier binding.
@@ -309,7 +351,7 @@ func (s *PlatformSelector) selectBasicRoutes(ctx context.Context, groupID *int64
 				})
 			}
 		}
-		return s.ports.Complete(ctx, provider, false, nil, &ProviderWaitPlan{
+		return completeWait(provider, &ProviderWaitPlan{
 			ProviderID:     provider.ID,
 			MaxConcurrency: provider.Concurrency,
 			Timeout:        cfg.FallbackWaitTimeout,
@@ -340,10 +382,6 @@ func (s *PlatformSelector) selectBasicRoutes(ctx context.Context, groupID *int64
 		return excluded
 	}
 
-	// When current sticky capacity and its bounded queue cannot serve this
-	// request, remember spillover. Later successful ordinary acquisition skips
-	// SetSticky so subsequent requests can reuse the existing binding.
-	stickySpillover := false
 	if sessionHash != "" {
 		providerID := stickyProviderID
 		if providerID > 0 && !isExcluded(providerID) {
@@ -540,7 +578,7 @@ func (s *PlatformSelector) selectBasicRoutes(ctx context.Context, groupID *int64
 				if selectErr != nil {
 					return nil, true, selectErr
 				}
-				if sessionHash != "" && !stickySpillover {
+				if sessionHash != "" && !keepsSticky(fresh) {
 					// Completion has produced a usable execution result. Rebinding is
 					// suppressed after sticky spillover; otherwise a failed cache write
 					// leaves this acquired result accepted.
@@ -583,7 +621,7 @@ func (s *PlatformSelector) selectBasicRoutes(ctx context.Context, groupID *int64
 				if selectErr != nil {
 					return nil, selectErr
 				}
-				if sessionHash != "" && !stickySpillover {
+				if sessionHash != "" && !keepsSticky(fresh) {
 					// Completion has produced a usable execution result. Rebinding is
 					// suppressed after sticky spillover; otherwise a failed cache write
 					// leaves this acquired result accepted.
@@ -632,7 +670,7 @@ func (s *PlatformSelector) selectBasicRoutes(ctx context.Context, groupID *int64
 		if needsUpstreamCheck && s.ports.GroupModelRestricted(ctx, *groupID, fresh, routingModel, requireCompact) {
 			continue
 		}
-		return s.ports.Complete(ctx, fresh, false, nil, &ProviderWaitPlan{
+		return completeWait(fresh, &ProviderWaitPlan{
 			ProviderID:     fresh.ID,
 			MaxConcurrency: fresh.Concurrency,
 			Timeout:        cfg.FallbackWaitTimeout,

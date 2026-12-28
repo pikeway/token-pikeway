@@ -71,17 +71,19 @@ func (r schedulerProviderSource) ListSchedulableUngroupedByPlatforms(ctx context
 	return wrapSchedulerRecords(value), err
 }
 
-// ListSchedulableByGroupIDAndPlatform wraps eligible providers for a group and
-// platform.
+// ListSchedulableByGroupIDAndPlatform wraps a group's configured providers for
+// one platform. Cooling providers stay in the list: they return to service when
+// their pause ends, which causes no write that would rebuild the snapshot.
+// SnapshotReader checks the pause on every read.
 func (r schedulerProviderSource) ListSchedulableByGroupIDAndPlatform(ctx context.Context, group int64, platform string) ([]scheduler.SnapshotProvider, error) {
-	value, err := r.ProviderStore.ListSchedulableByGroupIDAndPlatform(ctx, group, platform)
+	value, err := r.ProviderStore.ListModelAvailabilityCandidates(ctx, &group, []string{platform}, false)
 	return wrapSchedulerRecords(value), err
 }
 
-// ListSchedulableByGroupIDAndPlatforms wraps eligible group providers from the
-// requested platforms.
+// ListSchedulableByGroupIDAndPlatforms wraps a group's configured providers from
+// the requested platforms, including cooling ones.
 func (r schedulerProviderSource) ListSchedulableByGroupIDAndPlatforms(ctx context.Context, group int64, platforms []string) ([]scheduler.SnapshotProvider, error) {
-	value, err := r.ProviderStore.ListSchedulableByGroupIDAndPlatforms(ctx, group, platforms)
+	value, err := r.ProviderStore.ListModelAvailabilityCandidates(ctx, &group, platforms, false)
 	return wrapSchedulerRecords(value), err
 }
 

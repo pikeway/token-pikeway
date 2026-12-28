@@ -20,22 +20,22 @@ func TestOpenAIProxyStreamCircuitThresholdTTLAndSuccessReset(t *testing.T) {
 		MaxEntries:       16,
 	})
 
-	tripped, _ := circuit.RecordFailure(1, base)
+	tripped, _ := circuit.RecordFailure(1, 1, base)
 	require.False(t, tripped)
-	require.False(t, circuit.IsBlocked(1, base))
-	require.True(t, circuit.RecordSuccess(1))
+	require.False(t, circuit.IsBlocked(1, 1, base))
+	require.True(t, circuit.RecordSuccess(1, 1))
 
-	tripped, _ = circuit.RecordFailure(1, base.Add(10*time.Second))
+	tripped, _ = circuit.RecordFailure(1, 1, base.Add(10*time.Second))
 	require.False(t, tripped, "success must clear the previous failure observation")
-	tripped, until := circuit.RecordFailure(1, base.Add(20*time.Second))
+	tripped, until := circuit.RecordFailure(1, 1, base.Add(20*time.Second))
 	require.True(t, tripped)
 	require.Equal(t, base.Add(20*time.Second+10*time.Minute), until)
-	require.True(t, circuit.IsBlocked(1, until.Add(-time.Nanosecond)))
-	require.False(t, circuit.IsBlocked(1, until), "TTL expiry must re-admit the proxy")
+	require.True(t, circuit.IsBlocked(1, 1, until.Add(-time.Nanosecond)))
+	require.False(t, circuit.IsBlocked(1, 1, until), "TTL expiry must re-admit the proxy")
 
-	tripped, _ = circuit.RecordFailure(2, base)
+	tripped, _ = circuit.RecordFailure(1, 2, base)
 	require.False(t, tripped)
-	tripped, _ = circuit.RecordFailure(2, base.Add(2*time.Minute))
+	tripped, _ = circuit.RecordFailure(1, 2, base.Add(2*time.Minute))
 	require.False(t, tripped, "failures outside the window must not accumulate")
 }
 
@@ -52,17 +52,17 @@ func TestOpenAIProxyStreamCircuitCollapsesBurstFailures(t *testing.T) {
 		MaxEntries:       16,
 	})
 
-	tripped, _ := circuit.RecordFailure(1, base)
+	tripped, _ := circuit.RecordFailure(1, 1, base)
 	require.False(t, tripped)
-	tripped, _ = circuit.RecordFailure(1, base.Add(time.Second))
+	tripped, _ = circuit.RecordFailure(1, 1, base.Add(time.Second))
 	require.False(t, tripped, "折叠窗口内的并发断流不能重复累计")
-	tripped, _ = circuit.RecordFailure(1, base.Add(2*time.Second))
+	tripped, _ = circuit.RecordFailure(1, 1, base.Add(2*time.Second))
 	require.False(t, tripped, "折叠窗口内的并发断流不能重复累计")
-	require.False(t, circuit.IsBlocked(1, base.Add(2*time.Second)))
+	require.False(t, circuit.IsBlocked(1, 1, base.Add(2*time.Second)))
 
-	tripped, _ = circuit.RecordFailure(1, base.Add(5*time.Second))
+	tripped, _ = circuit.RecordFailure(1, 1, base.Add(5*time.Second))
 	require.True(t, tripped, "折叠窗口后的独立故障应触发隔离")
-	require.True(t, circuit.IsBlocked(1, base.Add(5*time.Second)))
+	require.True(t, circuit.IsBlocked(1, 1, base.Add(5*time.Second)))
 }
 
 // TestOpenAIProxyStreamCircuitDisabled supplies a disabled circuit with a
@@ -78,9 +78,9 @@ func TestOpenAIProxyStreamCircuitDisabled(t *testing.T) {
 		MaxEntries:       16,
 	})
 
-	tripped, _ := circuit.RecordFailure(1, base)
+	tripped, _ := circuit.RecordFailure(1, 1, base)
 	require.False(t, tripped)
-	require.False(t, circuit.IsBlocked(1, base))
+	require.False(t, circuit.IsBlocked(1, 1, base))
 	require.Equal(t, 0, circuit.ActiveBlockCount(base))
 }
 
@@ -97,9 +97,9 @@ func TestOpenAIProxyStreamCircuitActiveBlockCount(t *testing.T) {
 	})
 
 	require.Equal(t, 0, circuit.ActiveBlockCount(base))
-	tripped, until := circuit.RecordFailure(1, base)
+	tripped, until := circuit.RecordFailure(1, 1, base)
 	require.True(t, tripped)
-	circuit.RecordFailure(2, base)
+	circuit.RecordFailure(1, 2, base)
 	require.Equal(t, 2, circuit.ActiveBlockCount(base.Add(time.Second)))
 	require.Equal(t, 0, circuit.ActiveBlockCount(until), "到期隔离不应计入活跃数量")
 }
@@ -116,13 +116,28 @@ func TestOpenAIProxyStreamCircuitBoundsEntries(t *testing.T) {
 		MaxEntries:       2,
 	})
 
-	circuit.RecordFailure(1, base)
-	circuit.RecordFailure(2, base.Add(time.Second))
-	circuit.RecordFailure(3, base.Add(2*time.Second))
+	circuit.RecordFailure(1, 1, base)
+	circuit.RecordFailure(1, 2, base.Add(time.Second))
+	circuit.RecordFailure(1, 3, base.Add(2*time.Second))
 
 	circuit.mu.Lock()
 	defer circuit.mu.Unlock()
 	require.Len(t, circuit.entries, 2)
-	_, oldestRetained := circuit.entries[1]
+	_, oldestRetained := circuit.entries[proxyStreamCircuitKey{providerID: 1, proxyID: 1}]
 	require.False(t, oldestRetained, "the oldest entry must be evicted at the bound")
+}
+
+// TestOpenAIProxyStreamCircuitScopesProviders quarantines one provider and
+// checks that another provider on the same proxy stays available and cannot
+// clear the first one's block.
+func TestOpenAIProxyStreamCircuitScopesProviders(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	circuit := NewProxyStreamCircuit(ProxyStreamCircuitSettings{FailureThreshold: 1})
+
+	tripped, _ := circuit.RecordFailure(1, 9, now)
+	require.True(t, tripped)
+	require.True(t, circuit.IsBlocked(1, 9, now))
+	require.False(t, circuit.IsBlocked(2, 9, now))
+	require.False(t, circuit.RecordSuccess(2, 9))
+	require.True(t, circuit.IsBlocked(1, 9, now))
 }

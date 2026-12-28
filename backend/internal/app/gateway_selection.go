@@ -47,13 +47,13 @@ type gatewayModelAvailability struct {
 }
 
 // provideGatewayModelAvailability constructs general and compatible diagnostics
-// from persistent provider reads. Nil store leaves the provider source unset;
+// from persistent provider reads, which stay reusable for a few seconds. Nil store leaves the provider source unset;
 // Compatible and Resolved use the same compatible reader with different model-
 // resolution entry methods.
 func provideGatewayModelAvailability(store *postgres.ProviderStore, modelConfigs *routing.PricingConfigService) *gatewayModelAvailability {
 	var source catalogue.AvailabilityProviders
 	if store != nil {
-		source = store
+		source = catalogue.NewCachedAvailabilityProviders(store)
 	}
 	general := catalogue.NewModelAvailability(source, modelConfigs, false)
 	compatible := catalogue.NewModelAvailability(source, modelConfigs, true)

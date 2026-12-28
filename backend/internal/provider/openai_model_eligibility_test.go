@@ -12,7 +12,8 @@ import (
 func TestIsOpenAIOAuthServableModel(t *testing.T) {
 	require.True(t, IsOpenAIOAuthServableModel("gpt-5.4-high"))
 	require.True(t, IsOpenAIOAuthServableModel("  gpt-5.3-codex  "))
-	require.True(t, IsOpenAIOAuthServableModel("claude-3-5-haiku-20241022"))
+	require.False(t, IsOpenAIOAuthServableModel("claude-3-5-haiku-20241022"))
+	require.False(t, IsOpenAIOAuthServableModel("anthropic/claude-sonnet-4-6"))
 	require.True(t, IsOpenAIOAuthServableModel("DeepThink-x"))  // An unlisted prefix remains eligible.
 	require.False(t, IsOpenAIOAuthServableModel("DeepSeek-V4")) // Prefix matching is case-insensitive.
 	require.False(t, IsOpenAIOAuthServableModel("qwen3-235b-thinking"))

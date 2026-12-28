@@ -199,7 +199,7 @@ func (s *compatiblePicker) isProviderRequestCompatibleReason(ctx context.Context
 	}
 
 	if !gatewayprovider.ExecutionModelPolicy(provider).SupportsCompatibleRouting(ctx, requestRoutingModel(req)) {
-		return false, "model_not_supported"
+		return false, schedulercore.RejectionModelUnsupported
 	}
 	if req.GroupID != nil && s != nil && s.service != nil &&
 		s.service.NeedsUpstreamGroupRestriction(ctx, req.GroupID) &&

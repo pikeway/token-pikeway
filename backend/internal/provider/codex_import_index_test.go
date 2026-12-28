@@ -356,3 +356,28 @@ func TestCodexAgentIdentityIndexSeparatesTeamsForSameUser(t *testing.T) {
 	require.Equal(t, int64(1), matched.ID)
 	require.Equal(t, "provider:team-a", matchedKey)
 }
+
+// TestCodexImportKeepsWorkspacesOfOneUserApart imports the same user's second
+// workspace. It must not match the first workspace's stored row or an earlier
+// batch entry, while a row without a known account can still be upgraded.
+func TestCodexImportKeepsWorkspacesOfOneUserApart(t *testing.T) {
+	credentials := func(account string) map[string]any {
+		return map[string]any{"chatgpt_account_id": account, "chatgpt_user_id": "user-1", "access_token": "token-" + account, "refresh_token": "refresh"}
+	}
+	keys := BuildCodexImportIdentityKeys("team-2", "user-1", "", "token-new", "refresh-new")
+
+	index := BuildCodexProviderIndex([]Record{{ID: 1, Credentials: credentials("team-1")}})
+	if got, key := index.Find(keys, "user-1"); got != nil {
+		t.Fatalf("second workspace matched provider ID %d by %q", got.ID, key)
+	}
+	index.Add(Record{ID: 2, Credentials: credentials("")})
+	if got, _ := index.Find(keys, "user-1"); got == nil || got.ID != 2 {
+		t.Fatalf("Find legacy row without account = %v, want provider ID 2", got)
+	}
+
+	seen := map[string]CodexSeenIdentity{}
+	MarkCodexIdentitySeen(seen, BuildCodexImportIdentityKeys("team-1", "user-1", "", "token-1", "refresh-1"), 0, "user-1")
+	if first, ok := FirstSeenCodexIdentity(seen, keys, "user-1"); ok {
+		t.Fatalf("second workspace treated as duplicate of entry %d", first)
+	}
+}

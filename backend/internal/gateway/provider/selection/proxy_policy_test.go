@@ -27,7 +27,7 @@ func TestOpenAIProxyStreamQuarantineBypassContext(t *testing.T) {
 		QuarantineTTL:    10 * time.Minute,
 		MaxEntries:       16,
 	})
-	svc.proxyCircuit.RecordFailure(proxyID, time.Now())
+	svc.proxyCircuit.RecordFailure(provider.Record.ID, proxyID, time.Now())
 
 	ctx := context.Background()
 	require.True(t, svc.isOpenAIProxyStreamQuarantined(ctx, provider))

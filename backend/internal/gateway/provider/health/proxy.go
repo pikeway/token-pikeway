@@ -41,7 +41,7 @@ func RecordProxyStreamDisconnect(circuit *egress.ProxyStreamCircuit, provider *p
 		return
 	}
 
-	tripped, until := circuit.RecordFailure(proxyID, time.Now())
+	tripped, until := circuit.RecordFailure(provider.ID, proxyID, time.Now())
 	if !tripped {
 		return
 	}
@@ -64,6 +64,6 @@ func ClearProxyStreamDisconnect(circuit *egress.ProxyStreamCircuit, provider *pr
 		return
 	}
 	if circuit != nil {
-		circuit.RecordSuccess(proxyID)
+		circuit.RecordSuccess(provider.ID, proxyID)
 	}
 }

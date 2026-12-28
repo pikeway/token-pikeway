@@ -77,7 +77,7 @@ func (r *Record) modelPlatformAllows(model string, rules ModelPlatformRules) boo
 	if r.Platform == capability.PlatformQoder && rules.QoderCompatible != nil && !rules.QoderCompatible(model) {
 		return false
 	}
-	if r.IsOpenAIOAuth() && rules.OpenAIOAuthServable != nil {
+	if r.IsOpenAIOAuthLike() && rules.OpenAIOAuthServable != nil {
 		return rules.OpenAIOAuthServable(model)
 	}
 	return true

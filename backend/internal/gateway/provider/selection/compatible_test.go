@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -693,6 +694,63 @@ func TestOpenAISelectProviderWithLoadAwareness_StickyCapacitySpilloverKeepsBindi
 	require.Equal(t, int64(1), cache.sessionBindings["openai:"+sessionHash], "capacity spillover must not migrate the durable sticky binding")
 	if selection.ReleaseFunc != nil {
 		selection.ReleaseFunc()
+	}
+}
+
+// TestCompatibleSelection_UnsupportedModelKeepsBinding sends one request for a
+// model the bound provider lacks. The session stays bound when a provider of
+// the same platform serves it, and follows a switch to another platform.
+func TestCompatibleSelection_UnsupportedModelKeepsBinding(t *testing.T) {
+	for _, scheduler := range []string{"basic", "load aware", "advanced"} {
+		for _, test := range []struct {
+			name     string // replacement variant
+			platform string // replacement platform
+			limited  bool   // bound provider is also rate limited
+			want     int64  // provider bound afterwards
+		}{
+			{"same platform", capability.PlatformOpenAI, false, 1},
+			{"other platform", capability.PlatformGrok, false, 2},
+			{"bound provider unavailable", capability.PlatformOpenAI, true, 2},
+		} {
+			t.Run(scheduler+"/"+test.name, func(t *testing.T) {
+				groupID := int64(1)
+				ctx := t.Context()
+				if scheduler == "advanced" {
+					ctx = withAdvancedSchedulerTestGroup(ctx, groupID)
+				}
+				create := func(id int64, platform, model string) gatewayprovider.ExecutionProvider {
+					return gatewayprovider.ExecutionProvider{Record: providercore.Record{
+						ID: id, Platform: platform, Type: capability.ProviderTypeAPIKey, Status: billing.StatusActive, Schedulable: true,
+						Concurrency: 1, Priority: 1, GroupIDs: []int64{groupID}, LoadLocation: time.LoadLocation,
+						Credentials: map[string]any{"api_key": "fixture", "model_whitelist": []string{model}},
+					}}
+				}
+				bound := create(1, capability.PlatformOpenAI, "gpt-5.4")
+				if test.limited {
+					reset := time.Now().Add(time.Hour)
+					bound.Record.RateLimitResetAt = &reset
+				}
+				repo := schedulerTestOpenAIProviderRepo{providers: []gatewayprovider.ExecutionProvider{bound, create(2, test.platform, "side-model")}}
+				cache := &schedulerTestGatewayCache{sessionBindings: map[string]int64{"openai:session": 1}}
+				cfg := &config.Config{}
+				cfg.Scheduling.LoadBatch.Enabled = scheduler == "load aware"
+				svc := newCompatibleSelectionForTest(CompatibleDependencies{
+					Reads: Reads{Providers: repo},
+					Shared: Shared{
+						Health:      gatewaytestkit.NewHealthObserver(gatewaytestkit.HealthInput{}),
+						Parameters:  newAdvancedSchedulerParametersForTest(cfg, strconv.FormatBool(scheduler == "advanced")),
+						Cache:       cache,
+						Concurrency: schedulercore.NewConcurrencyService(schedulerTestConcurrencyCache{}, schedulercore.Diagnostics{Logf: logging.LegacyPrintf, Event: logging.Event}),
+					},
+				}, cfg)
+				selection, _, err := svc.SelectProviderWithScheduler(ctx, &groupID, "", "session", "side-model", nil, egress.OpenAIUpstreamTransportAny, false)
+				require.NoError(t, err)
+				require.Equal(t, int64(2), selection.Provider.Record.ID)
+				require.True(t, selection.Acquired)
+				selection.ReleaseFunc()
+				require.Equal(t, test.want, cache.sessionBindings["openai:session"])
+			})
+		}
 	}
 }
 
@@ -1567,9 +1625,8 @@ func TestOpenAIGatewayService_SelectProviderForModelWithExclusions_FreshUsageWin
 }
 
 // TestOpenAIGatewayService_SelectProviderForModelWithExclusions_StaleUsageSnapshotSkipsPause_Issue2994
-// keeps the quota reset in the future but ages the observation beyond validity.
-// Selection admits the preferred target, protecting snapshot-age handling
-// independently of reset time.
+// ages an exhausted observation without a reset time beyond validity. Selection
+// admits the preferred target, because nothing proves the window is still full.
 func TestOpenAIGatewayService_SelectProviderForModelWithExclusions_StaleUsageSnapshotSkipsPause_Issue2994(t *testing.T) {
 	ctx := context.Background()
 	primary := gatewayprovider.ExecutionProvider{
@@ -1584,8 +1641,6 @@ func TestOpenAIGatewayService_SelectProviderForModelWithExclusions_StaleUsageSna
 			Extra: map[string]any{
 				"codex_5h_used_percent":   99.0,
 				"auto_pause_5h_threshold": 0.95,
-				// The future reset time isolates the stale-snapshot rule.
-				"codex_5h_reset_at": time.Now().Add(time.Hour).Format(time.RFC3339),
 				// This three-hour-old snapshot exceeds the two-hour auto-pause validity period.
 				"codex_usage_updated_at": time.Now().Add(-3 * time.Hour).Format(time.RFC3339),
 			},

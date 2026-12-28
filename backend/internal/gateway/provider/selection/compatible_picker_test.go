@@ -2253,7 +2253,8 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_SkipsQuarantinedShared
 			time.Minute, MaxEntries: 16}),
 	}, cfg)
 
-	svc.proxyCircuit.RecordFailure(proxyA, time.Now())
+	svc.proxyCircuit.RecordFailure(469801, proxyA, time.Now())
+	svc.proxyCircuit.RecordFailure(469802, proxyA, time.Now())
 
 	selection, _, err := svc.SelectProviderWithScheduler(
 		context.Background(), selectionFixtureGroupID(context.Background()), "", "", "gpt-5.6-sol", nil, egress.OpenAIUpstreamTransportAny, false,
@@ -2283,8 +2284,10 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_FailsOpenWhenAllProxie
 			time.Minute, MaxEntries: 16}),
 	}, cfg)
 
-	tripped, _ := svc.proxyCircuit.RecordFailure(proxyID, time.Now())
-	require.True(t, tripped)
+	for _, candidate := range providers {
+		tripped, _ := svc.proxyCircuit.RecordFailure(candidate.Record.ID, proxyID, time.Now())
+		require.True(t, tripped)
+	}
 
 	selection, _, err := svc.SelectProviderWithScheduler(
 		context.Background(), selectionFixtureGroupID(context.Background()), "", "", "gpt-5.6-sol", nil, egress.OpenAIUpstreamTransportAny, false,
@@ -2294,7 +2297,7 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_FailsOpenWhenAllProxie
 	require.NotNil(t, selection.Provider)
 	require.NotNil(t, selection.Provider.Record.ProxyID)
 	require.Equal(t, proxyID, *selection.Provider.Record.ProxyID)
-	require.True(t, svc.proxyCircuit.IsBlocked(proxyID, time.Now()),
+	require.True(t, svc.proxyCircuit.IsBlocked(selection.Provider.Record.ID, proxyID, time.Now()),
 		"fail-open 只影响本次调度，不应清除隔离状态")
 }
 
@@ -2313,7 +2316,7 @@ func TestOpenAIGatewayService_SelectProviderWithSchedulerForRouting_FailsOpenWhe
 		ProxyCircuit: egress.NewProxyStreamCircuit(egress.ProxyStreamCircuitSettings{FailureThreshold: 1, FailureWindow: time.Minute, QuarantineTTL: 10 * time.Minute, MaxEntries: 16}),
 	}, cfg)
 
-	svc.proxyCircuit.RecordFailure(proxyID, time.Now())
+	svc.proxyCircuit.RecordFailure(provider.Record.ID, proxyID, time.Now())
 
 	selection, _, err := svc.SelectProviderWithSchedulerForCapabilityAndRoutingModel(
 		context.Background(), selectionFixtureGroupID(context.Background()), "", "", "client-alias", "gpt-5.6-sol", nil, egress.OpenAIUpstreamTransportAny, "", false, false,

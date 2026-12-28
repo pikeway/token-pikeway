@@ -206,6 +206,9 @@ func (s *PlatformSelector) tryOrderWithStaleRejections(ctx context.Context, req 
 		},
 		CompactAllowed: func(c SelectionCandidate) bool { return s.ports.CompactAllowed(records[c.ProjectionID]) },
 		BindSticky: func(ctx context.Context, c SelectionCandidate) {
+			if keepsUnsupportedSticky(req.unsupportedSticky, records[c.ProjectionID]) {
+				return
+			}
 			// Binding publication is best effort after accepted metadata and capacity.
 			// The selected attempt remains usable when cache affinity cannot be written
 			// for this request.
