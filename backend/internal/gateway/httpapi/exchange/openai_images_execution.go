@@ -93,7 +93,7 @@ func (s *OpenAIImagesExecutor) ForwardImages(
 		return nil, err
 	}
 	if route.UpstreamProtocol == protocol.ProtocolOpenAIResponses {
-		return s.forwardOpenAIImagesOAuth(ctx, c, target, parsed, route, tlsRouterMatch...)
+		return s.forwardOpenAIImagesOAuth(ctx, c, target, parsed, route, codexImagesNative, tlsRouterMatch...)
 	}
 	if route.UpstreamProtocol != parsed.Protocol() {
 		return nil, fmt.Errorf("unexpected Images route %s", route.UpstreamProtocol)
@@ -248,12 +248,13 @@ func (s *OpenAIImagesExecutor) forwardOpenAIImagesAPIKey(
 			httpFailure = true
 			upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(respBody)))
 			shouldDisable := false
+			balanceFailure := health.OpenAIImageBalanceFailure(provider, resp.Header, respBody)
 			// Apply policy only after HTTP failure qualifies for failover. Keep
 			// access-state errors typed so the outer media attempt can select recovery
 			// from the rejection rather than count it as image output.
 			_, err := gatewaygeneration.ResolveImageFailure(gatewaygeneration.ImageFailurePorts{
 				Failover: func() bool {
-					return health.ShouldFailoverOpenAIResponse(resp.StatusCode, upstreamMsg, respBody)
+					return balanceFailure != nil || health.ShouldFailoverOpenAIResponse(resp.StatusCode, upstreamMsg, respBody)
 				},
 				Observe: func() {
 					gatewayhttp.AppendOpsUpstreamError(c, ops.OpsUpstreamErrorEvent{
@@ -280,6 +281,9 @@ func (s *OpenAIImagesExecutor) forwardOpenAIImagesAPIKey(
 					return false
 				},
 				NewFailover: func() error {
+					if balanceFailure != nil {
+						return balanceFailure
+					}
 					retryableOnSameProvider := !shouldDisable && provider.View().IsPoolMode() && provider.View().IsPoolModeRetryableStatus(resp.StatusCode)
 					if provider.View().IsOpenAIOAuthLike() && resp.StatusCode == http.StatusTooManyRequests {
 						return (health.OpenAIFailoverPolicy{Health: s.Output.Health}).NewProviderFailure(provider, resp.StatusCode, resp.Header, respBody, upstreamMsg, shouldDisable, retryableOnSameProvider)

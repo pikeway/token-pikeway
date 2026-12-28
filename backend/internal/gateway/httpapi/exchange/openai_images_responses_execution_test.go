@@ -1,6 +1,7 @@
 package exchange
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -80,9 +81,9 @@ func TestOpenAIImagesOAuthBodyReadTransportErrorFailover(t *testing.T) {
 	provider := &gatewayprovider.ExecutionProvider{Record: providerimages.Record{LoadLocation: time.LoadLocation, ID: 5400, Name: "openai-oauth", Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth}}
 	svc := newImagesFixture(imagesFixtureInputs{})
 
-	_, _, _, readErr := upstreamopenai.ReadImagesOAuthNonStreaming(resp, gatewayhttp.ResponseSink{Writer: c.Writer}, svc.Output.ImageOptions(c), "b64_json", "gpt-image-2")
+	_, _, _, readErr := upstreamopenai.ReadImagesOAuthNonStreaming(resp, gatewayhttp.ResponseSink{Writer: c.Writer}, svc.Output.ImageOptions(c), "b64_json", "gpt-image-1")
 	require.Error(t, readErr)
-	err := svc.handleOpenAIImagesOAuthResponseError(context.Background(), c, provider, "gpt-image-2", "https://api.openai.com/v1/responses", resp, gatewayhttp.HeartbeatAdjustedWrittenSize(c), readErr)
+	err := svc.handleOpenAIImagesOAuthResponseError(context.Background(), c, provider, "gpt-image-1", "https://api.openai.com/v1/responses", resp, gatewayhttp.HeartbeatAdjustedWrittenSize(c), readErr)
 
 	var failoverErr *failover.UpstreamFailoverError
 	require.ErrorAs(t, err, &failoverErr)
@@ -150,7 +151,7 @@ func TestOpenAIImagesOAuthTransportErrorAfterDownstreamWriteDoesNotFailover(t *t
 	provider := &gatewayprovider.ExecutionProvider{Record: providerimages.Record{LoadLocation: time.LoadLocation, ID: 5401, Name: "openai-oauth", Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth}}
 	resp := &http.Response{Header: http.Header{"X-Request-Id": []string{"req_after_write"}}}
 
-	err := newImagesFixture(imagesFixtureInputs{}).handleOpenAIImagesOAuthResponseError(context.Background(), c, provider, "gpt-image-2", "", resp, before, classifiedErr)
+	err := newImagesFixture(imagesFixtureInputs{}).handleOpenAIImagesOAuthResponseError(context.Background(), c, provider, "gpt-image-1", "", resp, before, classifiedErr)
 
 	var failoverErr *failover.UpstreamFailoverError
 	require.False(t, errors.As(err, &failoverErr))
@@ -436,9 +437,9 @@ func TestImageStreamFailureUsesResponseDispatch(t *testing.T) {
 	}
 	target := &gatewayprovider.ExecutionProvider{Record: providerimages.Record{LoadLocation: time.LoadLocation, ID: 5400, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth}}
 	svc := newImagesFixture(imagesFixtureInputs{})
-	_, _, _, readErr := upstreamopenai.ReadImagesOAuthNonStreaming(resp, gatewayhttp.ResponseSink{Writer: c.Writer}, svc.Output.ImageOptions(c), "b64_json", "gpt-image-2")
+	_, _, _, readErr := upstreamopenai.ReadImagesOAuthNonStreaming(resp, gatewayhttp.ResponseSink{Writer: c.Writer}, svc.Output.ImageOptions(c), "b64_json", "gpt-image-1")
 	require.Error(t, readErr)
-	require.Error(t, svc.handleOpenAIImagesOAuthResponseError(ctx, c, target, "gpt-image-2", "", resp, gatewayhttp.HeartbeatAdjustedWrittenSize(c), readErr))
+	require.Error(t, svc.handleOpenAIImagesOAuthResponseError(ctx, c, target, "gpt-image-1", "", resp, gatewayhttp.HeartbeatAdjustedWrittenSize(c), readErr))
 	require.Equal(t, "failed", saved.Attempts[0].Outcome)
 	require.Equal(t, 200, saved.Attempts[0].Status)
 	require.Zero(t, saved.Attempts[0].UpstreamEventStatusCode)
@@ -515,7 +516,7 @@ func TestForwardOpenAIImagesOAuthPreservesTLSRouterMatchAcrossAgentTaskRecovery(
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
-	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"draw a square","model":"gpt-image-2","response_format":"b64_json"}`))
+	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"draw a square","model":"gpt-image-1","response_format":"b64_json"}`))
 	require.NoError(t, err)
 	const routedUA = "codex-tui/9.9.9 (Mac OS X 14.0; arm64) iTerm (codex-tui; 9.9.9)"
 	routerMatch := egress.TLSFingerprintRouterMatchResult{
@@ -537,4 +538,79 @@ func TestForwardOpenAIImagesOAuthPreservesTLSRouterMatchAcrossAgentTaskRecovery(
 	}
 	require.NotNil(t, upstream.lastTLSProfile)
 	require.Equal(t, "Built-in Default (Node.js 24.x)", upstream.lastTLSProfile.Name)
+}
+
+// TestForwardImagesCodexEndpoints follows a subscription image from its
+// native endpoint to each permitted fallback. Fallback happens only on a
+// missing endpoint, which has generated nothing.
+func TestForwardImagesCodexEndpoints(t *testing.T) {
+	const (
+		png        = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+		generation = "/backend-api/codex/images/generations"
+		edit       = "/backend-api/codex/images/edits"
+		tool       = "/backend-api/codex/responses"
+		refs       = `,"images":["data:image/png;base64,YQ=="]`
+	)
+	missing := func() *http.Response {
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"detail":"Not Found"}`))}
+	}
+	native := func() *http.Response {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(
+			`{"created":1,"model":"internal","data":[{"b64_json":"` + png + `"}],"usage":{"input_tokens":5,"output_tokens":10,"total_tokens":15}}`))}
+	}
+	hosted := func() *http.Response {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(
+			`data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[{"type":"image_generation_call","id":"i","status":"completed","result":"` + png + `"}]}}` + "\n\ndata: [DONE]\n\n"))}
+	}
+	for _, tc := range []struct {
+		name, entry, model, fields string
+		extra                      map[string]any
+		responses                  []*http.Response
+		want                       []string
+		err                        string
+	}{
+		{name: "generation", model: "gpt-image-2", responses: []*http.Response{native()}, want: []string{generation}},
+		{name: "references on generations", model: "gpt-image-2", fields: refs, responses: []*http.Response{native()}, want: []string{edit}},
+		{name: "edit", entry: "edits", model: "gpt-image-2.6", fields: refs + `,"markup":"data:image/png;base64,YQ=="`, responses: []*http.Response{native()}, want: []string{edit}},
+		{name: "missing endpoints", entry: "edits", model: "gpt-image-2", fields: refs, responses: []*http.Response{missing(), missing(), hosted()}, want: []string{edit, generation, tool}},
+		{name: "no substitute for 2.6", model: "gpt-image-2.6", responses: []*http.Response{missing()}, want: []string{generation}, err: "not_found"},
+		{name: "other model", model: "gpt-image-1", responses: []*http.Response{hosted()}, want: []string{tool}},
+		{name: "switched off", model: "gpt-image-2", extra: map[string]any{"codex_images_api_enabled": false}, responses: []*http.Response{hosted()}, want: []string{tool}},
+		{name: "markup needs native endpoint", model: "gpt-image-1", fields: refs + `,"markup":"data:image/png;base64,YQ=="`, err: "markup"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := "/v1/images/" + cmp.Or(tc.entry, "generations")
+			parsed, err := upstreamcore.ParseImageRequest(entry, "application/json", []byte(`{"prompt":"p","model":"`+tc.model+`","response_format":"b64_json"`+tc.fields+`}`))
+			require.NoError(t, err)
+			transport := &auxiliaryHTTPRecorder{responses: tc.responses}
+			svc := newImagesFixture(imagesFixtureInputs{transport: transport})
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, entry, nil)
+			provider := &gatewayprovider.ExecutionProvider{Record: providerimages.Record{
+				LoadLocation: time.LoadLocation, ID: 7, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth,
+				Credentials: map[string]any{"access_token": "token"}, Extra: tc.extra,
+			}}
+			result, err := svc.ForwardImages(imagePlan(t.Context(), parsed), c, provider, nil, parsed)
+
+			var paths []string
+			for _, req := range transport.requests {
+				paths = append(paths, req.URL.Path)
+				require.Equal(t, "Bearer token", req.Header.Get("Authorization"))
+				require.Equal(t, req.URL.Path == tool, req.Header.Get("OpenAI-Beta") != "")
+			}
+			require.Equal(t, tc.want, paths)
+			if tc.err != "" {
+				require.ErrorContains(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, 1, result.ImageCount)
+			require.Equal(t, png, gjson.Get(rec.Body.String(), "data.0.b64_json").String())
+			if tc.want[len(tc.want)-1] != tool {
+				require.Equal(t, tc.model, gjson.Get(rec.Body.String(), "model").String())
+				require.Equal(t, 10, result.Usage.OutputTokens)
+			}
+		})
+	}
 }

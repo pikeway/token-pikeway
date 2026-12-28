@@ -296,3 +296,13 @@ func OpenAIStreamFailureRetryable(provider *gatewayprovider.ExecutionProvider, f
 	return provider.View().IsPoolModeRetryableStatus(semanticStatus) ||
 		openai.IsOpenAITransientProcessingError(http.StatusBadRequest, message, payload)
 }
+
+// OpenAIImageBalanceFailure switches an image request away from a provider
+// whose balance ran out, whatever status its relay used. It returns nil for
+// other failures. The 402 status selects the public payment message.
+func OpenAIImageBalanceFailure(target *gatewayprovider.ExecutionProvider, headers http.Header, body []byte) *failover.UpstreamFailoverError {
+	if !openai.IsImageBalanceError(body) {
+		return nil
+	}
+	return NewOpenAIUpstreamFailure(target, http.StatusPaymentRequired, headers, body, "", false)
+}

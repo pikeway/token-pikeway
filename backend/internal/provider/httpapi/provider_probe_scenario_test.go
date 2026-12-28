@@ -1468,15 +1468,56 @@ func TestProviderTestService_OpenAIImageOAuthHandlesOutputItemDoneFallback(t *te
 		},
 	}
 
-	err := executeOpenAIImageOAuthProbe(t, svc, c, context.Background(), provider, "gpt-image-2", "draw a cat")
+	err := executeOpenAIImageOAuthProbe(t, svc, c, context.Background(), provider, "gpt-image-1", "draw a cat")
 	require.NoError(t, err)
 	require.NotNil(t, upstream.lastReq)
 	require.Equal(t, "gpt-6.1-sol", gjson.GetBytes(upstream.lastBody, "model").String())
-	require.Equal(t, "gpt-image-2", gjson.GetBytes(upstream.lastBody, "tools.0.model").String())
+	require.Equal(t, "gpt-image-1", gjson.GetBytes(upstream.lastBody, "tools.0.model").String())
 	require.Equal(t, upstreamcore.HTTPUpstreamProfileOpenAI, upstreamcore.HTTPUpstreamProfileFromContext(upstream.lastReq.Context()))
 	require.Contains(t, rec.Body.String(), "Calling Codex /responses image tool")
 	require.Contains(t, rec.Body.String(), "data:image/png;base64,aGVsbG8=")
 	require.Contains(t, rec.Body.String(), "\"success\":true")
+}
+
+// TestOpenAIImageOAuthProbeUsesCustomerEndpoint probes the native endpoint and
+// moves to the image tool only where customer requests would.
+func TestOpenAIImageOAuthProbeUsesCustomerEndpoint(t *testing.T) {
+	reply := func(status int, contentType, body string) *http.Response {
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(strings.NewReader(body))}
+	}
+	for _, tc := range []struct {
+		model   string
+		missing bool
+		paths   []string
+		fails   bool
+	}{
+		{"gpt-image-2", false, []string{"/backend-api/codex/images/generations"}, false},
+		{"gpt-image-2", true, []string{"/backend-api/codex/images/generations", "/backend-api/codex/responses"}, false},
+		{"gpt-image-2.6", true, []string{"/backend-api/codex/images/generations"}, true},
+	} {
+		responses := []*http.Response{reply(http.StatusOK, "application/json", `{"output_format":"webp","data":[{"b64_json":"aGVsbG8="}]}`)}
+		if tc.missing {
+			responses = []*http.Response{
+				reply(http.StatusNotFound, "application/json", `{"detail":"Not Found"}`),
+				reply(http.StatusOK, "text/event-stream", `data: {"type":"response.completed","response":{"output":[{"type":"image_generation_call","result":"aGVsbG8=","output_format":"webp"}]}}`+"\n\n"),
+			}
+		}
+		rec := httptest.NewRecorder()
+		c := &openAIProbeOutput{recorder: rec}
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/providers/1/test", nil)
+		transport := &queuedHTTPUpstream{responses: responses}
+		svc := &provideradapter.OpenAIProviderTest{Attributes: probeModelAttributes, Transport: transport}
+		err := executeOpenAIImageOAuthProbe(t, svc, c, context.Background(), &providercore.Record{
+			ID: 53, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"access_token": "token-123"},
+		}, tc.model, "draw a cat")
+		require.Equal(t, tc.fails, err != nil, "%v", err)
+		var paths []string
+		for _, req := range transport.requests {
+			paths = append(paths, req.URL.Path)
+		}
+		require.Equal(t, tc.paths, paths)
+		require.Equal(t, !tc.fails, strings.Contains(rec.Body.String(), "data:image/webp;base64,aGVsbG8="))
+	}
 }
 
 // TestProviderTestService_OpenAIImageOAuthForwardsTLSProfile probes OAuth image
@@ -1517,7 +1558,7 @@ func TestProviderTestService_OpenAIImageOAuthForwardsTLSProfile(t *testing.T) {
 		},
 	}
 
-	err := executeOpenAIImageOAuthProbe(t, svc, c, context.Background(), provider, "gpt-image-2", "draw a cat")
+	err := executeOpenAIImageOAuthProbe(t, svc, c, context.Background(), provider, "gpt-image-1", "draw a cat")
 	require.NoError(t, err)
 	require.NotNil(t, upstream.lastTLSProfile)
 	require.NotNil(t, upstream.lastReq)
@@ -2758,7 +2799,7 @@ func TestProviderTestService_AutomaticOpenAIProbeRoutesChatCompletionsAndImages(
 			nil,
 		)
 
-		result, err := svc.RunTestBackgroundRequest(context.Background(), providercore.TestRequest{ProviderID: provider.ID, Model: "gpt-image-2", Prompt: "draw", UserAgent: "image-client/1.0"})
+		result, err := svc.RunTestBackgroundRequest(context.Background(), providercore.TestRequest{ProviderID: provider.ID, Model: "gpt-image-1", Prompt: "draw", UserAgent: "image-client/1.0"})
 
 		require.NoError(t, err)
 		require.Equal(t, "success", result.Status)

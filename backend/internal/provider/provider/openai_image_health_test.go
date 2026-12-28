@@ -126,6 +126,26 @@ func TestRateLimitServiceHandleOpenAIImageCapabilityLoss_RespectsPlatformAndErro
 	})
 }
 
+// TestImageBalanceCoolsOnlyImages exhausts the image balance behind HTTP 402
+// and 400. The provider keeps serving text: only the image scope is paused,
+// and prompt text or a text request changes nothing here.
+func TestImageBalanceCoolsOnlyImages(t *testing.T) {
+	body := []byte(`{"error":{"message":"rejected","details":[{"errorKey":"insufficient_balance"}]}}`)
+	for _, status := range []int{http.StatusPaymentRequired, http.StatusBadRequest} {
+		repo := &imageHealthStore{}
+		health := &OpenAIResponseHealth{Health: &UpstreamHealth{Core: providercore.NewHealthService(repo, providercore.HealthOptions{})}}
+		record := &providercore.Record{ID: 210, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey}
+
+		decision := health.Apply(t.Context(), record, OpenAIResponseHealthInput{Observation: HealthObservation{Status: status, Body: body, ImagesEndpoint: true}})
+
+		require.False(t, decision.StopScheduling)
+		require.Len(t, repo.modelRateLimitCalls, 1)
+		require.Equal(t, providercore.OpenAIImageGenerationRateLimitKey, repo.modelRateLimitCalls[0].scope)
+		require.Equal(t, providercore.OpenAIImageBalanceReason, repo.modelRateLimitCalls[0].reason)
+		require.WithinDuration(t, time.Now().Add(5*time.Minute), repo.modelRateLimitCalls[0].resetAt, 10*time.Second)
+	}
+}
+
 // SetModelRateLimit appends a captured provider, model scope, deadline, and
 // first optional reason. Missing reasons leave an empty string; tests invoke it
 // serially while assertions read the stored slice.

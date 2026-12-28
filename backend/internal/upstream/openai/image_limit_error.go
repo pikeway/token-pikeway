@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -54,6 +55,42 @@ func IsImageRateLimitError(statusCode int, body []byte) bool {
 	} {
 		if strings.Contains(lower, marker) {
 			return true
+		}
+	}
+	return false
+}
+
+// IsImageBalanceError reports whether a structured error field of an image
+// response names an exhausted upstream balance. Relays use this code with
+// several statuses; free text is ignored because it can echo the prompt.
+func IsImageBalanceError(body []byte) bool {
+	var value any
+	return json.Unmarshal(body, &value) == nil && hasBalanceCode(value, 0)
+}
+
+func hasBalanceCode(value any, depth int) bool {
+	if depth > 6 {
+		return false
+	}
+	switch node := value.(type) {
+	case map[string]any:
+		for key, child := range node {
+			switch strings.ToLower(key) {
+			case "code", "errorkey", "error_key":
+				if text, ok := child.(string); ok && strings.EqualFold(strings.Trim(text, " ."), "insufficient_balance") {
+					return true
+				}
+			case "error", "errors", "cause", "detail", "details", "inner", "innererror", "inner_error", "response":
+				if hasBalanceCode(child, depth+1) {
+					return true
+				}
+			}
+		}
+	case []any:
+		for _, child := range node {
+			if hasBalanceCode(child, depth+1) {
+				return true
+			}
 		}
 	}
 	return false

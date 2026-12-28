@@ -1,9 +1,11 @@
 package images
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -19,10 +21,54 @@ type Codec struct {
 	Protocol protocol.ProtocolID
 }
 
-// wireReference contains a JSON edit source.
+// wireReference contains one JSON source, mask or markup image.
 type wireReference struct {
 	FileID jsontext.Value `json:"file_id"`
 	URL    string         `json:"image_url"`
+	Plain  string         `json:"url"`
+}
+
+// decodeReference accepts an image object or a bare URL string.
+func decodeReference(raw jsontext.Value, field string) (*ir.Media, error) {
+	var ref wireReference
+	target := any(&ref)
+	if raw.Kind() == '"' {
+		target = &ref.URL
+	}
+	if err := json.Unmarshal(raw, target, jsontext.AllowInvalidUTF8(true)); err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", field, err)
+	}
+	if url := cmp.Or(strings.TrimSpace(ref.URL), strings.TrimSpace(ref.Plain)); url != "" {
+		return ir.ImageReference(url), nil
+	}
+	if ref.FileID != nil {
+		return nil, fmt.Errorf("%s.file_id is not supported (use %s.image_url instead)", field, field)
+	}
+	return nil, fmt.Errorf("%s.image_url is required", field)
+}
+
+// decodeReferences reads the images array and its single-image spelling. An
+// omitted or null member selects no image.
+func decodeReferences(raw jsontext.Value) ([]ir.Part, error) {
+	if raw == nil || raw.Kind() == 'n' {
+		return nil, nil
+	}
+	items := []jsontext.Value{raw}
+	if raw.Kind() == '[' {
+		items = nil
+		if err := json.Unmarshal(raw, &items, jsontext.AllowInvalidUTF8(true)); err != nil {
+			return nil, err
+		}
+	}
+	parts := make([]ir.Part, 0, len(items))
+	for _, item := range items {
+		media, err := decodeReference(item, "images[]")
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, ir.Part{Kind: ir.PartMedia, Media: media})
+	}
+	return parts, nil
 }
 
 // wireRequest decodes controls without coercing extension numbers.
@@ -44,8 +90,10 @@ type wireRequest struct {
 	FrameCount        *int                      `json:"frame_count"`
 	FrameDurationMS   *int                      `json:"frame_duration_ms"`
 	PartialImages     *int                      `json:"partial_images"`
-	Images            []wireReference           `json:"images"`
-	Mask              *wireReference            `json:"mask"`
+	Images            jsontext.Value            `json:"images"`
+	Image             jsontext.Value            `json:"image"`
+	Mask              jsontext.Value            `json:"mask"`
+	Markup            jsontext.Value            `json:"markup"`
 	Unknown           map[string]jsontext.Value `json:",embed"`
 }
 
@@ -74,37 +122,44 @@ func (c Codec) DecodeRequest(body []byte) (*ir.Request, error) {
 		o.N = *raw.N
 	}
 	parts := []ir.Part{{Kind: ir.PartText, Text: strings.TrimSpace(raw.Prompt)}}
-	if c.Protocol == protocol.ProtocolImagesEdits {
+	for _, field := range []jsontext.Value{raw.Images, raw.Image} {
+		refs, err := decodeReferences(field)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, refs...)
+	}
+	// References turn a generation into an edit while its entry stays the
+	// generations endpoint, which owns response shape and event names.
+	if len(parts) > 1 {
 		o.Operation = "edit"
-		for _, ref := range raw.Images {
-			if strings.TrimSpace(ref.URL) == "" {
-				if ref.FileID != nil {
-					return nil, errors.New("images[].file_id is not supported (use images[].image_url instead)")
-				}
-				return nil, errors.New("images[].image_url is required")
-			}
-			parts = append(parts, ir.Part{Kind: ir.PartMedia, Media: ir.ImageReference(ref.URL)})
+	}
+	for _, field := range []struct {
+		name  string
+		raw   jsontext.Value
+		media **ir.Media
+	}{{"mask", raw.Mask, &o.Mask}, {"markup", raw.Markup, &o.Markup}} {
+		if field.raw == nil || field.raw.Kind() == 'n' {
+			continue
 		}
-		if len(raw.Images) == 0 {
-			return nil, errors.New("images[].image_url is required")
+		media, err := decodeReference(field.raw, field.name)
+		if err != nil {
+			return nil, err
 		}
-		if raw.Mask != nil {
-			if raw.Mask.FileID != nil {
-				return nil, errors.New("mask.file_id is not supported (use mask.image_url instead)")
-			}
-			if strings.TrimSpace(raw.Mask.URL) == "" {
-				return nil, errors.New("mask.image_url is required")
-			}
-			o.Mask = ir.ImageReference(raw.Mask.URL)
-			o.Operation = "inpaint"
-		}
-	} else {
-		if len(raw.Images) > 0 || raw.Mask != nil {
-			return nil, errors.New("image references and masks require the edits endpoint")
-		}
+		*field.media = media
+	}
+	if len(parts) == 1 && (c.Protocol == protocol.ProtocolImagesEdits || o.Mask != nil || o.Markup != nil) {
+		return nil, errors.New("images[].image_url is required")
+	}
+	if o.Mask != nil {
+		o.Operation = "inpaint"
+	}
+	if c.Protocol != protocol.ProtocolImagesEdits {
+		// Other spellings would reach a provider unread, without moderation or
+		// routing having seen the image.
 		for key := range raw.Unknown {
 			if protocol.ImageEditField(key) {
-				return nil, errors.New("image references and masks require the edits endpoint")
+				return nil, fmt.Errorf("unsupported image input field %q (use images, mask or markup)", key)
 			}
 		}
 	}

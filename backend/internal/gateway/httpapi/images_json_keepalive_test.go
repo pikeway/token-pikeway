@@ -139,3 +139,15 @@ func waitForOpenAIImagesJSONKeepalive(t *testing.T, c *gin.Context) {
 		return k.started
 	}, time.Second, time.Millisecond)
 }
+
+// TestImagesJSONKeepaliveLeavesCodexStatus keeps the status open for the Codex
+// client, which reads a late error by its status.
+func TestImagesJSONKeepaliveLeavesCodexStatus(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+	c.Request.Header.Set("X-Codex-Image-Turn-Id", "turn")
+	writer := c.Writer
+	defer StartOpenAIImagesJSONKeepalive(c, time.Millisecond)()
+	require.Same(t, writer, c.Writer)
+	require.False(t, OpenAIImagesJSONKeepalivePresent(c))
+}

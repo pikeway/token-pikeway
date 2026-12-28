@@ -927,8 +927,10 @@ func (s *OpenAIProviderTest) ExecuteImageAPIKey(c *TestRun, ctx context.Context,
 	return nil
 }
 
-// ExecuteImageOAuth builds a Codex Responses image-tool request with provider
-// authentication, proxy, concurrency and TLS settings.
+// ExecuteImageOAuth probes the endpoint that serves customers for this model:
+// the native Codex Images endpoint or the Responses image tool, with provider
+// authentication, proxy, concurrency and TLS settings. A missing native
+// endpoint moves to the tool under the same rule as customer requests.
 //
 // The selected provider supplies the image driver and the outbound agent is paired
 // with Codex identity before sending. Failed statuses return a redacted
@@ -945,25 +947,38 @@ func (s *OpenAIProviderTest) ExecuteImageOAuth(c *TestRun, ctx context.Context, 
 	}
 
 	c.Begin(true)
-	mainModel := value.CodexImageResponsesModel()
-
 	(TestStreamOutput{}).SendEvent(c, providercore.TestEvent{Type: "test_start", Model: modelID})
-	(TestStreamOutput{}).SendEvent(c, providercore.TestEvent{
-		Type: "content",
-		Text: fmt.Sprintf("Calling Codex /responses image tool (main model: %s, image model: %s)...\n", mainModel, modelID),
-	})
+	return s.executeImageOAuth(c, ctx, value, modelID, prompt, authToken, openai.UsesCodexImages(modelID) && value.CodexImagesEnabled())
+}
+
+// executeImageOAuth sends one probe to the native endpoint or the image tool.
+func (s *OpenAIProviderTest) executeImageOAuth(c *TestRun, ctx context.Context, value *providercore.Record, modelID, prompt, authToken string, direct bool) error {
+	mainModel := value.CodexImageResponsesModel()
+	notice := fmt.Sprintf("Calling Codex /responses image tool (main model: %s, image model: %s)...\n", mainModel, modelID)
+	if direct {
+		notice = fmt.Sprintf("Calling Codex /images/generations (image model: %s)...\n", modelID)
+	}
+	(TestStreamOutput{}).SendEvent(c, providercore.TestEvent{Type: "content", Text: notice})
 
 	parsed := &ir.Request{
 		Model:    strings.TrimSpace(modelID),
 		Image:    &ir.ImageOptions{Operation: "generate", N: 1},
 		Messages: []ir.Message{{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: prompt}}}},
 	}
-	responsesBody, err := openai.BuildOpenAIImagesResponsesRequest(parsed, parsed.Model, mainModel)
+	apiURL := "https://chatgpt.com/backend-api/codex/responses"
+	var requestBody []byte
+	var err error
+	if direct {
+		apiURL = openai.CodexImagesURL(apiURL, false)
+		requestBody, err = openai.BuildCodexImagesRequest(parsed, parsed.Model)
+	} else {
+		requestBody, err = openai.BuildOpenAIImagesResponsesRequest(parsed, parsed.Model, mainModel)
+	}
 	if err != nil {
 		return (TestStreamOutput{}).Error(c, fmt.Sprintf("Failed to build image request: %s", err.Error()))
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://chatgpt.com/backend-api/codex/responses", bytes.NewReader(responsesBody))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(requestBody))
 	if err != nil {
 		return (TestStreamOutput{}).Error(c, "Failed to create request")
 	}
@@ -983,8 +998,12 @@ func (s *OpenAIProviderTest) ExecuteImageOAuth(c *TestRun, ctx context.Context, 
 		req.Header.Set("Authorization", "Bearer "+authToken)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	req.Header.Set("OpenAI-Beta", "responses=experimental")
+	if direct {
+		req.Header.Set("Accept", "application/json")
+	} else {
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("OpenAI-Beta", "responses=experimental")
+	}
 	req.Header.Set("originator", openai.ResolveCodexOutboundIdentity("").Originator)
 	if customUA := strings.TrimSpace(value.GetOpenAIUserAgent()); customUA != "" {
 		req.Header.Set("User-Agent", customUA)
@@ -1017,6 +1036,9 @@ func (s *OpenAIProviderTest) ExecuteImageOAuth(c *TestRun, ctx context.Context, 
 		// the message.
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 		body = RedactAgentIdentityBody(value, body)
+		if direct && openai.CodexImagesUnavailable(resp.StatusCode, body) && !openai.RequiresCodexImages(modelID) {
+			return s.executeImageOAuth(c, ctx, value, modelID, prompt, authToken, false)
+		}
 		if driverErr := openai.OpenAIImagesMainModelError(resp.StatusCode, body, mainModel, parsed.Model); driverErr != nil {
 			return (TestStreamOutput{}).Error(c, driverErr.Message)
 		}
@@ -1033,7 +1055,12 @@ func (s *OpenAIProviderTest) ExecuteImageOAuth(c *TestRun, ctx context.Context, 
 	}
 	body = RedactAgentIdentityBody(value, body)
 
-	results, _, _, _, _, err := openai.CollectOpenAIImagesFromResponsesBody(body, time.Now)
+	var results []openai.OpenAIResponsesImageResult
+	if direct {
+		results, err = openai.CollectCodexImages(body)
+	} else {
+		results, _, _, _, _, err = openai.CollectOpenAIImagesFromResponsesBody(body, time.Now)
+	}
 	if err != nil {
 		return (TestStreamOutput{}).Error(c, fmt.Sprintf("Failed to parse image response: %s", err.Error()))
 	}

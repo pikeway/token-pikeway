@@ -81,6 +81,17 @@ type OpenAIResponseHealthInput struct {
 	ContentRejected, RequestScoped, SelfBuiltImage, Transient bool
 }
 
+// ApplyTempRules evaluates only the administrator's temporary suspension rules
+// and reports whether one paused the provider or model.
+func (s *OpenAIResponseHealth) ApplyTempRules(ctx context.Context, provider *providercore.Record, status int, body []byte, model string) bool {
+	if s == nil || s.Health == nil || s.Health.Core == nil || provider == nil {
+		return false
+	}
+	stateCtx, cancel := ProviderStateContext(ctx)
+	defer cancel()
+	return s.Health.Core.HandleTempUnschedulable(stateCtx, provider, status, body, model)
+}
+
 // Apply returns the scheduling and error-policy decision for an upstream
 // response. It can update the caller's Credentials and Extra after default
 // handling; callers keep that record exclusive during evaluation and configure
@@ -150,6 +161,12 @@ func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore
 	}
 
 	if s == nil || provider == nil {
+		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone}
+	}
+	// An exhausted image balance ends here: the ordinary 402 and 403 rules
+	// would disable the provider for text requests as well.
+	if input.Observation.ImagesEndpoint && s.Health != nil && openai.IsImageBalanceError(responseBody) &&
+		s.Health.Core.ApplyImageBalance(stateCtx, provider, statusCode) {
 		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone}
 	}
 	// Propagate workspace deactivation before later model and temporary-rule

@@ -40,12 +40,24 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, string, []ir.Lo
 	if d.Grok && (o.Mask != nil || o.Operation == "inpaint" || len(refs) > 3) {
 		return nil, "", nil, errors.New("image editing on Grok accepts up to three references without a mask")
 	}
+	if o.Markup != nil && !d.Codex {
+		return nil, "", nil, errors.New("markup images require a native Codex route")
+	}
 	var losses []ir.Loss
 	fields := map[string]any{"model": strings.TrimSpace(req.Model)}
 	if !req.Extra.IsZero() {
 		// Only JSON generations can round-trip arbitrary unmodeled JSON fields.
 		// Multipart edits use the original bytes on a native gateway route.
-		if req.Extra.Origin == protocol.ProtocolImagesGenerations && !edit && !d.Grok && !d.OAuth {
+		if d.Codex {
+			for key, value := range req.Extra.Members {
+				if key == "svg" && value.Kind() == '{' {
+					fields[key] = value
+				}
+			}
+			if fields["svg"] == nil || len(req.Extra.Members) > 1 {
+				losses = append(losses, ir.Loss{Kind: ir.LossExtraDropped})
+			}
+		} else if req.Extra.Origin == protocol.ProtocolImagesGenerations && !edit && !d.Grok && !d.OAuth {
 			for key, value := range req.Extra.Members {
 				fields[key] = value
 			}
@@ -74,7 +86,7 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, string, []ir.Lo
 		}
 		fields[name] = value
 	}
-	if !d.OAuth || o.N > 1 && d.PassN {
+	if !d.OAuth && !d.Codex || o.N > 1 && (d.PassN || d.Codex) {
 		fields["n"] = max(1, o.N)
 	} else if o.N > 1 {
 		set("n", o.N, false)
@@ -105,13 +117,17 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, string, []ir.Lo
 	fields["prompt"] = prompt
 	if d.DallE {
 		fields["response_format"] = "b64_json"
-	} else if o.ResponseFormat != "" {
+	} else if o.ResponseFormat != "" && !d.Codex {
 		fields["response_format"] = o.ResponseFormat
 	}
 	if req.Stream && !d.Grok {
 		fields["stream"] = true
 	}
-	if d.Grok {
+	if d.Codex {
+		if err := codexReferences(fields, refs, o); err != nil {
+			return nil, "", losses, err
+		}
+	} else if d.Grok {
 		images := make([]map[string]string, 0, len(refs))
 		for _, ref := range refs {
 			url, err := imageReferenceURL(ref)
@@ -133,6 +149,36 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, string, []ir.Lo
 	}
 	body, err := json.Marshal(fields, json.Deterministic(true))
 	return body, "application/json", losses, err
+}
+
+// codexReferences adds JSON references. The endpoint has no multipart form.
+func codexReferences(fields map[string]any, refs []ir.Media, o *ir.ImageOptions) error {
+	encode := func(m ir.Media) (map[string]string, error) {
+		url, err := imageReferenceURL(m)
+		return map[string]string{"image_url": url}, err
+	}
+	images := make([]map[string]string, 0, len(refs))
+	for _, ref := range refs {
+		image, err := encode(ref)
+		if err != nil {
+			return err
+		}
+		images = append(images, image)
+	}
+	if len(images) > 0 {
+		fields["images"] = images
+	}
+	for name, media := range map[string]*ir.Media{"mask": o.Mask, "markup": o.Markup} {
+		if media == nil {
+			continue
+		}
+		image, err := encode(*media)
+		if err != nil {
+			return err
+		}
+		fields[name] = image
+	}
+	return nil
 }
 
 // encodeImageTool keeps the text driver's identity independent of the image

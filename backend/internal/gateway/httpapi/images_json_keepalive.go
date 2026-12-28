@@ -26,6 +26,9 @@ import (
 // error and retry checks can inspect accepted padding bytes.
 const openAIImagesJSONKeepaliveKey = "openai_images_json_keepalive"
 
+// codexImageTurnHeader marks an image call made by the Codex client itself.
+const codexImageTurnHeader = "X-Codex-Image-Turn-Id"
+
 // openAIImagesJSONKeepalive coordinates whitespace writes with the final
 // response writer.
 type openAIImagesJSONKeepalive struct {
@@ -57,6 +60,11 @@ type openAIImagesJSONKeepaliveWriter struct {
 // installed.
 func StartOpenAIImagesJSONKeepalive(c *gin.Context, interval time.Duration) func() {
 	if c == nil || c.Writer == nil || interval <= 0 {
+		return func() {}
+	}
+	// The Codex client tells an error from an image document by its status. A
+	// heartbeat would commit 200 before a late failure is known.
+	if c.Request != nil && c.GetHeader(codexImageTurnHeader) != "" {
 		return func() {}
 	}
 	originalWriter := c.Writer

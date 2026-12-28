@@ -397,6 +397,10 @@ func (d *Dependencies) resolveOpenAIHTTPResponseFailure(
 	diag *AttemptDiagnostics,
 ) (bool, error) {
 	var decision providercore.UpstreamErrorDecision
+	balanceFailure := health.OpenAIImageBalanceFailure(target, resp.Header, body)
+	if balanceFailure != nil {
+		ctx = requeststate.WithOpenAIImagesEndpoint(ctx)
+	}
 	recovered, err := gatewaygeneration.ResolveImageHTTPFailure(resp.StatusCode, upstreamMsg, gatewaygeneration.ImageResponseFailurePorts{
 		Recover: recoverFn,
 		CyberMessage: func() (string, bool) {
@@ -434,9 +438,14 @@ func (d *Dependencies) resolveOpenAIHTTPResponseFailure(
 		},
 		Generic: func() bool { return decision.ShouldReturnGenericError() },
 		Failover: func() bool {
-			return decision.ShouldFailover(health.ExecutionErrorPolicy(target), resp.StatusCode, health.ShouldFailoverOpenAIResponse(resp.StatusCode, upstreamMsg, body))
+			return balanceFailure != nil || decision.ShouldFailover(health.ExecutionErrorPolicy(target), resp.StatusCode, health.ShouldFailoverOpenAIResponse(resp.StatusCode, upstreamMsg, body))
 		},
 		NewFailover: func() error {
+			if balanceFailure != nil {
+				diag.FailoverErr = balanceFailure
+				diag.Retryable = true
+				return balanceFailure
+			}
 			retrySame := decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(target), resp.StatusCode)
 			if !oauth {
 				retrySame = !decision.StopScheduling && target.View().IsPoolMode() && target.View().IsPoolModeRetryableStatus(resp.StatusCode)
@@ -944,7 +953,7 @@ func (d *Dependencies) handleGrokHTTPError(
 		body, _ = upstream.ReadLimitedBody(resp.Body, 64<<20)
 	}
 	decision := health.ApplyGrokExecutionHealth(ctx, d.GrokHealth, target, resp.StatusCode, resp.Header, body, "", upstreamModel)
-	upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(body)))
+	upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(grok.ErrorMessage(body)))
 	if upstreamMsg == "" {
 		upstreamMsg = fmt.Sprintf("xAI upstream returned status %d", resp.StatusCode)
 	}
@@ -1000,7 +1009,11 @@ func (d *Dependencies) applyPassthroughRule(platform string, upstreamStatus int,
 		return false
 	}
 	fallback := errorpolicy.Rejection(upstreamStatus)
-	status, kind, msg, rule, matched := d.ErrorRules.ResolveResponse(platform, upstreamStatus, body, fallback.Status, fallback.Type, fallback.Message, upstream.ExtractErrorMessage)
+	extract := upstream.ExtractErrorMessage
+	if platform == capability.PlatformGrok {
+		extract = grok.ErrorMessage
+	}
+	status, kind, msg, rule, matched := d.ErrorRules.ResolveResponse(platform, upstreamStatus, body, fallback.Status, fallback.Type, fallback.Message, extract)
 	if !matched {
 		return false
 	}
