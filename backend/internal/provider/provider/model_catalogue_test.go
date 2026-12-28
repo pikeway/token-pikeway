@@ -696,3 +696,40 @@ func TestOpenCodeModelSyncNormalizesFinalAuthentication(t *testing.T) {
 	require.Empty(t, req.Header.Get("X-Api-Key"))
 	require.Empty(t, req.Header.Get("X-Goog-Api-Key"))
 }
+
+// vertexModelPagesFixture answers each model list request with the next page.
+type vertexModelPagesFixture struct {
+	modelCatalogueTransportFixture
+	pages []string // response bodies in order
+	urls  []string // requested URLs in order
+}
+
+// DoWithTLS records the URL and returns the next page.
+func (f *vertexModelPagesFixture) DoWithTLS(req *http.Request, _ string, _ int64, _ int, _ *tlsfingerprint.Profile) (*http.Response, error) {
+	body := f.pages[len(f.urls)]
+	f.urls = append(f.urls, req.URL.String())
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+// TestFetchUpstreamSupportedModels_VertexServiceAccount reads two pages of the
+// publisher list and keeps only Gemini models.
+func TestFetchUpstreamSupportedModels_VertexServiceAccount(t *testing.T) {
+	transport := &vertexModelPagesFixture{pages: []string{
+		`{"publisherModels":[{"name":"publishers/google/models/gemini-3.7-flash"},{"name":"publishers/google/models/veo-3"}],"nextPageToken":"p 2"}`,
+		`{"publisherModels":[{"name":"publishers/google/models/gemini-2.5-pro"},{"name":"publishers/meta/models/gemini-x"}]}`,
+	}}
+	tokens := &providercore.GeminiTokenSource{Options: providercore.GeminiTokenOptions{
+		Vertex: func(context.Context, *providercore.Record) (string, error) { return "token", nil },
+	}}
+	svc := &ModelCatalogue{Transport: transport, Options: upstreamModelSyncTestConfig(), GeminiTokens: tokens}
+	models, err := svc.FetchUpstreamSupportedModels(t.Context(), &providercore.Record{
+		ID: 1, Platform: capability.PlatformGemini, Type: capability.ProviderTypeServiceAccount,
+		Credentials: map[string]any{"location": "eu", "service_account_json": `{"type":"service_account","project_id":"fixture","private_key":"unused-key","client_email":"fixture@example.invalid"}`},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"gemini-2.5-pro", "gemini-3.7-flash"}, models)
+	require.Equal(t, []string{
+		"https://aiplatform.eu.rep.googleapis.com/v1beta1/publishers/google/models?pageSize=300",
+		"https://aiplatform.eu.rep.googleapis.com/v1beta1/publishers/google/models?pageSize=300&pageToken=p+2",
+	}, transport.urls)
+}

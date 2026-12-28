@@ -81,7 +81,7 @@ func provideGeminiTokens(store *postgres.ProviderStore, cache provider.AccessTok
 		Debug: slog.Debug, Warn: slog.Warn, Logf: func(format string, args ...any) { logging.LegacyPrintf("service.provider_google", format, args...) },
 		Project: authorization.FetchProject, ResolveProxy: authorization.Options.ResolveProxy,
 		Vertex: func(ctx context.Context, value *provider.Record) (string, error) {
-			return provideradapter.VertexServiceAccountAccessToken(ctx, cache, value)
+			return provideradapter.VertexServiceAccountAccessToken(ctx, cache, value, store.SetError)
 		},
 		Persist: func(ctx context.Context, value *provider.Record, credentials map[string]any) error {
 			_, err := provider.PersistCredentials(ctx, store, value, credentials)

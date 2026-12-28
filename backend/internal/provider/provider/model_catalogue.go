@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	egressprovider "github.com/TokenFlux/TokenRouter/internal/egress/provider"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
@@ -22,6 +24,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/jev"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/opencode"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/vertex"
 )
 
 // model_catalogue.go fetches upstream model lists and extracts
@@ -161,14 +164,42 @@ func (s *ModelCatalogue) FetchUpstreamSupportedModels(ctx context.Context, value
 	if s.Transport == nil {
 		return nil, newUpstreamModelSyncConfigError("Upstream HTTP client is not configured", nil)
 	}
+	if value.Platform == capability.PlatformGemini && value.Type == capability.ProviderTypeServiceAccount {
+		return s.fetchVertexGeminiModels(ctx, value)
+	}
 
 	req, err := s.buildUpstreamModelsRequest(ctx, value)
 	if err != nil {
 		return nil, err
 	}
 
-	proxyURL := upstreamModelsProxyURL(value)
-	resp, err := s.doUpstreamModelsRequest(req, proxyURL, value)
+	body, err := s.readUpstreamModels(req, value)
+	if err != nil {
+		return nil, err
+	}
+
+	extractModels := extractUpstreamModelIDs
+	if value.Platform == capability.PlatformJev {
+		extractModels = extractJevModelIDs
+	}
+	if value.IsGrok() {
+		extractModels = extractGrokUpstreamModelIDs
+	}
+	models, err := extractModels(body)
+	if err != nil {
+		return nil, newUpstreamModelSyncUpstreamError("Upstream model list response was not valid JSON", err)
+	}
+	if len(models) == 0 {
+		return nil, newUpstreamModelSyncUpstreamError("Upstream returned no supported models", nil)
+	}
+
+	return models, nil
+}
+
+// readUpstreamModels sends one model list request and returns its complete body.
+// Oversized bodies and failed statuses return categorized errors.
+func (s *ModelCatalogue) readUpstreamModels(req *http.Request, value *providercore.Record) ([]byte, error) {
+	resp, err := s.doUpstreamModelsRequest(req, upstreamModelsProxyURL(value), value)
 	if err != nil {
 		return nil, newUpstreamModelSyncUpstreamError("Failed to request upstream model list", err)
 	}
@@ -191,23 +222,64 @@ func (s *ModelCatalogue) FetchUpstreamSupportedModels(ctx context.Context, value
 			fmt.Errorf("upstream model list returned HTTP %d", resp.StatusCode),
 		)
 	}
+	return body, nil
+}
 
-	extractModels := extractUpstreamModelIDs
-	if value.Platform == capability.PlatformJev {
-		extractModels = extractJevModelIDs
+// vertexModelListPages bounds the pages read from one Vertex model list.
+const vertexModelListPages = 20
+
+// fetchVertexGeminiModels lists the Gemini models that Google publishes in the
+// configured Vertex location. Regional lists also hold other model families, which
+// a Gemini provider cannot serve.
+func (s *ModelCatalogue) fetchVertexGeminiModels(ctx context.Context, value *providercore.Record) ([]string, error) {
+	if _, err := ParseVertexServiceAccountKey(value); err != nil {
+		return nil, newUpstreamModelSyncConfigError("Invalid Vertex service account credentials", err)
 	}
-	if value.IsGrok() {
-		extractModels = extractGrokUpstreamModelIDs
+	location := value.VertexLocation("")
+	if _, err := vertex.BuildVertexPublisherModelsURL(location, ""); err != nil {
+		return nil, newUpstreamModelSyncConfigError("Invalid Vertex location", err)
 	}
-	models, err := extractModels(body)
+	if s.GeminiTokens == nil {
+		return nil, newUpstreamModelSyncConfigError("Gemini token provider is not configured", nil)
+	}
+	token, err := s.GeminiTokens.GetAccessToken(ctx, value)
 	if err != nil {
-		return nil, newUpstreamModelSyncUpstreamError("Upstream model list response was not valid JSON", err)
+		return nil, newUpstreamModelSyncUpstreamError("Failed to get Vertex access token", err)
 	}
-	if len(models) == 0 {
-		return nil, newUpstreamModelSyncUpstreamError("Upstream returned no supported models", nil)
+	var models []string
+	pageToken := ""
+	for range vertexModelListPages {
+		listURL, err := vertex.BuildVertexPublisherModelsURL(location, pageToken)
+		if err != nil {
+			return nil, newUpstreamModelSyncConfigError("Invalid Vertex location", err)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, listURL, nil)
+		if err != nil {
+			return nil, newUpstreamModelSyncConfigError("Invalid Vertex model list URL", err)
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
+		body, err := s.readUpstreamModels(req, value)
+		if err != nil {
+			return nil, err
+		}
+		if !gjson.ValidBytes(body) {
+			return nil, newUpstreamModelSyncUpstreamError("Upstream model list response was not valid JSON", nil)
+		}
+		for _, name := range gjson.GetBytes(body, "publisherModels.#.name").Array() {
+			if id, ok := strings.CutPrefix(name.String(), "publishers/google/models/"); ok && strings.HasPrefix(id, "gemini-") {
+				models = append(models, id)
+			}
+		}
+		if pageToken = gjson.GetBytes(body, "nextPageToken").String(); pageToken != "" {
+			continue
+		}
+		if len(models) == 0 {
+			return nil, newUpstreamModelSyncUpstreamError("Upstream returned no supported models", nil)
+		}
+		return dedupeAndSortModelIDs(models), nil
 	}
-
-	return models, nil
+	return nil, newUpstreamModelSyncUpstreamError("Upstream model list has too many pages", nil)
 }
 
 // buildUpstreamModelsRequest selects the model-list builder for a nonnil

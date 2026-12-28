@@ -51,7 +51,7 @@ func provideClaudeTokens(store *postgres.ProviderStore, cache providerauth.Acces
 		Cache: cache, Repository: store, Policy: providerauth.ClaudeProviderRefreshPolicy(),
 		Debug: slog.Debug, Warn: slog.Warn,
 		Vertex: func(ctx context.Context, value *providerauth.Record) (string, error) {
-			return provideradapter.VertexServiceAccountAccessToken(ctx, cache, value)
+			return provideradapter.VertexServiceAccountAccessToken(ctx, cache, value, store.SetError)
 		},
 		Refresh: func(ctx context.Context, value *providerauth.Record, window time.Duration) (*providerauth.OAuthRefreshResult, error) {
 			return refresh.RefreshIfNeeded(ctx, value, executor, window)

@@ -106,7 +106,9 @@ func ExchangeServiceAccountToken(ctx context.Context, key *google.ServiceAccount
 		if msg == "" {
 			msg = string(bytes.TrimSpace(body))
 		}
-		return "", 0, fmt.Errorf("service account token request returned %d: %s", resp.StatusCode, msg)
+		return "", 0, &google.ServiceAccountTokenError{
+			StatusCode: resp.StatusCode, Code: strings.TrimSpace(parsed.Error), Description: strings.TrimSpace(parsed.ErrorDesc), Message: msg,
+		}
 	}
 	if strings.TrimSpace(parsed.AccessToken) == "" {
 		return "", 0, errors.New("service account token response missing access_token")

@@ -96,12 +96,7 @@ func BuildVertexGeminiURL(projectID, location, model, action string, stream bool
 	default:
 		return "", fmt.Errorf("unsupported vertex gemini action: %s", action)
 	}
-	// Global requests use the common API hostname while keeping global in the
-	// resource path; regional requests use the location-prefixed hostname.
-	host := fmt.Sprintf("%s-aiplatform.googleapis.com", location)
-	if location == "global" {
-		host = "aiplatform.googleapis.com"
-	}
+	host := google.VertexAPIHost(location)
 	u := fmt.Sprintf(
 		"https://%s/v1/projects/%s/locations/%s/publishers/google/models/%s:%s",
 		host,
@@ -114,6 +109,19 @@ func BuildVertexGeminiURL(projectID, location, model, action string, stream bool
 		u += "?alt=sse"
 	}
 	return u, nil
+}
+
+// BuildVertexPublisherModelsURL returns one page of the Google publisher model list.
+// The list exists only in v1beta1, and pageToken is empty for the first page.
+func BuildVertexPublisherModelsURL(location, pageToken string) (string, error) {
+	if !vertexLocationPattern.MatchString(location) {
+		return "", fmt.Errorf("invalid vertex location: %s", location)
+	}
+	query := url.Values{"pageSize": {"300"}}
+	if pageToken != "" {
+		query.Set("pageToken", pageToken)
+	}
+	return fmt.Sprintf("https://%s/v1beta1/publishers/google/models?%s", google.VertexAPIHost(location), query.Encode()), nil
 }
 
 // BuildVertexAnthropicURL returns the escaped Claude publisher URL with
@@ -140,12 +148,7 @@ func BuildVertexAnthropicURL(projectID, location, model string, stream bool) (st
 	if stream {
 		action = "streamRawPredict"
 	}
-	// Global requests use the common API hostname while keeping global in the
-	// resource path; regional requests use the location-prefixed hostname.
-	host := fmt.Sprintf("%s-aiplatform.googleapis.com", location)
-	if location == "global" {
-		host = "aiplatform.googleapis.com"
-	}
+	host := google.VertexAPIHost(location)
 	// Restore the literal date separator after path escaping so a dated Claude
 	// model uses the Vertex resource identity expected by rawPredict.
 	escapedModel := strings.ReplaceAll(url.PathEscape(model), "%40", "@")
