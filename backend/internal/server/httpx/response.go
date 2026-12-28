@@ -246,9 +246,9 @@ func PaginatedWithResult(c *gin.Context, items any, pagination *PaginationResult
 // leave the corresponding default in place.
 //
 // A nonempty page_size wins over limit even when its number is rejected. Empty
-// primary values allow the alias to be considered. parseInt reports zero for
-// nondigits and performs unchecked native-int accumulation, so this selection
-// tests its computed result rather than establishing overflow-free input parsing.
+// primary values allow the alias to be considered. The page is capped so that
+// both (page-1)*pageSize and the row after that page stay within int; stores
+// that compute the offset themselves therefore never see a negative one.
 func ParsePagination(c *gin.Context) (page, pageSize int) {
 	page = 1
 	pageSize = 20
@@ -272,23 +272,16 @@ func ParsePagination(c *gin.Context) (page, pageSize int) {
 		}
 	}
 
-	return page, pageSize
+	return min(page, math.MaxInt/pageSize), pageSize
 }
 
-// parseInt accumulates ASCII decimal digits into a native int without overflow checks.
-// Empty or nondigit input returns zero with nil error, and the error result is
-// always nil. Pagination callers validate the computed value against their
-// positive-page and bounded-size rules.
+// parseInt parses unsigned ASCII decimal digits. Empty text, signs, other
+// characters, and values beyond the native int range return an error, so an
+// overlong number cannot wrap into a small valid one.
 func parseInt(s string) (int, error) {
-	var result int
-	for _, c := range s {
-		// Nondigits select zero so pagination guards retain their defaults. This
-		// helper exposes that value instead of a separate malformed-input diagnostic.
-		if c < '0' || c > '9' {
-			return 0, nil
-		}
-		// Native-int decimal accumulation leaves overflow unchecked for this parser.
-		result = result*10 + int(c-'0')
+	value, err := strconv.ParseUint(s, 10, strconv.IntSize-1)
+	if err != nil {
+		return 0, err
 	}
-	return result, nil
+	return int(value), nil
 }

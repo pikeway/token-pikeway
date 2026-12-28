@@ -176,11 +176,19 @@ func (h *AdminAnnouncementHandler) Create(c *gin.Context) {
 	// Creation treats both omitted and nonpositive endpoint numbers as absence.
 	// Convert the positive start/end values together before the service validates their resulting interval.
 	if req.StartsAt != nil && *req.StartsAt > 0 {
-		t := time.Unix(*req.StartsAt, 0)
+		t, err := response.UnixTime(*req.StartsAt)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
 		input.StartsAt = &t
 	}
 	if req.EndsAt != nil && *req.EndsAt > 0 {
-		t := time.Unix(*req.EndsAt, 0)
+		t, err := response.UnixTime(*req.EndsAt)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
 		input.EndsAt = &t
 	}
 
@@ -239,7 +247,11 @@ func (h *AdminAnnouncementHandler) Update(c *gin.Context) {
 			var cleared *time.Time
 			input.StartsAt = &cleared
 		} else {
-			t := time.Unix(*req.StartsAt, 0)
+			t, err := response.UnixTime(*req.StartsAt)
+			if err != nil {
+				response.ErrorFrom(c, err)
+				return
+			}
 			ptr := &t
 			input.StartsAt = &ptr
 		}
@@ -252,7 +264,11 @@ func (h *AdminAnnouncementHandler) Update(c *gin.Context) {
 			var cleared *time.Time
 			input.EndsAt = &cleared
 		} else {
-			t := time.Unix(*req.EndsAt, 0)
+			t, err := response.UnixTime(*req.EndsAt)
+			if err != nil {
+				response.ErrorFrom(c, err)
+				return
+			}
 			ptr := &t
 			input.EndsAt = &ptr
 		}
