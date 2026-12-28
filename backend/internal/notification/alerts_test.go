@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -95,4 +96,31 @@ func TestBuildQuotaAlertEmailBody_NoCSSFormatError(t *testing.T) {
 	require.True(t,
 		strings.Contains(body, "0%") && strings.Contains(body, "100%"),
 		"CSS gradient percentages not rendered; got: %s", body)
+}
+
+// capturingAlertSender records shared-template requests. The embedded sender
+// stays nil because the low-balance path uses only the event capability.
+type capturingAlertSender struct {
+	Sender
+	requests []SendRequest // notices in send order
+}
+
+// SendUserNotification records one notice and reports success.
+func (s *capturingAlertSender) SendUserNotification(_ context.Context, input SendRequest) error {
+	s.requests = append(s.requests, input)
+	return nil
+}
+
+// TestSendBalanceLowEmailsRepeatsWithinOneDay sends two crossings on one day.
+// Their delivery identities must differ so the second one is not dropped, while
+// recipients of one crossing share its identity.
+func TestSendBalanceLowEmailsRepeatsWithinOneDay(t *testing.T) {
+	sender := &capturingAlertSender{}
+	alerts := NewAlertDelivery(sender, nil)
+	for range 2 {
+		alerts.SendBalanceLowEmails([]string{"a@example.com", "b@example.com"}, 7, "user", "a@example.com", 1, 5, "Site", "")
+	}
+	require.Len(t, sender.requests, 4)
+	require.Equal(t, sender.requests[0].ReminderKey, sender.requests[1].ReminderKey)
+	require.NotEqual(t, sender.requests[0].ReminderKey, sender.requests[2].ReminderKey)
 }

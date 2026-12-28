@@ -3,6 +3,7 @@ package apikey_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"sync"
@@ -1185,6 +1186,43 @@ func TestAPIKeyService_Create_EscapesNameBeforePersist(t *testing.T) {
 	require.Equal(t, "&lt;img src=x onerror=alert(1)&gt;", created.Name)
 	require.Len(t, repo.created, 1)
 	require.Equal(t, "&lt;img src=x onerror=alert(1)&gt;", repo.created[0].Name)
+}
+
+// takenKeyRepoStub reports a custom secret as taken, by the lookup or only by the
+// insert that lost a race.
+type takenKeyRepoStub struct {
+	apiKeyNameSanitizeRepoStub
+	exists bool
+}
+
+func (s *takenKeyRepoStub) ExistsByKey(context.Context, string) (bool, error) { return s.exists, nil }
+
+func (s *takenKeyRepoStub) Create(context.Context, *apikey.APIKey) error {
+	return fmt.Errorf("insert: %w", apikey.ErrAPIKeyExists)
+}
+
+// TestAPIKeyService_Create_HidesExistingCustomKeys submits a malformed secret, a
+// taken one and one that loses the insert race. All get the same answer, which does
+// not say that the secret exists.
+func TestAPIKeyService_Create_HidesExistingCustomKeys(t *testing.T) {
+	for name, tc := range map[string]struct {
+		key    string
+		exists bool
+	}{
+		"malformed": {key: "short"},
+		"taken":     {key: "sk_taken_custom_key_1", exists: true},
+		"race":      {key: "sk_raced_custom_key_1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := newAPIKeyTestService(apiKeyTestDependencies{
+				apiKeyRepo: &takenKeyRepoStub{exists: tc.exists},
+				groupRepo:  &compositeGroupRepoStub{groups: map[int64]*routing.Group{1: {ID: 1, Status: billing.StatusActive, Hydrated: true}}},
+				userRepo:   &userRepoStub{user: &identity.User{ID: 7, Status: billing.StatusActive, Role: identity.RoleUser}},
+			})
+			_, err := svc.Create(context.Background(), 7, apikey.CreateAPIKeyRequest{GroupID: sanitizeFixtureGroupID(), Name: "key", CustomKey: &tc.key})
+			require.Same(t, apikey.ErrAPIKeyUnavailable, err)
+		})
+	}
 }
 
 // TestAPIKeyService_Create_DefaultsConfiguredGroupFallbackEnabled creates a

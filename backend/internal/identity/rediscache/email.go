@@ -3,6 +3,7 @@ package rediscache
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -34,7 +35,39 @@ const (
 	passwordResetKeyPrefix       = "password_reset:"
 	passwordResetSentAtKeyPrefix = "password_reset_sent:"
 	notifyCodeUserRateKeyPrefix  = "notify_code_user_rate:"
+
+	// attemptsKeySuffix names the attempt counter kept beside each code record, so
+	// parallel guesses are counted by one atomic increment.
+	attemptsKeySuffix = ":attempts"
 )
+
+// reserveAttemptScript counts one attempt against an existing code and gives the
+// counter the remaining lifetime of that code. It returns -1 for a missing code.
+var reserveAttemptScript = redis.NewScript(`
+if redis.call('EXISTS', KEYS[1]) == 0 then
+	return -1
+end
+local attempts = redis.call('INCR', KEYS[2])
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl > 0 then
+	redis.call('PEXPIRE', KEYS[2], ttl)
+end
+return attempts
+`)
+
+// consumeResetTokenScript deletes the reset record only when its stored hash
+// equals the supplied one, so one of several parallel callers wins.
+var consumeResetTokenScript = redis.NewScript(`
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+	return 0
+end
+local ok, data = pcall(cjson.decode, raw)
+if not ok or type(data) ~= 'table' or data['Token'] ~= ARGV[1] then
+	return 0
+end
+return redis.call('DEL', KEYS[1])
+`)
 
 // emailCache implements identity credential and cooldown storage with Redis commands.
 type emailCache struct {
@@ -65,8 +98,7 @@ func passwordResetKey(email string) string {
 }
 
 // passwordResetSentAtKey builds the reset-mail cooldown key from a lowercased
-// address. The cooldown record is separate from the reset token, allowing the
-// service to reuse a valid token while checking recent sends.
+// address. The cooldown record is separate from the reset token.
 func passwordResetSentAtKey(email string) string {
 	return passwordResetSentAtKeyPrefix + strings.ToLower(email)
 }
@@ -78,11 +110,9 @@ func NewEmailCache(rdb *redis.Client) identity.EmailCache {
 	return &emailCache{rdb: rdb}
 }
 
-// GetVerificationCode decodes the login-email challenge saved for the address.
-// A missing key returns redis.Nil; storage and JSON failures remain errors so the
-// identity service can distinguish an unavailable code from a usable record.
-func (c *emailCache) GetVerificationCode(ctx context.Context, email string) (*identity.VerificationCodeData, error) {
-	key := verifyCodeKey(email)
+// getCode decodes the challenge saved under key and adds the attempts counted so
+// far. A missing key returns redis.Nil; storage and JSON failures remain errors.
+func (c *emailCache) getCode(ctx context.Context, key string) (*identity.VerificationCodeData, error) {
 	val, err := c.rdb.Get(ctx, key).Result()
 	if err != nil {
 		return nil, err
@@ -91,20 +121,59 @@ func (c *emailCache) GetVerificationCode(ctx context.Context, email string) (*id
 	if err := json.Unmarshal([]byte(val), &data); err != nil {
 		return nil, err
 	}
+	attempts, err := c.rdb.Get(ctx, key+attemptsKeySuffix).Int()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return nil, err
+	}
+	data.Attempts = max(data.Attempts, attempts)
 	return &data, nil
 }
 
-// SetVerificationCode serializes the login-email challenge before writing its
-// Redis record. Positive TTLs expire the JSON; zero and negative durations store
-// it without expiry except redis.KeepTTL, which retains a previous expiry. Each
-// subsequent read decodes its own record value from the saved JSON.
-func (c *emailCache) SetVerificationCode(ctx context.Context, email string, data *identity.VerificationCodeData, ttl time.Duration) error {
-	key := verifyCodeKey(email)
+// setCode replaces the challenge saved under key and restarts its attempt counter
+// from data.Attempts. The JSON record and the counter expire after ttl.
+func (c *emailCache) setCode(ctx context.Context, key string, data *identity.VerificationCodeData, ttl time.Duration) error {
 	val, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	return c.rdb.Set(ctx, key, val, ttl).Err()
+	_, err = c.rdb.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.Set(ctx, key, val, ttl)
+		pipe.Set(ctx, key+attemptsKeySuffix, data.Attempts, ttl)
+		return nil
+	})
+	return err
+}
+
+// reserveAttempt counts one attempt against the challenge saved under key.
+func (c *emailCache) reserveAttempt(ctx context.Context, key string) (int, error) {
+	attempts, err := reserveAttemptScript.Run(ctx, c.rdb, []string{key, key + attemptsKeySuffix}).Int()
+	if err != nil {
+		return 0, err
+	}
+	if attempts < 0 {
+		return 0, redis.Nil
+	}
+	return attempts, nil
+}
+
+// GetVerificationCode decodes the login-email challenge saved for the address.
+// A missing key returns redis.Nil; storage and JSON failures remain errors so the
+// identity service can distinguish an unavailable code from a usable record.
+func (c *emailCache) GetVerificationCode(ctx context.Context, email string) (*identity.VerificationCodeData, error) {
+	return c.getCode(ctx, verifyCodeKey(email))
+}
+
+// SetVerificationCode saves the login-email challenge for ttl and restarts its
+// attempt counter.
+func (c *emailCache) SetVerificationCode(ctx context.Context, email string, data *identity.VerificationCodeData, ttl time.Duration) error {
+	return c.setCode(ctx, verifyCodeKey(email), data, ttl)
+}
+
+// ReserveVerificationAttempt atomically counts one attempt against the saved
+// login-email challenge and returns the new count. A missing challenge returns
+// redis.Nil.
+func (c *emailCache) ReserveVerificationAttempt(ctx context.Context, email string) (int, error) {
+	return c.reserveAttempt(ctx, verifyCodeKey(email))
 }
 
 // DeleteVerificationCode removes the address's login-email challenge key through
@@ -112,12 +181,12 @@ func (c *emailCache) SetVerificationCode(ctx context.Context, email string, data
 // cleanup to repeat after other request paths have removed it.
 func (c *emailCache) DeleteVerificationCode(ctx context.Context, email string) error {
 	key := verifyCodeKey(email)
-	return c.rdb.Del(ctx, key).Err()
+	return c.rdb.Del(ctx, key, key+attemptsKeySuffix).Err()
 }
 
 // GetPasswordResetToken decodes the address's saved password-reset token state.
 // Missing keys return redis.Nil, while storage or decoding failures remain errors
-// for the service deciding whether an existing reset credential can be reused.
+// for the service checking a supplied reset credential.
 func (c *emailCache) GetPasswordResetToken(ctx context.Context, email string) (*identity.PasswordResetTokenData, error) {
 	key := passwordResetKey(email)
 	val, err := c.rdb.Get(ctx, key).Result()
@@ -152,6 +221,14 @@ func (c *emailCache) DeletePasswordResetToken(ctx context.Context, email string)
 	return c.rdb.Del(ctx, key).Err()
 }
 
+// ConsumePasswordResetToken deletes the reset record when its stored hash equals
+// tokenHash. Comparison and deletion are one script, so only one of several
+// parallel callers receives true.
+func (c *emailCache) ConsumePasswordResetToken(ctx context.Context, email, tokenHash string) (bool, error) {
+	deleted, err := consumeResetTokenScript.Run(ctx, c.rdb, []string{passwordResetKey(email)}, tokenHash).Int()
+	return deleted == 1, err
+}
+
 // IsPasswordResetEmailInCooldown reports whether the address's cooldown key
 // exists. A Redis read failure returns false, allowing the calling mail flow to
 // continue as though no recent-send marker had been observed.
@@ -176,30 +253,21 @@ func (c *emailCache) SetPasswordResetEmailCooldown(ctx context.Context, email st
 // lowercased email. Missing keys return redis.Nil, while other Redis or JSON errors
 // remain available to the notification-email verification service.
 func (c *emailCache) GetNotifyVerifyCode(ctx context.Context, email string) (*identity.VerificationCodeData, error) {
-	key := notifyVerifyKey(email)
-	val, err := c.rdb.Get(ctx, key).Result()
-	if err != nil {
-		return nil, err
-	}
-	var data identity.VerificationCodeData
-	if err := json.Unmarshal([]byte(val), &data); err != nil {
-		return nil, err
-	}
-	return &data, nil
+	return c.getCode(ctx, notifyVerifyKey(email))
 }
 
-// SetNotifyVerifyCode encodes the notification-address challenge before writing
-// its Redis record. Positive TTLs expire the JSON; zero and negative durations
-// store it without expiry except redis.KeepTTL, which retains a previous expiry.
-// Its prefix separates this credential from login-email verification for the same
-// address.
+// SetNotifyVerifyCode saves the notification-address challenge for ttl and
+// restarts its attempt counter. Its prefix separates this credential from
+// login-email verification for the same address.
 func (c *emailCache) SetNotifyVerifyCode(ctx context.Context, email string, data *identity.VerificationCodeData, ttl time.Duration) error {
-	key := notifyVerifyKey(email)
-	val, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
-	return c.rdb.Set(ctx, key, val, ttl).Err()
+	return c.setCode(ctx, notifyVerifyKey(email), data, ttl)
+}
+
+// ReserveNotifyVerifyAttempt atomically counts one attempt against the saved
+// notification-address challenge and returns the new count. A missing challenge
+// returns redis.Nil.
+func (c *emailCache) ReserveNotifyVerifyAttempt(ctx context.Context, email string) (int, error) {
+	return c.reserveAttempt(ctx, notifyVerifyKey(email))
 }
 
 // DeleteNotifyVerifyCode removes the notification-address challenge through Redis
@@ -207,7 +275,7 @@ func (c *emailCache) SetNotifyVerifyCode(ctx context.Context, email string, data
 // are returned to the service completing verification.
 func (c *emailCache) DeleteNotifyVerifyCode(ctx context.Context, email string) error {
 	key := notifyVerifyKey(email)
-	return c.rdb.Del(ctx, key).Err()
+	return c.rdb.Del(ctx, key, key+attemptsKeySuffix).Err()
 }
 
 // notifyCodeUserRateKey builds the notification-code request counter key for a user.

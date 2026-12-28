@@ -283,6 +283,22 @@ func TestExtractContentModerationInput_ResponsesLastIsAssistantSkipped(t *testin
 	require.Empty(t, input.Images)
 }
 
+// TestExtractContentModerationInput_AnthropicURLImageSource reads image blocks that
+// name a URL instead of carrying data. Web and data URLs are collected, other
+// schemes are not.
+func TestExtractContentModerationInput_AnthropicURLImageSource(t *testing.T) {
+	for url, images := range map[string][]string{
+		"https://example.com/a.png":      {"https://example.com/a.png"},
+		"data:image/png;base64,QUJDRA==": {"data:image/png;base64,QUJDRA=="},
+		"file:///etc/passwd":             nil,
+	} {
+		body := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"describe"},{"type":"image","source":{"type":"url","url":"` + url + `"}}]}]}`)
+		input := ExtractContentModerationInput(ContentModerationProtocolAnthropicMessages, body)
+		require.Equal(t, "describe", input.Text)
+		require.ElementsMatch(t, images, input.Images, url)
+	}
+}
+
 // TestExtractContentModerationInput_ChatCollectsParallelToolResultsAndDeduplicatesImages
 // supplies parallel Chat tool replies sharing one image reference. It checks
 // retained structured text, excluded earlier request text, one image reference,

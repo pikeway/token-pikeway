@@ -1346,6 +1346,21 @@ func (s *emailCacheStub) DeletePasswordResetToken(ctx context.Context, email str
 	return nil
 }
 
+// ReserveVerificationAttempt reports a first attempt without counting.
+func (s *emailCacheStub) ReserveVerificationAttempt(context.Context, string) (int, error) {
+	return 1, nil
+}
+
+// ReserveNotifyVerifyAttempt reports a first attempt without counting.
+func (s *emailCacheStub) ReserveNotifyVerifyAttempt(context.Context, string) (int, error) {
+	return 1, nil
+}
+
+// ConsumePasswordResetToken accepts every token without stored state.
+func (s *emailCacheStub) ConsumePasswordResetToken(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
 // IsPasswordResetEmailInCooldown reports no password-reset cooldown for every
 // fixture mailbox.
 func (s *emailCacheStub) IsPasswordResetEmailInCooldown(ctx context.Context, email string) bool {

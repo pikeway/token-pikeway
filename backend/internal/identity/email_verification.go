@@ -56,10 +56,13 @@ type EmailCache interface {
 	// adapter decodes a fresh request record for failed-attempt changes.
 	GetVerificationCode(ctx context.Context, email string) (*VerificationCodeData, error)
 	// SetVerificationCode saves the supplied login-email challenge record under
-	// ttl. Callers select the lifetime; failed-attempt updates pass the remaining
-	// lifetime from ExpiresAt. Encoding or storage failures remain errors for the
+	// ttl and restarts its attempt count. Encoding or storage failures remain errors for the
 	// flow's persistence handling.
 	SetVerificationCode(ctx context.Context, email string, data *VerificationCodeData, ttl time.Duration) error
+	// ReserveVerificationAttempt atomically counts one attempt against the saved
+	// login-email challenge and returns the new count, so parallel guesses share
+	// one allowance. A missing challenge is an error.
+	ReserveVerificationAttempt(ctx context.Context, email string) (int, error)
 	// DeleteVerificationCode removes the address's saved login-email challenge
 	// record. The Redis adapter accepts an already absent key; other cleanup
 	// failures remain errors for the credential flow to diagnose or propagate.
@@ -76,6 +79,10 @@ type EmailCache interface {
 	// notification checks apart from login-email codes. Encoding or storage
 	// failures remain errors for the flow's persistence handling.
 	SetNotifyVerifyCode(ctx context.Context, email string, data *VerificationCodeData, ttl time.Duration) error
+	// ReserveNotifyVerifyAttempt atomically counts one attempt against the saved
+	// notification-address challenge and returns the new count. A missing
+	// challenge is an error.
+	ReserveNotifyVerifyAttempt(ctx context.Context, email string) (int, error)
 	// DeleteNotifyVerifyCode removes the address's saved notification-address
 	// challenge record. The Redis adapter accepts an already absent key; other
 	// cleanup failures remain errors for the credential flow to diagnose or
@@ -98,6 +105,10 @@ type EmailCache interface {
 	// cleanup failures remain errors for the credential flow to diagnose or
 	// propagate.
 	DeletePasswordResetToken(ctx context.Context, email string) error
+	// ConsumePasswordResetToken deletes the record when its stored hash equals
+	// tokenHash and reports whether this caller did so. Comparison and deletion are
+	// one atomic step, so a token is accepted once.
+	ConsumePasswordResetToken(ctx context.Context, email, tokenHash string) (bool, error)
 
 	// IsPasswordResetEmailInCooldown reports whether the address has a recent-send
 	// marker. The Redis adapter returns false on lookup failure, allowing the
@@ -123,16 +134,13 @@ type EmailCache interface {
 // verification checks.
 type VerificationCodeData struct {
 	Code string // generated decimal challenge text
-	// Attempts is incremented after a mismatching code. Cache persistence can
-	// fail, so the current request's count need not be the confirmed stored count.
+	// Attempts is the number of comparisons reserved when the record was read.
 	Attempts int
-	// CreatedAt supplies the send-cooldown reference, while ExpiresAt supplies the
-	// remaining lifetime for failed-attempt updates. Issuers may read their clock
-	// separately for those timestamps rather than capture one shared instant.
+	// CreatedAt supplies the send-cooldown reference. Issuers may read their clock
+	// separately for CreatedAt and ExpiresAt rather than capture one instant.
 	CreatedAt time.Time // credential creation timestamp
-	// ExpiresAt bounds the TTL used when persisting a mismatch. Successful code
-	// comparison relies on the cache's read availability instead of this
-	// timestamp.
+	// ExpiresAt records the intended expiry. Verification relies on the cache's
+	// read availability instead of this timestamp.
 	ExpiresAt time.Time
 }
 

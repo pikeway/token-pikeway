@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -1411,54 +1410,13 @@ func ProfileSaveNotifyVerifyCodeWithClock(ctx context.Context, cache EmailCache,
 // separately from final list persistence, since atomic credential claiming and
 // concurrent same-list edits require coordination beyond this implementation.
 func (s *UserService) VerifyAndAddNotifyEmail(ctx context.Context, userID int64, email, code string, cache EmailCache) error {
-	if err := ProfileVerifyNotifyCodeWithClock(ctx, cache, email, code, s.now); err != nil {
+	if err := verifyCodeWithinLimit(ctx, email, code, cache.GetNotifyVerifyCode, cache.ReserveNotifyVerifyAttempt); err != nil {
 		return err
 	}
 	// The matching code already passed verification. Cleanup is best effort,
 	// so recipient-list persistence proceeds even when the deletion result is unavailable.
 	_ = cache.DeleteNotifyVerifyCode(ctx, email)
 	return s.ProfileAddOrVerifyNotifyEmail(ctx, userID, email)
-}
-
-// ProfileVerifyNotifyCodeWithClock compares a saved notification code and its
-// attempt allowance. Missing or unreadable records are invalid; a matching code
-// succeeds without reading ExpiresAt directly, relying on cache lifetime for
-// record availability.
-//
-// Mismatch increments the request's record and preserves its remaining
-// clock-derived TTL during an attempted write. Expired remaining time is
-// invalid, and reaching the attempt cap returns the cap error even if counter
-// persistence failed. The helper leaves deletion to its caller and does not
-// atomically claim the matching credential.
-func ProfileVerifyNotifyCodeWithClock(ctx context.Context, cache EmailCache, email, code string, now func() time.Time) error {
-	data, err := cache.GetNotifyVerifyCode(ctx, email)
-	// Missing or unreadable credentials cannot support verification, so collapse
-	// those storage outcomes into the same invalid-code result used by the profile caller.
-	if err != nil || data == nil {
-		return ErrInvalidVerifyCode
-	}
-	if data.Attempts >= MaxVerifyCodeAttempts {
-		return ErrVerifyCodeMaxAttempts
-	}
-	if subtle.ConstantTimeCompare([]byte(data.Code), []byte(code)) != 1 {
-		data.Attempts++
-		// Attempt updates retain only the credential's remaining lifetime.
-		remaining := data.ExpiresAt.Sub(now())
-		if remaining <= 0 {
-			return ErrInvalidVerifyCode
-		}
-		// Preserve the remaining credential lifetime when saving attempts; a
-		// failed write leaves the stored counter uncertain but this request uses its
-		// incremented in-memory count to choose the returned verification error.
-		if err := cache.SetNotifyVerifyCode(ctx, email, data, remaining); err != nil {
-			slog.Error("failed to update notify verify code attempts", "email", email, "error", err)
-		}
-		if data.Attempts >= MaxVerifyCodeAttempts {
-			return ErrVerifyCodeMaxAttempts
-		}
-		return ErrInvalidVerifyCode
-	}
-	return nil
 }
 
 // ProfileAddOrVerifyNotifyEmail marks an existing case-insensitive recipient

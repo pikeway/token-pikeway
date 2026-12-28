@@ -848,9 +848,9 @@ func collectContentValue(value gjson.Result, source string, builder *contentMode
 // one object. All values pass through the builder's prefix and deduplication
 // rules; this helper does not download or validate encoded image bytes.
 func addKnownModerationImages(builder *contentModerationInputBuilder, source string, value gjson.Result) {
-	// Nested image_url objects and plain URL fields share the same reference
+	// Nested image_url objects, Anthropic URL sources and plain URL fields share the same reference
 	// admission so a protocol spelling change does not create another retained image.
-	for _, path := range []string{"image_url.url", "image_url", "url"} {
+	for _, path := range []string{"image_url.url", "image_url", "url", "source.url"} {
 		builder.addImage(source, value.Get(path).String())
 	}
 	// Compatible source and MIME/data spellings appear across message protocols;
