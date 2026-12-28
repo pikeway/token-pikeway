@@ -178,6 +178,16 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 	switch route.Upstream {
 	case protocol.ProtocolOpenAIResponses:
 		req.Stream = true
+		// Responses validates a schema strictly unless told otherwise, while the
+		// other protocols treat a missing strict as false.
+		if req.Output != nil && req.Output.Kind == "json_schema" && req.Output.Strict == nil {
+			req.Output.Strict = new(false)
+			losses = append(losses, ir.Loss{
+				Kind:   ir.LossOutputFormatApproximated,
+				Path:   "output",
+				Detail: "strict",
+			})
+		}
 		if route.Client == protocol.ProtocolAnthropicMessages && prependSystemAsDeveloper(req, coords) {
 			losses = append(losses, ir.Loss{
 				Kind: ir.LossSystemRelocated,
@@ -190,6 +200,7 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 
 	case protocol.ProtocolAnthropicMessages:
 		req.Stream = true
+		losses = append(losses, flattenRootUnionToolSchemas(req, coords)...)
 		if req.ParallelToolCalls != nil && *req.ParallelToolCalls {
 			req.ParallelToolCalls = nil
 		}

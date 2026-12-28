@@ -103,6 +103,11 @@
         {
           "kind": "output_format_approximated",
           "path": "output",
+          "detail": "strict"
+        },
+        {
+          "kind": "output_format_approximated",
+          "path": "output",
           "detail": "name"
         }
       ]

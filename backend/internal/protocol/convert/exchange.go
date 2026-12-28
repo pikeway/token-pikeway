@@ -271,6 +271,10 @@ func newDecodedExchange(decoded *ir.Request, opts Options, cCodec clientCodec, u
 		}
 	}
 
+	if effRoute.Upstream != protocol.ProtocolOpenAIResponses {
+		lowerAgentMessages(decoded)
+	}
+
 	clientModel := opts.ClientModel
 	if clientModel == "" {
 		clientModel = decoded.Model

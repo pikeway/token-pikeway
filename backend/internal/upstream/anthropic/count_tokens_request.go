@@ -33,7 +33,7 @@ import (
 // override.
 //
 // Allowed client headers keep their wire casing and authentication uses token.
-// Canonical Header.Get checks select content-type and protocol-version defaults
+// Missing content-type and protocol-version headers get defaults
 // after raw header forwarding. Provider overrides apply before filtered group
 // beta tokens are re-stripped from anthropic-beta. Callers supply URL,
 // OriginalPolicy, BetaOverride, CheckFinalBeta, and ApplyOverrides; the request
@@ -112,14 +112,13 @@ func BuildCountTokensRequestPassthrough(ctx context.Context, body []byte, token 
 	req.Header.Del("cookie")
 	SetAPIKeyAuthHeader(req.Header, options.APIKeyBearer, token)
 
-	// Canonical lookup does not read the raw lowercase keys forwarded above.
-	// These checks can add canonical defaults beside those entries before
-	// provider overrides apply.
-	if req.Header.Get("content-type") == "" {
-		req.Header.Set("content-type", "application/json")
+	// Forwarded headers keep their wire casing, so defaults must be looked up and
+	// written the same way or both spellings would be sent.
+	if GetHeaderRaw(req.Header, "content-type") == "" {
+		SetHeaderRaw(req.Header, "content-type", "application/json")
 	}
-	if req.Header.Get("anthropic-version") == "" {
-		req.Header.Set("anthropic-version", "2023-06-01")
+	if GetHeaderRaw(req.Header, "anthropic-version") == "" {
+		SetHeaderRaw(req.Header, "anthropic-version", "2023-06-01")
 	}
 
 	// Provider values apply after forwarded headers, replacement credentials,

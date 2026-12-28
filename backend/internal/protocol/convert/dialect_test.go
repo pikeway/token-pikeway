@@ -775,3 +775,16 @@ func TestGeminiThinkingDefaultsToOpenAIAndMessages(t *testing.T) {
 		}
 	})
 }
+
+// TestChatJSONSchemaStrictDefaultsToFalseOnResponses converts a Chat schema
+// with and without strict; only the omitted value gets the Chat default.
+func TestChatJSONSchemaStrictDefaultsToFalseOnResponses(t *testing.T) {
+	for strict, want := range map[string]string{"": "false", `,"strict":true`: "true"} {
+		x, err := NewExchange([]byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_schema","json_schema":{"name":"n","schema":{"type":"object"}`+strict+`}}}`),
+			Options{Route: Route{Client: protocol.ProtocolOpenAIChatCompletions, Upstream: protocol.ProtocolOpenAIResponses, Dialect: ir.Dialect{Tools: ir.ToolSupportAllResponses}}})
+		require.NoError(t, err)
+		body, err := x.UpstreamRequest()
+		require.NoError(t, err)
+		require.Contains(t, string(body), `"strict":`+want)
+	}
+}
