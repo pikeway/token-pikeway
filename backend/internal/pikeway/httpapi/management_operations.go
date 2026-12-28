@@ -67,4 +67,16 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Method:      "POST", Path: "/api/v1/admin/providers/:id/claude/reset-credits/redeem", Sensitive: true, Response: "json", BrowserPath: "/admin/providers",
 		Input: adminapi.Arguments("/api/v1/admin/providers/:id/claude/reset-credits/redeem", nil, (*claudeResetRedeemInput)(nil)),
 	}),
+	"antigravity_gate.list": adminapi.Define(adminapi.Operation{
+		ID: "antigravity_gate.list", Module: "groups", Title: "List Antigravity-only groups",
+		Description: "Returns the mode of every group reserved for the official Antigravity client: log or block. Groups that are absent accept any client.",
+		Method:      "GET", Path: "/api/v1/admin/antigravity-gate", ReadOnly: true, Response: "json", BrowserPath: "/admin/groups",
+		Input: adminapi.Arguments("/api/v1/admin/antigravity-gate", nil, nil),
+	}),
+	"antigravity_gate.groups.update": adminapi.Define(adminapi.Operation{
+		ID: "antigravity_gate.groups.update", Module: "groups", Title: "Reserve a group for Antigravity",
+		Description: "Sets one group's mode: off accepts any client, log only writes other clients to the server log, block refuses them with 403.",
+		Method:      "PUT", Path: "/api/v1/admin/antigravity-gate/groups/:id", Response: "json", BrowserPath: "/admin/groups",
+		Input: adminapi.Arguments("/api/v1/admin/antigravity-gate/groups/:id", nil, (*antigravityGateInput)(nil)),
+	}),
 }

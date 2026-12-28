@@ -37,7 +37,16 @@ var pikewayAssemblyProviders = wire.NewSet(
 	pikewayhttp.NewConversationHandler,
 	providePikewayClaudeReset,
 	pikewayhttp.NewClaudeResetHandler,
+	providePikewayAntigravityGate,
+	pikewayhttp.NewAntigravityGateHandler,
+	wire.Struct(new(pikewayGatewayHooks), "*"),
 )
+
+// pikewayGatewayHooks are the features that take part in every gateway request.
+type pikewayGatewayHooks struct {
+	Conversations   *pikeway.ConversationLog
+	AntigravityGate *pikeway.AntigravityGateService
+}
 
 // providePikewayPoolStatus takes the plan sync because the page shows the plan:
 // asking for the page also starts the sync.
@@ -77,13 +86,13 @@ func providePikewayConversationLog(db *sql.DB, store *settings.Store, manager *l
 	return log
 }
 
-// pikewayConversationMiddleware wraps next, the ops logger every gateway route
+// conversationMiddleware wraps next, the ops logger every gateway route
 // already uses, so no route table has to change.
-func pikewayConversationMiddleware(log *pikeway.ConversationLog, next gin.HandlerFunc) gin.HandlerFunc {
-	if log == nil {
+func (h *pikewayGatewayHooks) conversationMiddleware(next gin.HandlerFunc) gin.HandlerFunc {
+	if h == nil {
 		return next
 	}
-	record := pikewayhttp.ConversationMiddleware(log, func(c *gin.Context) int64 {
+	record := pikewayhttp.ConversationMiddleware(h.Conversations, func(c *gin.Context) int64 {
 		id, _ := gatewayhttp.GetOpsProviderID(c)
 		return id
 	}, next)
@@ -109,4 +118,16 @@ func providePikewayClaudeReset(
 	coordinator *idempotency.IdempotencyCoordinator, records idempotency.IdempotencyRepository, locks *redisinfra.LeaderLock,
 ) *pikeway.ClaudeResetService {
 	return pikeway.NewClaudeResetService(providers, tokens.GetAccessToken, anthropic.SendOAuthRequest, coordinator, records, locks)
+}
+
+func providePikewayAntigravityGate(groups *routingpostgres.GroupStore, store *settings.Store) *pikeway.AntigravityGateService {
+	return pikeway.NewAntigravityGateService(groups, store)
+}
+
+// antigravityGate puts the gate in front of next, a group assignment guard.
+func (h *pikewayGatewayHooks) antigravityGate(next gin.HandlerFunc) gin.HandlerFunc {
+	if h == nil {
+		return next
+	}
+	return gatewayhttp.PikewayAntigravityGate(h.AntigravityGate.Mode, next)
 }

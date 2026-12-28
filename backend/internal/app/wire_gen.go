@@ -493,7 +493,9 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	idempotencyCoordinator := provideIdempotencyCoordinator(idempotencyRepository, cfg)
 	claudeResetService := providePikewayClaudeReset(providerStore, claudeTokenSource, idempotencyCoordinator, idempotencyRepository, leaderLock)
 	claudeResetHandler := httpapi5.NewClaudeResetHandler(claudeResetService)
-	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler)
+	antigravityGateService := providePikewayAntigravityGate(groupStore, store)
+	antigravityGateHandler := httpapi5.NewAntigravityGateHandler(antigravityGateService)
+	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler)
 	routePlanner := provider5.NewRoutePlanner(pricingConfigService)
 	messageCredentialSource := provideMessageCredentials(claudeTokenSource)
 	requestFingerprint := anthropic.NewRequestFingerprint(fingerprintCache)
@@ -549,7 +551,11 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	operationRoutes := provideOperationHTTP(operation, appTransportBindings, handler5, httpapiExecutor, executor2, inferenceExecutor, grokExecutor, requestCredentialExecutor, handler6)
 	publicUsageHandler := providePublicUsage(usageService, keyUsageStore, userService, store, calendar)
 	apiKeyAuthMiddleware := provideAPIKeyAuth(apiKeyService, subscriptionService, cfg)
-	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, conversationLog)
+	appPikewayGatewayHooks := &pikewayGatewayHooks{
+		Conversations:   conversationLog,
+		AntigravityGate: antigravityGateService,
+	}
+	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks)
 	appGatewayRouteMount := provideGatewayRouteMount(countTokensHandler, textHandler, openAITokensHandler, responsesWSHandler, handler4, operationRoutes, publicUsageHandler, routeMiddleware, errorPassthroughService)
 	paymentHandler := providePaymentHTTP(runtime, configService, plans)
 	paymentWebhookHandler := providePaymentWebhookHTTP(runtime)

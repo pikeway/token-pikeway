@@ -148,19 +148,19 @@ func (a *geminiExecutionAdapter) Transport() {
 // InjectIdentity delegates the Antigravity identity patch into native Gemini
 // request bytes.
 func (a *geminiExecutionAdapter) InjectIdentity(body []byte) ([]byte, error) {
-	return antigravity.InjectIdentityPatchToGeminiRequest(body)
+	return a.pikewayPatch(body, antigravity.InjectIdentityPatchToGeminiRequest) // Pikeway
 }
 
 // CleanSchema delegates native Gemini schema compatibility cleanup to
 // Antigravity request handling.
 func (a *geminiExecutionAdapter) CleanSchema(body []byte) ([]byte, error) {
-	return antigravity.CleanGeminiRequest(body)
+	return a.pikewayPatch(body, antigravity.CleanGeminiRequest) // Pikeway
 }
 
 // Wrap delegates v1internal project and model envelope construction for native
 // bytes.
 func (a *geminiExecutionAdapter) Wrap(project, model string, body []byte) ([]byte, error) {
-	return antigravity.WrapV1InternalRequest(project, model, body)
+	return pikewayWrap(project, model, body) // Pikeway
 }
 
 // ProjectRequired recognizes the Antigravity missing-project sentinel through

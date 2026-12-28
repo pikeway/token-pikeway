@@ -244,6 +244,9 @@
           <template #cell-pool_user_switch="{ row }">
             <PoolUserSwitchToggle :group-id="row.id" :exclusive="row.is_exclusive" />
           </template>
+          <template #cell-antigravity_gate="{ row }">
+            <AntigravityGateSelect :group-id="row.id" />
+          </template>
 
           <template #cell-status="{ value }">
             <span :class="['badge', value === 'active' ? 'badge-success' : 'badge-danger']">
@@ -440,6 +443,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 import { providerBrandDisplayName, resolveProviderBrand } from '@/utils/providerBrand'
 import GroupFormModal from './groups/GroupFormModal.vue'
+import AntigravityGateSelect from '@/components/pikeway/AntigravityGateSelect.vue' // Pikeway
 import PoolVisibleToggle from '@/components/pikeway/PoolVisibleToggle.vue' // Pikeway
 import PoolUserSwitchToggle from '@/components/pikeway/PoolUserSwitchToggle.vue' // Pikeway
 
@@ -483,6 +487,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'status', label: t('admin.groups.columns.status'), sortable: true },
   { key: 'pool_visible', label: t('poolStatus.column'), sortable: false }, // Pikeway
   { key: 'pool_user_switch', label: t('poolStatus.userSwitch.column'), sortable: false }, // Pikeway
+  { key: 'antigravity_gate', label: t('antigravityGate.column'), sortable: false }, // Pikeway
   { key: 'actions', label: t('admin.groups.columns.actions'), sortable: false },
 ])
 
