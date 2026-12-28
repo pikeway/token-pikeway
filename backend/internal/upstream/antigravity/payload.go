@@ -1,14 +1,18 @@
 package antigravity
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	googlewire "github.com/TokenFlux/TokenRouter/internal/protocol/google"
@@ -382,6 +386,91 @@ func CleanGeminiRequest(body []byte) ([]byte, error) {
 	}
 
 	return json.Marshal(payload)
+}
+
+// DropMixedBuiltinTools removes Google Search and code execution from a native
+// request that also declares functions. v1internal rejects that mix with 400
+// even when includeServerSideToolInvocations is set, so the client's own tools
+// are kept. Other requests return their supplied bytes.
+func DropMixedBuiltinTools(body []byte) ([]byte, error) {
+	hasFunctions := false
+	hasBuiltins := false
+	builtins := []string{"googleSearch", "google_search", "codeExecution", "code_execution"}
+	tools := gjson.GetBytes(body, "tools").Array()
+	for _, tool := range tools {
+		hasFunctions = hasFunctions || len(tool.Get("functionDeclarations").Array()) > 0 || len(tool.Get("function_declarations").Array()) > 0
+		hasBuiltins = hasBuiltins || slices.ContainsFunc(builtins, func(key string) bool { return tool.Get(key).Exists() })
+	}
+	if !hasFunctions || !hasBuiltins {
+		return body, nil
+	}
+	kept := make([]jsontext.Value, 0, len(tools))
+	for _, tool := range tools {
+		raw := tool.Raw
+		for _, key := range builtins {
+			var err error
+			if raw, err = sjson.Delete(raw, key); err != nil {
+				return nil, err
+			}
+		}
+		if !tool.IsObject() || len(gjson.Parse(raw).Map()) > 0 {
+			kept = append(kept, jsontext.Value(raw))
+		}
+	}
+	encoded, err := wirejson.EncodeRawArray(kept)
+	if err != nil {
+		return nil, err
+	}
+	if body, err = sjson.SetRawBytes(body, "tools", encoded); err != nil {
+		return nil, err
+	}
+	for _, path := range []string{"toolConfig.includeServerSideToolInvocations", "tool_config.include_server_side_tool_invocations"} {
+		if body, err = sjson.DeleteBytes(body, path); err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
+}
+
+// FillFunctionCallIDs gives every functionCall without an id one derived from
+// its position, which stays stable across turns, and gives the matching
+// functionResponse the same id. Responses pair with the calls of the latest
+// model turn by name in order. Some Gemini clients drop these ids when they
+// replay history, while the Claude models behind v1internal require them.
+func FillFunctionCallIDs(body []byte) ([]byte, error) {
+	if !bytes.Contains(body, []byte(`"functionCall"`)) {
+		return body, nil
+	}
+	type assignment struct{ path, id string }
+	var missing []assignment
+	pending := map[string][]string{}
+	for ci, content := range gjson.GetBytes(body, "contents").Array() {
+		if content.Get("role").String() == "model" {
+			pending = map[string][]string{}
+		}
+		for pi, part := range content.Get("parts").Array() {
+			if call := part.Get("functionCall"); call.IsObject() && strings.TrimSpace(call.Get("id").String()) == "" {
+				id := fmt.Sprintf("call_%d_%d", ci, pi)
+				name := call.Get("name").String()
+				pending[name] = append(pending[name], id)
+				missing = append(missing, assignment{fmt.Sprintf("contents.%d.parts.%d.functionCall.id", ci, pi), id})
+			}
+			if reply := part.Get("functionResponse"); reply.IsObject() && strings.TrimSpace(reply.Get("id").String()) == "" {
+				name := reply.Get("name").String()
+				if queue := pending[name]; len(queue) > 0 {
+					pending[name] = queue[1:]
+					missing = append(missing, assignment{fmt.Sprintf("contents.%d.parts.%d.functionResponse.id", ci, pi), queue[0]})
+				}
+			}
+		}
+	}
+	for _, item := range missing {
+		var err error
+		if body, err = sjson.SetBytes(body, item.path, item.id); err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
 }
 
 // cleanAntigravitySchemaField selects the first map-valued schema among

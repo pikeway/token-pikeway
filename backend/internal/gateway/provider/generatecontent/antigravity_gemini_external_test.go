@@ -244,11 +244,10 @@ func TestAntigravityGatewayService_ForwardGemini_ImageUsesDefaultMappingAndOAuth
 	require.Equal(t, []any{"TEXT", "IMAGE"}, generationConfig["responseModalities"])
 }
 
-// TestAntigravityGatewayService_ForwardGemini_PreservesServerSideToolInvocationConfig
+// TestAntigravityGatewayService_ForwardGemini_DropsBuiltinToolsNextToFunctions
 // forwards mixed native tools with includeServerSideToolInvocations enabled.
-// The captured request retains the camelCase option and omits an alternate
-// snake_case key after platform cleanup.
-func TestAntigravityGatewayService_ForwardGemini_PreservesServerSideToolInvocationConfig(t *testing.T) {
+// Antigravity rejects that mix, so only the client functions are sent.
+func TestAntigravityGatewayService_ForwardGemini_DropsBuiltinToolsNextToFunctions(t *testing.T) {
 	body := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}],"tools":[{"functionDeclarations":[{"name":"get_weather","parameters":{"type":"object","additionalProperties":false}}]},{"googleSearch":{}}],"toolConfig":{"includeServerSideToolInvocations":true}}`)
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
@@ -296,10 +295,9 @@ func TestAntigravityGatewayService_ForwardGemini_PreservesServerSideToolInvocati
 	require.NoError(t, json.Unmarshal(upstream.requestBodies[0], &wrapped))
 	request, ok := wrapped["request"].(map[string]any)
 	require.True(t, ok)
-	toolConfig, ok := request["toolConfig"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, true, toolConfig["includeServerSideToolInvocations"])
-	require.NotContains(t, toolConfig, "include_server_side_tool_invocations")
+	require.NotContains(t, request["toolConfig"], "includeServerSideToolInvocations")
+	require.NotContains(t, string(upstream.requestBodies[0]), "googleSearch")
+	require.Contains(t, string(upstream.requestBodies[0]), "get_weather")
 }
 
 // TestAntigravityGatewayService_ForwardGemini_CleansParametersJSONSchemaBooleanEnum

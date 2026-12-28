@@ -18,8 +18,8 @@ import (
 // unsupported keywords are stripped.
 //
 // Unsupported validation keywords are preserved as "[Constraint: ...]" hints in
-// description before key whitelisting removes them, while empty lowercase
-// object schemas receive a required "reason" string parameter. Boolean schemas
+// description before key whitelisting removes them, while empty object schemas
+// receive a required "reason" string parameter. Boolean schemas
 // carrying enum literals keep their boolean type and move allowed values into
 // description so tool callers keep emitting JSON booleans; other non-string
 // enum literals stringify and coerce to "string", while empty string elements
@@ -202,8 +202,8 @@ func deepCopy(src any) any {
 //
 // Immediate allOf merging and ranked anyOf/oneOf branch selection run before
 // recursive property and item cleaning so contributed fields also pass key
-// whitelisting. Empty lowercase object schemas gain a required "reason"
-// property before nullable type normalization and enum sanitization.
+// whitelisting. Type and enum normalization then decides which of items and
+// properties the node keeps.
 func cleanJSONSchemaNode(value any) any {
 	schemaMap, ok := value.(map[string]any)
 	if !ok {
@@ -226,11 +226,25 @@ func cleanJSONSchemaNode(value any) any {
 			unionArray = oneOf
 		}
 	}
-	if len(unionArray) > 0 {
+	if values, literal := unionLiterals(unionArray); literal {
+		// A union of literals is one enum; keeping a single branch would leave the
+		// model only its first value.
+		mergeSelectedUnionBranch(schemaMap, map[string]any{"enum": values})
+	} else if len(unionArray) > 0 {
 		if bestBranch := extractBestSchemaFromUnion(unionArray); bestBranch != nil {
 			if bestMap, isMap := bestBranch.(map[string]any); isMap {
 				mergeSelectedUnionBranch(schemaMap, bestMap)
 			}
+		}
+	}
+
+	foldConst(schemaMap)
+
+	// Tuples declare their positions in prefixItems, or in an items array in
+	// older drafts. A schema in items describes the remaining elements and wins.
+	if prefix, isArr := schemaMap["prefixItems"].([]any); isArr {
+		if _, isMap := schemaMap["items"].(map[string]any); !isMap {
+			schemaMap["items"] = prefix
 		}
 	}
 
@@ -254,7 +268,7 @@ func cleanJSONSchemaNode(value any) any {
 				bestMap = map[string]any{"type": "string"}
 			}
 			schemaMap["items"] = cleanJSONSchemaNode(deepCopy(bestMap))
-		} else if itemsMap, isMap := items.(map[string]any); isMap {
+		} else if itemsMap, isMap := items.(map[string]any); isMap && len(itemsMap) > 0 {
 			schemaMap["items"] = cleanJSONSchemaNode(itemsMap)
 		} else {
 			delete(schemaMap, "items")
@@ -271,25 +285,90 @@ func cleanJSONSchemaNode(value any) any {
 		}
 	}
 
-	// Inject a required "reason" string property into empty lowercase object
-	// schemas so Antigravity upstream accepts zero-parameter tool definitions.
-	if t, isStr := schemaMap["type"].(string); isStr && t == "object" {
-		props, _ := schemaMap["properties"].(map[string]any)
-		if len(props) == 0 {
-			schemaMap["properties"] = map[string]any{
-				"reason": map[string]any{
-					"type":        "string",
-					"description": "Reason for calling this tool",
-				},
-			}
-			schemaMap["required"] = []any{"reason"}
-		}
-	}
-
-	pruneInvalidRequired(schemaMap)
 	normalizeTypeAndEnum(schemaMap)
+	matchSelectedType(schemaMap)
+	pruneInvalidRequired(schemaMap)
 
 	return schemaMap
+}
+
+// foldConst replaces const with a one-value enum in place, because Gemini
+// schemas have no const. The constant is the only valid value even next to a
+// wider enum.
+func foldConst(schemaMap map[string]any) {
+	if value, ok := schemaMap["const"]; ok {
+		schemaMap["enum"] = []any{value}
+		delete(schemaMap, "const")
+	}
+}
+
+// unionLiterals returns the values of a union whose non-null branches all are
+// const or enum schemas. Any other branch reports false.
+func unionLiterals(branches []any) ([]any, bool) {
+	var values []any
+	for _, branch := range branches {
+		m, ok := branch.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if value, isConst := m["const"]; isConst {
+			values = append(values, value)
+		} else if enum, isEnum := m["enum"].([]any); isEnum {
+			values = append(values, enum...)
+		} else if m["type"] != "null" {
+			return nil, false
+		}
+	}
+	return values, len(values) > 0
+}
+
+// matchSelectedType aligns the containers of a node with its normalized type in
+// place. Gemini accepts items only on arrays and requires it there, and it
+// rejects objects without properties, which therefore gain a required "reason".
+func matchSelectedType(schemaMap map[string]any) {
+	kind := schemaMap["type"]
+	if kind == "array" {
+		if _, ok := schemaMap["items"].(map[string]any); !ok {
+			schemaMap["items"] = map[string]any{"type": "string"}
+		}
+	} else {
+		delete(schemaMap, "items")
+	}
+	if kind != "object" {
+		delete(schemaMap, "properties")
+		delete(schemaMap, "required")
+		return
+	}
+	if props, _ := schemaMap["properties"].(map[string]any); len(props) == 0 {
+		schemaMap["properties"] = map[string]any{
+			"reason": map[string]any{
+				"type":        "string",
+				"description": "Reason for calling this tool",
+			},
+		}
+		schemaMap["required"] = []any{"reason"}
+	}
+}
+
+// inferType names the type of a node that declares none, from its containers or
+// its enum values, and falls back to "object".
+func inferType(schemaMap map[string]any) string {
+	if hasKey(schemaMap, "properties") {
+		return "object"
+	}
+	if hasKey(schemaMap, "items") {
+		return "array"
+	}
+	enum, _ := schemaMap["enum"].([]any)
+	if len(enum) == 0 {
+		return "object"
+	}
+	for _, value := range enum {
+		if _, isBool := value.(bool); !isBool {
+			return "string"
+		}
+	}
+	return "boolean"
 }
 
 // mergeSelectedUnionBranch copies missing fields, properties, and string
@@ -375,7 +454,7 @@ func pruneInvalidRequired(schemaMap map[string]any) {
 
 // normalizeTypeAndEnum normalizes schemaMap["type"] in place to a single
 // lowercase string and sanitizes schemaMap["enum"] for Antigravity's protobuf
-// Schema contract. Missing types default to "object", null-only types become
+// Schema contract. Missing types follow inferType, null-only types become
 // "string", and removed null alternatives append "(nullable)" once to
 // description.
 //
@@ -420,7 +499,7 @@ func normalizeTypeAndEnum(schemaMap map[string]any) {
 		}
 		schemaMap["type"] = selectedType
 	} else {
-		schemaMap["type"] = "object"
+		schemaMap["type"] = inferType(schemaMap)
 	}
 
 	// Append "(nullable)" once to description when a null alternative was
@@ -431,6 +510,11 @@ func normalizeTypeAndEnum(schemaMap map[string]any) {
 
 	enumVals, ok := schemaMap["enum"].([]any)
 	if !ok {
+		delete(schemaMap, "enum")
+		return
+	}
+
+	if schemaMap["type"] == "object" || schemaMap["type"] == "array" {
 		delete(schemaMap, "enum")
 		return
 	}
@@ -679,8 +763,9 @@ func extractBestSchemaFromUnion(unionArray []any) any {
 	return bestOption
 }
 
-// scoreSchemaOption ranks object schemas (3) above array schemas (2), non-null
-// scalar types (1), and null or non-map candidates (0).
+// scoreSchemaOption ranks object schemas (4) above array schemas (3), non-null
+// scalar types (2), single literals (1), and null or non-map candidates (0). A
+// literal ranks below a scalar because it would forbid every other value.
 func scoreSchemaOption(val any) int {
 	m, ok := val.(map[string]any)
 	if !ok {
@@ -689,13 +774,16 @@ func scoreSchemaOption(val any) int {
 	typeStr, _ := m["type"].(string)
 
 	if hasKey(m, "properties") || typeStr == "object" {
-		return 3
+		return 4
 	}
 	if hasKey(m, "items") || typeStr == "array" {
-		return 2
+		return 3
+	}
+	if hasKey(m, "const") || hasKey(m, "enum") {
+		return 1
 	}
 	if typeStr != "" && typeStr != "null" {
-		return 1
+		return 2
 	}
 	return 0
 }

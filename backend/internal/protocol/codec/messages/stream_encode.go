@@ -305,7 +305,7 @@ func (e *StreamEncoder) openThinkingBlock(pPath string, frames *[]sse.Frame) err
 		e.openSentExtra = true
 	}
 
-	rawBlk, err := marshalDeterministic(wireThinkingBlock{
+	rawBlk, err := marshalDeterministic(wireThinkingReplyBlock{
 		Type:         "thinking",
 		Thinking:     "",
 		CacheControl: cache,
