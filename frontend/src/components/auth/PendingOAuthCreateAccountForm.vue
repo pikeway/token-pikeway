@@ -34,7 +34,9 @@
         @error="onTurnstileError"
       />
     </div>
-    <div v-if="emailVerifyEnabled" class="flex gap-3">
+    <!-- The server always requires this code for a new account of an external login, even when
+      email verification is switched off for ordinary registration. -->
+    <div class="flex gap-3">
       <input
         v-model="verifyCode"
         :data-testid="`${testIdPrefix}-create-account-verify-code`"
@@ -67,13 +69,10 @@
         }}
       </button>
     </div>
-    <p
-      v-if="emailVerifyEnabled && sendCodeSuccess"
-      class="text-sm text-green-600 dark:text-green-400"
-    >
+    <p v-if="sendCodeSuccess" class="text-sm text-green-600 dark:text-green-400">
       {{ t('auth.codeSentSuccess') }}
     </p>
-    <p v-else-if="emailVerifyEnabled" class="text-xs text-gray-500 dark:text-dark-400">
+    <p v-else class="text-xs text-gray-500 dark:text-dark-400">
       {{ t('auth.verificationCodeHint') }}
     </p>
     <input
@@ -200,11 +199,9 @@ const isSendingCode = ref(false) // email-code request busy flag
 const sendCodeError = ref('') // email-code failure toast source
 const sendCodeSuccess = ref(false) // email-code success hint flag
 const countdown = ref(0) // remaining resend wait seconds
-// Invitation and email-verification flags determine which additional creation
-// fields appear. Their initial values remain available until the form settings
-// request supplies its configuration.
+// The invitation flag determines whether its creation field appears. Its initial
+// value remains available until the form settings request supplies its configuration.
 const invitationCodeEnabled = ref(false) // public invitation requirement flag
-const emailVerifyEnabled = ref(true) // public email verification requirement
 // These values carry public challenge configuration and local verification state
 // into the widget and request handlers. Provider-specific token and random-string
 // fields travel together when Tencent is enabled.
@@ -239,6 +236,7 @@ const captchaEnabled = computed(
 // replaces its scheduled work, and component unmount releases the remaining
 // interval.
 let countdownTimer: ReturnType<typeof setInterval> | null = null // owned resend interval handle
+let disposed = false // set on unmount so a late response starts no countdown
 
 // Apply a changed parent email suggestion to the local draft immediately,
 // including initial setup, so the form opens with the current pending-account
@@ -393,6 +391,7 @@ async function handleSendCode() {
         ? tencentCaptchaRandstr.value
         : undefined,
     })
+    if (disposed) return
     sendCodeSuccess.value = true
     startCountdown(response.countdown)
   } catch (error: unknown) {
@@ -433,7 +432,7 @@ async function handleSubmit() {
   emit('submit', {
     email: trimmedEmail,
     password: password.value,
-    verifyCode: emailVerifyEnabled.value ? verifyCode.value.trim() : '',
+    verifyCode: verifyCode.value.trim(),
     ...((turnstileEnabled.value || aliyunCaptchaEnabled.value) && turnstileToken.value
       ? { turnstileToken: turnstileToken.value }
       : {}),
@@ -465,7 +464,6 @@ onMounted(async () => {
   try {
     const settings = await getPublicSettings()
     invitationCodeEnabled.value = settings.invitation_code_enabled === true
-    emailVerifyEnabled.value = settings.email_verify_enabled !== false
     turnstileEnabled.value = settings.turnstile_enabled === true
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -476,11 +474,9 @@ onMounted(async () => {
     aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
     aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
   } catch {
-    // On settings failure, the pending-account form keeps email verification
-    // enabled while disabling invitations and external captcha requirements for
-    // its fallback display.
+    // On settings failure, the pending-account form disables invitations and
+    // external captcha requirements for its fallback display.
     invitationCodeEnabled.value = false
-    emailVerifyEnabled.value = true
     turnstileEnabled.value = false
     turnstileSiteKey.value = ''
     tencentCaptchaEnabled.value = false
@@ -496,6 +492,7 @@ onMounted(async () => {
 // Release the component-owned timer or rendered resource when this view leaves, so
 // detached UI does not retain its scheduled work.
 onUnmounted(() => {
+  disposed = true
   clearCountdown()
 })
 </script>

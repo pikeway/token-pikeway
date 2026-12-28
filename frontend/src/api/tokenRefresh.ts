@@ -257,7 +257,7 @@ function persistTokenPair(tokens: RefreshTokenResponse): number {
  * validated response or a replacement published by a peer. Before persistence it
  * compares both the captured refresh token and parsed user ID, preventing an old
  * response from repopulating a logged-out or changed session. An uncoordinated
- * 4xx loser waits through the original request timeout plus grace; other
+ * 4xx loser (rate limits excepted) waits through the original request timeout plus grace; other
  * failures receive a shorter reconciliation window before the original error is
  * rethrown.
  */
@@ -318,7 +318,10 @@ async function requestTokenPair(
       }
     ).response?.status
     const isTokenRejection =
-      typeof responseStatus === 'number' && responseStatus >= 400 && responseStatus < 500
+      typeof responseStatus === 'number' &&
+      responseStatus >= 400 &&
+      responseStatus < 500 &&
+      responseStatus !== 429
     const peerResult = await waitForPeerRefresh(
       snapshot,
       failedAccessToken,

@@ -84,11 +84,12 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { totpAPI } from '@/api/totp'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // TotpDisableDialog.vue disables account TOTP after the server-selected identity
 // verification step. It submits either an email code or a password, reports completion to
 // the profile card, and clears an existing resend interval when the retained dialog instance
-// unmounts. A send request still pending at disposal can later create another interval.
+// unmounts.
 
 // show controls the credential dialog shell; the parent waits for after-leave before
 // unmounting the retained dialog instance.
@@ -114,6 +115,8 @@ const methodLoading = ref(true)
 const verificationMethod = ref<'email' | 'password'>('password')
 const loading = ref(false)
 const sendingCode = ref(false)
+// Set on unmount so that a late send response starts no cooldown interval.
+let disposed = false
 const codeCooldown = ref(0)
 const cooldownTimer = ref<ReturnType<typeof setInterval> | null>(null)
 // form retains the email verification code or current password; the selected server
@@ -141,7 +144,7 @@ const loadVerificationMethod = async () => {
     const method = await totpAPI.getVerificationMethod()
     verificationMethod.value = method.method
   } catch (err: any) {
-    appStore.showError(err.response?.data?.message || t('common.error'))
+    appStore.showError(extractApiErrorMessage(err, t('common.error')))
     emit('close')
   } finally {
     methodLoading.value = false
@@ -156,6 +159,7 @@ const handleSendCode = async () => {
   sendingCode.value = true
   try {
     await totpAPI.sendVerifyCode()
+    if (disposed) return
     appStore.showSuccess(t('profile.totp.codeSent'))
     // Replace the previous countdown after a successful send so repeated requests
     // cannot leave multiple intervals decrementing the same resend cooldown.
@@ -174,7 +178,7 @@ const handleSendCode = async () => {
       }
     }, 1000)
   } catch (err: any) {
-    appStore.showError(err.response?.data?.message || t('profile.totp.sendCodeFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('profile.totp.sendCodeFailed')))
   } finally {
     sendingCode.value = false
   }
@@ -198,7 +202,7 @@ const handleDisable = async () => {
     appStore.showSuccess(t('profile.totp.disableSuccess'))
     emit('success')
   } catch (err: any) {
-    appStore.showError(err.response?.data?.message || t('profile.totp.disableFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('profile.totp.disableFailed')))
   } finally {
     loading.value = false
   }
@@ -211,6 +215,7 @@ onMounted(() => {
 // Clear the resend interval currently registered when the retained dialog unmounts. A send
 // request that succeeds after disposal can still create another interval in its continuation.
 onUnmounted(() => {
+  disposed = true
   if (cooldownTimer.value) {
     clearInterval(cooldownTimer.value)
     cooldownTimer.value = null

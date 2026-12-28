@@ -911,6 +911,38 @@ describe('API Client', () => {
     )
 
     /**
+     * Refresh failures that say nothing about the token must keep the session.
+     */
+    it.each([0, 429, 503])(
+      'keeps the session when refresh fails with status %s',
+      async (status) => {
+        localStorage.setItem('auth_token', 'expired-token')
+        localStorage.setItem('refresh_token', 'refresh-token')
+        localStorage.setItem('token_expires_at', String(Date.now() - 1))
+        localStorage.setItem('auth_user', JSON.stringify({ id: 7 }))
+
+        apiClient.defaults.adapter = vi.fn(async (config) => {
+          throw {
+            config,
+            code: 'ERR_BAD_REQUEST',
+            response: { status: 401, data: { reason: 'TOKEN_EXPIRED' }, headers: {} },
+          }
+        })
+        const refreshError = new axios.AxiosError('refresh unavailable', 'ERR_NETWORK')
+        if (status) refreshError.response = { status, data: {} } as typeof refreshError.response
+        vi.spyOn(axios, 'post').mockRejectedValue(refreshError)
+
+        await expect(apiClient.get('/protected')).rejects.toMatchObject({
+          status,
+          code: 'TOKEN_REFRESH_UNAVAILABLE',
+        })
+        expect(localStorage.getItem('auth_token')).toBe('expired-token')
+        expect(localStorage.getItem('refresh_token')).toBe('refresh-token')
+        expect(sessionStorage.getItem('auth_expired')).toBeNull()
+      },
+    )
+
+    /**
      * An expired-token error delivered via reason rotates credentials and retries.
      * When the refresh call itself fails for the same unchanged session, cleanup
      * delegates to the registered handler and redirects to login.

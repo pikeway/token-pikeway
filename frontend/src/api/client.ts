@@ -284,7 +284,7 @@ apiClient.interceptors.response.use(
               originalRequest.headers.Authorization = `Bearer ${tokens.access_token}`
             }
             return apiClient(originalRequest)
-          } catch {
+          } catch (refreshError) {
             /**
              * A failed refresh for an earlier identity must not clear a later login; compare
              * refresh token and serialized user before cleanup.
@@ -297,6 +297,21 @@ apiClient.interceptors.response.use(
                 code: 'AUTH_SESSION_CHANGED',
                 message: localizedErrorMessage('AUTH_SESSION_CHANGED', 401),
               })
+            }
+
+            // Network errors, rate limits and server errors say nothing about the refresh token,
+            // so keep the session and let a later request refresh again.
+            if (axios.isAxiosError(refreshError)) {
+              const refreshStatus = refreshError.response?.status ?? 0
+              if (refreshStatus === 0 || refreshStatus === 429 || refreshStatus >= 500) {
+                return Promise.reject({
+                  status: refreshStatus,
+                  code: 'TOKEN_REFRESH_UNAVAILABLE',
+                  message: refreshStatus
+                    ? refreshError.response?.data?.message || refreshError.message
+                    : localizedErrorMessage('NETWORK_ERROR', 0),
+                })
+              }
             }
 
             // After confirming the captured session still owns storage, remove its credentials before marking expiry and navigating to login.

@@ -180,10 +180,9 @@ describe('PendingOAuthCreateAccountForm', () => {
     expect(wrapper.text()).toContain('auth.alreadyHaveAccount')
   })
 
-  // Public settings disable email verification for the pending signup. The code
-  // input and send button must disappear, and the emitted creation payload must
-  // carry an empty verification code.
-  it('hides email verification controls when public settings disable email verification', async () => {
+  // The server requires the code for external logins regardless of the public
+  // switch, so the controls stay and the payload carries the entered code.
+  it('keeps email verification controls when public settings disable email verification', async () => {
     getPublicSettings.mockResolvedValue({
       email_verify_enabled: false,
       turnstile_enabled: false,
@@ -200,16 +199,16 @@ describe('PendingOAuthCreateAccountForm', () => {
 
     await flushPromises()
     await wrapper.get('[data-testid="linuxdo-create-account-password"]').setValue('secret-123')
+    await wrapper.get('[data-testid="linuxdo-create-account-verify-code"]').setValue('246810')
+    expect(wrapper.find('[data-testid="linuxdo-create-account-send-code"]').exists()).toBe(true)
     await wrapper.get('form').trigger('submit.prevent')
 
-    expect(wrapper.find('[data-testid="linuxdo-create-account-verify-code"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="linuxdo-create-account-send-code"]').exists()).toBe(false)
     expect(wrapper.emitted('submit')).toEqual([
       [
         {
           email: 'prefill@example.com',
           password: 'secret-123',
-          verifyCode: '',
+          verifyCode: '246810',
         },
       ],
     ])
