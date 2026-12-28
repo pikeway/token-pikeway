@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -81,7 +83,8 @@ func NewHandler(backend Sources, catalog modeldisplay.Catalog, attributes ...*ro
 
 // Models resolves the local catalogue once for both standard discovery
 // and optional Codex metadata. Forced-platform endpoints retain their
-// existing presentation.
+// existing presentation. A model path parameter selects one entry of that list,
+// always in its standard form.
 func (h *Handler) Models(c *gin.Context) {
 	done, accepted := h.BeginRequest(c, "openai")
 	if !accepted {
@@ -95,13 +98,21 @@ func (h *Handler) Models(c *gin.Context) {
 		platform = strings.TrimSpace(forced)
 	}
 	mode := standardCatalog
-	if platform == "" {
+	name := strings.TrimPrefix(c.Param("model"), "/")
+	if platform == "" && name == "" {
 		mode = codexCatalogMode(c)
 	}
 	list, err := h.resolveModelList(c, key, modelQuery{platform: platform, mode: mode})
 	if err != nil {
 		gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, http.StatusServiceUnavailable, "api_error", "MODEL_ATTRIBUTES_UNAVAILABLE", err.Error(), false, false)
 		return
+	}
+	if name != "" {
+		list.items = slices.DeleteFunc(list.items, func(item listedModel) bool { return item.id != name })
+		if len(list.items) == 0 {
+			gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, http.StatusNotFound, "invalid_request_error", "model_not_found", fmt.Sprintf("The model %q does not exist or is not available to this API key", name), false, false)
+			return
+		}
 	}
 	if mode == explicitCodexCatalog {
 		if !list.enabled {

@@ -175,6 +175,7 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		// and handles other Anthropic-compatible platforms.
 		gateway.POST("/messages/count_tokens", messagesProtocolGate, endpoints.CountTokens)
 		gateway.GET("/models", endpoints.Models)
+		gateway.GET("/models/*model", endpoints.Models)
 		gateway.GET("/usage", endpoints.PublicUsage)
 		// Responses execution uses the selected provider's capabilities.
 		gateway.POST("/responses", responsesProtocolGate, responsesHandler)
@@ -250,6 +251,7 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	r.GET("/responses", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.ResponsesWS)
 	// Codex clients use /models for the same local catalogue served by /v1/models.
 	r.GET("/models", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.Models)
+	r.GET("/models/*model", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.Models)
 	r.POST("/messages/count_tokens", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, messagesProtocolGate, endpoints.CountTokens)
 	codexDirect := r.Group("/backend-api/codex")
 	codexDirect.Use(bodyLimit, clientRequestID, TextRequestTiming(), downstreamKeepalive, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol)

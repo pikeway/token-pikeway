@@ -292,7 +292,15 @@ func (l *modelList) write(c *gin.Context, items []gin.H) {
 			c.Data(http.StatusOK, "application/json; charset=utf-8", encoded)
 			return
 		}
-		delete(body, "models")
 	}
-	c.JSON(http.StatusOK, body)
+	writeModels(c, items)
+}
+
+// writeModels writes the list, or its only entry when the request names a model.
+func writeModels[T any](c *gin.Context, items []T) {
+	if strings.TrimPrefix(c.Param("model"), "/") != "" && len(items) == 1 {
+		c.JSON(http.StatusOK, items[0])
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"object": "list", "data": items})
 }
