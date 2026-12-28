@@ -35,9 +35,9 @@
         :class="models.length === 0 ? 'px-1.5' : 'px-1'"
         :aria-label="ariaLabel || placeholder || t('admin.pricing.form.modelInputHint')"
         :placeholder="models.length === 0 ? placeholder : ''"
-        @keydown.enter.prevent="addModel"
-        @keydown.tab.prevent="addModel"
-        @keydown.delete="handleBackspace"
+        @keydown.enter="handleEnter"
+        @keydown.tab="handleTab"
+        @keydown.backspace="handleBackspace"
         @paste="handlePaste"
       />
     </TransitionGroup>
@@ -110,6 +110,21 @@ function addModel() {
   inputValue.value = ''
 }
 
+// handleEnter adds the draft without submitting the surrounding form. Keys pressed during
+// IME composition belong to the input method.
+function handleEnter(event: KeyboardEvent) {
+  if (event.isComposing) return
+  event.preventDefault()
+  addModel()
+}
+
+// handleTab adds a draft in place, and leaves an empty input so keyboard users can move on.
+function handleTab(event: KeyboardEvent) {
+  if (event.isComposing || !inputValue.value.trim()) return
+  event.preventDefault()
+  addModel()
+}
+
 // removeModel emits a copied model list with the indexed tag removed.
 function removeModel(idx: number) {
   const newModels = [...props.models]
@@ -119,7 +134,8 @@ function removeModel(idx: number) {
 
 // handleBackspace removes the final model tag when the input is empty. Nonempty draft text
 // keeps normal text editing behavior, and an empty model list produces no update.
-function handleBackspace() {
+function handleBackspace(event: KeyboardEvent) {
+  if (event.isComposing) return
   if (inputValue.value === '' && props.models.length > 0) {
     removeModel(props.models.length - 1)
   }

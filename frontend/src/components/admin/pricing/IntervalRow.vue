@@ -292,7 +292,8 @@ function emitCacheWrite5mPrice(value: string) {
 // supplies the lower-bound input representation subsequently checked by the parent interval
 // validator.
 function toInt(val: string): number {
-  const n = parseInt(val, 10)
+  // Number inputs accept 1e6, which parseInt would read as 1.
+  const n = Math.trunc(Number(val))
   return isNaN(n) ? 0 : n
 }
 
@@ -300,7 +301,7 @@ function toInt(val: string): number {
 // return null so the upper bound can represent an interval with no configured limit.
 function toIntOrNull(val: string): number | null {
   if (val === '') return null
-  const n = parseInt(val, 10)
+  const n = Math.trunc(Number(val))
   return isNaN(n) ? null : n
 }
 </script>

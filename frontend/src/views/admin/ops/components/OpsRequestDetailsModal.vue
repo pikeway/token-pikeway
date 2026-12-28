@@ -142,6 +142,12 @@ function buildTimeParams(): Pick<OpsRequestDetailsParams, 'start_time' | 'end_ti
   }
 }
 
+// providerLabel names the provider that served a request; a deleted provider keeps its ID.
+function providerLabel(row: OpsRequestDetail): string {
+  if (!row.provider_id) return '-'
+  return row.provider_name || `#${row.provider_id}`
+}
+
 // fetchData loads the visible request page using the dashboard preset and active
 // filters. Hidden dialogs return immediately, and errors clear rows and totals
 // while reporting a notification.
@@ -337,6 +343,12 @@ const kindBadgeClass = (kind: string) => {
                     {{ row.model || '-' }}
                   </div>
                   <div
+                    v-if="row.provider_id"
+                    class="break-all text-xs text-gray-500 dark:text-gray-400"
+                  >
+                    {{ t('admin.ops.requestDetails.table.provider') }}: {{ providerLabel(row) }}
+                  </div>
+                  <div
                     class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300"
                   >
                     <span>{{
@@ -380,6 +392,11 @@ const kindBadgeClass = (kind: string) => {
                       class="px-4 py-3 text-left text-xs font-bold tracking-wider text-gray-500 dark:text-gray-400"
                     >
                       {{ t('admin.ops.requestDetails.table.model') }}
+                    </th>
+                    <th
+                      class="px-4 py-3 text-left text-xs font-bold tracking-wider text-gray-500 dark:text-gray-400"
+                    >
+                      {{ t('admin.ops.requestDetails.table.provider') }}
                     </th>
                     <th
                       class="px-4 py-3 text-left text-xs font-bold tracking-wider text-gray-500 dark:text-gray-400"
@@ -433,6 +450,12 @@ const kindBadgeClass = (kind: string) => {
                       :title="row.model || ''"
                     >
                       {{ row.model || '-' }}
+                    </td>
+                    <td
+                      class="max-w-[180px] truncate px-4 py-3 text-xs text-gray-600 dark:text-gray-300"
+                      :title="providerLabel(row)"
+                    >
+                      {{ providerLabel(row) }}
                     </td>
                     <td
                       class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300"

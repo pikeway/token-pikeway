@@ -263,6 +263,10 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 
 	// Merge these pointer switches with prior state before preparing owned fields;
 	// a supplied false remains distinct from nil so older partial requests retain the saved policy.
+	if _, sent := sentFields["totp_enabled"]; !sent {
+		// The value has no pointer; the audit would otherwise report an omitted switch as disabled.
+		req.TotpEnabled = previousSettings.TotpEnabled
+	}
 	registrationEmailDomainQuotaEnabled := previousSettings.RegistrationEmailDomainQuotaEnabled
 	if req.RegistrationEmailDomainQuotaEnabled != nil {
 		registrationEmailDomainQuotaEnabled = *req.RegistrationEmailDomainQuotaEnabled

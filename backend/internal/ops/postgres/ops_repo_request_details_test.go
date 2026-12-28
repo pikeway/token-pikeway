@@ -68,6 +68,34 @@ func TestListRequestDetailsSLAOnlyUsesSLAErrorScope(t *testing.T) {
 	}
 }
 
+// TestListRequestDetailsReturnsProviderName reads one row served by a known provider and one
+// whose provider was deleted, so only the first carries a name.
+func TestListRequestDetailsReturnsProviderName(t *testing.T) {
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherRegexp))
+	if err != nil {
+		t.Fatalf("sqlmock.New error = %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectQuery(`SELECT COUNT`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(int64(2)))
+	rows := emptyRequestDetailRows()
+	for _, provider := range []struct {
+		id   int64
+		name any
+	}{{7, "Primary"}, {8, nil}} {
+		rows.AddRow("success", time.Now(), "", "openai", "m", nil, nil, nil, nil, nil, nil, nil, nil, provider.id, nil, false, provider.name)
+	}
+	mock.ExpectQuery(`FROM providers p WHERE p.id = combined.provider_id`).WillReturnRows(rows)
+
+	items, _, err := (&Store{db: db}).ListRequestDetails(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListRequestDetails error = %v", err)
+	}
+	if len(items) != 2 || items[0].ProviderName != "Primary" || items[1].ProviderName != "" {
+		t.Fatalf("unexpected provider names: %+v", items)
+	}
+}
+
 // emptyRequestDetailRows allocates an empty SQL fixture with the full
 // request-detail scan columns.
 func emptyRequestDetailRows() *sqlmock.Rows {
@@ -88,5 +116,6 @@ func emptyRequestDetailRows() *sqlmock.Rows {
 		"provider_id",
 		"group_id",
 		"stream",
+		"provider_name",
 	})
 }

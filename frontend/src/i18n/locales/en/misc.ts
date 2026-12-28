@@ -234,6 +234,7 @@ export default {
     restartRequired: 'Please restart the service to apply the update',
     restartNow: 'Restart Now',
     restarting: 'Restarting...',
+    restartTimeout: 'The service has not answered yet. Check its logs, then reload this page.',
     retry: 'Retry',
     rollback: 'Version Rollback',
     rollbackSelectVersion: 'Select a version to roll back to (last 3 versions)',
@@ -710,6 +711,7 @@ export default {
       optionalAddress: 'Billing address (optional)',
     },
     result: {
+      title: 'Payment Result',
       success: 'Payment Successful',
       subscriptionSuccess: 'Subscription Successful',
       processing: 'Payment Processing',

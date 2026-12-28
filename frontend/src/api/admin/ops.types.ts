@@ -180,6 +180,7 @@ export interface OpsRequestDetail {
   user_id?: number | null // Owning user identifier.
   api_key_id?: number | null // API-key record identifier.
   provider_id?: number | null // Provider record identifier.
+  provider_name?: string // Current provider name, absent after deletion.
   group_id?: number | null // Group record identifier.
 
   stream?: boolean // Streaming request flag.

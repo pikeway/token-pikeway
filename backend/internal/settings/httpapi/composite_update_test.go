@@ -279,6 +279,20 @@ func TestUpdateSettingsNavigationPreparedValues(t *testing.T) {
 	}
 }
 
+// TestUpdateSettingsKeepsOmittedSecuritySwitches saves an unrelated setting. The settings
+// page omits unchanged security switches, which must keep their stored state for the audit
+// comparison, while a sent false still disables TOTP.
+func TestUpdateSettingsKeepsOmittedSecuritySwitches(t *testing.T) {
+	_, source := runNavigationSettingsUpdate(t, map[string]any{"site_name": "Site"})
+	require.NotNil(t, source.prepared)
+	require.True(t, source.prepared.TotpEnabled)
+	require.True(t, source.prepared.SessionBindingEnabled)
+
+	_, source = runNavigationSettingsUpdate(t, map[string]any{"totp_enabled": false})
+	require.NotNil(t, source.prepared)
+	require.False(t, source.prepared.TotpEnabled)
+}
+
 // TestPrepareCustomMenuItemsRetainsRequestAliases covers normalization before a
 // later entry fails validation. The original slice and shallow audit request
 // observe completed mutations while subsequent entries keep their submitted values.
@@ -378,7 +392,7 @@ func runNavigationSettingsUpdate(t *testing.T, payload map[string]any) (*httptes
 	t.Helper()
 	source := &navigationSettingsSource{
 		store:    settings.New(nil),
-		previous: &composite.Snapshot{CustomMenuItems: "stored-menu", CustomEndpoints: "stored-endpoints", FooterLinks: "stored-footer"},
+		previous: &composite.Snapshot{CustomMenuItems: "stored-menu", CustomEndpoints: "stored-endpoints", FooterLinks: "stored-footer", TotpEnabled: true, SessionBindingEnabled: true},
 	}
 	body, err := json.Marshal(payload)
 	require.NoError(t, err)

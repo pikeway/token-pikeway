@@ -55,6 +55,8 @@ type OpsRequestDetail struct {
 	ProviderID *int64 `json:"provider_id,omitempty"` // optional execution provider identity
 	GroupID    *int64 `json:"group_id,omitempty"`    // optional recorded group identity
 
+	ProviderName string `json:"provider_name,omitempty"` // current provider name, empty after deletion
+
 	Stream bool `json:"stream"` // observed streaming request flag
 }
 

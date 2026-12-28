@@ -763,6 +763,10 @@ function updateRecordInList(updated: BackupRecord) {
   }
 }
 
+// disposed keeps a request that finishes after leaving the page from starting a timer that
+// nothing would clear.
+let disposed = false
+
 /**
  * startPolling schedules status reads for one created backup and replaces the
  * current creation timer. Each successful read updates an existing row, and
@@ -775,6 +779,7 @@ function updateRecordInList(updated: BackupRecord) {
  * response after visibility changes can still update component state.
  */
 function startPolling(backupId: string) {
+  if (disposed) return
   stopPolling()
   let count = 0
   pollingTimer.value = setInterval(async () => {
@@ -833,6 +838,7 @@ function stopPolling() {
  * restoration may continue.
  */
 function startRestorePolling(backupId: string) {
+  if (disposed) return
   stopRestorePolling()
   let count = 0
   restoringPollingTimer.value = setInterval(async () => {
@@ -1464,6 +1470,7 @@ onMounted(async () => {
 // Release currently stored timers and the document listener on unmount;
 // outstanding asynchronous requests are not cancelled by this cleanup.
 onBeforeUnmount(() => {
+  disposed = true
   stopPolling()
   stopRestorePolling()
   document.removeEventListener('visibilitychange', handleVisibilityChange)

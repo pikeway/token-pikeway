@@ -228,6 +228,7 @@ export default {
     restartRequired: '请重启服务以应用更新',
     restartNow: '立即重启',
     restarting: '正在重启...',
+    restartTimeout: '服务尚未恢复响应，请检查服务日志后刷新页面。',
     retry: '重试',
     rollback: '版本回退',
     rollbackSelectVersion: '选择要回退到的版本（近 3 个版本）',
@@ -692,6 +693,7 @@ export default {
       optionalAddress: '账单地址（可选）',
     },
     result: {
+      title: '支付结果',
       success: '支付成功',
       subscriptionSuccess: '订阅成功',
       processing: '支付处理中',

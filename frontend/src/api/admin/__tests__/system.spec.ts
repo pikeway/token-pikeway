@@ -20,6 +20,7 @@ describe('systemAPI.probeServiceHealth', () => {
     expect(fetchMock).toHaveBeenCalledWith(buildGatewayUrl('/health'), {
       method: 'GET',
       cache: 'no-cache',
+      signal: expect.any(AbortSignal),
     })
   })
 })
