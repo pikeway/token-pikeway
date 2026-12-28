@@ -288,6 +288,8 @@ describe('admin GroupsView column settings', () => {
       'capacity',
       'usage',
       'status',
+      'pool_visible', // Pikeway
+      'pool_user_switch', // Pikeway
       'actions',
     ])
     expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify(['id']))
@@ -324,6 +326,8 @@ describe('admin GroupsView column settings', () => {
       'session_isolation_enabled',
       'provider_count',
       'status',
+      'pool_visible', // Pikeway
+      'pool_user_switch', // Pikeway
       'actions',
     ])
   })
@@ -347,6 +351,8 @@ describe('admin GroupsView column settings', () => {
       'provider_count',
       'capacity',
       'status',
+      'pool_visible', // Pikeway
+      'pool_user_switch', // Pikeway
       'actions',
     ])
     expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(
@@ -386,6 +392,8 @@ describe('admin GroupsView column settings', () => {
       'provider_count',
       'capacity',
       'status',
+      'pool_visible', // Pikeway
+      'pool_user_switch', // Pikeway
       'actions',
     ])
     expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(
@@ -412,6 +420,8 @@ describe('admin GroupsView column settings', () => {
       'capacity',
       'usage',
       'status',
+      'pool_visible', // Pikeway
+      'pool_user_switch', // Pikeway
       'actions',
     ])
     // columns defines the displayed table fields and their translated headings, ordering, and

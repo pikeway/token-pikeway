@@ -15,6 +15,7 @@ import (
 	routemoderation "github.com/TokenFlux/TokenRouter/internal/moderation/httpapi"
 	routenotification "github.com/TokenFlux/TokenRouter/internal/notification/httpapi"
 	routeops "github.com/TokenFlux/TokenRouter/internal/ops/httpapi"
+	pikewayhttp "github.com/TokenFlux/TokenRouter/internal/pikeway/httpapi"
 	routeplugin "github.com/TokenFlux/TokenRouter/internal/plugin/httpapi"
 	routepromotion "github.com/TokenFlux/TokenRouter/internal/promotion/httpapi"
 	routeprovider "github.com/TokenFlux/TokenRouter/internal/provider/httpapi"
@@ -91,6 +92,7 @@ func provideAdminRouteMount(eAdminTLSFingerprintProfile *routeegress.TLSFingerpr
 	eAdminOps *routeops.OpsHandler,
 	ePlugins *routeplugin.Handler,
 	eSearch *routesearch.Handler,
+	ePikewayPool *pikewayhttp.PoolStatusHandler, // Pikeway
 ) adminRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity, protocolCatalog gin.HandlerFunc) {
 		admin := v1.Group("/admin")
@@ -119,6 +121,7 @@ func provideAdminRouteMount(eAdminTLSFingerprintProfile *routeegress.TLSFingerpr
 			// Group management.
 			{
 				routerouting.RegisterGroupRoutes(admin, eAdminGroup)
+				pikewayhttp.RegisterAdminRoutes(admin, ePikewayPool) // Pikeway
 			}
 
 			// Provider management.

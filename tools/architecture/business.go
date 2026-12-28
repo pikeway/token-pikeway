@@ -8,7 +8,7 @@ import "strings"
 
 const (
 	businessModules = `apikey audit backup billing bstats creative egress gateway idempotency identity mcp
-		modelcatalog moderation notification ops payment plugin promotion provider requestlog routing scheduler
+		modelcatalog moderation notification ops payment pikeway plugin promotion provider requestlog routing scheduler
 		search settings site team usage`
 
 	// A participant reads settings. Only the composite writer has the inverse edge.
@@ -34,6 +34,7 @@ var (
 		"ops":                "apikey provider scheduler",
 		"ops/maintenance":    "idempotency",
 		"payment":            "billing",
+		"pikeway":            "provider routing scheduler usage",
 		"provider":           "billing egress usage",
 		"requestlog":         "usage",
 		"routing":            "modelcatalog provider",
@@ -120,6 +121,8 @@ var (
 		"payment/postgres":              {Tests: "billing billing/postgres settings testutil/sqlite"},
 		"payment/provider":              {Tests: "billing"},
 		"payment/testkit":               {Production: "billing billing/postgres promotion settings"},
+		"pikeway":                       {Tests: "egress"},
+		"pikeway/httpapi":               {Production: "audit/httpapi billing"},
 		"plugin":                        {Tests: "infra/crypto"},
 		"plugin/httpapi":                {Tests: "identity"},
 		"promotion/httpapi":             {Production: "idempotency/httpapi identity identity/httpapi/dto"},

@@ -7,6 +7,7 @@ import misc from './misc'
 import team from './team'
 import requests from './requests'
 import plugins from './plugins'
+import pikewayPoolStatus from './pikewayPoolStatus' // Pikeway
 
 // index.ts assembles the Simplified Chinese interface catalog from domain
 // dictionaries and shared legal and localization messages. Named request and
@@ -94,4 +95,5 @@ export default {
   admin,
   ...misc,
   ...team,
+  ...pikewayPoolStatus, // Pikeway
 }

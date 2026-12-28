@@ -17,14 +17,14 @@ import (
 	rediscache2 "github.com/TokenFlux/TokenRouter/internal/billing/rediscache"
 	"github.com/TokenFlux/TokenRouter/internal/config"
 	postgres6 "github.com/TokenFlux/TokenRouter/internal/creative/postgres"
-	httpapi5 "github.com/TokenFlux/TokenRouter/internal/egress/httpapi"
+	httpapi6 "github.com/TokenFlux/TokenRouter/internal/egress/httpapi"
 	postgres8 "github.com/TokenFlux/TokenRouter/internal/egress/postgres"
-	provider2 "github.com/TokenFlux/TokenRouter/internal/egress/provider"
-	rediscache6 "github.com/TokenFlux/TokenRouter/internal/egress/rediscache"
-	httpapi7 "github.com/TokenFlux/TokenRouter/internal/gateway/admin/httpapi"
+	provider4 "github.com/TokenFlux/TokenRouter/internal/egress/provider"
+	rediscache7 "github.com/TokenFlux/TokenRouter/internal/egress/rediscache"
+	httpapi8 "github.com/TokenFlux/TokenRouter/internal/gateway/admin/httpapi"
 	postgres10 "github.com/TokenFlux/TokenRouter/internal/gateway/postgres"
 	provider5 "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
-	rediscache8 "github.com/TokenFlux/TokenRouter/internal/gateway/rediscache"
+	rediscache9 "github.com/TokenFlux/TokenRouter/internal/gateway/rediscache"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	httpapi4 "github.com/TokenFlux/TokenRouter/internal/identity/httpapi"
 	postgres2 "github.com/TokenFlux/TokenRouter/internal/identity/postgres"
@@ -32,29 +32,30 @@ import (
 	rediscache4 "github.com/TokenFlux/TokenRouter/internal/identity/rediscache"
 	"github.com/TokenFlux/TokenRouter/internal/infra/redis"
 	"github.com/TokenFlux/TokenRouter/internal/infra/timingwheel"
-	httpapi10 "github.com/TokenFlux/TokenRouter/internal/ops/httpapi"
+	httpapi11 "github.com/TokenFlux/TokenRouter/internal/ops/httpapi"
 	rediscache10 "github.com/TokenFlux/TokenRouter/internal/ops/rediscache"
 	postgres4 "github.com/TokenFlux/TokenRouter/internal/payment/postgres"
-	httpapi11 "github.com/TokenFlux/TokenRouter/internal/plugin/httpapi"
+	httpapi5 "github.com/TokenFlux/TokenRouter/internal/pikeway/httpapi"
+	httpapi12 "github.com/TokenFlux/TokenRouter/internal/plugin/httpapi"
 	postgres12 "github.com/TokenFlux/TokenRouter/internal/plugin/postgres"
-	provider3 "github.com/TokenFlux/TokenRouter/internal/provider"
-	httpapi6 "github.com/TokenFlux/TokenRouter/internal/provider/httpapi"
+	provider2 "github.com/TokenFlux/TokenRouter/internal/provider"
+	httpapi7 "github.com/TokenFlux/TokenRouter/internal/provider/httpapi"
 	postgres11 "github.com/TokenFlux/TokenRouter/internal/provider/postgres"
-	provider4 "github.com/TokenFlux/TokenRouter/internal/provider/provider"
-	rediscache7 "github.com/TokenFlux/TokenRouter/internal/provider/rediscache"
-	httpapi8 "github.com/TokenFlux/TokenRouter/internal/routing/httpapi"
+	provider3 "github.com/TokenFlux/TokenRouter/internal/provider/provider"
+	rediscache8 "github.com/TokenFlux/TokenRouter/internal/provider/rediscache"
+	httpapi9 "github.com/TokenFlux/TokenRouter/internal/routing/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/routing/postgres"
 	postgres9 "github.com/TokenFlux/TokenRouter/internal/scheduler/postgres"
 	rediscache3 "github.com/TokenFlux/TokenRouter/internal/scheduler/rediscache"
 	"github.com/TokenFlux/TokenRouter/internal/server"
-	httpapi9 "github.com/TokenFlux/TokenRouter/internal/server/httpapi"
+	httpapi10 "github.com/TokenFlux/TokenRouter/internal/server/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/site"
 	httpapi2 "github.com/TokenFlux/TokenRouter/internal/site/httpapi"
 	postgres5 "github.com/TokenFlux/TokenRouter/internal/site/postgres"
 	httpapi3 "github.com/TokenFlux/TokenRouter/internal/team/httpapi"
 	rediscache5 "github.com/TokenFlux/TokenRouter/internal/team/rediscache"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
-	rediscache9 "github.com/TokenFlux/TokenRouter/internal/upstream/anthropic/rediscache"
+	rediscache6 "github.com/TokenFlux/TokenRouter/internal/upstream/anthropic/rediscache"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/gemini/codeassist"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
@@ -237,21 +238,47 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	httpapiUserHandler := httpapi3.NewUserHandler(teamService, calendar)
 	totpHandler := httpapi4.NewTotpHandler(totpService)
 	userHandler2 := providePanelUserHTTP(userService, appIdentityAuthGraph, mailer, emailCache, emailChallenges)
-	appUserRouteMount := provideUserRouteMount(marketplaceHandler, userHandler, subscriptionHandler, announcementHandler, creativeHandler, passkeyHandler, apiKeyHandler, redeemHandler, usageHandler, httpapiUserHandler, totpHandler, userHandler2)
+	oAuthUsageCache := provider2.NewOAuthUsageCache()
+	localUsageStatistics := provideOAuthUsageStats(postgresStore, oAuthUsageCache, calendar)
+	geminiQuotaService := provideGeminiQuotaPolicy(cfg, store)
+	antigravityQuota := provideAntigravityQuota(cfg, proxyStore)
+	grokQuotaView := provider3.NewGrokQuotaView()
+	accessTokenCache := provideOAuthTokenCache(redisClient)
+	oAuthClient := grok.NewOAuthClient()
+	grokAuthorization := provideGrokAuthorization(proxyStore, oAuthClient, cfg, redisClient)
+	oAuthRefreshAPI := provideProviderRefresh(providerStore, accessTokenCache, manager)
+	grokTokenSource := provideGrokTokens(providerStore, accessTokenCache, grokAuthorization, oAuthRefreshAPI)
+	transportClient := provideHTTPUpstream(cfg)
+	gatewayRuntimeSettings := provideGatewaySettings(store)
+	alertDelivery := provideAlertDelivery(mailer, notificationEmailService)
+	balanceNotifyService := provideBalanceNotifications(alertDelivery, store, providerStore, tasks)
+	systemUsageTransport := provideSystemUsageTransport(transportClient, providerStore, calculator, priceResolver, settlementStore, client, calendar, balanceNotifyService, tasks)
+	grokQuotaService := provideGrokQuota(providerStore, proxyStore, grokTokenSource, transportClient, cfg, postgresStore, gatewayRuntimeSettings, systemUsageTransport)
+	claudeUsageClient := provideClaudeUsageFetcher(transportClient)
+	fingerprintCache := rediscache6.NewFingerprintStore(redisClient)
 	tlsFingerprintProfileRepository := postgres8.NewTLSFingerprintProfileRepository(client)
-	tlsFingerprintProfileCache := rediscache6.NewTLSFingerprintProfileCache(redisClient)
+	tlsFingerprintProfileCache := rediscache7.NewTLSFingerprintProfileCache(redisClient)
 	tlsFingerprintProfileService := provideEgressProfiles(tlsFingerprintProfileRepository, tlsFingerprintProfileCache)
+	tlsProfiles := provider4.NewTLSProfiles(tlsFingerprintProfileService)
+	wsRuntime := provideResponsesWSRuntime(cfg, store, manager)
+	openAIWSConnections := provideWSConnections(cfg, manager, wsRuntime)
+	openAITaskCoordinator := provideAgentTaskCoordinator()
+	oAuthUsageService := provideOAuthUsageCore(providerStore, postgresStore, oAuthUsageCache, localUsageStatistics, geminiQuotaService, antigravityQuota, grokQuotaView, grokQuotaService, claudeUsageClient, fingerprintCache, tlsProfiles, transportClient, quotaSettingsCache, openAIWSConnections, manager, openAITaskCoordinator, systemUsageTransport)
+	anthropicOAuthClient := anthropic.NewOAuthClient()
+	claudeAuthorization := provideClaudeAuthorization(proxyStore, anthropicOAuthClient)
+	claudeTokenSource := provideClaudeTokens(providerStore, accessTokenCache, claudeAuthorization, oAuthRefreshAPI)
+	claudePlanSync := providePikewayClaudePlan(providerStore, claudeTokenSource, manager)
+	poolStatusService := providePikewayPoolStatus(providerStore, groupStore, store, apiKeyService, concurrencyService, postgresStore, oAuthUsageService, tasks, claudePlanSync)
+	poolStatusHandler := httpapi5.NewPoolStatusHandler(poolStatusService)
+	appUserRouteMount := provideUserRouteMount(marketplaceHandler, userHandler, subscriptionHandler, announcementHandler, creativeHandler, passkeyHandler, apiKeyHandler, redeemHandler, usageHandler, httpapiUserHandler, totpHandler, userHandler2, poolStatusHandler)
 	tlsFingerprintCollectorService := provideEgressCollector(cfg)
 	tlsFingerprintProfileHandler := provideEgressProfileHTTP(tlsFingerprintProfileService, tlsFingerprintCollectorService)
 	providerUsageStore := provideProviderUsage(db, providerStore, snapshotCache)
 	runtimeBlockState := provideProviderRuntimeState()
-	openAIAPIKeyHealthCache := rediscache7.NewOpenAIAPIKeyHealthCache(redisClient)
+	openAIAPIKeyHealthCache := rediscache8.NewOpenAIAPIKeyHealthCache(redisClient)
 	providerRuntimeSettings := provideProviderSettings(store)
-	timeoutCounterCache := rediscache7.NewTimeoutCounterCache(redisClient)
-	openAI403CounterCache := rediscache7.NewOpenAI403CounterCache(redisClient)
-	accessTokenCache := provideOAuthTokenCache(redisClient)
-	transportClient := provideHTTPUpstream(cfg)
-	tlsProfiles := provider2.NewTLSProfiles(tlsFingerprintProfileService)
+	timeoutCounterCache := rediscache8.NewTimeoutCounterCache(redisClient)
+	openAI403CounterCache := rediscache8.NewOpenAI403CounterCache(redisClient)
 	qoderTokenProvider := provideQoderTokens(transportClient, tlsProfiles)
 	tokenCacheInvalidator := provideTokenCacheInvalidator(accessTokenCache, qoderTokenProvider)
 	appProviderHealthRuntime := provideProviderHealthRuntime(providerStore, openAIAPIKeyHealthCache, cfg, providerRuntimeSettings, timeoutCounterCache, openAI403CounterCache, tokenCacheInvalidator, runtimeBlockState)
@@ -267,14 +294,13 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	snapshotService := provideSchedulerSnapshot(snapshotCache, schedulerOutboxRepository, providerStore, groupStore, cfg)
 	snapshots := provideSelectionSnapshots(snapshotService)
 	reads := provideSelectionReads(appExecutionProviderStore, groupRepository, snapshots)
-	gatewayCache := rediscache8.NewGatewayCache(redisClient)
+	gatewayCache := rediscache9.NewGatewayCache(redisClient)
 	upstreamHealth := provideUpstreamHealth(appProviderHealthRuntime)
 	appSchedulerSharedState := provideSchedulerSharedState(cfg, store)
 	shared := provideSelectionShared(gatewayCache, concurrencyService, upstreamHealth, pricingConfigService, appSchedulerSharedState)
 	windowCostCache := provideWindowCostCache(redisClient)
 	appSelectionFreeQuotaGates := provideSelectionFreeQuota(cfg, usageLogRepository, tasks)
 	generic := provideGenericSelection(reads, shared, cfg, windowCostCache, usageLogRepository, postgresStore, rpmCache, sessionLimitCache, appSelectionFreeQuotaGates, providerStore)
-	geminiQuotaService := provideGeminiQuotaPolicy(cfg, store)
 	geminiPrecheck := provideGeminiPrecheck(geminiQuotaService, usageLogRepository)
 	openAIWSStateStore := provideOpenAIResponseState(gatewayCache)
 	modelTransientState := provideSelectionModelTransient()
@@ -283,42 +309,21 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	diagnostics := provideProviderDiagnostics(admin, groupAdmin, concurrencyService, generic, compatible, appSchedulerSharedState)
 	diagnosticsHandler := provideSchedulerDiagnosticsHTTP(diagnostics)
 	tlsFingerprintRouterRepository := postgres8.NewTLSFingerprintRouterRepository(client)
-	tlsFingerprintRouterCache := rediscache6.NewTLSFingerprintRouterCache(redisClient)
+	tlsFingerprintRouterCache := rediscache7.NewTLSFingerprintRouterCache(redisClient)
 	tlsFingerprintRouterService := provideEgressRouters(tlsFingerprintRouterRepository, tlsFingerprintRouterCache)
-	tlsFingerprintRouterHandler := httpapi5.NewTLSFingerprintRouterHandler(tlsFingerprintRouterService)
+	tlsFingerprintRouterHandler := httpapi6.NewTLSFingerprintRouterHandler(tlsFingerprintRouterService)
 	proxyExitInfoProber := provideEgressProbe(cfg)
-	proxyLatencyCache := rediscache6.NewProxyLatencyCache(redisClient)
+	proxyLatencyCache := rediscache7.NewProxyLatencyCache(redisClient)
 	proxyAdmin := provideEgressAdmin(proxyStore, proxyExitInfoProber, proxyLatencyCache, tasks)
 	proxyTransfer := provideProxyTransfer(proxyAdmin, tasks)
 	grokImportProbeScheduler := provideProviderImportProbes(manager)
-	oAuthClient := grok.NewOAuthClient()
-	grokAuthorization := provideGrokAuthorization(proxyStore, oAuthClient, cfg, redisClient)
-	oAuthRefreshAPI := provideProviderRefresh(providerStore, accessTokenCache, manager)
-	grokTokenSource := provideGrokTokens(providerStore, accessTokenCache, grokAuthorization, oAuthRefreshAPI)
-	gatewayRuntimeSettings := provideGatewaySettings(store)
-	alertDelivery := provideAlertDelivery(mailer, notificationEmailService)
-	balanceNotifyService := provideBalanceNotifications(alertDelivery, store, providerStore, tasks)
-	systemUsageTransport := provideSystemUsageTransport(transportClient, providerStore, calculator, priceResolver, settlementStore, client, calendar, balanceNotifyService, tasks)
-	grokQuotaService := provideGrokQuota(providerStore, proxyStore, grokTokenSource, transportClient, cfg, postgresStore, gatewayRuntimeSettings, systemUsageTransport)
 	archive := provideProviderArchive(admin, proxyTransfer, privacyService, grokImportProbeScheduler, grokQuotaService, tasks)
 	codexImporter := provideCodexImporter(admin, archive, tokenCacheInvalidator)
-	codexImportHandler := httpapi6.NewCodexImportHandler(codexImporter)
-	oAuthUsageCache := provider3.NewOAuthUsageCache()
-	localUsageStatistics := provideOAuthUsageStats(postgresStore, oAuthUsageCache, calendar)
-	antigravityQuota := provideAntigravityQuota(cfg, proxyStore)
-	grokQuotaView := provider4.NewGrokQuotaView()
-	claudeUsageClient := provideClaudeUsageFetcher(transportClient)
-	fingerprintCache := rediscache9.NewFingerprintStore(redisClient)
-	wsRuntime := provideResponsesWSRuntime(cfg, store, manager)
-	openAIWSConnections := provideWSConnections(cfg, manager, wsRuntime)
-	openAITaskCoordinator := provideAgentTaskCoordinator()
-	oAuthUsageService := provideOAuthUsageCore(providerStore, postgresStore, oAuthUsageCache, localUsageStatistics, geminiQuotaService, antigravityQuota, grokQuotaView, grokQuotaService, claudeUsageClient, fingerprintCache, tlsProfiles, transportClient, quotaSettingsCache, openAIWSConnections, manager, openAITaskCoordinator, systemUsageTransport)
-	oAuthUsageHandler := httpapi6.NewOAuthUsageHandler(oAuthUsageService, localUsageStatistics)
+	codexImportHandler := httpapi7.NewCodexImportHandler(codexImporter)
+	oAuthUsageHandler := httpapi7.NewOAuthUsageHandler(oAuthUsageService, localUsageStatistics)
 	leaderLock := redis.NewLeaderLockCache(redisClient)
 	ollamaCloudUsageService := provideOllamaUsage(providerStore, transportClient, providerRuntimeSettings, secretEncryptor, cfg, leaderLock, db)
 	runtimePresenter := provideProviderRuntimePresenter(ollamaCloudUsageService, concurrencyService, postgresStore, sessionLimitCache, rpmCache, quotaSettingsCache)
-	anthropicOAuthClient := anthropic.NewOAuthClient()
-	claudeAuthorization := provideClaudeAuthorization(proxyStore, anthropicOAuthClient)
 	openAIOAuthClient := provideOpenAIOAuthClient(transportClient)
 	openAIAuthorization := provideOpenAIAuthorization(proxyStore, openAIOAuthClient, privacyClientFactory, gatewayRuntimeSettings, tlsFingerprintRouterService, tlsProfiles)
 	geminiOAuthClient := provideGeminiOAuthClient(cfg)
@@ -328,7 +333,6 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	managedRefreshService := provideManagedRefresh(admin, privacyService, oAuthRefreshAPI, transportClient, tlsProfiles, claudeAuthorization, openAIAuthorization, geminiAuthorization, antigravityAuthorization, grokAuthorization, tokenCacheInvalidator)
 	managementList := provideProviderManagementList(admin, ollamaCloudUsageService, concurrencyService, postgresStore, sessionLimitCache, rpmCache, quotaSettingsCache, appSchedulerSharedState, store, cfg)
 	adminCatalog := provideAdminModelCatalog(providerService)
-	claudeTokenSource := provideClaudeTokens(providerStore, accessTokenCache, claudeAuthorization, oAuthRefreshAPI)
 	geminiTokenSource := provideGeminiTokens(providerStore, accessTokenCache, geminiAuthorization, oAuthRefreshAPI)
 	antigravityTokenSource := provideAntigravityTokens(providerStore, accessTokenCache, antigravityAuthorization, oAuthRefreshAPI)
 	qoderCatalogService := provideQoderCatalog(providerStore, qoderTokenProvider, transportClient, tlsProfiles, manager)
@@ -336,15 +340,15 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	modelSyncService := provideProviderModelSync(providerService, providerStore, transportClient, claudeTokenSource, geminiTokenSource, grokTokenSource, antigravityTokenSource, qoderCatalogService, tlsProfiles, probeTasks, gatewayRuntimeSettings, cfg, manager)
 	managementHandler := provideProviderManagement(admin, runtimePresenter, ollamaCloudUsageService, privacyService, grokImportProbeScheduler, grokQuotaService, managedRefreshService, tasks, recoveryService, managementList, adminCatalog, modelSyncService, postgresStore, calendar)
 	contentModerationHandler := provideModerationHTTP(contentModerationService)
-	antigravityOAuthHandler := httpapi6.NewAntigravityOAuthHandler(antigravityAuthorization)
+	antigravityOAuthHandler := httpapi7.NewAntigravityOAuthHandler(antigravityAuthorization)
 	errorPassthroughRepository := postgres10.NewErrorPassthroughRepository(client)
-	errorPassthroughCache := rediscache8.NewErrorPassthroughCache(redisClient)
+	errorPassthroughCache := rediscache9.NewErrorPassthroughCache(redisClient)
 	errorPassthroughService := provideGatewayErrorRules(errorPassthroughRepository, errorPassthroughCache)
-	errorPassthroughHandler := httpapi7.NewErrorPassthroughHandler(errorPassthroughService)
+	errorPassthroughHandler := httpapi8.NewErrorPassthroughHandler(errorPassthroughService)
 	openAITokenSource := provideOpenAITokens(providerStore, accessTokenCache, openAIAuthorization, oAuthRefreshAPI, runtimeBlockState)
 	codexInviteResetService := provideCodexInvites(admin, proxyStore, openAITokenSource, transportClient, tlsProfiles, tlsFingerprintRouterService)
-	codexInviteResetHandler := httpapi6.NewCodexInviteResetHandler(codexInviteResetService)
-	archiveHandler := httpapi6.NewArchiveHandler(archive)
+	codexInviteResetHandler := httpapi7.NewCodexInviteResetHandler(codexInviteResetService)
+	archiveHandler := httpapi7.NewArchiveHandler(archive)
 	userAttributeHandler := httpapi4.NewUserAttributeHandler(userAttributeService)
 	upstreamUsageService := provideUpstreamUsage(providerStore, transportClient, cfg, tlsProfiles, manager)
 	balanceAlertMonitor := provideBalanceAlertMonitor(providerStore, upstreamUsageService, notificationEmailService, manager)
@@ -352,11 +356,11 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	scheduledTestPlanRepository := postgres11.NewScheduledTestPlanRepository(db)
 	scheduledTestResultRepository := postgres11.NewScheduledTestResultRepository(db)
 	scheduledTestService := provideScheduledTests(providerStore, scheduledTestPlanRepository, scheduledTestResultRepository)
-	scheduledTestHandler := httpapi6.NewScheduledTestHandler(scheduledTestService)
-	ollamaUsageHandler := httpapi6.NewOllamaUsageHandler(ollamaCloudUsageService)
+	scheduledTestHandler := httpapi7.NewScheduledTestHandler(scheduledTestService)
+	ollamaUsageHandler := httpapi7.NewOllamaUsageHandler(ollamaCloudUsageService)
 	adminSubscriptionHandler := httpapi.NewAdminSubscriptionHandler(subscriptionService)
 	adminAnnouncementHandler := httpapi2.NewAdminAnnouncementHandler(announcementService)
-	internal500CounterCache := rediscache7.NewInternal500CounterCache(redisClient)
+	internal500CounterCache := rediscache8.NewInternal500CounterCache(redisClient)
 	antigravityRetry := provideAntigravityRetry(providerStore, internal500CounterCache, appProviderHealthRuntime, snapshotService, transportClient, cfg)
 	appGatewayRequestActivity := provideGatewayRequestActivity(manager)
 	antigravityProbe := provideAntigravityProbe(antigravityTokenSource, antigravityRetry, appGatewayRequestActivity)
@@ -364,7 +368,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	testHandler := provideProviderTestHTTP(testService, recoveryService)
 	openAIQuotaService := provideOpenAIQuota(admin, providerStore, proxyStore, transportClient, openAITokenSource, tlsProfiles, tlsFingerprintRouterService, openAIWSConnections, openAITaskCoordinator)
 	openAIOAuthHandler := provideOpenAIProviderOAuth(openAIAuthorization, admin, openAIQuotaService, recoveryService, proxyAdmin, manager)
-	geminiOAuthHandler := httpapi6.NewGeminiOAuthHandler(geminiAuthorization)
+	geminiOAuthHandler := httpapi7.NewGeminiOAuthHandler(geminiAuthorization)
 	crsSync := provideCRSSync(providerStore, proxyStore, claudeAuthorization, openAIAuthorization, geminiAuthorization, cfg, oAuthRefreshAPI)
 	crsHandler := provideCRSHTTP(crsSync)
 	qoderAuthorization := provideQoderAuthorization(proxyStore)
@@ -385,8 +389,8 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	auditLogService := provideAuditService(auditLogRepository, retentionSettings, redactor)
 	auditLogHandler := provideAuditHTTP(auditLogService, totpService)
 	pricingCatalog := providePricingCatalog(calculator, providerService)
-	pricingHandler := httpapi8.NewPricingHandler(pricingConfigService, pricingCatalog)
-	modelAttributeHandler := httpapi8.NewModelAttributeHandler(modelAttributeService, requestableCatalogue)
+	pricingHandler := httpapi9.NewPricingHandler(pricingConfigService, pricingCatalog)
+	modelAttributeHandler := httpapi9.NewModelAttributeHandler(modelAttributeService, requestableCatalogue)
 	adminSettingsRules := provideGatewayAdminRules()
 	readOptions := provideCompositeReadOptions(cfg, oAuthSettings, adminSettingsRules, adminDefaults, wsRuntime)
 	costGuardSettingsRuntime := provideCostGuardSettingsRuntime(store)
@@ -424,10 +428,10 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	opsAggregationService := provideOpsAggregation(opsRepository, store, db, redisClient, opsOptions, preAggregationSettingsService)
 	preAggregationHandler := providePreAggregationHTTP(preAggregationSettingsService, dashboardAggregationService, opsAggregationService)
 	settingsHandler := provideCreativeSettingsHTTP(public, creativeWorkerRuntime)
-	runtimeSettingsHandler := httpapi7.NewRuntimeSettingsHandler(gatewayRuntimeSettings)
-	httpapiRuntimeSettingsHandler := httpapi6.NewRuntimeSettingsHandler(providerRuntimeSettings)
+	runtimeSettingsHandler := httpapi8.NewRuntimeSettingsHandler(gatewayRuntimeSettings)
+	httpapiRuntimeSettingsHandler := httpapi7.NewRuntimeSettingsHandler(providerRuntimeSettings)
 	panelSettings := providePanelSettings(store)
-	panelSettingsHandler := httpapi9.NewPanelSettingsHandler(panelSettings)
+	panelSettingsHandler := httpapi10.NewPanelSettingsHandler(panelSettings)
 	updateCache := rediscache10.NewUpdateCache(redisClient)
 	releaseClient := provideReleaseClient(cfg)
 	releaseQuery := provideReleaseQuery(updateCache, releaseClient, info)
@@ -451,7 +455,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	promoHandler := providePromotionPromoHTTP(promoService)
 	adminHandler := httpapi3.NewAdminHandler(teamService)
 	adminUserHandler := provideIdentityAdminHTTP(userAdmin, apikeyAdmin, concurrencyService, totpService, userService, runtimeSettings)
-	opsHandler := httpapi10.NewOpsHandler(opsService)
+	opsHandler := httpapi11.NewOpsHandler(opsService)
 	store2 := postgres12.New(client)
 	configuration := providePluginConfiguration(cfg, secretEncryptor)
 	devSource := providePluginSource(cfg, store2, configuration)
@@ -479,11 +483,11 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 		return nil, err
 	}
 	pluginService := providePluginService(pluginManager, packageFiles, catalogService, processes)
-	handler2 := httpapi11.NewHandler(pluginService, pluginManager, processes, catalogService)
+	handler2 := httpapi12.NewHandler(pluginService, pluginManager, processes, catalogService)
 	searchRegistry := provideSearchRegistry()
 	searchConfigService := provideSearchRuntime(store, proxyStore, redisClient, searchRegistry, manager)
 	handler3 := provideSearchHTTP(searchConfigService)
-	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3)
+	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler)
 	routePlanner := provider5.NewRoutePlanner(pricingConfigService)
 	messageCredentialSource := provideMessageCredentials(claudeTokenSource)
 	requestFingerprint := anthropic.NewRequestFingerprint(fingerprintCache)

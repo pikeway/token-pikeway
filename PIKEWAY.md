@@ -12,6 +12,18 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 - Sub2API shares no recent history. Its changes are reviewed one by one and reimplemented, never merged.
   Name the original commit in the commit message.
 - Copy code only from projects whose licence allows it, and keep their notices.
-- Put our code in new `pikeway_*` / `Pikeway*` files. Hooks in upstream files stay one line, marked `Pikeway`.
+- Put our backend features in `backend/internal/pikeway/` (HTTP handlers in its `httpapi/`). Code that must live
+  inside an upstream package, and all frontend code, goes in new `pikeway_*` / `pikeway*` / `Pikeway*` files.
+  Hooks in upstream files stay one line, marked `Pikeway`.
+- New packages and imports are registered in `tools/architecture/business.go`, new routes in
+  `backend/internal/app/testdata/routes.json`. After changing wire sets, run
+  `cd backend && go run github.com/google/wire/cmd/wire ./internal/app`.
 - Migrations of ours use numbers from 9000 so they never collide with upstream's.
 - Nothing merged from another project goes live without a person's approval.
+
+## What we added
+
+| Feature | Backend | Frontend |
+| --- | --- | --- |
+| Pool status page; per group: visible to users, users may switch accounts (exclusive groups only) | `internal/pikeway/pool_*.go` | `views/user/PikewayPoolStatusView.vue`, `components/pikeway/` |
+| Claude plan (Pro, Max, ...) of OAuth providers, read once a day | `internal/pikeway/claude_plan.go`, `internal/upstream/anthropic/pikeway_profile.go` | provider list, pool page |

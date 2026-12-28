@@ -51,6 +51,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 		upstreamAssemblyProviders,
 		httpAssemblyProviders,
 		runtimeAssemblyProviders,
+		pikewayAssemblyProviders, // Pikeway
 	)
 	return nil, nil
 }

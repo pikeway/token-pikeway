@@ -132,6 +132,7 @@ export function useNavigationItems(): NavigationItems {
         featureFlag: flagCreativeStudioAccess,
       },
       { path: '/usage', label: t('nav.usage'), icon: 'chart' as const },
+      { path: '/pool-status', label: t('poolStatus.nav'), icon: 'server' as const }, // Pikeway
       { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: 'creditCard' as const },
       ...(flagPaymentAccess()
         ? [

@@ -68,7 +68,7 @@ var (
 	preservedProtocolCredentialKeys    = collectCredentialKeys(credentialFieldPolicyEntries, func(p CredentialFieldPolicy) bool { return p.PreserveProtocolOnReplace })
 	schedulerMetadataCredentialKeys    = collectCredentialKeys(credentialFieldPolicyEntries, func(p CredentialFieldPolicy) bool { return p.IncludeInSchedulerMeta })
 	sensitiveCredentialKeySet          = buildKeyLookupSet(SensitiveCredentialKeys)
-	extraFieldPolicyEntries            = buildExtraFieldPolicyEntries()
+	extraFieldPolicyEntries            = append(buildExtraFieldPolicyEntries(), pikewayExtraFieldPolicies()...) // Pikeway
 	extraFieldPolicies                 = indexExtraFieldPolicies(extraFieldPolicyEntries)
 	managedConfigurationExtraKeys      = collectExtraKeys(extraFieldPolicyEntries, func(p ExtraFieldPolicy) bool { return p.ManagedConfiguration })
 	discardedAdminPatchExtraKeys       = collectExtraKeys(extraFieldPolicyEntries, func(p ExtraFieldPolicy) bool { return p.ManagedConfiguration || p.DiscardOnAdminPatch })

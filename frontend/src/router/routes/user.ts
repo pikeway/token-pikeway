@@ -93,6 +93,19 @@ export const userRoutes: RouteRecordRaw[] = [
       hidePageHeading: true,
     },
   },
+  // Pikeway
+  {
+    path: '/pool-status',
+    name: 'PikewayPoolStatus',
+    component: () => import('@/views/user/PikewayPoolStatusView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Pool Status',
+      titleKey: 'poolStatus.title',
+      descriptionKey: 'poolStatus.description',
+    },
+  },
   {
     path: '/redeem',
     name: 'Redeem',

@@ -50,6 +50,7 @@ const (
 	groupProviderAvailableSQL = `a.deleted_at IS NULL
 				AND a.status = 'active'
 				AND a.schedulable = true
+				AND COALESCE(a.extra->'pikeway_user_off', 'false'::jsonb) <> 'true'::jsonb
 				AND (a.expires_at IS NULL OR a.expires_at > NOW() OR a.auto_pause_on_expired = FALSE)
 				AND (a.rate_limit_reset_at IS NULL OR a.rate_limit_reset_at <= NOW())
 				AND (a.overload_until IS NULL OR a.overload_until <= NOW())
@@ -61,6 +62,7 @@ const (
 	groupProviderTemporarilyLimitedSQL = `a.deleted_at IS NULL
 				AND a.status = 'active'
 				AND a.schedulable = true
+				AND COALESCE(a.extra->'pikeway_user_off', 'false'::jsonb) <> 'true'::jsonb
 				AND (a.expires_at IS NULL OR a.expires_at > NOW() OR a.auto_pause_on_expired = FALSE)
 				AND (
 					a.rate_limit_reset_at > NOW() OR

@@ -289,7 +289,7 @@ func (r *Record) EffectiveLoadFactor() int {
 // and quota exhaustion, so callers can separate configured group capability
 // from current execution availability.
 func (r *Record) IsConfiguredSchedulable() bool {
-	return r != nil && r.IsActive() && r.Schedulable
+	return r != nil && r.IsActive() && r.Schedulable && !r.PikewayUserOff() // Pikeway
 }
 
 // IsSchedulable combines persisted availability, expiration policy, temporary

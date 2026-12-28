@@ -84,6 +84,7 @@ const PAGE_KEYWORDS: Record<string, readonly string[]> = {
   '/subscriptions': ['plan', '订阅', '套餐'],
   '/purchase': ['topup', 'top up', 'recharge', 'buy', 'pay', '充值', '购买', '支付'],
   '/orders': ['order', '订单'],
+  '/pool-status': ['pool', 'quota', '号池', '额度'], // Pikeway
   '/redeem': ['code', '兑换', '兑换码'],
   '/affiliate': ['invite', 'referral', '邀请', '返利', '推广'],
   '/profile': ['account', 'password', '账户', '资料', '密码'],

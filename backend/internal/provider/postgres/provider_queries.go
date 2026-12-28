@@ -493,6 +493,7 @@ func (r *ProviderStore) ListSchedulableCapacityByGroupIDs(ctx context.Context, g
 			AND a.deleted_at IS NULL
 			AND a.status = $2
 			AND a.schedulable = TRUE
+			AND `+pikewayNotUserOffSQL+`
 			AND (a.temp_unschedulable_until IS NULL OR a.temp_unschedulable_until <= $3)
 			AND (a.expires_at IS NULL OR a.expires_at > $3 OR a.auto_pause_on_expired = FALSE)
 			AND (a.overload_until IS NULL OR a.overload_until <= $3)
@@ -672,6 +673,7 @@ func (r *ProviderStore) ListModelAvailabilityCandidates(
 	preds := []dbpredicate.Provider{
 		dbprovider.StatusEQ(acctcore.StatusActive),
 		dbprovider.SchedulableEQ(true),
+		pikewayNotUserOff(), // Pikeway
 		dbprovider.PlatformIn(platforms...),
 	}
 	if !includeGrouped {
@@ -711,7 +713,7 @@ func (r *ProviderStore) QueryProvidersByGroup(ctx context.Context, groupID int64
 		preds = append(preds, dbprovider.PlatformIn(opts.platforms...))
 	}
 	if opts.schedulable {
-		preds = append(preds, dbprovider.SchedulableEQ(true))
+		preds = append(preds, dbprovider.SchedulableEQ(true), pikewayNotUserOff()) // Pikeway
 		if !opts.ignoreTransientState {
 			now := time.Now()
 			preds = append(preds,
@@ -931,6 +933,7 @@ func (r *ProviderStore) SchedulableProvidersQuery(now time.Time) *dbent.Provider
 		Where(
 			dbprovider.StatusEQ(acctcore.StatusActive),
 			dbprovider.SchedulableEQ(true),
+			pikewayNotUserOff(), // Pikeway
 			TempUnschedulablePredicate(),
 			NotExpiredPredicate(now),
 			dbprovider.Or(dbprovider.OverloadUntilIsNil(), dbprovider.OverloadUntilLTE(now)),

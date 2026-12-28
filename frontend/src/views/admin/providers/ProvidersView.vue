@@ -374,6 +374,7 @@
                   :provider="row"
                   @show-temp-unsched="handleShowTempUnsched"
                 />
+                <ProviderUserOffBadge :provider="row" /><!-- Pikeway -->
               </div>
             </template>
             <template #cell-schedulable="{ row }">
@@ -767,6 +768,7 @@ import ProviderTodayStatsCell from '@/views/admin/providers/table/ProviderTodayS
 import ProviderGroupsCell from '@/views/admin/providers/table/ProviderGroupsCell.vue'
 import ProviderCapacityCell from '@/views/admin/providers/table/ProviderCapacityCell.vue'
 import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
+import ProviderUserOffBadge from '@/components/pikeway/ProviderUserOffBadge.vue' // Pikeway
 import Icon from '@/components/icons/Icon.vue'
 import ErrorPassthroughRulesModal from '@/views/admin/providers/operations/ErrorPassthroughRulesModal.vue'
 import TLSFingerprintProfilesModal from '@/views/admin/providers/operations/TLSFingerprintProfilesModal.vue'
@@ -1453,6 +1455,7 @@ function getProviderPlanType(row: any): string | undefined {
   if (row.platform === 'antigravity') {
     return resolveAntigravityPlanType(row, usageBatchByProviderId.value[String(row.id)])
   }
+  if (row.platform === 'anthropic') return firstNonBlankString(row.extra?.claude_plan) // Pikeway
   return firstNonBlankString(row.credentials?.plan_type)
 }
 

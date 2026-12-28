@@ -119,6 +119,7 @@ func assertSchedulingQuery(t *testing.T, captured *schedulingQueryCapture, name 
 	predicates := []string{
 		`"providers"."status" = "active"`,
 		`"providers"."schedulable"`,
+		`COALESCE("providers"."extra"->'pikeway_user_off', 'false'::jsonb) <> 'true'::jsonb`, // Pikeway
 		`("providers"."temp_unschedulable_until" IS NULL OR "providers"."temp_unschedulable_until" <= NOW())`,
 		`("providers"."expires_at" IS NULL OR "providers"."expires_at" > @now OR NOT "providers"."auto_pause_on_expired")`,
 		`("providers"."overload_until" IS NULL OR "providers"."overload_until" <= @now)`,

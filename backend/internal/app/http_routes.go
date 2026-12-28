@@ -18,6 +18,7 @@ import (
 	identityhttp "github.com/TokenFlux/TokenRouter/internal/identity/httpapi"
 	notificationhttp "github.com/TokenFlux/TokenRouter/internal/notification/httpapi"
 	paymenthttp "github.com/TokenFlux/TokenRouter/internal/payment/httpapi"
+	pikewayhttp "github.com/TokenFlux/TokenRouter/internal/pikeway/httpapi"
 	promotionhttp "github.com/TokenFlux/TokenRouter/internal/promotion/httpapi"
 	routinghttp "github.com/TokenFlux/TokenRouter/internal/routing/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/routing/httpapi/dto"
@@ -204,6 +205,7 @@ func provideUserRouteMount(
 	eTeam *teamhttp.UserHandler,
 	eTotp *identityhttp.TotpHandler,
 	eUser *identityhttp.UserHandler,
+	ePikewayPool *pikewayhttp.PoolStatusHandler, // Pikeway
 ) userRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity) {
 		authenticated := v1.Group("")
@@ -223,5 +225,6 @@ func provideUserRouteMount(
 		creativehttp.RegisterUserRoutes(authenticated, eCreative, security.Panel.Heavy())
 		sitehttp.RegisterUserRoutes(authenticated, eAnnouncement)
 		billinghttp.RegisterUserRoutes(authenticated, eRedeem, eSubscription)
+		pikewayhttp.RegisterUserRoutes(authenticated, ePikewayPool, security.Panel.Heavy()) // Pikeway
 	}
 }
