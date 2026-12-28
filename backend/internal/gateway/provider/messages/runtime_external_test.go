@@ -1387,8 +1387,8 @@ func TestGatewayService_Forward_StreamReadErrorAfterOutputPreservesPartialUsage(
 }
 
 // TestGatewayService_Forward_StreamErrorWithoutUsageReturnsNilResult ends a
-// ping-only stream without terminal completion. The missing-terminal error
-// returns no completion result when those frames provide no usage observation
+// ping-only stream without terminal completion. The request moves to another
+// provider and returns no completion result when those frames provide no usage observation
 // for the interrupted attempt.
 func TestGatewayService_Forward_StreamErrorWithoutUsageReturnsNilResult(t *testing.T) {
 	rec := httptest.NewRecorder()
@@ -1407,7 +1407,9 @@ func TestGatewayService_Forward_StreamErrorWithoutUsageReturnsNilResult(t *testi
 
 	result, err := svc.Execute(context.Background(), gatewayexchange.NewMessageForwardBoundary(c, nil), newAnthropicOAuthProviderForPartialUsageTest(), parsed)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "missing terminal event")
+	failoverErr, ok := errors.AsType[*failover.UpstreamFailoverError](err)
+	require.True(t, ok, "%v", err)
+	require.Equal(t, http.StatusBadGateway, failoverErr.StatusCode)
 	require.Nil(t, result, "无已观测 usage 时不应生成零用量记录")
 }
 
@@ -1542,6 +1544,46 @@ func TestGatewayService_Forward_PostOutputSSEOverloadedErrorKeepsExistingStatus(
 	require.ErrorAs(t, err, &sseErr)
 	require.JSONEq(t, errorJSON, sseErr.RawData)
 	require.Contains(t, rec.Body.String(), "message_start")
+}
+
+// TestPassthroughStreamFailuresReachProviderHealth sends error events and empty
+// streams through an API key passthrough provider. Failures before output move to
+// another provider; an error after output still cools this one.
+func TestPassthroughStreamFailuresReachProviderHealth(t *testing.T) {
+	overloaded := "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n"
+	started := "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1}}}\n\n"
+	for name, tc := range map[string]struct {
+		stream    string
+		status    int // failover status, zero when output already started
+		overloads int
+	}{
+		"error first":        {"event: ping\ndata: {\"type\":\"ping\"}\n\n" + overloaded, 529, 1},
+		"error after output": {started + overloaded, 0, 1},
+		"empty stream":       {"event: ping\ndata: {\"type\":\"ping\"}\n\n", http.StatusBadGateway, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+			parsed, err := requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRef([]byte(`{"model":"claude-3-5-sonnet-latest","stream":true,"messages":[{"role":"user","content":"hello"}]}`)), capability.PlatformAnthropic)
+			require.NoError(t, err)
+			upstream := &anthropicHTTPUpstreamRecorder{resp: &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(tc.stream)),
+			}}
+			repo := &gatewayForwardErrorPolicyRepoStub{}
+			_, err = newPartialRuntime(upstream, repo).Execute(context.Background(), gatewayexchange.NewMessageForwardBoundary(c, nil), newAnthropicAPIKeyProviderForTest(), parsed)
+			require.Error(t, err)
+			require.Equal(t, tc.overloads, repo.overloadCalls)
+			failoverErr, switches := errors.AsType[*failover.UpstreamFailoverError](err)
+			require.Equal(t, tc.status != 0, switches, err)
+			if switches {
+				require.Equal(t, tc.status, failoverErr.StatusCode)
+				require.Empty(t, rec.Body.String())
+			}
+		})
+	}
 }
 
 // newAnthropicAPIKeyProviderForTest creates a schedulable Anthropic API key

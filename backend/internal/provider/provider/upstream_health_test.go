@@ -1967,3 +1967,50 @@ func TestOpenCodeCustomPolicyPrecedesRetryAfter(t *testing.T) {
 		require.Zero(t, repo.tempCalls)
 	}
 }
+
+// TestBedrockFailuresKeepTheirScope observes each Bedrock-specific failure:
+// account problems stop the provider, throttling cools one model, and request
+// errors that merely quote those messages change nothing.
+func TestBedrockFailuresKeepTheirScope(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status       int
+		message      string
+		stop, scoped bool
+	}{
+		"blocked account":  {http.StatusBadRequest, "Operation not allowed", true, false},
+		"echoed text":      {http.StatusBadRequest, "operation not allowed: extra field organization has been disabled", false, false},
+		"missing use case": {http.StatusNotFound, "Model use case details have not been submitted for this account.", true, false},
+		"throttled model":  {http.StatusTooManyRequests, "Too many tokens, please wait", false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &bedrockHealthStore{}
+			svc := newModelHealthObserver(&repo.modelNotFoundProviderRepoStub)
+			svc.Core = providercore.NewHealthService(repo, providercore.HealthOptions{})
+			svc.Models.Health = svc.Core
+			value := &providercore.Record{ID: 9, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeBedrock, Status: billing.StatusActive, Schedulable: true}
+			body := []byte(`{"message":"` + tc.message + `"}`)
+			got := svc.ApplyUpstreamError(context.Background(), value, healthTestObservation(context.Background(), tc.status, http.Header{}, body, "claude-opus-5-5")).StopScheduling
+			require.Equal(t, tc.stop, got)
+			require.Equal(t, tc.stop, repo.errorCalls == 1)
+			if !tc.scoped {
+				require.Empty(t, repo.modelRateLimitCalls)
+				return
+			}
+			require.Len(t, repo.modelRateLimitCalls, 1)
+			require.Equal(t, "claude-opus-5-5", repo.modelRateLimitCalls[0].scope)
+			require.Equal(t, providercore.BedrockThrottlingReason, repo.modelRateLimitCalls[0].reason)
+		})
+	}
+}
+
+// bedrockHealthStore adds provider error writes to the model cooldown capture.
+type bedrockHealthStore struct {
+	modelNotFoundProviderRepoStub     // model cooldown capture
+	errorCalls                    int // provider error writes
+}
+
+// SetError counts one provider error write.
+func (r *bedrockHealthStore) SetError(context.Context, int64, string) error {
+	r.errorCalls++
+	return nil
+}

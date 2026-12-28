@@ -310,6 +310,13 @@ func TransformBedrockInvocationMetrics(data []byte) []byte {
 	return data
 }
 
+// AWS EventStream limits. Frame lengths come from upstream and are checked
+// before allocation, since one prelude can otherwise claim about 4 GiB.
+const (
+	maxEventStreamHeaders = 128 << 10
+	maxEventStreamPayload = 16 << 20
+)
+
 // NewBedrockEventStreamDecoder wraps the borrowed source reader with a
 // sixty-four-KiB buffer. The decoder owns neither source closing nor
 // concurrency coordination; callers serialize Decode and release the source
@@ -321,17 +328,14 @@ func NewBedrockEventStreamDecoder(r io.Reader) *BedrockEventStreamDecoder {
 }
 
 // Decode returns the next chunk payload, skipping nonerror frame types and
-// reporting exception/error frames. Callers serialize decoding and provide a
-// frame stream with internally consistent advertised lengths; returned chunk
+// reporting exception/error frames. Callers serialize decoding; returned chunk
 // bytes belong to that decoded frame allocation.
 //
 // The prelude CRC is checked before using its lengths, and a sixteen-byte
 // total minimum accounts for prelude and trailing checksum. The remaining
 // advertised frame bytes are read before the message CRC is verified. Header
-// length is then trusted for slicing without an additional bounds check, and
-// total length controls an uncapped allocation. These checks establish
-// checksum consistency rather than complete validation of arbitrary malformed
-// frame lengths.
+// and payload lengths beyond the frame or the AWS limits are refused before
+// anything is allocated for them.
 func (d *BedrockEventStreamDecoder) Decode() ([]byte, error) {
 	for {
 		// Read the fixed prelude before allocating advertised frame storage so
@@ -355,6 +359,12 @@ func (d *BedrockEventStreamDecoder) Decode() ([]byte, error) {
 
 		if totalLength < 16 { // A frame needs its prelude and trailing checksum.
 			return nil, fmt.Errorf("invalid eventstream frame: total_length=%d", totalLength)
+		}
+		if headersLength > maxEventStreamHeaders || headersLength > totalLength-16 {
+			return nil, fmt.Errorf("invalid eventstream frame: headers_length=%d total_length=%d", headersLength, totalLength)
+		}
+		if totalLength-16-headersLength > maxEventStreamPayload {
+			return nil, fmt.Errorf("invalid eventstream frame: payload too large, total_length=%d", totalLength)
 		}
 
 		remaining := int(totalLength) - 12

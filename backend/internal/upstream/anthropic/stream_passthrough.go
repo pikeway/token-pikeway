@@ -99,6 +99,7 @@ func StreamResponsePassthrough(
 
 	clientDisconnected := false
 	sawTerminalEvent := false
+	sawMessage := false // a data line other than ping arrived
 
 	maxLineSize := options.MaxLineSize
 	if maxLineSize <= 0 {
@@ -161,6 +162,10 @@ func StreamResponsePassthrough(
 		select {
 		case ev, ok := <-events:
 			if !ok {
+				if !sawMessage && !sawTerminalEvent && !clientDisconnected {
+					// Leave the response untouched for the next provider.
+					return &StreamResult{Usage: usage}, emptyStreamFailure()
+				}
 				writeFilteredLines(heartbeatFilter.Flush())
 				if !clientDisconnected {
 					flusher.Flush()
@@ -223,7 +228,9 @@ func StreamResponsePassthrough(
 				return &StreamResult{Usage: usage, ClientDisconnect: clientDisconnected}, &StreamErrorEventError{}
 			}
 			if data, ok := ExtractSSEDataLine(line); ok {
-				if errorEvent || gjson.Get(data, "type").String() == "error" {
+				eventType := gjson.Get(data, "type").String()
+				sawMessage = sawMessage || strings.TrimSpace(data) != "" && eventType != "ping"
+				if errorEvent || eventType == "error" {
 					return &StreamResult{Usage: usage, ClientDisconnect: clientDisconnected}, &StreamErrorEventError{RawData: data}
 				}
 				observation := wire.ObserveEvent(data)

@@ -149,6 +149,12 @@ func (r *Runtime) bedrock(
 		}
 	}
 	readLimit := r.options.ResponseReadLimit
+	// Model state is stored under the key the scheduler reads, which is the
+	// provider-mapped name rather than the regional Bedrock identifier.
+	healthModel := mappedModel
+	if keys := gatewayprovider.ExecutionModelPolicy(provider).LimitKeys(ctx, reqModel); len(keys) > 0 {
+		healthModel = keys[0]
+	}
 	hadHTTPError := false
 	var errorResult *gatewayexecution.NativeResult
 	target := &bedrock.Target{ProviderID: provider.Record.ID, Request: options, Stream: streamOptions, StartedAt: startTime, Enter: r.dependencies.Enter, Accepted: parsed.OnUpstreamAccepted, ReadBody: func(r io.Reader) ([]byte, error) {
@@ -156,7 +162,7 @@ func (r *Runtime) bedrock(
 	}, HTTPError: func(ctx context.Context, resp *http.Response) (upstream.AttemptResult, error) {
 		hadHTTPError = true
 		var err error
-		errorResult, err = r.bedrockError(ctx, resp, output, state, provider, mappedModel)
+		errorResult, err = r.bedrockError(ctx, resp, output, state, provider, healthModel)
 		return upstream.AttemptResult{}, err
 	}}
 	result, err := (bedrock.Executor{}).Execute(ctx, upstream.AttemptInput{Protocol: protocol.ProtocolAnthropicMessages, Body: bedrockBody, Stream: reqStream, ResponseModel: reqModel, Target: target}, output.Sink())
@@ -164,12 +170,18 @@ func (r *Runtime) bedrock(
 		return errorResult, err
 	}
 	if err != nil {
+		// A stream cut after output was still served and is billed for what it reported.
+		if reqStream && result.Usage.HasObservedTokens() {
+			return gatewayexecution.FromAttempt(result), err
+		}
 		return nil, err
 	}
 	return gatewayexecution.FromAttempt(result), nil
 }
 
 // bedrockError preserves the upstream body and model for health and failover.
+// A content-filter rejection depends on the request alone, so it goes to the
+// client without trying another provider.
 func (r *Runtime) bedrockError(
 	ctx context.Context,
 	resp *http.Response,
@@ -184,6 +196,9 @@ func (r *Runtime) bedrockError(
 		respBody, _ := r.readErrorBody(resp)
 		_ = resp.Body.Close()
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
+		if bedrock.IsContentFilterError(resp.StatusCode, respBody) {
+			return r.handleError(ctx, output, state, provider, resp, mappedModel)
+		}
 
 		decision := r.failoverHealth(ctx, resp, provider, mappedModel)
 		if decision.ShouldReturnGenericError() {
