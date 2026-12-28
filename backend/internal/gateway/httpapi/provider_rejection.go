@@ -60,7 +60,7 @@ func (h *AttemptResources) HandleFailoverExhausted(c *gin.Context, failoverErr *
 // DiagnoseRequestSelection diagnoses request selection and publishes
 // local model attribution. It uses the inbound context when available,
 // otherwise background context. Model-not-found results mark the HTTP request
-// as locally limited; the returned classification still remains usable when c
+// as locally limited, and a known pool recovery is published as Retry-After; the returned classification still remains usable when c
 // is nil.
 func DiagnoseRequestSelection(
 	c *gin.Context,
@@ -82,6 +82,7 @@ func DiagnoseRequestSelection(
 		groupID = apiKey.GroupID
 	}
 	classification := ClassifySelectionError(ctx, diag, groupID, routingModel, displayModel, platform)
+	classification.SetRetryAfter(c)
 	if classification.ModelNotFound {
 		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalModelConfiguration)
 	}

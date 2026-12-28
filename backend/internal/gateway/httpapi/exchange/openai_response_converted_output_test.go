@@ -133,3 +133,52 @@ func TestForwardAsChatCompletions_StreamCyberPolicyNoFailover_IRConversion(t *te
 	require.Contains(t, respBody, `"cyber_policy"`)
 	require.Contains(t, respBody, "data: [DONE]")
 }
+
+// TestConvertedStreamReadErrorBeforeContentFailsOver resets the upstream
+// stream after response.created. Chat and Messages clients, streaming or not,
+// get a failover error with the stable transport code and nothing written;
+// after content the partial stream stays and no other provider is tried.
+func TestConvertedStreamReadErrorBeforeContentFailsOver(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const created = `data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}` + "\n\n"
+	const partial = `data: {"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"partial"}` + "\n\n"
+	for _, path := range []string{"/v1/chat/completions", "/v1/messages"} {
+		for name, payload := range map[string]string{"stream": created, "buffered": created, "after content": created + partial} {
+			t.Run(path+" "+name, func(t *testing.T) {
+				stream := name != "buffered"
+				body := []byte(`{"model":"gpt-5.5","max_tokens":64,"messages":[{"role":"user","content":"` + strings.Repeat("large prompt ", 6000) + `"}],"stream":` + map[bool]string{true: "true", false: "false"}[stream] + `}`)
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+				reset := errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer")
+				svc := newResponsesFixture(responsesFixtureInputs{transport: &auxiliaryHTTPRecorder{resp: &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"text/event-stream"}, "X-Request-Id": []string{"rid-reset"}},
+					Body:       &openAIChatStreamReadErrorCloser{payload: []byte(payload), err: reset},
+				}}})
+				provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+					LoadLocation: time.LoadLocation, ID: 1, Name: "oauth", Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Concurrency: 1,
+					Credentials: map[string]any{"access_token": "oauth-token", "chatgpt_account_id": "chatgpt-acc"},
+				}}
+
+				var err error
+				if path == "/v1/messages" {
+					_, err = svc.Text.Messages(t.Context(), c, provider, body, "", "gpt-5.5")
+				} else {
+					_, err = svc.Text.Chat(t.Context(), c, provider, body, "", "gpt-5.5")
+				}
+
+				require.Error(t, err)
+				failure, ok := errors.AsType[*failover.UpstreamFailoverError](err)
+				require.Equal(t, name != "after content", ok, "%v", err)
+				if !ok {
+					require.Contains(t, rec.Body.String(), "partial")
+					return
+				}
+				require.Equal(t, http.StatusBadGateway, failure.StatusCode)
+				require.Contains(t, string(failure.ResponseBody), "upstream_http2_stream_error")
+				require.Empty(t, rec.Body.String())
+			})
+		}
+	}
+}

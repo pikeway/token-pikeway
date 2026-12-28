@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
@@ -43,6 +44,8 @@ type SelectionProblemKind uint8
 type SelectionProblem struct {
 	Kind    SelectionProblemKind // classified selection failure
 	Message string               // client-facing error message
+	// RetryAfter is the earliest known pool recovery; zero means unknown.
+	RetryAfter time.Duration // recovery hint for temporary failures
 }
 
 // DiagnoseSelection classifies a failed provider selection using the group's
@@ -71,6 +74,7 @@ func DiagnoseSelection(ctx context.Context, diag routing.ModelAvailabilityDiagno
 	if result.HasProvidersInPool && !result.HasModelSupport {
 		return SelectionProblem{Kind: SelectionModelNotFound, Message: fmt.Sprintf("Model %q is not supported by any configured provider in this group", displayModel)}
 	}
+	fallback.RetryAfter = result.RetryAfter
 	return fallback
 }
 
@@ -99,5 +103,5 @@ func RefineSelectionFailure(err error, fallback SelectionProblem) SelectionProbl
 	if parseErr != nil || count <= 0 {
 		return fallback
 	}
-	return SelectionProblem{Kind: SelectionRateLimited, Message: "All available providers are currently rate-limited. Please retry later."}
+	return SelectionProblem{Kind: SelectionRateLimited, Message: "All available providers are currently rate-limited. Please retry later.", RetryAfter: fallback.RetryAfter}
 }

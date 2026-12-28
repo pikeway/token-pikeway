@@ -31,3 +31,22 @@ func TestIsOpenAIImageCapabilityLossError(t *testing.T) {
 	require.False(t, IsImageCapabilityLossError(http.StatusBadRequest, genericBadRequestBody))
 	require.False(t, IsImageCapabilityLossError(http.StatusTooManyRequests, capabilityLossBody))
 }
+
+// TestIsImageBalanceError reads only structured error fields; the same words
+// in a message can come from the prompt.
+func TestIsImageBalanceError(t *testing.T) {
+	for _, body := range []string{
+		`{"error":{"code":"insufficient_balance"}}`,
+		`{"code":"INSUFFICIENT_BALANCE."}`,
+		`{"response":{"errors":[{"cause":{"error_key":"insufficient_balance"}}]}}`,
+	} {
+		require.True(t, IsImageBalanceError([]byte(body)), body)
+	}
+	for _, body := range []string{
+		``, `not json insufficient_balance`,
+		`{"error":{"message":"insufficient_balance"}}`,
+		`{"prompt":{"code":"insufficient_balance"}}`,
+	} {
+		require.False(t, IsImageBalanceError([]byte(body)), body)
+	}
+}

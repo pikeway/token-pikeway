@@ -271,6 +271,7 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 		DropTopK:            dropTopK,
 		OmitStopSequences:   omitStop,
 		OmitStoreAndInclude: platform == "grok" && upstream == protocol.ProtocolOpenAIResponses,
+		ServerSearchCalls:   platform == "grok" && upstream == protocol.ProtocolOpenAIResponses,
 		AllowBillingHeader:  upstream == protocol.ProtocolQoderChat,
 		PlaceholderToken:    placeholderToken,
 

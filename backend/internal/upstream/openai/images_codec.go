@@ -1,7 +1,9 @@
 package openai
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -441,7 +443,10 @@ func BuildOpenAIImagesStreamCompletedPayload(
 		payload, _ = sjson.SetBytes(payload, "model", img.Model)
 	}
 	if len(usageRaw) > 0 && gjson.ValidBytes(usageRaw) {
-		payload, _ = sjson.SetRawBytes(payload, "usage", usageRaw)
+		// A pretty-printed object would break the single data line of an event.
+		var usage bytes.Buffer
+		_ = json.Compact(&usage, usageRaw)
+		payload, _ = sjson.SetRawBytes(payload, "usage", usage.Bytes())
 	}
 	return payload
 }

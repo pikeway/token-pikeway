@@ -44,8 +44,11 @@ type ThinkingRequestOptions struct {
 	// GLM selects OpenAI effort conversion, while GLM53 enables that family's
 	// low-level exception and its Anthropic normalization. Callers resolve these
 	// flags from the mapped model before applying transformations.
-	GLM, GLM53     bool   // GLM model family and GLM 5.3 variant
-	DummySignature string // placeholder signature rejected by filtering
+	GLM, GLM53 bool // GLM model family and GLM 5.3 variant
+	// ThinkingByDefault marks models that think when the request omits thinking,
+	// so signed history is replayable without an explicit mode.
+	ThinkingByDefault bool
+	DummySignature    string // placeholder signature rejected by filtering
 }
 
 // FilterThinkingBlocks delegates pre-forward history filtering when PreFilter
@@ -56,7 +59,7 @@ func FilterThinkingBlocks(body []byte, options ThinkingRequestOptions) []byte {
 	if !options.PreFilter {
 		return body
 	}
-	return protocolanthropic.FilterThinkingBlocksInternal(body, options.DummySignature)
+	return protocolanthropic.FilterThinkingBlocksInternal(body, options.DummySignature, options.ThinkingByDefault)
 }
 
 // FilterThinkingBlocksForRetry delegates the protocol's retry stripping when

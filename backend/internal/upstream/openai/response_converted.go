@@ -89,9 +89,9 @@ type ConvertedResponseOptions struct {
 	// CodexFailureTerminal holds standalone error frames until stream end so a
 	// subsequent response.completed frame can supersede transient Codex errors.
 	CodexFailureTerminal bool
-	// NativeOpenAI enables EmptyCompleted failover classification when a native
-	// OpenAI stream finishes completed without output items or usage tokens.
-	NativeOpenAI bool
+	// FailEmptyCompleted enables EmptyCompleted failover classification when a
+	// stream finishes completed without output items or usage tokens.
+	FailEmptyCompleted bool
 	// AppendDoneOnCyber appends a trailing data: [DONE] SSE terminator after
 	// cyber-policy error frames when the inbound client uses Chat Completions.
 	AppendDoneOnCyber bool
@@ -133,6 +133,7 @@ type ConvertedResponseOptions struct {
 	MissingTerminal       func(message string) error   // classifies pre-output missing-terminal stream truncation
 	RecordMissingTerminal func(message string)         // records post-output missing-terminal diagnostics in Ops
 	ReadFailure           func(error) error            // classifies mid-stream or pre-output scanner read failures
+	StreamReadFailover    func(error) error            // selects provider recovery for reads that fail before content
 
 	CyberForwarded error                    // sentinel returned after cyber-policy rejection delivery
 	MarkCyber      func(CyberObservation)   // records cyber-policy moderation telemetry before delivery
@@ -779,9 +780,9 @@ func ReadConvertedStreaming(
 			return true
 		}
 
-		// Check empty native OpenAI completions before flushing staged leading
+		// Check empty completions before flushing staged leading
 		// frames so empty terminal streams still fail over cleanly.
-		if options.NativeOpenAI &&
+		if options.FailEmptyCompleted &&
 			options.EmptyCompleted != nil &&
 			(eventType == "response.completed" || eventType == "response.done") &&
 			!lifecycle.sawFailedEvent &&
@@ -937,6 +938,9 @@ func ReadConvertedStreaming(
 			classified = NewUpstreamStreamReadError(scanErr)
 		}
 		if !d.IsContentWritten() {
+			if options.StreamReadFailover != nil {
+				return nil, options.StreamReadFailover(classified)
+			}
 			return nil, classified
 		}
 		if options.RecordMissingTerminal != nil {

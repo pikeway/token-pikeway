@@ -162,7 +162,7 @@ OpenAI API Key 的图片生成与编辑分别由 `credentials.images_generations
 
 图片处理的核心不变量：
 
-- Images 生成入口拒绝参考图和蒙版，编辑入口要求有效源图。JSON 与 multipart 共用操作限制。
+- 参考图字段为 `images`、`image`、`mask`、`markup`，JSON 可用 URL 字符串或 `{image_url}` 对象，multipart 可用文件或 URL。生成入口带参考图时按编辑做路由、审核与能力检查，仍保持生成入口的响应和事件名；其他图片别名直接拒绝。`mask` 和 `markup` 必须有源图，编辑入口必须有源图。xAI 的生成入口不接参考图。
 - Images multipart 单个具名分段最多 20 MiB。文件或字段超限返回 HTTP 413，解析器不得用截断的前缀执行审核或生成。
 
 - 每次尝试从原始请求重建载荷；JSON 顶层重复键先收拢去重再改写，嵌套字段与大整数保留原值。
@@ -189,7 +189,9 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 - 创作台默认参数：非 `auto` 且非像素宽高时优先按 `media.image_size_mode` 换算出站 `size`，默认 PNG、`n=1`，仅 DALL-E 附 `response_format=b64_json`。
 - 创作台图片下载：缺少 `b64_json` 时强制走安全下载器获取字节（不依赖 `images_url_to_b64_json`），最多重试 3 次、间隔 1 秒。失败返回 `IMAGE_DOWNLOAD_FAILED`，响应结构、文件损坏和超限按[创作台错误分类](../domains/creative_studio.md#提供商说明)区分，均结束任务并释放预占，不重排生图，错误消息不泄露签名 URL。
 - [分组默认图片型号](../domains/gateway_policy_controls.md#group_routing_policy)适用于 Images 生成和编辑，以及显式或桥接注入的 Responses 图片工具。转发显式写入所选图片型号。Responses 明确生图时按图片型号估算用量，预占和实扣按相同的型号来源策略选价卡。`requested` 使用请求型号，`group_mapped` 发生分组映射时使用映射型号，其余情况下保留独立图片型号。
-- OAuth 生图主控模型：OAuth 生图、编辑、后台图片测试及 Responses 顶层图片模型转换使用 `extra.codex_image_responses_model` 承载文本（缺省用 `gpt-6-luna`；API Key 转换默认 `gpt-5.4-mini`）。
+- OAuth 原生 Images：`gpt-image-1.5`、`gpt-image-2`、`gpt-image-2.5-flare`/`-sunburst`（含 `-2026-09-08`）和 `gpt-image-2.6*` 的 Images 请求直接发往 Codex 后端的 `/images/generations` 与 `/images/edits`，只发送已解析的字段和 JSON 参考图，用量取原生响应。端点返回 405 或非模型错误的 404 时，编辑先改投生成端点，再回到 Responses 图片工具；`gpt-image-2.6*` 不回退，因为图片工具不能指定该型号。`extra.codex_images_api_enabled=false` 固定使用图片工具，后台图片测试遵循同一规则。`markup` 只有原生端点支持。创作台和 Gemini 转换仍走图片工具。
+- Codex 客户端的图片请求（带 `X-Codex-Image-Turn-Id`）不发送 JSON 空白心跳，迟到的错误保留原 HTTP 状态。
+- OAuth 生图主控模型：使用图片工具的 OAuth 生图、编辑、后台图片测试及 Responses 顶层图片模型转换由 `extra.codex_image_responses_model` 承载文本（缺省用 `gpt-6-luna`；API Key 转换默认 `gpt-5.4-mini`）。
 - 主控模型拒绝处理：上游 HTTP 400 明确拒绝主控模型时返回 `image_main_model_unsupported` 并直接结束请求，不写图片冷却，也不自动切换主控模型。
 
 ### GPT Image 2.6 与 GIF

@@ -27,8 +27,9 @@ import (
 
 // SanitizeAnthropicBodyForBetaTokens removes extension fields whose accepted
 // beta is absent from the final header. Call it after token selection and
-// provider overrides; context_management, fast speed, fallbacks, and
-// fallback_credit_token each use their own gate.
+// provider overrides; context_management, fast speed, fallbacks,
+// fallback_credit_token, thinking.block_binding, and messages[].output_config
+// each use their own gate.
 //
 // The credit field accepts any of its three listed tokens, while fallbacks
 // requires server-side fallback. Updates accumulate in the returned body, and
@@ -73,7 +74,73 @@ func SanitizeAnthropicBodyForBetaTokens(body []byte, anthropicBetaHeader string)
 	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "fallback_credit_token", anthropicBetaHeader, wire.BetaServerSideFallback, wire.BetaFallbackCredit, wire.BetaFallbackCreditLegacy); deleted {
 		updated, changed = b, true
 	}
+	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "thinking.block_binding", anthropicBetaHeader, wire.BetaThinkingBindingControls); deleted {
+		updated, changed = b, true
+	}
+	if b, deleted := stripMessageOutputConfigUnlessBeta(updated, anthropicBetaHeader); deleted {
+		updated, changed = b, true
+	}
 	return updated, changed
+}
+
+// stripMessageOutputConfigUnlessBeta removes messages[].output_config when
+// neither of its accepted betas remains; the top-level output_config is not
+// gated by them. A system message left without content existed only to carry the
+// setting and is removed whole. Other messages keep every remaining byte.
+func stripMessageOutputConfigUnlessBeta(body []byte, anthropicBetaHeader string) ([]byte, bool) {
+	if AnthropicBetaTokensContains(anthropicBetaHeader, wire.BetaMidConversationOutputConfig) ||
+		AnthropicBetaTokensContains(anthropicBetaHeader, wire.BetaPerTurnControl) {
+		return body, false
+	}
+	messages := gjson.GetBytes(body, "messages")
+	if !messages.IsArray() || !strings.Contains(messages.Raw, `"output_config"`) {
+		return body, false
+	}
+	var kept []string
+	changed := false
+	for _, message := range messages.Array() {
+		if !message.Get("output_config").Exists() {
+			kept = append(kept, message.Raw)
+			continue
+		}
+		if message.Get("role").String() == "system" && isEmptyMessageContent(message.Get("content")) {
+			changed = true
+			continue
+		}
+		stripped, err := sjson.Delete(message.Raw, "output_config")
+		if err != nil {
+			kept = append(kept, message.Raw)
+			continue
+		}
+		kept = append(kept, stripped)
+		changed = true
+	}
+	if !changed {
+		return body, false
+	}
+	updated, err := sjson.SetRawBytes(body, "messages", []byte("["+strings.Join(kept, ",")+"]"))
+	if err != nil {
+		logger.LegacyPrintf("service.gateway", "[INFO] [BetaFieldSanitize] Failed to remove messages[].output_config: %v (body len=%d)", err, len(body))
+		return body, false
+	}
+	return updated, true
+}
+
+// isEmptyMessageContent reports whether content is missing, null, or made up of
+// empty text only. Unknown block types count as content.
+func isEmptyMessageContent(content gjson.Result) bool {
+	if content.Type == gjson.Null || content.Type == gjson.String {
+		return content.String() == ""
+	}
+	if !content.IsArray() {
+		return false
+	}
+	for _, block := range content.Array() {
+		if block.Get("type").String() != "text" || block.Get("text").String() != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // StripAnthropicBodyFieldUnlessBeta deletes field when none of its accepted

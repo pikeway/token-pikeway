@@ -453,6 +453,7 @@ func defaultConfig() Config {
 	cfg.Gateway.Transport.ClientCache.MaxClients = 5000
 	cfg.Gateway.Transport.ClientCache.IdleTTLSeconds = 900
 	cfg.Scheduling.ConcurrencySlotTTLMinutes = 30 // Slot lifetime accommodates long requests.
+	cfg.Gateway.NonstreamDisconnectTimeoutSeconds = 1800
 	cfg.Gateway.Streaming.DataIdleTimeoutSeconds = 180
 	cfg.Gateway.Streaming.KeepaliveIntervalSeconds = 10
 	cfg.Gateway.Images.StreamDataIdleTimeoutSeconds = 900

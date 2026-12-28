@@ -16,6 +16,7 @@ const (
 	// These credential keys store independent capabilities, allowing bulk patches
 	// to change one endpoint without replacing the other endpoint's configured mode.
 	ImagesGIFEnabledKey      = "images_gif_enabled"
+	CodexImagesAPIEnabledKey = "codex_images_api_enabled" // false keeps OAuth images on the hosted tool
 	ImagesGenerationsModeKey = "images_generations_mode"
 	ImagesEditsModeKey       = "images_edits_mode"
 )
@@ -41,6 +42,11 @@ func validateImageStreamModes(r *Record) error {
 	if value, exists := r.Extra[ImagesGIFEnabledKey]; exists {
 		if _, valid := value.(bool); !valid || r.Platform != capability.PlatformOpenAI || (r.Type != capability.ProviderTypeOAuth && r.Type != capability.ProviderTypeAPIKey) {
 			return apperror.BadRequest("IMAGE_GIF_SETTING_INVALID", "images_gif_enabled must be a boolean on an OpenAI OAuth or API key provider")
+		}
+	}
+	if value, exists := r.Extra[CodexImagesAPIEnabledKey]; exists {
+		if _, valid := value.(bool); !valid || r.Platform != capability.PlatformOpenAI || r.Type != capability.ProviderTypeOAuth {
+			return apperror.BadRequest("CODEX_IMAGES_API_SETTING_INVALID", "codex_images_api_enabled must be a boolean on an OpenAI OAuth provider")
 		}
 	}
 	for _, key := range []string{ImagesGenerationsModeKey, ImagesEditsModeKey} {
@@ -71,6 +77,13 @@ func readImageStreamMode(credentials map[string]any, key string) (protocol.Image
 		return "", apperror.BadRequest("IMAGE_STREAM_MODE_INVALID", key+" must be non_streaming, streaming, or both")
 	}
 	return mode, nil
+}
+
+// CodexImagesEnabled reports whether OAuth images may use the native Codex
+// Images endpoints. They are used unless the provider switches them off.
+func (r *Record) CodexImagesEnabled() bool {
+	enabled, valid := r.Extra[CodexImagesAPIEnabledKey].(bool)
+	return !valid || enabled
 }
 
 // SupportsImageGIF reports configured GIF eligibility for one image operation.

@@ -57,9 +57,7 @@ func (p *attempt) exchangeMessages(ctx context.Context, in attemptProfile, targe
 		}
 		return false, nil
 	}
-	if !target.Passthrough {
-		target.BeforeStream = func() { writerSizeBeforeStream = p.c.Size() }
-	}
+	target.BeforeStream = func() { writerSizeBeforeStream = p.c.Size() }
 	target.OnStream = func(r *anthropic.StreamResult, _ error) {
 		if r != nil {
 			streamResult = r
@@ -76,10 +74,15 @@ func (p *attempt) exchangeMessages(ctx context.Context, in attemptProfile, targe
 		return nil, err
 	}
 	if err != nil {
-		if event, ok := errors.AsType[*upstream.InBandError](err); ok && !target.Passthrough {
+		if event, ok := errors.AsType[*upstream.InBandError](err); ok {
 			size := p.c.Size()
 			canRecover := size <= 0 && (!reqStream || size == writerSizeBeforeStream)
-			if terminal := p.observeMessageEvent(ctx, in, reqModel, requestID, event, canRecover); terminal != nil {
+			headers := resp.Header
+			if target.Passthrough {
+				// The limits of an accepted response do not describe a later error.
+				headers = nil
+			}
+			if terminal := p.observeMessageEvent(ctx, in, reqModel, requestID, event, headers, canRecover); terminal != nil {
 				return nil, terminal
 			}
 		}
@@ -127,14 +130,15 @@ func (p *attempt) exchangeMessages(ctx context.Context, in attemptProfile, targe
 
 // observeMessageEvent uses the original failure and delivery progress to
 // decide whether a committed stream can still be recovered.
-func (p *attempt) observeMessageEvent(ctx context.Context, in attemptProfile, reqModel, requestID string, event *upstream.InBandError, canRecover bool) error {
+func (p *attempt) observeMessageEvent(ctx context.Context, in attemptProfile, reqModel, requestID string, event *upstream.InBandError, headers http.Header, canRecover bool) error {
 	body, semanticStatus := event.Body, event.Status
 
 	var decision failover.ErrorDecision
-	// Only actual provider failures can influence availability. Never feed
+	// Only actual provider failures can influence availability, also after output
+	// started and only this request is beyond recovery. Never feed
 	// validation or size errors to the permission-denial policy.
-	if canRecover && failover.ShouldFailover(semanticStatus) {
-		decision = p.Health(ctx, "failover_synthetic", semanticStatus, p.response.Header, body, reqModel)
+	if failover.ShouldFailover(semanticStatus) {
+		decision = p.Health(ctx, "failover_synthetic", semanticStatus, headers, body, reqModel)
 	}
 	upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(body)))
 
@@ -165,7 +169,7 @@ func (p *attempt) observeMessageEvent(ctx context.Context, in attemptProfile, re
 	// Plain JSON requires uncommitted HTTP headers. Provider recovery remains
 	// possible after heartbeat-only commitment because adjusted size excludes
 	// those bytes and no provider content has reached the client.
-	if decision.Generic && !p.c.Written() {
+	if canRecover && decision.Generic && !p.c.Written() {
 		p.c.GenericError()
 		return fmt.Errorf("upstream SSE error not in custom error codes")
 	}

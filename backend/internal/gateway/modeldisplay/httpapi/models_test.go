@@ -8,9 +8,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/modeldisplay"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -49,6 +51,43 @@ func TestModelsBoundEmptyDoesNotFallBackOrConsume(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	require.JSONEq(t, `{"object":"list","data":[]}`, w.Body.String())
 	require.Equal(t, 1, p.resolveCalls)
+}
+
+// idCatalog describes every model by its own ID.
+type idCatalog struct{ modeldisplay.Catalog }
+
+// Model returns the entry of an unlisted model.
+func (idCatalog) Model(id string) modeldisplay.OpenAIModel {
+	return modeldisplay.OpenAIModel{ID: id, DisplayName: id, OwnedBy: "openai"}
+}
+
+// TestModelsRetrievesOneVisibleEntry reads single models by their public name.
+// A visible name returns its exact list entry; a hidden or unknown one is 404.
+func TestModelsRetrievesOneVisibleEntry(t *testing.T) {
+	p := &modelsBackendStub{key: prefaceKey(), result: routing.RequestableModelsResult{Models: []routing.RequestableModel{{ID: "vendor/a"}, {ID: "b"}}}}
+	p.key.ModelMapping = map[string]string{"alias": "b", "broken": "missing"}
+	handler := NewHandler(p.sources(), idCatalog{})
+	c, w := modelsContext()
+	handler.Models(c)
+	entries := make(map[string]string)
+	for _, item := range gjson.Get(w.Body.String(), "data").Array() {
+		entries[item.Get("id").String()] = item.Raw
+	}
+	require.Len(t, entries, 3)
+	for id, want := range entries {
+		c, w = modelsContext()
+		c.Params = gin.Params{{Key: "model", Value: "/" + id}}
+		handler.Models(c)
+		require.Equal(t, http.StatusOK, w.Code)
+		require.JSONEq(t, want, w.Body.String())
+	}
+	for _, id := range []string{"broken", "a", "unknown"} {
+		c, w = modelsContext()
+		c.Params = gin.Params{{Key: "model", Value: "/" + id}}
+		handler.Models(c)
+		require.Equal(t, http.StatusNotFound, w.Code)
+		require.Equal(t, "model_not_found", gjson.Get(w.Body.String(), "error.code").String())
+	}
 }
 
 // TestGeminiModelsEmptyCapabilityDoesNotQueryUpstream supplies an empty

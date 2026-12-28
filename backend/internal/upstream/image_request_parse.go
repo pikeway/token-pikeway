@@ -99,7 +99,7 @@ func (r *ImageRequest) ModerationBody() []byte {
 }
 
 // moderationImages keeps the same reference order used for editing and
-// appends the optional mask last. Uploaded bytes remain borrowed until review.
+// appends the optional mask and markup last. Uploaded bytes remain borrowed until review.
 func (r *ImageRequest) moderationImages() []map[string]string {
 	refs := r.ImageReferences()
 	images := make([]map[string]string, 0, len(refs)+1)
@@ -124,6 +124,7 @@ func (r *ImageRequest) moderationImages() []map[string]string {
 		add(ref)
 	}
 	add(r.Image.Mask)
+	add(r.Image.Markup)
 	return images
 }
 
@@ -186,7 +187,7 @@ func decodeImageMultipart(body []byte, boundary string, edits bool) (*ir.Request
 	gifSeen := false
 	controls := map[string]int{}
 	seenScalars := map[string]struct{}{}
-	maskPartSeen := false
+	maskPartSeen, markupPartSeen := false, false
 	hasUpload := false
 	var resolution string
 	for {
@@ -214,14 +215,14 @@ func decodeImageMultipart(body []byte, boundary string, edits bool) (*ir.Request
 		if len(data) > OpenAIImageMaxUploadPartSize {
 			return nil, ErrImagePartTooLarge
 		}
-		if !edits && protocol.ImageEditField(name) {
-			return nil, errors.New("image references and masks require the edits endpoint")
+		if !edits && protocol.ImageEditField(name) && !multipartImageField(name) {
+			return nil, fmt.Errorf("unsupported image input field %q (use image, mask or markup)", name)
 		}
 		if fileName := strings.TrimSpace(part.FileName()); fileName != "" {
-			if err := validateOpenAIImageMultipartFileName(name, &maskPartSeen); err != nil {
+			if err := validateOpenAIImageMultipartFileName(name, &maskPartSeen, &markupPartSeen); err != nil {
 				return nil, err
 			}
-			if name == "mask" || name == "image" || strings.HasPrefix(name, "image[") {
+			if name == "mask" || name == "markup" || name == "image" || strings.HasPrefix(name, "image[") {
 				if len(data) == 0 {
 					return nil, errors.New("empty image upload")
 				}
@@ -229,6 +230,8 @@ func decodeImageMultipart(body []byte, boundary string, edits bool) (*ir.Request
 				if name == "mask" {
 					options.Mask = media
 					options.Operation = "inpaint"
+				} else if name == "markup" {
+					options.Markup = media
 				} else {
 					hasUpload = true
 					parts = append(parts, ir.Part{Kind: ir.PartMedia, Media: media})
@@ -256,17 +259,25 @@ func decodeImageMultipart(body []byte, boundary string, edits bool) (*ir.Request
 		case "aspect_ratio":
 			options.AspectRatio = value
 		case "image", "image_url":
-			if edits && value != "" {
+			if value != "" {
 				parts = append(parts, ir.Part{Kind: ir.PartMedia, Media: ir.ImageReference(value)})
 			}
 		case "mask", "mask_image_url":
-			if edits && value != "" {
+			if value != "" {
 				if options.Mask != nil {
 					return nil, errors.New("duplicate multipart field: mask")
 				}
 				maskPartSeen = true
 				options.Mask = ir.ImageReference(value)
 				options.Operation = "inpaint"
+			}
+		case "markup":
+			if value != "" {
+				if markupPartSeen {
+					return nil, errors.New("duplicate multipart field: markup")
+				}
+				markupPartSeen = true
+				options.Markup = ir.ImageReference(value)
 			}
 		case "response_format":
 			options.ResponseFormat = strings.ToLower(value)
@@ -334,25 +345,43 @@ func decodeImageMultipart(body []byte, boundary string, edits bool) (*ir.Request
 	if edits && !hasUpload {
 		return nil, fmt.Errorf("image file is required")
 	}
+	if !edits {
+		if len(parts) > 1 && options.Operation == "generate" {
+			options.Operation = "edit"
+		}
+		if len(parts) == 1 && (options.Mask != nil || options.Markup != nil) {
+			return nil, errors.New("image input is required")
+		}
+	}
 	req.Messages = []ir.Message{{Role: ir.RoleUser, Parts: parts}}
 	return req, ir.Validate(req)
 }
 
+// multipartImageField reports the spellings the multipart decoder reads. Any
+// other image field of a generation would be forwarded without being seen.
+func multipartImageField(name string) bool {
+	return name == "image" || name == "image_url" || name == "mask" || name == "mask_image_url" || name == "markup" || strings.HasPrefix(name, "image[")
+}
+
 // validateOpenAIImageMultipartFileName checks multipart upload field casing and
-// rejects duplicate mask file parts while permitting multiple image uploads.
-// Seeing a canonical mask part sets *maskPartSeen so any second mask upload in
-// the same request fails before overwriting the first mask.
-func validateOpenAIImageMultipartFileName(name string, maskPartSeen *bool) error {
+// rejects duplicate mask or markup parts while permitting multiple image uploads.
+// The first canonical part is recorded so a second one fails before
+// overwriting it.
+func validateOpenAIImageMultipartFileName(name string, maskPartSeen, markupPartSeen *bool) error {
 	folded := strings.ToLower(name)
 	switch {
-	case folded == "mask":
-		if name != "mask" {
-			return fmt.Errorf("ambiguous case variant %q for multipart field \"mask\"", name)
+	case folded == "mask" || folded == "markup":
+		seen := maskPartSeen
+		if folded == "markup" {
+			seen = markupPartSeen
 		}
-		if *maskPartSeen {
-			return fmt.Errorf("duplicate multipart field: mask")
+		if name != folded {
+			return fmt.Errorf("ambiguous case variant %q for multipart field %q", name, folded)
 		}
-		*maskPartSeen = true
+		if *seen {
+			return fmt.Errorf("duplicate multipart field: %s", folded)
+		}
+		*seen = true
 	case folded == "image" || strings.HasPrefix(folded, "image["):
 		if !strings.HasPrefix(name, "image") {
 			return fmt.Errorf("ambiguous case variant %q for multipart field \"image\"", name)
@@ -371,7 +400,7 @@ func validateOpenAIImageMultipartScalarName(name string, gifSeen bool, seen map[
 	case "model", "prompt", "size", "response_format", "stream", "n",
 		"quality", "complexity", "background", "output_format", "moderation",
 		"input_fidelity", "style", "output_compression",
-		"frame_count", "frame_duration_ms", "partial_images", "mask", "image":
+		"frame_count", "frame_duration_ms", "partial_images", "mask", "markup", "image":
 		if name != folded {
 			return fmt.Errorf("ambiguous case variant %q for multipart field %q", name, folded)
 		}
@@ -426,7 +455,7 @@ func ParseImageRequest(path, contentType string, body []byte) (*ImageRequest, er
 	if err != nil {
 		return nil, err
 	}
-	if err := NormalizeImageGIF(req.Image, req.Stream, req.Image.Mask != nil); err != nil {
+	if err := NormalizeImageGIF(req.Image, req.Stream, req.Image.Mask != nil || req.Image.Markup != nil); err != nil {
 		return nil, err
 	}
 	if req.prompt() == "" {

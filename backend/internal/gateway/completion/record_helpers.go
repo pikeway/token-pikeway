@@ -487,7 +487,8 @@ func applyClientModel(ctx context.Context, log *usage.UsageLog) {
 //
 // The outbound model is trimmed, with Result.Model used only when UpstreamModel
 // is blank. Comparison ignores case and surrounding whitespace while retaining
-// version and vendor-prefix differences. BillingModel is not a comparison input,
+// version and vendor-prefix differences. A Gemini thinking-tier name also
+// matches its base model. BillingModel is not a comparison input,
 // so a separately chosen price identity cannot hide an upstream discrepancy or
 // create one from the client's billing alias.
 func responseModelMismatch(result *Result) *bool {
@@ -500,6 +501,25 @@ func responseModelMismatch(result *Result) *bool {
 	if sent == "" {
 		sent = strings.TrimSpace(result.Model)
 	}
-	mismatch := !strings.EqualFold(sent, strings.TrimSpace(result.UpstreamResponseModel))
+	declared := strings.TrimSpace(result.UpstreamResponseModel)
+	mismatch := !strings.EqualFold(sent, declared) && !isGeminiTierBaseModel(sent, declared)
 	return &mismatch
+}
+
+// geminiThinkingTiers lists the suffixes that select a thinking level through
+// the Gemini model name.
+var geminiThinkingTiers = []string{"-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-tiered"}
+
+// isGeminiTierBaseModel reports whether declared is the base model of the sent
+// Gemini tier variant. Antigravity answers gemini-3-pro-high with gemini-3-pro.
+// Another tier, another family, or a tier declared for a bare request still
+// counts as a different model.
+func isGeminiTierBaseModel(sent, declared string) bool {
+	sent = strings.TrimPrefix(strings.ToLower(sent), "models/")
+	declared = strings.TrimPrefix(strings.ToLower(declared), "models/")
+	if !strings.HasPrefix(declared, "gemini-") {
+		return false
+	}
+	tier, ok := strings.CutPrefix(sent, declared)
+	return ok && slices.Contains(geminiThinkingTiers, tier)
 }

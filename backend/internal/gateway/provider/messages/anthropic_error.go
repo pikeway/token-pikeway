@@ -3,6 +3,7 @@ package messages
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/conversation"
@@ -11,6 +12,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/bedrock"
 )
 
 // anthropic_error.go handles Anthropic HTTP failures through provider policy,
@@ -150,6 +152,10 @@ func (p *errorExchange) presentError(ctx context.Context, models []string) (*gat
 		return nil, fmt.Errorf("upstream error: %d message=%s", status, summary)
 	}
 
+	if record.IsBedrock() && upstreamMsg != "" && bedrock.IsContentFilterError(status, body) {
+		// The same request is always rejected, so the client must not retry it.
+		statusCode, errType, errMsg = http.StatusBadRequest, "invalid_request_error", upstreamMsg
+	}
 	p.output.MessageError(statusCode, errType, errMsg)
 
 	if upstreamMsg == "" {

@@ -253,6 +253,9 @@ func (s *Recorder) CalculateTokenCost(
 	// Use the selected model's configured card before catalogue-only calculation;
 	// another route identity cannot supply its price after this source was selected.
 	if resolved, resolvedModel := s.resolveConfigPricingForUsage(ctx, billingModel, apiKey); resolved != nil {
+		if chargesNoImage(resolved, result) {
+			return &pricing.CostBreakdown{BillingMode: string(pricing.BillingModeImage)}
+		}
 		gid := apiKey.Group.ID
 		cost, err = s.billingService.CalculateCostUnified(billing.CostInput{
 			Ctx:     ctx,
@@ -394,10 +397,10 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 		// requires observed usage and a failed per-image lookup before this media path declines.
 		resolved, lookupModel := s.resolveConfigPricingForUsage(ctx, billingModel, apiKey)
 		if resolved != nil && resolved.Mode != pricing.BillingModeToken {
-			return s.CalculateOpenAIImageCost(ctx, billingModel, apiKey, result, imageMultiplier)
+			return s.CalculateOpenAIImageCost(ctx, billingModel, apiKey, result, tokens, imageMultiplier)
 		}
 		if resolved == nil && !s.imageUsesTokenPricing(lookupModel, result.ImageSize, result.Usage) {
-			return s.CalculateOpenAIImageCost(ctx, billingModel, apiKey, result, imageMultiplier)
+			return s.CalculateOpenAIImageCost(ctx, billingModel, apiKey, result, tokens, imageMultiplier)
 		}
 	}
 
@@ -410,6 +413,10 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 			candidate = strings.TrimSpace(candidate)
 			if candidate == "" {
 				continue
+			}
+			if chargesNoImage(s.ResolveConfigPricing(ctx, candidate, apiKey), result) {
+				tokenCost = &pricing.CostBreakdown{BillingMode: string(pricing.BillingModeImage)}
+				break
 			}
 			cost, err := s.CalculateOpenAIRecordUsageTokenCostAt(
 				ctx,
@@ -543,6 +550,13 @@ func IsUsagePricingUnavailableError(err error) bool {
 	return strings.Contains(msg, "no pricing available") || strings.Contains(msg, "pricing not found")
 }
 
+// chargesNoImage reports whether an image-mode card prices a response that
+// contains no image. Unit pricing reads a missing count as one unit, so such a
+// response has to be settled as zero images before the calculator sees it.
+func chargesNoImage(resolved *pricing.ResolvedPricing, result *Result) bool {
+	return resolved != nil && resolved.Mode == pricing.BillingModeImage && (result == nil || result.ImageCount <= 0)
+}
+
 // CalculateOpenAIRecordUsageTokenCostAt delegates one candidate's measured buckets
 // to unified pricing with service tier and final effort. Both group-resolved
 // and catalogue-only requests retain pricingAt for dated rules.
@@ -634,14 +648,15 @@ func (s *Recorder) imageUsesTokenPricing(model, size string, usage TokenUsage) b
 }
 
 // CalculateOpenAIImageCost prices a nonnil image result using normalized size,
-// configured card units, or catalogue per-image rates. Callers supply the key and
+// configured card units, or catalogue per-image rates. Tokens select the context
+// tier of a per-request card and are not charged. Callers supply the key and
 // calculator; failures return both a mode-tagged zero breakdown and the pricing error.
-func (s *Recorder) CalculateOpenAIImageCost(ctx context.Context, billingModel string, apiKey *KeySnapshot, result *Result, multiplier float64) (*pricing.CostBreakdown, error) {
+func (s *Recorder) CalculateOpenAIImageCost(ctx context.Context, billingModel string, apiKey *KeySnapshot, result *Result, tokens pricing.UsageTokens, multiplier float64) (*pricing.CostBreakdown, error) {
 	sizeTier := pricing.NormalizeImageBillingTierOrDefault(result.ImageSize)
 	resolved, lookupModel := s.resolveConfigPricingForUsage(ctx, billingModel, apiKey)
 	if resolved != nil {
 		cost, err := s.billingService.CalculateCostUnified(billing.CostInput{
-			Ctx: ctx, Model: billingModel, GroupID: apiKey.GroupID,
+			Ctx: ctx, Model: billingModel, GroupID: apiKey.GroupID, Tokens: tokens,
 			ImageUsage: result.ImageUsage, RequestCount: imageBillingUnits(result, resolved), SizeTier: sizeTier, RateMultiplier: multiplier,
 			Resolver: s.resolver, Resolved: resolved,
 		})

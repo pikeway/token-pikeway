@@ -75,15 +75,16 @@
       "losses": [
         {
           "kind": "system_relocated",
+          "path": "messages[4]",
+          "detail": "user_reminder"
+        },
+        {
+          "kind": "system_relocated",
           "path": "messages[0]"
         },
         {
           "kind": "system_relocated",
           "path": "messages[1]"
-        },
-        {
-          "kind": "system_relocated",
-          "path": "messages[4]"
         }
       ]
     },

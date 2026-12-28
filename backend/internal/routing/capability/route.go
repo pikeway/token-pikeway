@@ -52,10 +52,10 @@ func ResolveRouteForIntent(provider ProviderProtocols, source protocol.ProtocolI
 	enabled := provider.Enabled
 	if source == protocol.ProtocolImagesEdits || source == protocol.ProtocolImagesGenerations {
 		intent.Explicit = true
-		intent.Edit = source == protocol.ProtocolImagesEdits
+		intent.Edit = intent.Edit || source == protocol.ProtocolImagesEdits
 	}
 	if slices.Contains(enabled, source) && slices.Contains(NativeProtocolOptions(provider.Platform, provider.Type, provider.AuthMode), source) {
-		if intent.Explicit && provider.Platform == PlatformGrok && (intent.Mask || intent.GIF || intent.Preview) {
+		if intent.Explicit && provider.Platform == PlatformGrok && (intent.Mask || intent.Markup || intent.GIF || intent.Preview || intent.Edit && source == protocol.ProtocolImagesGenerations) {
 			return "", false
 		}
 		return source, true
@@ -89,7 +89,7 @@ func intentAllowsTarget(provider ProviderProtocols, source, target protocol.Prot
 		if target == protocol.ProtocolOpenAIResponses {
 			return true
 		}
-		return target == protocol.ProtocolGeminiGenerateContent && !intent.Mask && !intent.GIF && !intent.Preview && !intent.Remote && intent.Count <= 1
+		return target == protocol.ProtocolGeminiGenerateContent && !intent.Mask && !intent.Markup && !intent.GIF && !intent.Preview && !intent.Remote && intent.Count <= 1
 	case protocol.ProtocolGeminiGenerateContent:
 		if intent.Mask || intent.GIF || intent.Preview || intent.Remote || intent.Count > 1 {
 			return false

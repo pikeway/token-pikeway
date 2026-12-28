@@ -3,6 +3,7 @@ package routing
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -33,6 +34,9 @@ type ModelAvailabilityDiagnosis struct {
 	// HasModelSupport alone.
 	HasProvidersInPool bool // matching persistent provider presence
 	HasModelSupport    bool // configured model support evidence
+	// RetryAfter is the earliest recovery among supporting providers when every
+	// one of them is in a stored cooldown. Zero means the recovery is unknown.
+	RetryAfter time.Duration // earliest known pool recovery
 }
 
 // ModelAvailabilityDiagnoser supplies group model support evidence for
@@ -58,6 +62,9 @@ type AvailabilityProvider struct {
 	// Readers supply a nonnil callback for each returned provider; the production
 	// adapter created by NewModelAvailability also includes protocol eligibility.
 	Supports func(context.Context, string) bool
+	// Cooldown reports the remaining stored cooldown for a routing model, or zero
+	// when none applies. A nil callback counts as an unknown recovery time.
+	Cooldown func(context.Context, string) time.Duration
 }
 
 // AvailabilityReader supplies persistent candidate records for a group and
@@ -141,8 +148,12 @@ func (s *ModelAvailability) diagnoseWithMapping(
 // Invalid group identifiers return both flags false. Otherwise the persistent
 // reader is queried within the group, then platform filtering and each
 // provider's Supports callback distinguish an empty pool from configured model
-// absence. A supporting provider ends the search immediately; transient runtime
-// behavior belongs to the injected reader and support adapter.
+// absence. Transient runtime behavior belongs to the injected reader and
+// support adapter.
+//
+// RetryAfter is reported only while every supporting provider is in a stored
+// cooldown. One without a cooldown waits on something whose recovery is unknown
+// (quota, RPM, concurrency), so the search ends there without a hint.
 //
 // Callers use the empty string for an unrestricted platform. A nonempty
 // whitespace-only value compares against an empty platform after trimming, so
@@ -182,9 +193,20 @@ func (s *ModelAvailability) DiagnoseCompatibleRouting(
 			continue
 		}
 		diag.HasProvidersInPool = true
-		if providers[i].Supports(ctx, routingModel) {
-			diag.HasModelSupport = true
+		if !providers[i].Supports(ctx, routingModel) {
+			continue
+		}
+		diag.HasModelSupport = true
+		var cooldown time.Duration
+		if providers[i].Cooldown != nil {
+			cooldown = providers[i].Cooldown(ctx, routingModel)
+		}
+		if cooldown <= 0 {
+			diag.RetryAfter = 0
 			return diag
+		}
+		if diag.RetryAfter == 0 || cooldown < diag.RetryAfter {
+			diag.RetryAfter = cooldown
 		}
 	}
 	return diag

@@ -23,6 +23,8 @@ import (
 // dedicated image-generation scope for later media eligibility checks.
 const (
 	OpenAIImageRateLimitReason        = "openai_image_rate_limited"
+	OpenAIImageBalanceReason          = "openai_images_insufficient_balance"
+	OpenAIImageBalanceCooldown        = 5 * time.Minute
 	OpenAIImageCapabilityLossReason   = "openai_image_capability_lost"
 	OpenAIImageCapabilityLossCooldown = 30 * time.Minute
 	OpenAIImageGenerationRateLimitKey = "openai:image_generation"
@@ -95,5 +97,22 @@ func (s *HealthService) ApplyImageCapabilityLoss(ctx context.Context, provider *
 		return true
 	}
 	s.options.Info("openai_image_capability_lost", "provider_id", provider.ID, "scope", OpenAIImageGenerationRateLimitKey, "reset_at", resetAt, "reset_in", time.Until(resetAt).Truncate(time.Second))
+	return true
+}
+
+// ApplyImageBalance pauses only image generation on an OpenAI provider whose
+// image balance ran out: text requests can use a different allowance, and a
+// top-up must not wait for a manual reset. The caller supplies the classified
+// evidence; a match returns true even when the logged write fails.
+func (s *HealthService) ApplyImageBalance(ctx context.Context, provider *Record, statusCode int) bool {
+	if s == nil || provider == nil || s.providerRepo == nil || provider.Platform != capability.PlatformOpenAI || !provider.ShouldHandleErrorCode(statusCode) {
+		return false
+	}
+	resetAt := s.options.Now().Add(OpenAIImageBalanceCooldown)
+	if err := s.providerRepo.SetModelRateLimit(ctx, provider.ID, OpenAIImageGenerationRateLimitKey, resetAt, OpenAIImageBalanceReason); err != nil {
+		s.options.Warn("openai_image_balance_set_model_rate_limit_failed", "provider_id", provider.ID, "scope", OpenAIImageGenerationRateLimitKey, "error", err)
+		return true
+	}
+	s.options.Info("openai_image_balance_exhausted", "provider_id", provider.ID, "scope", OpenAIImageGenerationRateLimitKey, "reset_at", resetAt)
 	return true
 }

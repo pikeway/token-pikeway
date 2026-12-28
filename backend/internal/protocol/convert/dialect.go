@@ -178,6 +178,16 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 	switch route.Upstream {
 	case protocol.ProtocolOpenAIResponses:
 		req.Stream = true
+		// Responses validates a schema strictly unless told otherwise, while the
+		// other protocols treat a missing strict as false.
+		if req.Output != nil && req.Output.Kind == "json_schema" && req.Output.Strict == nil {
+			req.Output.Strict = new(false)
+			losses = append(losses, ir.Loss{
+				Kind:   ir.LossOutputFormatApproximated,
+				Path:   "output",
+				Detail: "strict",
+			})
+		}
 		if route.Client == protocol.ProtocolAnthropicMessages && prependSystemAsDeveloper(req, coords) {
 			losses = append(losses, ir.Loss{
 				Kind: ir.LossSystemRelocated,
@@ -190,6 +200,8 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 
 	case protocol.ProtocolAnthropicMessages:
 		req.Stream = true
+		losses = append(losses, keepLateSystemMessages(req, coords)...)
+		losses = append(losses, flattenRootUnionToolSchemas(req, coords)...)
 		if req.ParallelToolCalls != nil && *req.ParallelToolCalls {
 			req.ParallelToolCalls = nil
 		}
@@ -342,7 +354,7 @@ func injectMessagesToChatDefaults(req *ir.Request, dialect ir.Dialect) error {
 // effort settings onto Chat Completions reasoning_effort defaults. Explicitly
 // disabled thinking consults dialect.Reasoning so "none" is emitted only when
 // the target model declares support for it, whereas active turns default to
-// "medium" and downgrade "max" to "xhigh" when omitted by the catalog.
+// "medium" (see defaultMessagesEffort) and downgrade "max" to "xhigh" when omitted by the catalog.
 func applyMessagesToChatReasoningDefaults(req *ir.Request, dialect ir.Dialect) {
 	if dialect.StripEffort {
 		return
@@ -358,7 +370,7 @@ func applyMessagesToChatReasoningDefaults(req *ir.Request, dialect ir.Dialect) {
 	}
 	effort := strings.ToLower(strings.TrimSpace(req.Reasoning.Effort))
 	if effort == "" {
-		effort = "medium"
+		effort = defaultMessagesEffort(dialect.Reasoning)
 	} else if effort == "max" && dialect.Reasoning.ControlsKnown && !containsEffortFold(dialect.Reasoning.Efforts, "max") {
 		// Downgrade max effort to xhigh when catalog controls are known and omit max,
 		// while preserving max for unlisted models whose ControlsKnown is false.
@@ -381,6 +393,11 @@ func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.
 
 	switch clientProto {
 	case protocol.ProtocolAnthropicMessages:
+		// Without the sources a web_search_call names only its query, and the
+		// client's web_search_tool_result would stay empty.
+		req.SearchSources = dialect.Name == "openai" && slices.ContainsFunc(req.Tools, func(t ir.Tool) bool {
+			return t.Kind == ir.ToolHosted && t.Hosted != nil && strings.HasPrefix(strings.TrimSpace(t.Hosted.Type), "web_search")
+		})
 		if req.ParallelToolCalls == nil {
 			enabled := true
 			req.ParallelToolCalls = &enabled
@@ -454,7 +471,7 @@ func applyMessagesToResponsesReasoningDefaults(req *ir.Request, dialect ir.Diale
 	if !dialect.StripEffort {
 		effort := strings.ToLower(strings.TrimSpace(req.Reasoning.Effort))
 		if effort == "" {
-			effort = "medium"
+			effort = defaultMessagesEffort(dialect.Reasoning)
 		} else if effort == "max" && dialect.Reasoning.ControlsKnown && !containsEffortFold(dialect.Reasoning.Efforts, "max") {
 			// Downgrade max effort to xhigh when catalog controls are known and omit max,
 			// while preserving max for unlisted models whose ControlsKnown is false.
@@ -660,6 +677,20 @@ func resolveDisabledThinkingEffort(rc ir.ReasoningCapabilities) string {
 	// dual-protocol entries) enable thinking when given active effort tiers, so
 	// omit effort completely to preserve disabled reasoning.
 	return ""
+}
+
+// defaultMessagesEffort returns the effort for a Messages request that names
+// none: medium, or the nearest level a model without medium declares. DeepSeek
+// accepts only low, high and max.
+func defaultMessagesEffort(rc ir.ReasoningCapabilities) string {
+	if rc.ControlsKnown {
+		for _, effort := range []string{"medium", "high", "low", "xhigh", "max"} {
+			if containsEffortFold(rc.Efforts, effort) {
+				return effort
+			}
+		}
+	}
+	return "medium"
 }
 
 // lowestSupportedEffort returns the lowest canonical effort tier from

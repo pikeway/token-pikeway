@@ -301,6 +301,16 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 		upstreamMsg = logredact.TruncateLine([]byte(upstreamMsg), 512)
 	}
 
+	if provider.IsBedrock() {
+		modelKey := ""
+		if observation.ModelProvided && s.Models != nil {
+			modelKey = s.Models.LimitKeyForEffort(provider, observation.Model, observation.Effort, observation.Thinking)
+		}
+		if handled, stop := s.Core.ApplyBedrockFailure(ctx, provider, statusCode, upstreamMsg, modelKey); handled {
+			return stop
+		}
+	}
+
 	switch statusCode {
 	case 400:
 		shouldDisable = s.Core.ApplyBadRequest(ctx, provider, ClientRejectionObservation(upstreamMsg, responseBody))

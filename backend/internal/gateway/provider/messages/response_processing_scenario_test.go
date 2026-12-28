@@ -657,7 +657,7 @@ func TestHandleStreamingResponse_CacheTokens(t *testing.T) {
 }
 
 // TestHandleStreamingResponse_EmptyStream closes the upstream stream before any
-// event is received. The reader reports a missing terminal event and returns
+// event is received. The reader reports a recoverable failure and returns
 // its stream result for error handling.
 func TestHandleStreamingResponse_EmptyStream(t *testing.T) {
 	svc := newStreamingRuntimeFixture()
@@ -680,7 +680,10 @@ func TestHandleStreamingResponse_EmptyStream(t *testing.T) {
 	result, err := streamResponseFixture(svc, context.Background(), resp, c, &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 1}}, time.Now(), "model", "model", false)
 	_ = pr.Close()
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "missing terminal event")
+	// Nothing was delivered, so the failure must be one that can move on.
+	event, ok := errors.AsType[*claude.StreamErrorEventError](err)
+	require.True(t, ok, "%v", err)
+	require.Contains(t, event.RawData, "ended without a response")
 	require.NotNil(t, result)
 }
 

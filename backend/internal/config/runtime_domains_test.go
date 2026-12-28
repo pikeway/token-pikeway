@@ -951,6 +951,11 @@ func TestValidateConfigErrors(t *testing.T) {
 			wantErr: "gateway.openai.proxy_stream_circuit.ttl_seconds",
 		},
 		{
+			name:    "gateway nonstream disconnect timeout range",
+			mutate:  func(c *Config) { c.Gateway.NonstreamDisconnectTimeoutSeconds = 5 },
+			wantErr: "gateway.nonstream_disconnect_timeout_seconds",
+		},
+		{
 			name:    "gateway stream data interval range",
 			mutate:  func(c *Config) { c.Gateway.Streaming.DataIdleTimeoutSeconds = 5 },
 			wantErr: "gateway.streaming.data_idle_timeout_seconds",

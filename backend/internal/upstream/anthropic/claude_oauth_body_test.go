@@ -467,3 +467,40 @@ func TestRewriteSystemForNonClaudeCode(t *testing.T) {
 		})
 	}
 }
+
+// TestNormalizeClaudeOAuthRequestBody_KeepsSystemBreakpoints normalizes marked
+// system blocks. Identity text is still rewritten, while each client marker
+// keeps its place and TTL and no marker is added.
+func TestNormalizeClaudeOAuthRequestBody_KeepsSystemBreakpoints(t *testing.T) {
+	body := []byte(`{"model":"claude-sonnet-4-6","system":[` +
+		`{"type":"text","text":"You are OpenCode, the best coding agent on the planet.","cache_control":{"type":"ephemeral","ttl":"5m"}},` +
+		`{"type":"text","text":"two"},` +
+		`{"type":"text","text":"three","cache_control":{"type":"ephemeral","ttl":"1h"}}],"messages":[]}`)
+
+	out := NormalizeClaudeOAuthRequestBody(body, ClaudeOAuthNormalizeOptions{})
+
+	require.Equal(t, ClaudeCodeSystemPrompt, gjson.GetBytes(out, "system.0.text").String())
+	require.Equal(t, "5m", gjson.GetBytes(out, "system.0.cache_control.ttl").String())
+	require.False(t, gjson.GetBytes(out, "system.1.cache_control").Exists())
+	require.Equal(t, "1h", gjson.GetBytes(out, "system.2.cache_control.ttl").String())
+}
+
+// TestEnforceCacheControlLimit_RaisesEarlierTTLs places a 1h marker after 5m
+// markers. Only ephemeral markers before the last 1h one are raised, and a body
+// with a valid order keeps its bytes.
+func TestEnforceCacheControlLimit_RaisesEarlierTTLs(t *testing.T) {
+	body := []byte(`{"system":[{"type":"text","text":"s","cache_control":{"type":"ephemeral","ttl":"5m"}}],` +
+		`"messages":[{"role":"user","content":[{"type":"text","text":"a","cache_control":{"type":"ephemeral","ttl":"1h"}},{"type":"text","text":"b","cache_control":{"type":"ephemeral"}}]}],` +
+		`"tools":[{"name":"t","cache_control":{"type":"ephemeral"}}]}`)
+	out := EnforceCacheControlLimit(body)
+	require.Equal(t, "1h", gjson.GetBytes(out, "tools.0.cache_control.ttl").String())
+	require.Equal(t, "1h", gjson.GetBytes(out, "system.0.cache_control.ttl").String())
+	require.Equal(t, "1h", gjson.GetBytes(out, "messages.0.content.0.cache_control.ttl").String())
+	require.False(t, gjson.GetBytes(out, "messages.0.content.1.cache_control.ttl").Exists())
+
+	automatic := EnforceCacheControlLimit([]byte(`{"cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"name":"t","cache_control":{"type":"ephemeral"}}]}`))
+	require.Equal(t, "1h", gjson.GetBytes(automatic, "tools.0.cache_control.ttl").String())
+
+	valid := []byte(`{"tools":[{"name":"t","cache_control":{"type":"ephemeral","ttl":"1h"}}],"system":[{"type":"text","text":"1h","cache_control":{"type":"ephemeral"}}]}`)
+	require.Equal(t, string(valid), string(EnforceCacheControlLimit(valid)))
+}

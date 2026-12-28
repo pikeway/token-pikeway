@@ -568,6 +568,10 @@ gateway:
     max_provider_switches: 10
   # Max request body size in bytes (default: 256MB)
   max_request_body_bytes: 268435456
+  # After the client of a non-streaming text request disconnects, keep waiting for
+  # the upstream response this long (seconds) so its usage is still billed. The
+  # request keeps its concurrency slots meanwhile. 0=stop at once.
+  nonstream_disconnect_timeout_seconds: 1800
   # SSE max line size in bytes (default: 40MB)
   max_sse_line_bytes: 41943040
 scheduling:

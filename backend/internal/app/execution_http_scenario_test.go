@@ -181,6 +181,10 @@ func (r executionRoute) imageSpec(spec *matrixHTTP) {
 	spec.marker = labImagePNG
 	edit := r.Operation == capability.EditImage
 	spec.model = map[string]string{"openai": "gpt-image-2", "grok": "grok-imagine-image", "gemini": "gemini-2.5-flash-image", "opencode": "gemini-3-pro-image-preview", "antigravity": "gemini-3-pro-image-preview"}[r.platform]
+	if r.UpstreamProtocol == protocol.ProtocolOpenAIResponses {
+		// This model has no native Codex endpoint and uses the hosted tool.
+		spec.model = "gpt-image-1"
+	}
 	spec.path = "/v1/images/generations"
 	refs := ""
 	if edit {

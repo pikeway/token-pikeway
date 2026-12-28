@@ -142,6 +142,7 @@ func tokenSelectionError(c *gin.Context, diagnose routing.ModelAvailabilityDiagn
 		group = key.GroupID
 	}
 	result := gatewayhttp.ClassifySelectionError(c.Request.Context(), diagnose, group, routingModel, displayModel, "")
+	result.SetRetryAfter(c)
 	if result.ModelNotFound {
 		gatewayhttp.MarkOpsClientBusinessLimited(c, gatewayhttp.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 	}

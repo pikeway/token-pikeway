@@ -802,14 +802,15 @@ func TestForwardAlphaSearchOAuthNotFoundPassesThrough(t *testing.T) {
 
 // TestShouldApplyOpenAIAlphaSearchProviderErrorSideEffects compares
 // authentication, endpoint, forbidden, and rate-limit statuses. It checks
-// 401/404/405 skip effects, while 403 and 429 permit the shared search
-// provider-health path.
+// 401/404/405 and tool-level 403 skip effects, while access-state 403 and 429
+// permit the shared search provider-health path.
 func TestShouldApplyOpenAIAlphaSearchProviderErrorSideEffects(t *testing.T) {
-	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusUnauthorized))
-	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusNotFound))
-	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusMethodNotAllowed))
-	require.True(t, inference.AlphaProviderErrorSideEffects(http.StatusForbidden))
-	require.True(t, inference.AlphaProviderErrorSideEffects(http.StatusTooManyRequests))
+	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusUnauthorized, false))
+	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusNotFound, false))
+	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusMethodNotAllowed, false))
+	require.True(t, inference.AlphaProviderErrorSideEffects(http.StatusForbidden, true))
+	require.False(t, inference.AlphaProviderErrorSideEffects(http.StatusForbidden, false))
+	require.True(t, inference.AlphaProviderErrorSideEffects(http.StatusTooManyRequests, false))
 }
 
 // TestOpenAIAlphaSearchSchedulingModelUsesCanonicalProviderMapping configures

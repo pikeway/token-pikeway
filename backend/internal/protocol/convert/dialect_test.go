@@ -282,6 +282,22 @@ func TestMessagesDisabledThinkingCapabilityGuard(t *testing.T) {
 	})
 }
 
+// TestMessagesDefaultEffortIsDeclared converts Messages requests without an
+// effort and expects a level the target declares instead of a fixed medium.
+func TestMessagesDefaultEffortIsDeclared(t *testing.T) {
+	for want, rc := range map[string]ir.ReasoningCapabilities{
+		"high":   {ControlsKnown: true, Toggle: true, Efforts: []string{"low", "high", "max"}},
+		"low":    {ControlsKnown: true, Efforts: []string{"none", "low"}},
+		"medium": {ControlsKnown: false, Efforts: []string{"low", "high"}},
+	} {
+		chatReq, respReq := &ir.Request{Model: "m"}, &ir.Request{Model: "m"}
+		require.NoError(t, injectMessagesToChatDefaults(chatReq, ir.Dialect{Reasoning: rc}))
+		require.NoError(t, injectCrossProtocolResponsesDefaults(respReq, protocol.ProtocolAnthropicMessages, ir.Dialect{Reasoning: rc}))
+		require.Equal(t, want, chatReq.Reasoning.Effort)
+		require.Equal(t, want, respReq.Reasoning.Effort)
+	}
+}
+
 // TestQoderToolStrictDefaultByClientProtocol converts tool-bearing Anthropic
 // Messages, OpenAI Responses, and OpenAI Chat Completions requests onto Qoder.
 // It verifies that Messages declarations without an explicit strict flag set
@@ -774,4 +790,17 @@ func TestGeminiThinkingDefaultsToOpenAIAndMessages(t *testing.T) {
 			require.NotContains(t, string(upNonReasoning), `"reasoning"`)
 		}
 	})
+}
+
+// TestChatJSONSchemaStrictDefaultsToFalseOnResponses converts a Chat schema
+// with and without strict; only the omitted value gets the Chat default.
+func TestChatJSONSchemaStrictDefaultsToFalseOnResponses(t *testing.T) {
+	for strict, want := range map[string]string{"": "false", `,"strict":true`: "true"} {
+		x, err := NewExchange([]byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_schema","json_schema":{"name":"n","schema":{"type":"object"}`+strict+`}}}`),
+			Options{Route: Route{Client: protocol.ProtocolOpenAIChatCompletions, Upstream: protocol.ProtocolOpenAIResponses, Dialect: ir.Dialect{Tools: ir.ToolSupportAllResponses}}})
+		require.NoError(t, err)
+		body, err := x.UpstreamRequest()
+		require.NoError(t, err)
+		require.Contains(t, string(body), `"strict":`+want)
+	}
 }

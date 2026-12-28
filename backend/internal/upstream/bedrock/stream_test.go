@@ -250,3 +250,25 @@ func TestBedrockEventStreamDecoder(t *testing.T) {
 		assert.Contains(t, err.Error(), "prelude CRC mismatch")
 	})
 }
+
+// TestBedrockEventStreamDecoderRefusesImpossibleLengths sends preludes with
+// valid checksums whose lengths exceed the frame or the protocol limits.
+func TestBedrockEventStreamDecoderRefusesImpossibleLengths(t *testing.T) {
+	for name, lengths := range map[string][2]uint32{
+		"headers beyond frame": {64, 4096},
+		"headers beyond limit": {1 << 20, 200 << 10},
+		"payload beyond limit": {0xFFFFFFFF, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var frame bytes.Buffer
+			_ = binary.Write(&frame, binary.BigEndian, lengths)
+			_ = binary.Write(&frame, binary.BigEndian, crc32.ChecksumIEEE(frame.Bytes()))
+			if lengths[0] < 1<<20 {
+				_, _ = frame.Write(make([]byte, lengths[0]-16))
+				_ = binary.Write(&frame, binary.BigEndian, crc32.ChecksumIEEE(frame.Bytes()))
+			}
+			_, err := NewBedrockEventStreamDecoder(&frame).Decode()
+			require.ErrorContains(t, err, "invalid eventstream frame")
+		})
+	}
+}

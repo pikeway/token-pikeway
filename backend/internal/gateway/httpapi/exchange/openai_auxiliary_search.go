@@ -333,14 +333,15 @@ func (s *InferenceExecutor) alphaRejection(ctx context.Context, c *gin.Context, 
 		s.observeRejection(ctx, c, provider, resp, body, message, "failover")
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		disabled := false
-		if inference.AlphaProviderErrorSideEffects(status) {
+		accessState := health.IsOpenAIHTTPUpstreamAccessStateError(status, message, body)
+		if inference.AlphaProviderErrorSideEffects(status, accessState) {
 			disabled = s.Output.ApplyHTTPFailure(ctx, resp, provider, body, openAIAlphaSearchSchedulingModel(provider, model)).StopScheduling
 		}
 		retry := !disabled && provider.View().IsPoolMode() && provider.View().IsPoolModeRetryableStatus(status)
 		// Ordinary search errors classify using response headers without
 		// retaining them in the failure shared with the next attempt.
 		var retained http.Header
-		if (provider.View().IsOpenAIOAuthLike() && status == http.StatusTooManyRequests) || health.IsOpenAIHTTPUpstreamAccessStateError(status, message, body) {
+		if (provider.View().IsOpenAIOAuthLike() && status == http.StatusTooManyRequests) || accessState {
 			retained = resp.Header
 		}
 		policy := health.OpenAIFailoverPolicy{Health: s.Output.Health}

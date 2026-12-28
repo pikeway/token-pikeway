@@ -62,6 +62,9 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 	if err != nil {
 		return nil, nil, err
 	}
+	if req.SearchSources && !dialect.OmitStoreAndInclude {
+		includeList = append(includeList, "web_search_call.action.sources")
+	}
 
 	maxNameBytes := ir.DefaultToolNameMaxBytes
 	if dialect.ToolNameMaxBytes > 0 {

@@ -120,6 +120,7 @@ type trackedDoc struct {
 	toolChoiceApproximated   bool                       // whether tool_choice_approximated was reported
 	outputApproximatedAll    bool                       // whether whole OutputFormat was approximated
 	partialRootExtraDropped  bool                       // whether a root-embedded sub-object dropped extras
+	renderedSearches         bool                       // whether hosted searches became Anthropic search blocks
 	repairedCallIDs          []string                   // orphan call IDs removed by tool_pairing_repaired
 }
 
@@ -826,6 +827,11 @@ func recordToolLowered(doc *trackedDoc, loss ir.Loss) error {
 	if err != nil {
 		return err
 	}
+	if tp.part.Kind == ir.PartOpaque && loss.Detail == "web_search_call" {
+		tp.dropped = true
+		doc.renderedSearches = true
+		return nil
+	}
 	if tp.part.Call == nil && tp.part.Result == nil && tp.part.Kind != ir.PartToolReference {
 		return fmt.Errorf("part at %q is not tool_call, tool_result, or tool_reference", loss.Path)
 	}
@@ -916,8 +922,35 @@ func recordSchemaApproximated(doc *trackedDoc, loss ir.Loss) error {
 
 // recordSystemRelocated enables phase-two folding of system and developer turns.
 // Detail kept_in_place instead turns the message at Path into a user turn whose
-// trimmed text is wrapped as a reminder.
+// trimmed text is wrapped as a reminder;
+// user_reminder wraps the turn as a whole.
 func recordSystemRelocated(doc *trackedDoc, loss ir.Loss) error {
+	if loss.Detail == "user_reminder" {
+		steps, err := parseIRPath(loss.Path)
+		if err != nil {
+			return err
+		}
+		if len(steps) != 1 || steps[0].field != "messages" || !steps[0].hasIndex || steps[0].index >= len(doc.messages) {
+			return fmt.Errorf("user_reminder requires a messages[i] path, got %q", loss.Path)
+		}
+		msg := &doc.messages[steps[0].index]
+		start, end := -1, -1
+		for i := range msg.parts {
+			if p := msg.parts[i].part; p.Kind == ir.PartText && p.Text != "" {
+				if start < 0 {
+					start = i
+				}
+				end = i
+			}
+		}
+		if start < 0 {
+			return fmt.Errorf("user_reminder at %q has no text", loss.Path)
+		}
+		msg.role = ir.RoleUser
+		msg.parts[start].part.Text = "<system-reminder>\n" + msg.parts[start].part.Text
+		msg.parts[end].part.Text += "\n</system-reminder>"
+		return nil
+	}
 	if loss.Detail != "kept_in_place" {
 		doc.systemRelocated = true
 		return nil
@@ -1175,6 +1208,11 @@ func materializeAndAlign(td *trackedDoc, dst *ir.EssenceDoc, hasDst bool) (ir.Es
 		}
 		if td.outputApproximatedAll {
 			dst.Output = nil
+		}
+		if td.renderedSearches {
+			dst.Parts = slices.DeleteFunc(dst.Parts, func(p ir.EssencePart) bool {
+				return p.OpaqueType == "anthropic_messages:server_tool_use" || p.OpaqueType == "anthropic_messages:web_search_tool_result"
+			})
 		}
 		for _, callID := range td.repairedCallIDs {
 			if !hasSurvivingCallID(td, callID) {

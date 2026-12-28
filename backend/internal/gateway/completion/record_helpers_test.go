@@ -146,6 +146,12 @@ func TestResponseModelMismatchUsesOutboundIdentity(t *testing.T) {
 		{"prefix", "vendor/runtime", "runtime", true, true},
 		{"missing", "runtime", "", false, false},
 		{"no mapping", "", "client", true, false},
+		{"gemini tier answered by base", "gemini-3-pro-high", "gemini-3-pro", true, false},
+		{"gemini tier with resource prefix", "models/gemini-3-pro-low", "Gemini-3-Pro", true, false},
+		{"gemini other tier", "gemini-3-pro-high", "gemini-3-pro-low", true, true},
+		{"gemini other family", "gemini-3-pro-high", "gemini-3-flash", true, true},
+		{"gemini bare request", "gemini-3-pro", "gemini-3-pro-high", true, true},
+		{"tier of another vendor", "gpt-5-high", "gpt-5", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := &Result{Model: "client", BillingModel: "price", UpstreamModel: tc.sent, UpstreamResponseModel: tc.response}

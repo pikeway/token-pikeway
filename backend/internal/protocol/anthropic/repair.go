@@ -2,13 +2,13 @@ package anthropic
 
 import (
 	"bytes"
-	"encoding/json"
 	"strings"
 	"unsafe"
 
 	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // repair.go repairs empty text and incompatible thinking or tool history in
@@ -159,8 +159,8 @@ func isRecordableSignatureRejection(errBody []byte) bool {
 // model replay rules and accept loss of structured tool behavior before using
 // this stage: tool-result text becomes ordinary prompt history, including any
 // instructions present in that result.
-// Changed requests are reencoded from generic JSON maps, so unrelated numeric
-// values throughout the request follow float64 decoding and can lose precision.
+// Changed requests are reencoded from generic JSON maps with number literals
+// kept, so object keys can be reordered while large integers stay exact.
 func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 	// Literal block patterns screen common JSON encodings before object decoding.
 	// Unusual whitespace or escaped field spellings can bypass this screen and
@@ -179,7 +179,7 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 	}
 
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := wirejson.DecodeUseNumber(body, &req); err != nil {
 		// An undecodable object cannot be selectively downgraded. Retain its
 		// supplied bytes so the caller can report or recover from the original request.
 		return body
@@ -274,7 +274,7 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 				input := blockMap["input"]
 				// Failed argument encoding omits that detail while the textual call
 				// still retains its available name and ID for the downgraded conversation history.
-				inputJSON, _ := json.Marshal(input)
+				inputJSON, _ := wirejson.Marshal(input)
 				text := "(tool_use)"
 				if name != "" {
 					text += " name=" + name
@@ -296,7 +296,7 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 				content := blockMap["content"]
 				// Failed result encoding omits its body detail while the textual
 				// history still identifies the originating call and any reported error marker.
-				contentJSON, _ := json.Marshal(content)
+				contentJSON, _ := wirejson.Marshal(content)
 				text := "(tool_result)"
 				if toolUseID != "" {
 					text += " tool_use_id=" + toolUseID
@@ -324,7 +324,7 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 					default:
 						// Nonstring reasoning can be represented as JSON text. Failed
 						// encoding removes that detail while allowing the other content blocks to complete their downgrade.
-						if b, err := json.Marshal(v); err == nil && len(b) > 0 {
+						if b, err := wirejson.Marshal(v); err == nil && len(b) > 0 {
 							newContent = append(newContent, map[string]any{"type": "text", "text": string(b)})
 						}
 					}
@@ -357,7 +357,7 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 	}
 
 	req["messages"] = newMessages
-	newBody, err := json.Marshal(req)
+	newBody, err := wirejson.Marshal(req)
 	if err != nil {
 		// Failed final encoding leaves the complete downgrade unpublished.
 		// Return the supplied body so reasoning-mode changes and textual history are not exposed separately.
@@ -371,6 +371,8 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 // thinking is enabled or adaptive, the message belongs to the assistant, and
 // its nonempty signature differs from rejectedSignature; a redacted_thinking
 // block survives under the same mode and role when its data field is nonempty.
+// thinkingByDefault names models that think when the request omits thinking; an
+// omitted field then counts as adaptive, while an explicit mode still decides.
 //
 // These checks establish mode, role, and signature presence rather than
 // cryptographic validity. Untyped reasoning is removed, while other content
@@ -378,9 +380,9 @@ func FilterSignatureSensitiveBlocksForRetry(body []byte) []byte {
 // this filter does not supply retry placeholders or disable thinking. Byte
 // heuristics, absent message arrays, unchanged requests, and decoding or encoding
 // failures return the supplied body.
-// Changed requests are reencoded from generic JSON maps, so unrelated numeric
-// values throughout the request follow float64 decoding and can lose precision.
-func FilterThinkingBlocksInternal(body []byte, rejectedSignature string) []byte {
+// Changed requests are reencoded from generic JSON maps with number literals
+// kept, so object keys can be reordered while large integers stay exact.
+func FilterThinkingBlocksInternal(body []byte, rejectedSignature string, thinkingByDefault bool) []byte {
 	// Literal block patterns screen common JSON encodings before object decoding.
 	// Unusual whitespace or escaped field spellings can bypass this screen and
 	// leave historical reasoning for the caller's later request policy.
@@ -392,19 +394,20 @@ func FilterThinkingBlocksInternal(body []byte, rejectedSignature string) []byte 
 		!bytes.Contains(body, []byte(`"thinking" :`)) {
 		return body
 	}
-	if !needsThinkingBlockFiltering(body, rejectedSignature) {
+	if !needsThinkingBlockFiltering(body, rejectedSignature, thinkingByDefault) {
 		return body
 	}
 
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := wirejson.DecodeUseNumber(body, &req); err != nil {
 		// Failed object decoding leaves no reliable block history to filter.
 		// Return the supplied bytes so callers retain their complete request for error handling.
 		return body
 	}
 
-	thinkingEnabled := false
-	if thinking, ok := req["thinking"].(map[string]any); ok {
+	thinkingValue, hasThinking := req["thinking"]
+	thinkingEnabled := thinkingByDefault && !hasThinking
+	if thinking, ok := thinkingValue.(map[string]any); ok {
 		if thinkType, ok := thinking["type"].(string); ok && (thinkType == "enabled" || thinkType == "adaptive") {
 			thinkingEnabled = true
 		}
@@ -491,7 +494,7 @@ func FilterThinkingBlocksInternal(body []byte, rejectedSignature string) []byte 
 		return body
 	}
 
-	newBody, err := json.Marshal(req)
+	newBody, err := wirejson.Marshal(req)
 	if err != nil {
 		// Failed encoding leaves the filtered history unpublished. Return the
 		// supplied body so callers retain all original block evidence for another recovery decision.
@@ -505,7 +508,7 @@ func FilterThinkingBlocksInternal(body []byte, rejectedSignature string) []byte 
 // Valid signed assistant thinking under enabled or adaptive mode returns false
 // with zero heap allocations; escaped keys conservatively return true so full
 // map decoding handles them.
-func needsThinkingBlockFiltering(body []byte, rejectedSignature string) bool {
+func needsThinkingBlockFiltering(body []byte, rejectedSignature string, thinkingByDefault bool) bool {
 	if !gjson.ValidBytes(body) {
 		return false
 	}
@@ -538,7 +541,7 @@ func needsThinkingBlockFiltering(body []byte, rejectedSignature string) bool {
 		return false
 	}
 
-	thinkingEnabled := false
+	thinkingEnabled := thinkingByDefault && !hasThinkingObj
 	if hasThinkingObj && thinkingVal.IsObject() {
 		thinkType := ""
 		thinkingVal.ForEach(func(key, val gjson.Result) bool {

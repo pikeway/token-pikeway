@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -384,6 +385,16 @@ func (p *OpenAIResponseOutput) ResponseError(
 	out := gatewayhttp.OpenAIResponseRejection(resp.StatusCode, defaultFailover, upstreamMsg, body)
 	status, errType, message, matched := gatewayhttp.ApplyErrorPassthroughRule(c, provider.Record.Platform, resp.StatusCode, body, out.Status, out.Type, out.Message)
 	gatewayhttp.MarkResponseCommitted(c)
+	if refusal, window, ok := grok.ContextWindowRefusal(resp.StatusCode, resp.Header, body); ok && !matched && provider.Record.Platform == capability.PlatformGrok {
+		// Clients compact and resend only when they can tell an oversized prompt
+		// from other rejected requests.
+		if window > 0 && !gatewayhttp.CommittedSSE(c) {
+			c.Header(grok.ContextWindowHeader, strconv.FormatInt(window, 10))
+		}
+		gatewayhttp.SetOpsUpstreamError(c, resp.StatusCode, refusal, upstreamDetail)
+		gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, resp.StatusCode, "invalid_request_error", "context_length_exceeded", refusal, gatewayhttp.CommittedSSE(c), false)
+		return nil, fmt.Errorf("upstream error: %d context_length_exceeded message=%s", resp.StatusCode, refusal)
+	}
 	if !matched && provider.Record.Platform == capability.PlatformOpenAI && IsOpenAIDeterministicClientError(resp.StatusCode, defaultFailover) {
 		// Native validation errors can include actionable code and param fields.
 		WriteOpenAIUpstreamClientError(c, resp.StatusCode, body, upstreamMsg)

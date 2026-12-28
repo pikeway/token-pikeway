@@ -1,7 +1,9 @@
 package httpclient
 
 import (
+	"context"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"syscall"
@@ -66,4 +68,43 @@ func ClassifyTransportFailure(err error) TransportFailure {
 		}
 	}
 	return TransportFailure{}
+}
+
+// ConnectionReset reports whether err ended an established connection or one
+// of its HTTP/2 streams. Dial, proxy, timeout and cancellation failures return
+// false: replaying them cannot recover a request lost with a shared connection.
+func ConnectionReset(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
+		return false
+	}
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && (opErr.Op == "dial" || opErr.Op == "proxyconnect") {
+		return false
+	}
+	for _, reset := range []error{syscall.ECONNRESET, syscall.ECONNABORTED, syscall.EPIPE, io.ErrUnexpectedEOF, io.EOF} {
+		if errors.Is(err, reset) {
+			return true
+		}
+	}
+	// net/http keeps its HTTP/2 errors unexported, so only their text is left.
+	message := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"connection refused", "no route to host", "network is unreachable", "no such host",
+		"dial tcp", "proxyconnect", "timeout", "deadline exceeded", "context canceled",
+	} {
+		if strings.Contains(message, marker) {
+			return false
+		}
+	}
+	for _, marker := range []string{
+		"connection reset by peer", "connection was forcibly closed", "unexpected eof", "broken pipe",
+		"http2: client connection lost", "server sent goaway", "stream error: stream id",
+	} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
 }

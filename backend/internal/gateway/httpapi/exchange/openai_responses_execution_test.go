@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -2230,14 +2232,10 @@ func TestDeepSeekResponsesCompactSkipsClientToolAdaptation(t *testing.T) {
 }
 
 // TestOpenAIResponsesEmptyCompletedFailsOver receives created and bare
-// completed events in managed and passthrough streams. It checks a
+// completed events in managed, passthrough and Grok streams. It checks a
 // silent-refusal failover with upstream request ID and no client output.
 func TestOpenAIResponsesEmptyCompletedFailsOver(t *testing.T) {
-	for _, passthrough := range []bool{false, true} {
-		name := "managed"
-		if passthrough {
-			name = "passthrough"
-		}
+	for _, name := range []string{"managed", "passthrough", "grok"} {
 		t.Run(name, func(t *testing.T) {
 			upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
 				StatusCode: http.StatusOK,
@@ -2253,7 +2251,10 @@ func TestOpenAIResponsesEmptyCompletedFailsOver(t *testing.T) {
 			svc := newOpenAIImageGenerationControlTestService(upstream)
 			c, recorder := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.144.1")
 			provider := newOpenAIImageGenerationControlTestProvider()
-			provider.Record.Extra = map[string]any{"openai_passthrough": passthrough}
+			provider.Record.Extra = map[string]any{"openai_passthrough": name == "passthrough"}
+			if name == "grok" {
+				provider.Record.Platform = capability.PlatformGrok
+			}
 
 			result, err := svc.Forward(context.Background(), c, provider, []byte(`{"model":"gpt-5.6-sol","stream":true,"input":"continue"}`))
 
@@ -7859,6 +7860,76 @@ func TestResponsesZstdErrorPolicy(t *testing.T) {
 					require.Empty(t, transport.requests[1].Header.Get("Content-Encoding"))
 					require.Equal(t, strings.Repeat("hello ", 400), gjson.GetBytes(transport.bodies[1], "input").String())
 				}
+			}
+		})
+	}
+}
+
+// TestOpenAIResponsesConnectionResetReplaysOnce resets the connection before
+// headers or inside the stream. One reset is replayed on the same provider
+// with the same body; a second one, or one after output, is not.
+func TestOpenAIResponsesConnectionResetReplaysOnce(t *testing.T) {
+	const created = `data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}` + "\n\n"
+	const delta = `data: {"type":"response.output_text.delta","delta":"hello"}` + "\n\n"
+	const completed = `data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","usage":{"input_tokens":3,"output_tokens":1,"total_tokens":4}}}` + "\n\n"
+	respond := func(payload string, err error) (*http.Response, error) {
+		var body io.ReadCloser = io.NopCloser(strings.NewReader(payload))
+		if err != nil {
+			body = &openAIChatStreamReadErrorCloser{payload: []byte(payload), err: err}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: body}, nil
+	}
+	reset := &net.OpError{Op: "read", Err: syscall.ECONNRESET}
+	for _, tt := range []struct {
+		name     string
+		answer   func(call int) (*http.Response, error)
+		calls    int
+		failover bool
+	}{
+		{"before headers", func(call int) (*http.Response, error) {
+			if call == 1 {
+				return nil, reset
+			}
+			return respond(created+delta+completed, nil)
+		}, 2, false},
+		{"inside stream", func(call int) (*http.Response, error) {
+			if call == 1 {
+				return respond(created, reset)
+			}
+			return respond(created+delta+completed, nil)
+		}, 2, false},
+		{"twice", func(call int) (*http.Response, error) {
+			if call == 1 {
+				return nil, reset
+			}
+			return respond(created, reset)
+		}, 2, true},
+		{"timeout", func(int) (*http.Response, error) {
+			return nil, &net.OpError{Op: "read", Err: syscall.ETIMEDOUT}
+		}, 1, true},
+		{"after output", func(int) (*http.Response, error) { return respond(created+delta, reset) }, 1, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			transport := &auxiliaryHTTPRecorder{}
+			transport.onRequest = func(*http.Request) (*http.Response, error) { return tt.answer(len(transport.requests)) }
+			svc := newOpenAIImageGenerationControlTestService(transport)
+			c, recorder := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.144.1")
+
+			result, err := svc.Forward(t.Context(), c, newOpenAIImageGenerationControlTestProvider(), []byte(`{"model":"gpt-5.6-sol","stream":true,"input":"continue"}`))
+
+			require.Len(t, transport.requests, tt.calls)
+			_, switched := errors.AsType[*failover.UpstreamFailoverError](err)
+			require.Equal(t, tt.failover, switched, "%v", err)
+			if tt.failover {
+				require.Empty(t, recorder.Body.String())
+				return
+			}
+			require.Contains(t, recorder.Body.String(), "hello")
+			if tt.calls == 2 {
+				require.NoError(t, err)
+				require.Equal(t, 3, result.Usage.InputTokens)
+				require.Equal(t, transport.bodies[0], transport.bodies[1])
+				require.Equal(t, 1, strings.Count(recorder.Body.String(), "response.created"))
 			}
 		})
 	}

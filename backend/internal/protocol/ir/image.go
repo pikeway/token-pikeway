@@ -20,6 +20,7 @@ const (
 
 // ImageDialect describes the wire variant selected by endpoint capabilities.
 type ImageDialect struct {
+	Codex     bool   // JSON references on the subscription Images endpoints
 	Grok      bool   // JSON edits and resolution/aspect controls
 	OAuth     bool   // Responses hosted image tool
 	PassN     bool   // tool accepts multiple outputs
@@ -44,6 +45,7 @@ type ImageOptions struct {
 	Moderation         string   `json:"moderation,omitzero"`
 	ThinkingLevel      string   `json:"thinking_level,omitzero"`
 	Mask               *Media   `json:"mask,omitzero"`
+	Markup             *Media   `json:"markup,omitzero"` // annotated guidance drawn over the reference
 	FrameCount         *int     `json:"frame_count,omitzero"`
 	FrameDurationMS    *int     `json:"frame_duration_ms,omitzero"`
 	OutputCompression  *int     `json:"output_compression,omitzero"`
@@ -60,6 +62,9 @@ func (o *ImageOptions) Clone() *ImageOptions {
 	v.ResponseModalities = slices.Clone(o.ResponseModalities)
 	if o.Mask != nil {
 		v.Mask = new(*o.Mask)
+	}
+	if o.Markup != nil {
+		v.Markup = new(*o.Markup)
 	}
 	for _, field := range []**int{&v.FrameCount, &v.FrameDurationMS, &v.OutputCompression, &v.PartialImages} {
 		if *field != nil {
@@ -156,6 +161,7 @@ func (r *Request) ImageIntent() protocol.ImageIntent {
 	if o := r.Image; o != nil {
 		in.Count = max(o.N, 1)
 		in.Mask = o.Mask != nil || o.Operation == "inpaint"
+		in.Markup = o.Markup != nil
 		in.GIF = strings.EqualFold(o.OutputFormat, "gif")
 		in.Preview = o.PartialImages != nil && *o.PartialImages > 0
 	}
@@ -170,6 +176,14 @@ func (r *Request) validateImage() error {
 	}
 	if o.N < 0 {
 		return fmt.Errorf("image.n must be positive when specified")
+	}
+	if o.Markup != nil {
+		if o.Operation == "generate" || o.Markup.Type != MediaImage {
+			return fmt.Errorf("image.markup requires an edited image")
+		}
+		if err := validateMedia(*o.Markup, "image.markup", false); err != nil {
+			return err
+		}
 	}
 	switch o.Operation {
 	case "inpaint":

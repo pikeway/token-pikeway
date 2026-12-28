@@ -1344,3 +1344,33 @@ func TestHandleOpenAITransientError_HardDisableStillBlocksWholeProvider(t *testi
 	require.True(t, wsFixtureRequestBlocked(svc, provider, "gpt-5.5"))
 	require.True(t, wsFixtureRequestBlocked(svc, provider, "gpt-5.6-sol"))
 }
+
+// TestOpenAIStreamFailureAppliesTempRules reports failures inside a stream that
+// have no built-in policy. A matching administrator rule pauses the provider;
+// other failures and request rejections leave it alone.
+func TestOpenAIStreamFailureAppliesTempRules(t *testing.T) {
+	for name, tc := range map[string]struct {
+		payload string
+		want    bool
+	}{
+		"matching 503":      {`{"type":"response.failed","response":{"error":{"code":"server_error","status_code":503,"message":"backend maintenance"}}}`, true},
+		"other text":        {`{"type":"response.failed","response":{"instructions":"maintenance","error":{"code":"server_error","status_code":503,"message":"try later"}}}`, false},
+		"request rejection": {`{"type":"response.failed","response":{"error":{"code":"context_length_exceeded","status_code":503,"message":"maintenance"}}}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &capacityShedProviderRepoStub{}
+			svc := newWSFixture(wsFixtureInputs{health: newUpstreamHealthForTest(repo, nil, nil, providercore.HealthOptions{}, nil)})
+			provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+				LoadLocation: time.LoadLocation, ID: 931, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey,
+				Credentials: map[string]any{
+					"temp_unschedulable_enabled": true,
+					"temp_unschedulable_rules":   []any{map[string]any{"error_code": float64(503), "keywords": []any{"maintenance"}, "duration_minutes": float64(10)}},
+				},
+			}}
+			payload := []byte(tc.payload)
+			_, disabled := svc.Output.TerminalProviderEffects(nil, provider, payload, openai.ExtractOpenAISSEErrorMessage(payload), nil)
+			require.Equal(t, tc.want, disabled)
+			require.Equal(t, tc.want, repo.tempUnschedCalls == 1)
+		})
+	}
+}

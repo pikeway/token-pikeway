@@ -3,6 +3,7 @@ package grok
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -637,4 +638,29 @@ func TestPatchGrokResponsesBodyWithToolMap_LowersToolsPreservesPatchesAndCompact
 	require.Equal(t, "none", gjson.GetBytes(compactBody, "tool_choice").String())
 	require.False(t, gjson.GetBytes(compactBody, "stream").Bool())
 	require.False(t, gjson.GetBytes(compactBody, "store").Bool())
+}
+
+// TestSanitizeGrokUnsupportedFieldsHandlesChatTools removes the Codex search
+// flag from Chat tool declarations and keeps every other field.
+func TestSanitizeGrokUnsupportedFieldsHandlesChatTools(t *testing.T) {
+	got, err := (BodyCodec{}).SanitizeGrokUnsupportedFields([]byte(`{"model":"grok-4.5","external_web_access":true,"tools":[{"type":"web_search","external_web_access":false,"n":12345678901234567890}]}`))
+	require.NoError(t, err)
+	require.JSONEq(t, `{"model":"grok-4.5","tools":[{"type":"web_search","n":12345678901234567890}]}`, string(got))
+}
+
+// TestContextWindowRefusalNeedsTheTag recognizes only xAI's explicit oversized
+// prompt refusal and reads the window from the message or response header.
+func TestContextWindowRefusalNeedsTheTag(t *testing.T) {
+	body := []byte(`{"code":"invalid-argument","error":"Failed to start sampling: [input_too_large] The prompt is too long (612345 tokens > 500000 tokens)"}`)
+	message, window, ok := ContextWindowRefusal(http.StatusBadRequest, nil, body)
+	require.True(t, ok)
+	require.EqualValues(t, 500000, window)
+	require.Contains(t, message, "(612345 tokens > 500000 tokens)")
+	_, window, ok = ContextWindowRefusal(http.StatusBadRequest, http.Header{ContextWindowHeader: {"256000"}}, body)
+	require.True(t, ok)
+	require.EqualValues(t, 256000, window)
+	_, _, ok = ContextWindowRefusal(http.StatusBadRequest, nil, []byte(`{"code":"invalid-argument","error":"The prompt is too long"}`))
+	require.False(t, ok)
+	_, _, ok = ContextWindowRefusal(http.StatusInternalServerError, nil, body)
+	require.False(t, ok)
 }

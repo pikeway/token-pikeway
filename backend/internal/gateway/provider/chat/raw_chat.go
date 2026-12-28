@@ -145,6 +145,10 @@ func RunRawChat(ctx context.Context, body []byte, defaultMappedModel string, p R
 		if err != nil {
 			return nil, fmt.Errorf("normalize Grok chat reasoning effort: %w", err)
 		}
+		upstreamBody, err = (grok.BodyCodec{}).SanitizeGrokUnsupportedFields(upstreamBody)
+		if err != nil {
+			return nil, fmt.Errorf("remove unsupported Grok fields: %w", err)
+		}
 	}
 	// Recognized Ollama Cloud targets receive their compatibility repair after
 	// platform controls, letting the final effort observation describe the

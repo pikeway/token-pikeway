@@ -15,14 +15,15 @@ import (
 
 // DetachStreamUpstreamContext detaches streaming requests from client
 // cancellation and deadlines while retaining request values and any
-// server-abort signal. Nonstreaming contexts pass through; nil becomes Background,
+// server-abort signal. Nonstreaming contexts follow requestcontext.Work, so they
+// pass through unless the request has a disconnect grace; nil becomes Background,
 // and the returned cancel function performs no cleanup.
 func DetachStreamUpstreamContext(ctx context.Context, stream bool) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		return context.Background(), func() {}
 	}
 	if !stream {
-		return ctx, func() {}
+		return requestcontext.Work(ctx), func() {}
 	}
 	return requestcontext.Detach(ctx), func() {}
 }

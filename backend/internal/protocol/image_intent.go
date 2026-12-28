@@ -14,6 +14,7 @@ type ImageIntent struct {
 	Infer      bool // permit image-only model inference on GenerateContent
 	Edit       bool // at least one selected reference
 	Mask       bool // requires masked editing
+	Markup     bool // requires annotated guidance
 	GIF        bool // requires animation
 	Preview    bool // requires partial images
 	Remote     bool // requires native file or URL support
@@ -26,7 +27,7 @@ type ImageIntent struct {
 func ImageEditField(name string) bool {
 	key, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(name)), "[")
 	switch key {
-	case "image", "images", "image_url", "mask", "mask_image_url", "input_image_mask", "reference_images":
+	case "image", "images", "image_url", "mask", "mask_image_url", "markup", "input_image_mask", "reference_images":
 		return true
 	}
 	return false

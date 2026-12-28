@@ -183,6 +183,11 @@
         {
           "kind": "output_format_approximated",
           "path": "output",
+          "detail": "strict"
+        },
+        {
+          "kind": "output_format_approximated",
+          "path": "output",
           "detail": "name"
         }
       ]
@@ -1623,7 +1628,7 @@
           "path": "parts[0].id"
         },
         {
-          "kind": "opaque_item_dropped",
+          "kind": "tool_lowered",
           "path": "parts[0]",
           "detail": "web_search_call"
         },

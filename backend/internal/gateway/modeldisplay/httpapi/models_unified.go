@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"net/http"
 	"slices"
 	"strings"
 
@@ -86,7 +85,7 @@ func (h *Handler) writePlatformModels(c *gin.Context, platform string, items []l
 			out = append(out, modeldisplay.ClaudeModel{ID: item.id, Type: "model", DisplayName: model.DisplayName})
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"object": "list", "data": out})
+	writeModels(c, out)
 }
 
 // grokEffortOptions builds ordered display options and returns their chosen

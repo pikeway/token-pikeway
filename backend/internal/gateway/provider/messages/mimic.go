@@ -107,8 +107,7 @@ func (r *Runtime) mimic(ctx context.Context, output HTTPBoundary, state *Attempt
 // eligible bodies require usable ports and retain each callback's returned
 // bytes for the next step.
 //
-// System injection records that its rewrite path ran, which disables subsequent
-// system-cache stripping even when the returned body is unchanged. Nonempty
+// System cache markers are kept with or without injection. Nonempty
 // metadata enables identity injection before tool rewriting. A reported tool
 // rewrite binds its response restoration state; otherwise tools-last policy
 // supplies the final body. Slice ownership remains with the individual callback
@@ -118,15 +117,10 @@ func (a *mimicAttempt) prepareMimic(ctx context.Context, eligible bool, body []b
 		return body
 	}
 	enabled, prompt, blocks := a.SystemSettings(ctx)
-	rewritten := false
-	// Keep the system rewrite's cache annotations by selecting normalization
-	// options from whether that path ran. Byte equality cannot establish that
-	// choice, because a callback can return an already suitable body.
 	if enabled {
 		body = a.RewriteMimicSystem(body, model, prompt, blocks)
-		rewritten = true
 	}
-	options := anthropic.ClaudeOAuthNormalizeOptions{StripSystemCacheControl: !rewritten}
+	options := anthropic.ClaudeOAuthNormalizeOptions{}
 	if metadata := a.MimicMetadata(ctx, body); metadata != "" {
 		options.InjectMetadata = true
 		options.MetadataUserID = metadata

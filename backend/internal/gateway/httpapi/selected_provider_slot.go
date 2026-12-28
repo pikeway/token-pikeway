@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
@@ -65,7 +66,8 @@ type ProviderSlotHooks struct {
 // AcquireSelectedProviderSlot adopts an acquired provider slot or waits using
 // the selected plan and returns a lease-managed release. Missing selections or
 // wait plans write a capacity error. Callers provide hooks, error output and a
-// request context; cancellation normally releases ownership, while
+// request context; cancellation normally releases ownership once the
+// request's work context ends, while
 // CompleteBeforeRelease retains it until caller cleanup.
 //
 // A waiting selection gets an immediate acquisition attempt before queue
@@ -93,7 +95,7 @@ func AcquireSelectedProviderSlot(c *gin.Context, groupID *int64, sessionHash str
 	providerID := selection.ProviderID
 	if selection.Acquired {
 		hooks.Acquired(c)
-		return scheduler.WrapRelease(ctx, mode, selection.ReleaseFunc), true
+		return scheduler.WrapRelease(requestcontext.Work(ctx), mode, selection.ReleaseFunc), true
 	}
 	if selection.WaitPlan == nil {
 		hooks.CapacityLimited(c)
@@ -121,7 +123,7 @@ func AcquireSelectedProviderSlot(c *gin.Context, groupID *int64, sessionHash str
 				reqLog.Warn("openai.bind_sticky_session_failed", zap.Int64("provider_id", providerID), zap.Error(err))
 			}
 		}
-		return scheduler.WrapRelease(ctx, mode, fastReleaseFunc), true
+		return scheduler.WrapRelease(requestcontext.Work(ctx), mode, fastReleaseFunc), true
 	}
 
 	waitEntry, waitErr := concurrency.EnterProviderWait(ctx, providerID, selection.WaitPlan.MaxWaiting)
@@ -176,5 +178,5 @@ func AcquireSelectedProviderSlot(c *gin.Context, groupID *int64, sessionHash str
 			reqLog.Warn("openai.bind_sticky_session_failed", zap.Int64("provider_id", providerID), zap.Error(err))
 		}
 	}
-	return scheduler.WrapRelease(ctx, mode, providerReleaseFunc), true
+	return scheduler.WrapRelease(requestcontext.Work(ctx), mode, providerReleaseFunc), true
 }

@@ -3,10 +3,14 @@ package grok
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
 // errors.go distinguishes Grok content refusals, provider access failures,
@@ -301,6 +305,31 @@ func GrokStructuredErrorMessageCandidates(body []byte) []string {
 	return candidates
 }
 
+// ErrorMessage extends the shared extractor with xAI's flat error body
+// {"code":"...","error":"..."}. It stays Grok-only: the shared extractor feeds
+// failover and health decisions on every platform. Non-string error values are
+// never returned, so an unknown object cannot reach a client.
+func ErrorMessage(body []byte) string {
+	if message := upstream.ExtractErrorMessage(body); strings.TrimSpace(message) != "" {
+		return message
+	}
+	if value := gjson.GetBytes(body, "error"); value.Type == gjson.String {
+		return value.String()
+	}
+	return ""
+}
+
+// ErrorCode extends the shared extractor with xAI's top-level code.
+func ErrorCode(body []byte) string {
+	if code := upstream.ExtractErrorCode(body); code != "" {
+		return code
+	}
+	if code := gjson.GetBytes(body, "code"); code.Type == gjson.String || code.Type == gjson.Number {
+		return strings.TrimSpace(code.String())
+	}
+	return ""
+}
+
 // IsSpendingLimitError recognizes the selected spending-limit code or
 // exhausted-credit message text. Flat code precedes nested code; message
 // selection prefers error before error.message and message. Empty bodies and
@@ -322,4 +351,38 @@ func IsSpendingLimitError(responseBody []byte) bool {
 		gjson.GetBytes(responseBody, "message").String(),
 	)))
 	return strings.Contains(message, "spending limit") || strings.Contains(message, "run out of credits")
+}
+
+// ContextWindowHeader carries a model's context window in tokens. Grok Build
+// compacts and resends an oversized turn only when a context_length_exceeded
+// error comes with it.
+const ContextWindowHeader = "X-Grok-Context-Window"
+
+// contextWindowTokens matches the counts xAI states in a context-window refusal.
+var contextWindowTokens = regexp.MustCompile(`\((\d+)\s+tokens\s*>\s*(\d+)\s+tokens\)`)
+
+// ContextWindowRefusal recognizes xAI's refusal of an oversized prompt, an HTTP
+// 400 such as {"code":"invalid-argument","error":"Failed to start sampling:
+// [input_too_large] ... (612345 tokens > 500000 tokens)"}. The code is shared by
+// every malformed request, so only the explicit tag counts. It returns a client
+// message and the context window from the header or the message, zero if unknown.
+func ContextWindowRefusal(status int, headers http.Header, body []byte) (message string, window int64, ok bool) {
+	if status != http.StatusBadRequest {
+		return "", 0, false
+	}
+	for _, candidate := range GrokStructuredErrorMessageCandidates(body) {
+		if !strings.Contains(strings.ToLower(candidate), "[input_too_large]") {
+			continue
+		}
+		message = "The prompt is too long for this model's context window"
+		if m := contextWindowTokens.FindStringSubmatch(candidate); m != nil {
+			message += " " + m[0]
+			window, _ = strconv.ParseInt(m[2], 10, 64)
+		}
+		if stated, err := strconv.ParseInt(strings.TrimSpace(headers.Get(ContextWindowHeader)), 10, 64); err == nil && stated > 0 {
+			window = stated
+		}
+		return message, window, true
+	}
+	return "", 0, false
 }

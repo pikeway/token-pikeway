@@ -960,3 +960,17 @@ func TestThinkingHelpersWithResolutionHonorReferenceModels(t *testing.T) {
 	require.True(t, appliedGLMXHigh)
 	require.Equal(t, "max", gjson.GetBytes(gotGLMXHigh, "reasoning_effort").String())
 }
+
+// TestFilterThinkingBlocksKeepsSignedHistoryForDefaultThinkers omits thinking
+// from requests to several Claude models and expects signed history to survive
+// only where an omitted field means adaptive thinking.
+func TestFilterThinkingBlocksKeepsSignedHistoryForDefaultThinkers(t *testing.T) {
+	body := []byte(`{"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"sig"},{"type":"text","text":"a"}]}]}`)
+	for model, kept := range map[string]bool{
+		"claude-opus-5-5": true, "anthropic/claude-sonnet-5": true, "us.anthropic.claude-fable-5-2": true,
+		"claude-opus-4-8": false, "claude-sonnet-4-6": false,
+	} {
+		out := FilterThinkingBlocksWithResolution(body, nil, model)
+		require.Equal(t, kept, bytes.Contains(out, []byte(`"sig"`)), model)
+	}
+}

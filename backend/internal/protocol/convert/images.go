@@ -36,7 +36,7 @@ func EncodeImageRequest(r *ir.Request, route Route) ([]byte, string, []ir.Loss, 
 	}
 	intent := r.ImageIntent()
 	if route.Upstream == protocol.ProtocolGeminiGenerateContent {
-		if intent.Mask || intent.GIF || intent.Preview || (route.Client != route.Upstream && (intent.Remote || intent.Count > 1)) {
+		if intent.Mask || intent.Markup || intent.GIF || intent.Preview || (route.Client != route.Upstream && (intent.Remote || intent.Count > 1)) {
 			return nil, "", nil, errors.New("image operation requires a compatible native route")
 		}
 		body, losses, err := generatecontent.EncodeRequest(r, route.Dialect)
@@ -58,6 +58,9 @@ func EncodeImageRequest(r *ir.Request, route Route) ([]byte, string, []ir.Loss, 
 			}
 		}
 		return body, "application/json", losses, err
+	}
+	if r.Image.Markup != nil && !route.Dialect.Image.Codex {
+		return nil, "", nil, errors.New("markup images require a native Codex route")
 	}
 	if !route.Dialect.Image.OAuth && (!imageProtocol(route.Upstream) || (route.Upstream == protocol.ProtocolImagesEdits) != (r.Image.Operation != "generate")) {
 		return nil, "", nil, errors.New("image operation does not match selected route")

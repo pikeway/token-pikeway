@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
+	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/usage"
@@ -139,6 +141,8 @@ func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 
 // admitUser acquires the request lease before rechecking funds. The caller
 // defers the returned release even on rejection after a successful wait.
+// Nonstreaming requests get the configured disconnect grace, during which the
+// upstream response and its user and provider slots are kept.
 func (h *TextHandler) admitUser(c *gin.Context, in *textIngress, key *apikey.APIKey, stream bool, log *zap.Logger, concurrency *gatewayhttp.ConcurrencyHelper) (func(), bool) {
 	gatewayhttp.BindErrorPassthroughService(c, h.bindings.Errors)
 	if c != nil && c.Request != nil {
@@ -146,21 +150,34 @@ func (h *TextHandler) admitUser(c *gin.Context, in *textIngress, key *apikey.API
 			c.Request = c.Request.WithContext(requeststate.WithClientProtocol(c.Request.Context(), in.source))
 		}
 	}
+	end := func() {}
+	if !stream && c != nil && c.Request != nil {
+		var ctx context.Context
+		ctx, end = requestcontext.WithGrace(c.Request.Context(), h.options.DisconnectGrace)
+		c.Request = c.Request.WithContext(ctx)
+	}
 	var release func()
 	if in.source == protocol.ProtocolGeminiGenerateContent {
 		var err error
 		release, err = concurrency.AcquireUserSlotWithWait(c, in.subject.UserID, in.subject.Concurrency, stream, &in.started)
 		if err != nil {
+			end()
 			gatewayhttp.WriteGoogleError(c, http.StatusTooManyRequests, err.Error())
 			return nil, false
 		}
-		release = scheduler.WrapRelease(c.Request.Context(), scheduler.ReleaseOnCancel, release)
+		release = scheduler.WrapRelease(requestcontext.Work(c.Request.Context()), scheduler.ReleaseOnCancel, release)
 	} else {
 		var acquired bool
 		release, acquired = h.bindings.Resources.AcquireUser(c, in.subject.UserID, in.subject.Concurrency, stream, &in.started, log)
 		if !acquired {
+			end()
 			return nil, false
 		}
+	}
+	slot := release
+	release = func() {
+		slot()
+		end()
 	}
 	if !h.checkUserEligibility(c, in, key, log) {
 		return release, false

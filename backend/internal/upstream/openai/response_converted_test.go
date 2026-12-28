@@ -307,7 +307,7 @@ func TestReadConvertedStreaming_ClientDisconnectContinuesDrainingForBilling(t *t
 }
 
 // TestReadConvertedStreaming_SilentRefusalAndEmptyCompletedHoldOutput checks
-// both NativeOpenAI empty completions and large-request Chat silent refusals.
+// both empty completions and large-request Chat silent refusals.
 // Both return their dedicated failover errors with zero committed client bytes.
 func TestReadConvertedStreaming_SilentRefusalAndEmptyCompletedHoldOutput(t *testing.T) {
 	emptySSE := "event: response.created\n" +
@@ -322,8 +322,8 @@ func TestReadConvertedStreaming_SilentRefusalAndEmptyCompletedHoldOutput(t *test
 		upstream.NewDeferredOutputContext(sink1),
 		newTestMessagesToResponsesExchange(t),
 		ConvertedResponseOptions{
-			NativeOpenAI:   true,
-			EmptyCompleted: func(string) error { return emptySentinel },
+			FailEmptyCompleted: true,
+			EmptyCompleted:     func(string) error { return emptySentinel },
 		},
 		"claude-sonnet-4-5", "gpt-5.4", time.Now(),
 	)

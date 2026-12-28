@@ -420,3 +420,24 @@ func TestComputeFinalCountTokensAnthropicBeta_OAuthTransparent_AppendsBetaTokenC
 	require.True(t, AnthropicBetaTokensContains(final, wire.BetaContextManagement),
 		"客户端带的 context-management beta 必须保留")
 }
+
+// TestComputeFinalAnthropicBetaKeepsRequestedBodyBetas sends client tokens that
+// gate forwarded body fields through Messages OAuth mimic. Requested tokens
+// stay, a policy drop still wins, and an absent request adds none of them.
+func TestComputeFinalAnthropicBetaKeepsRequestedBodyBetas(t *testing.T) {
+	for _, token := range bodyFieldBetas {
+		hdr := http.Header{}
+		hdr.Set("anthropic-beta", "custom-experimental-beta, "+token)
+
+		final, ok := ComputeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", hdr, []byte(`{}`), nil, false)
+		require.True(t, ok)
+		require.True(t, ContainsBetaToken(final, token))
+		require.False(t, ContainsBetaToken(final, "custom-experimental-beta"))
+
+		dropped, _ := ComputeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", hdr, []byte(`{}`), map[string]struct{}{token: {}}, false)
+		require.False(t, ContainsBetaToken(dropped, token))
+
+		absent, _ := ComputeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", http.Header{}, []byte(`{}`), nil, false)
+		require.False(t, ContainsBetaToken(absent, token), "未请求的能力不得自动补充")
+	}
+}

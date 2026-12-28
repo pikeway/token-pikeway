@@ -107,6 +107,12 @@ type StreamErrorEventError struct {
 	RawData string // raw upstream SSE payload
 }
 
+// emptyStreamFailure reports a stream that ended before its first message event.
+// Nothing reached the client, so another provider can still serve the request.
+func emptyStreamFailure() *StreamErrorEventError {
+	return &StreamErrorEventError{RawData: `{"type":"error","error":{"type":"upstream_error","message":"Upstream stream ended without a response"}}`}
+}
+
 // Read delegates to r and records completion time whenever bytes are returned.
 func (a *sseActivityReader) Read(p []byte) (int, error) {
 	n, err := a.r.Read(p)
@@ -272,6 +278,7 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 	needModelReplace := originalModel != mappedModel
 	clientDisconnected := false // downstream writes have not failed
 	sawTerminalEvent := false
+	sawMessage := false // an event other than heartbeats and errors arrived
 
 	processSSEEvent := func(frame sse.Frame) ([]string, string, *wire.SseUsagePatch, error) {
 		eventName := strings.TrimSpace(frame.Event)
@@ -288,6 +295,7 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 		if upstream.IsSSEHeartbeatEvent(eventName, dataLine) {
 			return nil, "", nil, nil
 		}
+		sawMessage = true
 
 		// The DONE sentinel establishes completion before JSON decoding.
 		// Keep its selected event name when emitting it so sentinel-based
@@ -398,6 +406,9 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 				// do not supply that evidence, so return partial usage on
 				// incomplete closure.
 				if !sawTerminalEvent {
+					if !sawMessage && !clientDisconnected {
+						return &StreamResult{Usage: usage}, emptyStreamFailure()
+					}
 					return &StreamResult{Usage: usage, ClientDisconnect: clientDisconnected}, fmt.Errorf("stream usage incomplete: missing terminal event")
 				}
 				return &StreamResult{Usage: usage, ClientDisconnect: clientDisconnected}, nil

@@ -123,3 +123,10 @@ func TestCountGrokNativeSearchCallsFromJSON_MessagesStyleBody(t *testing.T) {
 	body := []byte(`{"id":"r1","output":[{"type":"web_search_call","id":"ws1"},{"type":"message","role":"assistant"}]}`)
 	require.Equal(t, 1, CountGrokNativeSearchCallsFromJSONBytes(body))
 }
+
+// TestServerSearchCustomCallsCount counts calls with the documented xAI search
+// prefixes and leaves client custom tools out.
+func TestServerSearchCustomCallsCount(t *testing.T) {
+	body := `{"output":[{"type":"custom_tool_call","call_id":"xs_1","name":"x_keyword_search"},{"type":"custom_tool_call","call_id":"as_1","name":"a"},{"type":"custom_tool_call","call_id":"call_1","name":"apply_patch"}]}`
+	require.Equal(t, 2, CountGrokNativeSearchCallsFromJSONBytes([]byte(body)))
+}

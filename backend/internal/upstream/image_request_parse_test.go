@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
 // image_request_parse_test.go checks native image request validation before
@@ -256,10 +259,11 @@ func TestImageMultipartOverflow(t *testing.T) {
 	require.ErrorIs(t, err, ErrImagePartTooLarge)
 }
 
-// TestImagesOperationBoundary checks both encodings before routing. Uploads
-// cannot turn a generation-only entry into an edit, even with a compatible target.
+// TestImagesOperationBoundary refuses image fields the decoders do not read:
+// a provider would otherwise receive an image that was neither moderated nor
+// considered during routing.
 func TestImagesOperationBoundary(t *testing.T) {
-	for _, field := range []string{"image", "image[]", "mask", "images", "reference_images"} {
+	for _, field := range []string{"images", "reference_images", "input_image_mask", "Image"} {
 		t.Run(field, func(t *testing.T) {
 			var buf bytes.Buffer
 			w := multipart.NewWriter(&buf)
@@ -270,17 +274,56 @@ func TestImagesOperationBoundary(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, w.Close())
 			_, err = ParseImageRequest(OpenAIImagesGenerationsEndpoint, w.FormDataContentType(), buf.Bytes())
-			require.ErrorContains(t, err, "edits endpoint")
+			require.ErrorContains(t, err, "unsupported image input field")
 		})
 	}
-	for _, raw := range []string{
-		`{"prompt":"draw","images":[{"image_url":"data:image/png;base64,YQ=="}]}`,
-		`{"prompt":"draw","mask":{"image_url":"https://example.com/mask.png"}}`,
-		`{"prompt":"draw","image":{"url":"https://example.com/source.png"}}`,
+	for raw, want := range map[string]string{
+		`{"prompt":"draw","reference_images":[{"url":"https://example.com/a.png"}]}`: "unsupported image input field",
+		`{"prompt":"draw","Image_URL":"https://example.com/a.png"}`:                  "unsupported image input field",
+		`{"prompt":"draw","mask":{"image_url":"https://example.com/mask.png"}}`:      "images[].image_url is required",
+		`{"prompt":"draw","markup":"https://example.com/mask.png"}`:                  "images[].image_url is required",
+		`{"prompt":"draw","image":""}`:                                               "images[].image_url is required",
+		`{"prompt":"draw","images":[{"file_id":"file-1"}]}`:                          "file_id is not supported",
+		`{"prompt":"draw","image":["https://example.com/a.png"],"mask":{}}`:          "mask.image_url is required",
 	} {
 		_, err := ParseImageRequest(OpenAIImagesGenerationsEndpoint, "application/json", []byte(raw))
-		require.ErrorContains(t, err, "edits endpoint")
+		require.ErrorContains(t, err, want, raw)
 	}
+}
+
+// TestImagesGenerationReferences reads references on the generations entry as
+// an edit in both encodings and submits every image to moderation.
+func TestImagesGenerationReferences(t *testing.T) {
+	const url = "https://example.com/"
+	js, err := ParseImageRequest(OpenAIImagesGenerationsEndpoint, "application/json", []byte(
+		`{"prompt":"draw","images":["`+url+`a.png",{"url":"`+url+`b.png"}],"image":{"image_url":"`+url+`c.png"},"mask":"`+url+`m.png","markup":{"image_url":"`+url+`k.png"}}`))
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for _, field := range [][2]string{{"prompt", "draw"}, {"image_url", url + "a.png"}, {"image_url", url + "b.png"}, {"image", url + "c.png"}, {"mask", url + "m.png"}, {"markup", url + "k.png"}} {
+		require.NoError(t, w.WriteField(field[0], field[1]))
+	}
+	require.NoError(t, w.Close())
+	form, err := ParseImageRequest(OpenAIImagesGenerationsEndpoint, w.FormDataContentType(), buf.Bytes())
+	require.NoError(t, err)
+
+	for _, req := range []*ImageRequest{js, form} {
+		require.Equal(t, protocol.ProtocolImagesGenerations, req.Protocol())
+		require.Equal(t, "inpaint", req.Image.Operation)
+		intent := req.ImageIntent()
+		require.True(t, intent.Edit && intent.Mask && intent.Markup)
+		require.Equal(t, 3, intent.References)
+		var got []string
+		for _, image := range gjson.GetBytes(req.ModerationBody(), "images.#.image_url").Array() {
+			got = append(got, image.String())
+		}
+		require.Equal(t, []string{url + "a.png", url + "b.png", url + "c.png", url + "m.png", url + "k.png"}, got)
+	}
+
+	plain, err := ParseImageRequest(OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"draw","images":null,"image":[],"mask":null,"markup":null}`))
+	require.NoError(t, err)
+	require.Equal(t, "generate", plain.Image.Operation)
 }
 
 // TestImagesSharedRequest checks controls, reference order and moderation

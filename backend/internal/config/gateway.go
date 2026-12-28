@@ -68,9 +68,13 @@ type GatewayConfig struct {
 	// MaxSSELineBytes limits an upstream SSE line in bytes; zero uses the default.
 	MaxSSELineBytes int `yaml:"max_sse_line_bytes"`
 	// Upstream model-list response limit, in bytes.
-	ModelsListResponseMaxBytes int64                  `yaml:"models_list_response_max_bytes"`
-	OpenAI                     GatewayOpenAIConfig    `yaml:"openai"`    // gateway openai settings
-	Streaming                  GatewayStreamingConfig `yaml:"streaming"` // gateway streaming settings
+	ModelsListResponseMaxBytes int64 `yaml:"models_list_response_max_bytes"`
+	// NonstreamDisconnectTimeoutSeconds is how long a nonstreaming text request
+	// waits for the upstream response after the client disconnects, so its usage
+	// is still billed; zero stops at once.
+	NonstreamDisconnectTimeoutSeconds int                    `yaml:"nonstream_disconnect_timeout_seconds"`
+	OpenAI                            GatewayOpenAIConfig    `yaml:"openai"`    // gateway openai settings
+	Streaming                         GatewayStreamingConfig `yaml:"streaming"` // gateway streaming settings
 	// TextMaxRequestBodyBytes limits bodies on endpoints that disallow inline image or
 	// video payloads.
 	TextMaxRequestBodyBytes int64                      `yaml:"text_max_request_body_bytes"`
@@ -895,6 +899,9 @@ func (c *Config) validateGateway() error {
 	}
 	if c.Scheduling.ConcurrencySlotTTLMinutes <= 0 {
 		return fmt.Errorf("scheduling.concurrency_slot_ttl_minutes must be positive")
+	}
+	if v := c.Gateway.NonstreamDisconnectTimeoutSeconds; v != 0 && (v < 30 || v > 3600) {
+		return fmt.Errorf("gateway.nonstream_disconnect_timeout_seconds must be 0 or between 30-3600 seconds")
 	}
 	if c.Gateway.Streaming.DataIdleTimeoutSeconds < 0 {
 		return fmt.Errorf("gateway.streaming.data_idle_timeout_seconds must be non-negative")

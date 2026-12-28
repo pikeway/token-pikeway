@@ -411,6 +411,9 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 			_ = restoreOrDropExtra(p.Extra, pPath, &losses)
 			if p.Opaque != nil && p.Opaque.Origin == protocol.ProtocolAnthropicMessages {
 				content = append(content, jsontext.Value(bytes.Clone(p.Opaque.Raw)))
+			} else if call, result, ok := webSearchBlocks(p.Opaque); ok {
+				content = append(content, call, result)
+				losses = append(losses, ir.Loss{Kind: ir.LossToolLowered, Path: pPath, Detail: "web_search_call"})
 			} else {
 				detail := ""
 				if p.Opaque != nil {

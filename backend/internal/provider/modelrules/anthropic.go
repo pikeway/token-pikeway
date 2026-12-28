@@ -102,6 +102,20 @@ func claudeThinkingMode(model string, attrs modelcatalog.Attributes) string {
 	}
 }
 
+// ClaudeThinksByDefault reports whether a Claude model runs adaptive thinking
+// when the request has no thinking field. Opus 4.7 and 4.8 and earlier models
+// do not think unless asked.
+func ClaudeThinksByDefault(model string) bool {
+	switch canonicalClaudeModelName(model) {
+	case "claude-opus-5", "claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+		"claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2":
+		return true
+	default:
+		return false
+	}
+}
+
 // canonicalClaudeModelName strips Vertex @date markers, Anthropic author
 // qualification, and Bedrock service or regional routing prefixes after
 // full-identity catalog lookup has completed.

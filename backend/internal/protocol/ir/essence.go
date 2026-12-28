@@ -238,10 +238,13 @@ func Essence(req *Request) EssenceDoc {
 		doc.Image.ResponseFormat = ""
 		doc.Image.N = max(doc.Image.N, 1)
 	}
-	if doc.Image != nil && doc.Image.Mask != nil {
-		mask := doc.Image.Mask
-		mask.Data = mediaDigest(mask)
-		mask.Bytes = nil
+	if doc.Image != nil {
+		for _, media := range []*Media{doc.Image.Mask, doc.Image.Markup} {
+			if media != nil {
+				media.Data = mediaDigest(media)
+				media.Bytes = nil
+			}
+		}
 	}
 	if len(linked.Messages) > 0 {
 		doc.Messages = make([]EssenceMessage, len(linked.Messages))
@@ -391,6 +394,12 @@ func hasMaterialRootExtra(extra Extra) bool {
 				return false
 			}
 		}
+	}
+	// Asking for the pages of a hosted search changes only what the response
+	// reports. The Messages target needs it to fill its result blocks.
+	if extra.Origin == protocol.ProtocolOpenAIResponses && len(extra.Members) == 1 &&
+		bytes.Equal(extra.Members["include"], []byte(`["web_search_call.action.sources"]`)) {
+		return false
 	}
 	return true
 }

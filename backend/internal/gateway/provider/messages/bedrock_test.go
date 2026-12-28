@@ -1,7 +1,12 @@
 package messages
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +19,8 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
+	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/tlsfingerprint"
@@ -383,4 +390,67 @@ func TestPrepareBedrockCompatibility_PreservesBlockedBetaTokens(t *testing.T) {
 		require.ErrorAs(t, err, &blocked)
 		require.Contains(t, blocked.Message, protocolanthropic.BetaContext1M)
 	})
+}
+
+// bedrockReplyTransport answers every Bedrock request with one fixed response.
+type bedrockReplyTransport struct {
+	bedrockCaptureTransport
+	status int       // response status
+	body   io.Reader // response body
+}
+
+// DoWithTLS returns the configured response.
+func (t *bedrockReplyTransport) DoWithTLS(*http.Request, string, int64, int, *tlsfingerprint.Profile) (*http.Response, error) {
+	return &http.Response{StatusCode: t.status, Header: http.Header{}, Body: io.NopCloser(t.body)}, nil
+}
+
+func bedrockReply(t *testing.T, status int, body io.Reader, stream bool) (*httptest.ResponseRecorder, *gatewayexecution.NativeResult, error) {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	boundary, err := newPrivateHTTPFixture(recorder)
+	require.NoError(t, err)
+	boundary.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+		LoadLocation: time.LoadLocation, ID: 702, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeBedrock,
+		Credentials: map[string]any{"auth_mode": "apikey", "api_key": "k", "aws_region": "us-east-1"},
+	}}
+	svc := NewRuntime(Dependencies{Transport: &bedrockReplyTransport{status: status, body: body}}, Options{ResponseReadLimit: 1 << 20})
+	result, err := svc.bedrock(context.Background(), boundary, &AttemptState{}, provider, &requeststate.ParsedRequest{
+		Body:  requeststate.NewRequestBodyRef([]byte(`{"model":"claude-opus-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)),
+		Model: "claude-opus-4-6", Stream: stream,
+	}, time.Now())
+	return recorder, result, err
+}
+
+// TestBedrockInterruptedStreamKeepsUsage cuts an EventStream after message_start
+// and expects the reported tokens to accompany the read error.
+func TestBedrockInterruptedStreamKeepsUsage(t *testing.T) {
+	event := `{"type":"message_start","message":{"model":"claude-opus-4-6","usage":{"input_tokens":120,"output_tokens":3}}}`
+	payload := []byte(`{"bytes":"` + base64.StdEncoding.EncodeToString([]byte(event)) + `"}`)
+	headers := append([]byte{11}, ":event-type"...)
+	headers = append(headers, 7, 0, 5)
+	headers = append(headers, "chunk"...)
+	var frame bytes.Buffer
+	_ = binary.Write(&frame, binary.BigEndian, [2]uint32{uint32(16 + len(headers) + len(payload)), uint32(len(headers))})
+	_ = binary.Write(&frame, binary.BigEndian, crc32.ChecksumIEEE(frame.Bytes()))
+	frame.Write(headers)
+	frame.Write(payload)
+	_ = binary.Write(&frame, binary.BigEndian, crc32.ChecksumIEEE(frame.Bytes()))
+	frame.WriteString("cut")
+
+	_, result, err := bedrockReply(t, http.StatusOK, &frame, true)
+	require.Error(t, err)
+	require.NotNil(t, result)
+	require.EqualValues(t, 120, result.Usage.InputTokens)
+	require.Equal(t, "claude-opus-4-6", result.Model)
+}
+
+// TestBedrockContentFilterIsClientError expects a filtered request to reach the
+// client as an invalid request instead of moving to another provider.
+func TestBedrockContentFilterIsClientError(t *testing.T) {
+	recorder, _, err := bedrockReply(t, http.StatusInternalServerError, strings.NewReader(`{"message":"Output blocked by content filtering policy"}`), false)
+	require.Error(t, err)
+	_, retry := errors.AsType[*failover.UpstreamFailoverError](err)
+	require.False(t, retry)
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
 }
