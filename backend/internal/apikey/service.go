@@ -1429,7 +1429,10 @@ func (s *APIKeyService) SelectCompositeGroupForRequest(ctx context.Context, apiK
 	selected.Group = binding.Group
 	if apiKey.User != nil {
 		userCopy := *apiKey.User
-		userCopy.UserGroupRPMOverride = binding.UserGroupRPMOverride
+		userCopy.UserGroupRPMOverride, userCopy.UserGroupRPMOverrideGroupID = binding.UserGroupRPMOverride, 0
+		if binding.RPMOverrideKnown {
+			userCopy.UserGroupRPMOverrideGroupID = groupID
+		}
 		selected.User = &userCopy
 	}
 	prepared := s.KeyApplyExplicitGroupFallback(ctx, &selected)
@@ -1519,13 +1522,13 @@ func (s *APIKeyService) KeyRefreshFallbackUserGroupRPMOverride(ctx context.Conte
 	// Discard the previous group's override before attempting target lookup;
 	// leaving nil after failure lets scheduler admission perform its normal
 	// payer-group read.
-	apiKey.User.UserGroupRPMOverride = nil
+	apiKey.User.UserGroupRPMOverride, apiKey.User.UserGroupRPMOverrideGroupID = nil, 0
 	if s.userGroupRateRepo == nil || apiKey.User.ID <= 0 || groupID <= 0 {
 		return
 	}
 	override, err := s.userGroupRateRepo.GetRPMOverrideByUserAndGroup(ctx, apiKey.User.ID, groupID)
 	if err == nil {
-		apiKey.User.UserGroupRPMOverride = override
+		apiKey.User.UserGroupRPMOverride, apiKey.User.UserGroupRPMOverrideGroupID = override, groupID
 	}
 }
 

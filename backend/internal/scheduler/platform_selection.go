@@ -145,10 +145,9 @@ type PlatformMetricsSnapshot struct {
 	// that sampled total is nonpositive, even if other independently sampled
 	// counters contain values.
 	SchedulerLatencyMsAvg float64 // milliseconds
-	// StickyHitRatio adds the two independent affinity-hit counters before
-	// dividing by SelectTotal; matching both affinity IDs can make this ratio
-	// exceed one.
-	StickyHitRatio            float64 // combined hits per select
+	// StickyHitRatio counts a selection once even when it matched both affinity
+	// IDs, so it never exceeds one.
+	StickyHitRatio            float64 // selections with any affinity hit per select
 	ProviderSwitchRate        float64 // reported switches per select
 	LoadSkewAvg               float64 // average observed load dispersion
 	RuntimeStatsProviderCount int     // caller-supplied feedback provider count
@@ -164,6 +163,7 @@ type PlatformMetrics struct {
 	selectTotal            atomic.Int64 // all completed selector calls
 	stickyPreviousHitTotal atomic.Int64 // previous-response affinity hit counter
 	stickySessionHitTotal  atomic.Int64 // session affinity hit counter
+	stickyHitTotal         atomic.Int64 // selections with any affinity hit
 	loadBalanceSelectTotal atomic.Int64 // load-balance layer selection counter
 	providerSwitchTotal    atomic.Int64 // reported provider switch counter
 	latencyMsTotal         atomic.Int64 // milliseconds
@@ -441,6 +441,9 @@ func (m *PlatformMetrics) RecordSelect(decision PlatformDecision) {
 	if decision.StickySessionHit {
 		m.stickySessionHitTotal.Add(1)
 	}
+	if decision.StickyPreviousHit || decision.StickySessionHit {
+		m.stickyHitTotal.Add(1)
+	}
 	if decision.Layer == OpenAIProviderScheduleLayerLoadBalance {
 		m.loadBalanceSelectTotal.Add(1)
 	}
@@ -462,8 +465,7 @@ func (m *PlatformMetrics) RecordSwitch() {
 // separately from selection attempts.
 //
 // A positive sampled selection total supplies the denominator for latency,
-// combined affinity hits, switches, and quantized dispersion. Both affinity
-// flags can count for one weighted choice, so StickyHitRatio can exceed one.
+// affinity hits, switches, and quantized dispersion.
 // Concurrent updates are not captured as a coherent tuple: callers use these
 // values for monitoring rather than request-level accounting.
 func (m *PlatformMetrics) Snapshot(providerCount int) PlatformMetricsSnapshot {
@@ -476,6 +478,7 @@ func (m *PlatformMetrics) Snapshot(providerCount int) PlatformMetricsSnapshot {
 	selectTotal := m.selectTotal.Load()
 	prevHit := m.stickyPreviousHitTotal.Load()
 	sessionHit := m.stickySessionHitTotal.Load()
+	stickyHit := m.stickyHitTotal.Load()
 	switchTotal := m.providerSwitchTotal.Load()
 	latencyTotal := m.latencyMsTotal.Load()
 	loadSkewTotal := m.loadSkewMilliTotal.Load()
@@ -491,7 +494,7 @@ func (m *PlatformMetrics) Snapshot(providerCount int) PlatformMetricsSnapshot {
 	}
 	if selectTotal > 0 {
 		snapshot.SchedulerLatencyMsAvg = float64(latencyTotal) / float64(selectTotal)
-		snapshot.StickyHitRatio = float64(prevHit+sessionHit) / float64(selectTotal)
+		snapshot.StickyHitRatio = float64(stickyHit) / float64(selectTotal)
 		snapshot.ProviderSwitchRate = float64(switchTotal) / float64(selectTotal)
 		snapshot.LoadSkewAvg = float64(loadSkewTotal) / 1000 / float64(selectTotal)
 	}

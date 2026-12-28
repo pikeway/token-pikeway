@@ -318,3 +318,17 @@ func TestBillingCacheService_CheckRPM_NilUserIsNoop(t *testing.T) {
 	require.EqualValues(t, 0, atomic.LoadInt32(&cache.userCalls))
 	require.EqualValues(t, 0, atomic.LoadInt32(&repo.calls))
 }
+
+// TestRPMAdmissionTrustsKnownAbsentOverride skips the lookup only for the group
+// whose override was already looked up, and still applies the group limit.
+func TestRPMAdmissionTrustsKnownAbsentOverride(t *testing.T) {
+	cache := &userRPMCacheStub{userGroupCounts: []int{6, 1}}
+	repo := &rpmOverrideRepoStub{}
+	svc := newRPMAdmissionFixture(t, cache, repo)
+	user := &RPMUser{ID: 1, UserGroupRPMOverrideGroupID: 10}
+
+	require.ErrorIs(t, svc.Check(t.Context(), user, &RPMGroup{ID: 10, RPMLimit: 5}), ErrGroupRPMExceeded)
+	require.Zero(t, atomic.LoadInt32(&repo.calls))
+	require.NoError(t, svc.Check(t.Context(), user, &RPMGroup{ID: 11, RPMLimit: 5}))
+	require.EqualValues(t, 1, atomic.LoadInt32(&repo.calls))
+}

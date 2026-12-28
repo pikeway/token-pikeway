@@ -146,10 +146,13 @@ type User struct {
 	APIKeyLimit int
 
 	// UserGroupRPMOverride contains the auth snapshot's user/group RPM override.
-	// Nil means no override for this key's user/group pair; checkRPM uses a
-	// non-nil value directly. The field is transient and avoids a database lookup
-	// on each request.
+	// Admission uses a non-nil value directly. The field is transient and avoids
+	// a database lookup on each request.
 	UserGroupRPMOverride *int
+	// UserGroupRPMOverrideGroupID names the group whose override was looked up
+	// successfully. For that group a nil override is known to be absent; zero
+	// means unknown.
+	UserGroupRPMOverrideGroupID int64
 }
 
 // Principal describes the verified caller and the credential used by HTTP

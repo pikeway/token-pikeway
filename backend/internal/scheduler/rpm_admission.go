@@ -41,6 +41,9 @@ type RPMUser struct {
 	// present. A nonpositive pointed value disables group counting; nil
 	// leaves lookup and the group default available.
 	UserGroupRPMOverride *int // captured group allowance override
+	// UserGroupRPMOverrideGroupID names the group whose override was already
+	// looked up. A nil override for that group is final.
+	UserGroupRPMOverrideGroupID int64
 }
 
 // RPMGroup holds the request group identity and its shared RPM allowance.
@@ -95,11 +98,11 @@ func (s *RPMAdmission) Check(ctx context.Context, user *RPMUser, group *RPMGroup
 	// Group admission precedes total user counting, so a group rejection
 	// does not consume an additional user-wide counter increment.
 	if group != nil {
-		// Use captured authentication allowance when supplied. Query
-		// only missing overrides, and retain the group default if
+		// Use the captured authentication result when supplied. Query
+		// only unknown overrides, and retain the group default if
 		// lookup cannot produce an override.
 		var override *int
-		if user.UserGroupRPMOverride != nil {
+		if user.UserGroupRPMOverride != nil || user.UserGroupRPMOverrideGroupID == group.ID {
 			override = user.UserGroupRPMOverride
 		} else if s.overrides != nil {
 			dbOverride, err := s.overrides.GetRPMOverrideByUserAndGroup(ctx, user.ID, group.ID)
