@@ -505,18 +505,19 @@ func TestUpgradeV2WeChatLegacyModes(t *testing.T) {
 // preventing accidental orphan fields.
 func TestUpgradeV2CurrentKeysHaveSources(t *testing.T) {
 	sources := map[string]bool{
-		"gateway.images.max_output_bytes":            true,
-		"gateway.images.response_max_bytes":          true,
-		"config_version":                             true,
-		"usage.export_tasks.enabled":                 true,
-		"usage.export_tasks.dir":                     true,
-		"usage.export_tasks.retention_hours":         true,
-		"usage.export_tasks.max_active_per_user":     true,
-		"usage.export_tasks.max_active_per_admin":    true,
-		"usage.export_tasks.batch_size":              true,
-		"usage.export_tasks.worker_concurrency":      true,
-		"usage.export_tasks.worker_interval_seconds": true,
-		"usage.export_tasks.task_timeout_seconds":    true,
+		"gateway.images.max_output_bytes":              true,
+		"gateway.images.response_max_bytes":            true,
+		"config_version":                               true,
+		"gateway.nonstream_disconnect_timeout_seconds": true,
+		"usage.export_tasks.enabled":                   true,
+		"usage.export_tasks.dir":                       true,
+		"usage.export_tasks.retention_hours":           true,
+		"usage.export_tasks.max_active_per_user":       true,
+		"usage.export_tasks.max_active_per_admin":      true,
+		"usage.export_tasks.batch_size":                true,
+		"usage.export_tasks.worker_concurrency":        true,
+		"usage.export_tasks.worker_interval_seconds":   true,
+		"usage.export_tasks.task_timeout_seconds":      true,
 	}
 	for _, entry := range extendedEnvironment {
 		sources[entry.Path] = true

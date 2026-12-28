@@ -1,6 +1,10 @@
 package requestcontext
 
-import "context"
+import (
+	"context"
+	"sync"
+	"time"
+)
 
 // context.go separates server-controlled abort signals from HTTP request
 // cancellation.
@@ -93,3 +97,48 @@ func (c detachedContext) Done() <-chan struct{} { return c.signal.Done() }
 // Err returns the cancellation error currently reported by the stored server
 // signal.
 func (c detachedContext) Err() error { return c.signal.Err() }
+
+// graceKey identifies the work signal stored by WithGrace.
+type graceKey struct{}
+
+// WithGrace lets work outlive a disconnected client for at most limit. Work
+// returns the longer-lived context, which ends limit after ctx is cancelled, on
+// a server abort, or when the returned end function is called. The child itself
+// is cancelled together with ctx. A nonpositive limit stores nothing. Callers
+// call end after the work and its cleanup have finished.
+func WithGrace(ctx context.Context, limit time.Duration) (context.Context, func()) {
+	if limit <= 0 {
+		return ctx, func() {}
+	}
+	signal, cancel := context.WithCancel(Detach(ctx))
+	var mu sync.Mutex // orders the timer start with end
+	var timer *time.Timer
+	ended := false
+	stop := context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !ended {
+			timer = time.AfterFunc(limit, cancel)
+		}
+	})
+	return context.WithValue(ctx, graceKey{}, signal), func() {
+		stop()
+		mu.Lock()
+		ended = true
+		if timer != nil {
+			timer.Stop()
+		}
+		mu.Unlock()
+		cancel()
+	}
+}
+
+// Work returns the context for work that WithGrace lets continue after the
+// client disconnects, with the values of ctx. Without it, ctx is returned.
+func Work(ctx context.Context) context.Context {
+	signal, ok := ctx.Value(graceKey{}).(context.Context)
+	if !ok {
+		return ctx
+	}
+	return detachedContext{Context: context.WithoutCancel(ctx), signal: signal}
+}

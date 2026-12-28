@@ -60,3 +60,50 @@ func TestDetachWithoutAbort(t *testing.T) {
 	require.NoError(t, Detach(nil).Err()) //nolint:staticcheck // Exercise the supported nil input.
 	require.True(t, AfterAbort(ctx, func() { t.Fatal("unexpected abort") })())
 }
+
+// TestWithGraceKeepsWorkAfterDisconnect cancels the client and expects work to
+// continue until the limit passes, the server aborts, or the owner ends it.
+func TestWithGraceKeepsWorkAfterDisconnect(t *testing.T) {
+	start := func(limit time.Duration) (context.Context, context.CancelFunc, context.CancelFunc, func()) {
+		client, disconnect := context.WithCancel(context.Background())
+		aborted, abort := WithAbort(client)
+		request, end := WithGrace(aborted, limit)
+		return Work(request), disconnect, abort, end
+	}
+	ended := func(ctx context.Context) {
+		t.Helper()
+		select {
+		case <-ctx.Done():
+			require.ErrorIs(t, ctx.Err(), context.Canceled)
+		case <-time.After(5 * time.Second):
+			t.Fatal("work still runs")
+		}
+	}
+
+	work, disconnect, abort, end := start(time.Hour)
+	disconnect()
+	require.NoError(t, work.Err())
+	abort()
+	ended(work)
+	end()
+
+	work, disconnect, abort, end = start(time.Hour)
+	disconnect()
+	end()
+	ended(work)
+	abort()
+
+	work, disconnect, abort, end = start(20 * time.Millisecond)
+	time.Sleep(40 * time.Millisecond)
+	require.NoError(t, work.Err(), "the limit counts from the disconnect")
+	disconnect()
+	ended(work)
+	end()
+	abort()
+
+	work, disconnect, abort, end = start(0)
+	disconnect()
+	ended(work)
+	end()
+	abort()
+}

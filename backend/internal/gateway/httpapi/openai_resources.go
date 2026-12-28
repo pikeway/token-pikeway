@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
@@ -88,7 +89,7 @@ func (r *OpenAIHTTPResources) AcquireUserForProtocol(
 	// Bind cleanup to the context captured before waiting, so disconnects
 	// can release user capacity while repeated completion cleanup remains
 	// harmless.
-	return scheduler.WrapRelease(ctx, scheduler.ReleaseOnCancel, release), true
+	return scheduler.WrapRelease(requestcontext.Work(ctx), scheduler.ReleaseOnCancel, release), true
 }
 
 func writeUserSlotError(c *gin.Context, source protocol.ProtocolID, status int, kind, code string, started bool, message string) {

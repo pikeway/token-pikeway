@@ -85,7 +85,8 @@ type gatewaySessionUpstreamStub struct {
 	// respond determines the response for each attempted provider. Tests set
 	// it before serving requests and keep it available throughout synchronous forwarding.
 	respond func(int64) (*http.Response, error)
-	called  []int64 // attempted provider identities
+	request *http.Request // most recent upstream request
+	called  []int64       // attempted provider identities
 }
 
 // ListSchedulableByGroupID returns a copied outer slice for the configured
@@ -220,6 +221,7 @@ func (s *gatewaySessionUpstreamStub) Do(_ *http.Request, _ string, providerID in
 // request and selection arguments are passed to Do so provider call recording
 // matches ordinary transport.
 func (s *gatewaySessionUpstreamStub) DoWithTLS(req *http.Request, proxy string, providerID int64, concurrency int, _ *tlsfingerprint.Profile) (*http.Response, error) {
+	s.request = req
 	return s.Do(req, proxy, providerID, concurrency)
 }
 
@@ -294,7 +296,7 @@ func newGatewaySessionLimitFixture(t *testing.T, providerType string, failover b
 		Logf:  logging.LegacyPrintf,
 		Event: logging.Event,
 	},
-	), gatewayhttp.SSEPingFormatClaude, 0), conversationhttp.TextOptions{MaxBodyBytes: textOptions(cfg).MaxBodyBytes, MaxSwitches: 1}, newExecutionAvailabilityForTest(nil,
+	), gatewayhttp.SSEPingFormatClaude, 0), conversationhttp.TextOptions{MaxBodyBytes: textOptions(cfg).MaxBodyBytes, MaxSwitches: 1, DisconnectGrace: time.Minute}, newExecutionAvailabilityForTest(nil,
 		nil, cfg), gatewayChoices,
 	)
 	key := &apikey.APIKey{
@@ -309,6 +311,12 @@ func newGatewaySessionLimitFixture(t *testing.T, providerType string, failover b
 // requests streaming, and returns the recorder after synchronous handler
 // completion.
 func serveGatewaySessionMessage(h *messageEndpointsFixture, key *apikey.APIKey, stream bool) *httptest.ResponseRecorder {
+	return serveGatewaySessionMessageContext(context.Background(), h, key, stream)
+}
+
+// serveGatewaySessionMessageContext is serveGatewaySessionMessage for a client
+// connection represented by ctx.
+func serveGatewaySessionMessageContext(ctx context.Context, h *messageEndpointsFixture, key *apikey.APIKey, stream bool) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	body := `{"model":"claude-sonnet-4-5","max_tokens":256,"messages":[{"role":"user","content":"check session lifecycle"}]`
@@ -318,7 +326,7 @@ func serveGatewaySessionMessage(h *messageEndpointsFixture, key *apikey.APIKey, 
 	body += `}`
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewBufferString(body))
 	c.Request.Header.Set("Content-Type", "application/json")
-	c.Request = c.Request.WithContext(requeststate.WithGroup(c.Request.Context(), key.Group))
+	c.Request = c.Request.WithContext(requeststate.WithGroup(ctx, key.Group))
 	c.Set(string(keyhttp.ContextKeyAPIKey), key)
 	c.Set(string(authctx.ContextKeyUser), authctx.AuthSubject{UserID: key.UserID, Concurrency: 10})
 	h.Messages(c)
@@ -379,6 +387,28 @@ func TestGatewayHandlerMessages_SessionSlotLifecycle(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestGatewayHandlerMessages_NonstreamDisconnectStillBills disconnects the
+// client while the upstream works on a nonstreaming request. The upstream
+// request keeps running and its usage is recorded.
+func TestGatewayHandlerMessages_NonstreamDisconnectStillBills(t *testing.T) {
+	ctx, disconnect := context.WithCancel(context.Background())
+	defer disconnect()
+	upstream := &gatewaySessionUpstreamStub{}
+	upstream.respond = func(int64) (*http.Response, error) {
+		disconnect()
+		if err := upstream.request.Context().Err(); err != nil {
+			return nil, err
+		}
+		return gatewaySessionResponse(http.StatusOK, false), nil
+	}
+	h, key, observed := newGatewaySessionLimitFixture(t, capability.ProviderTypeOAuth, false, upstream)
+	serveGatewaySessionMessageContext(ctx, h, key, false)
+	require.Equal(t, []int64{12}, upstream.called)
+	require.NotNil(t, observed.logs.LastLog)
+	require.Equal(t, 1, observed.logs.LastLog.InputTokens)
+	require.ErrorIs(t, upstream.request.Context().Err(), context.Canceled, "the work context ends with the request")
 }
 
 // TestGatewayHandlerMessages_StickyFailoverUsage binds a session on the

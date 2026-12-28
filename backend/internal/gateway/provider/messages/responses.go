@@ -95,14 +95,14 @@ func (r *Runtime) readErrorBody(response *http.Response) ([]byte, error) {
 
 // detachedStreamContext supplies request values and server abort to streaming
 // request construction while dropping client cancellation and deadlines.
-// Nonstreaming calls reuse ctx, nil selects Background, and release is an empty
+// Nonstreaming calls use requestcontext.Work, nil selects Background, and release is an empty
 // operation.
 func detachedStreamContext(ctx context.Context, stream bool) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		return context.Background(), func() {}
 	}
 	if !stream {
-		return ctx, func() {}
+		return requestcontext.Work(ctx), func() {}
 	}
 	return requestcontext.Detach(ctx), func() {}
 }

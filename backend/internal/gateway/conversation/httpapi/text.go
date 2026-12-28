@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -29,7 +31,10 @@ type TextOptions struct {
 	// decoding. A nonpositive value uses the normalizer's 64 MiB default.
 	MaxBodyBytes int64
 	MaxSwitches  int
-	Observe      failover.Observe
+	// DisconnectGrace is how long a nonstreaming request waits for the upstream
+	// after the client disconnects, so its usage is still billed; zero stops at once.
+	DisconnectGrace time.Duration
+	Observe         failover.Observe
 	// CompactKeepaliveInterval selects the heartbeat duration for admitted
 	// Compact streams; a nonpositive interval leaves that writer disabled.
 	CompactKeepaliveInterval time.Duration
@@ -88,5 +93,19 @@ func (h *TextHandler) executeText(c *gin.Context, in *textIngress, key *apikey.A
 	if s.forwardModel == "" {
 		s.forwardModel = s.reqModel
 	}
+	var left atomic.Int64 // UnixNano of the client disconnect
+	if !s.reqStream && h.options.DisconnectGrace > 0 {
+		stop := context.AfterFunc(c.Request.Context(), func() { left.Store(time.Now().UnixNano()) })
+		defer stop()
+	}
 	h.run(s)
+	if at := left.Load(); at != 0 {
+		// Requests an upstream may have charged without usage reaching the ledger
+		// can be counted from this event.
+		fields := []zap.Field{zap.Bool("has_result", s.result != nil), zap.Int64("waited_ms", time.Since(time.Unix(0, at)).Milliseconds())}
+		if s.provider != nil {
+			fields = append(fields, zap.Int64("provider_id", s.provider.Record.ID))
+		}
+		s.reqLog.Info("gateway.nonstream_client_disconnected", fields...)
+	}
 }
