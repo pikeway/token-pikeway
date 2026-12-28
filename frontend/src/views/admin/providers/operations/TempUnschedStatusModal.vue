@@ -263,21 +263,23 @@ const remainingText = computed(() => {
 
 /**
  * loadStatus fetches the selected provider restriction and updates local display state.
- * Failures clear the prior status and show a localized error, while the request activity flag
- * clears after settlement.
+ * Failures show a localized error. Closing the dialog or selecting another provider raises
+ * requestVersion, so a slow reply cannot appear under a different provider.
  */
+let requestVersion = 0
 const loadStatus = async () => {
   if (!props.provider) return
+  const version = ++requestVersion
+  status.value = null
   loading.value = true
   try {
-    status.value = await adminAPI.providers.getTempUnschedulableStatus(props.provider.id)
+    const result = await adminAPI.providers.getTempUnschedulableStatus(props.provider.id)
+    if (version === requestVersion) status.value = result
   } catch (error: any) {
+    if (version !== requestVersion) return
     appStore.showError(error?.message || t('admin.providers.tempUnschedulable.failedToLoad'))
-    // Failed loading clears the prior restriction so this selection cannot display stale
-    // evidence from an earlier provider.
-    status.value = null
   } finally {
-    loading.value = false
+    if (version === requestVersion) loading.value = false
   }
 }
 
@@ -311,10 +313,12 @@ const handleReset = async () => {
 watch(
   () => [props.show, props.provider?.id],
   ([visible]) => {
+    requestVersion++
     if (visible && props.provider) {
       loadStatus()
       return
     }
+    loading.value = false
     status.value = null
   },
 )

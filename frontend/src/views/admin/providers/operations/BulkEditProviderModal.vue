@@ -141,7 +141,7 @@
                   min="1"
                   class="input"
                   aria-labelledby="bulk-edit-concurrency-label"
-                  @input="concurrency = Math.max(1, concurrency || 1)"
+                  @change="concurrency = Math.max(1, concurrency || 1)"
                 />
               </BulkApplyField>
               <BulkApplyField
@@ -157,7 +157,7 @@
                   min="1"
                   class="input"
                   aria-labelledby="bulk-edit-load-factor-label"
-                  @input="loadFactor = loadFactor && loadFactor >= 1 ? loadFactor : null"
+                  @change="loadFactor = loadFactor && loadFactor >= 1 ? loadFactor : null"
                 />
                 <p class="input-hint">{{ t('admin.providers.loadFactorHint') }}</p>
               </BulkApplyField>

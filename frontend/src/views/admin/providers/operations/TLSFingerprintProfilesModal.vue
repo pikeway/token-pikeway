@@ -1267,7 +1267,8 @@ const handleSubmit = async () => {
   try {
     const data = {
       name: form.name.trim(),
-      description: form.description?.trim() || null,
+      // An edit sends an empty string to clear the text; null would keep the old one.
+      description: form.description?.trim() || (editingProfile.value ? '' : null),
       enable_grease: form.enable_grease,
       cipher_suites: parseNumericArray(fieldInputs.cipher_suites),
       curves: parseNumericArray(fieldInputs.curves),

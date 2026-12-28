@@ -30,6 +30,7 @@ import {
   type EndpointSlotAddresses,
   type ProviderMode,
 } from '@/components/provider/form/providerEndpoints'
+import { SCHEDULING_THRESHOLD_PLATFORMS } from '@/constants/schedulingThresholds'
 import { DEFAULT_POOL_MODE_RETRY_COUNT } from '@/components/provider/form/poolMode'
 import { defaultUpstreamBalanceAlert } from '@/utils/upstreamBalanceAlert'
 import { RESPONSES_WS_POOLED, type ResponsesWSConnectionMode } from '@/utils/responsesWsConnection'
@@ -104,7 +105,7 @@ export const supportsTLSFingerprint = (provider: Provider | null | undefined): b
 export function supportsProviderSchedulingThresholdOverridePlatform(
   platform: ProviderPlatform | undefined,
 ): boolean {
-  return platform === 'openai' || platform === 'anthropic' || platform === 'grok'
+  return SCHEDULING_THRESHOLD_PLATFORMS.some((supported) => supported === platform)
 }
 
 // clampProviderSchedulingThresholdOverride clamps a submitted scheduling percentage

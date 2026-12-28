@@ -798,7 +798,8 @@ const handleSubmit = async () => {
       custom_message: form.passthrough_body ? null : form.custom_message,
       skip_monitoring: form.skip_monitoring,
       skip_sla: form.skip_sla,
-      description: form.description?.trim() || null,
+      // An edit sends an empty string to clear the text; null would keep the old one.
+      description: form.description?.trim() || (editingRule.value ? '' : null),
     }
 
     if (showEditModal.value && editingRule.value) {
@@ -822,16 +823,14 @@ const handleSubmit = async () => {
 }
 
 /**
- * toggleEnabled persists the inverse enabled state and mutates the row after success. A
+ * toggleEnabled persists the inverse enabled state and shows the state the server stored. A
  * rejected request leaves the visible enabled value unchanged and reports the server detail or
  * generic failure.
  */
 const toggleEnabled = async (rule: ErrorPassthroughRule) => {
   try {
-    await adminAPI.errorPassthrough.toggleEnabled(rule.id, !rule.enabled)
-    // Publish the toggle after the endpoint accepts it so a rejected write leaves the row
-    // showing its previous saved state.
-    rule.enabled = !rule.enabled
+    const updated = await adminAPI.errorPassthrough.toggleEnabled(rule.id, !rule.enabled)
+    rule.enabled = updated.enabled
   } catch (error: any) {
     appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToToggle')))
     console.error('Error toggling rule:', error)

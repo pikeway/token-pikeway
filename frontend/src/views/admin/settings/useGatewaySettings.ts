@@ -1,7 +1,7 @@
 import { ref, reactive, computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import { SCHEDULING_THRESHOLD_PLATFORMS } from './settingsFormHelpers'
+import { SCHEDULING_THRESHOLD_PLATFORMS } from '@/constants/schedulingThresholds'
 import type { UserPromptReplacementConfig } from '@/api/admin/settings.types'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { useAppStore } from '@/stores/app'

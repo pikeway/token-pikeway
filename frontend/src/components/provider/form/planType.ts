@@ -1,11 +1,13 @@
+import { normalizePlanType, OPENAI_PLAN_PRESETS, openAIPlanTypeLabel } from '@/utils/openaiPlanType'
+
 // planType.ts reads, displays, and updates provider subscription-plan
 // overrides for the editor. Stored values and visible labels can differ:
-// chatgptpro and pro both display as Pro, while a saved custom string still
+// chatgptpro and pro both display as Pro 200, while a saved custom string still
 // needs a selectable entry. Credential reads accept strings so invalid data
 // cannot become a custom option.
 //
-// Option construction keeps the current stored value when it shares a preset
-// label, then appends an unknown value if no case-insensitive match exists.
+// Option construction keeps the current stored value when it spells a preset
+// differently, then appends a value that matches no preset.
 // Applying a blank selection deletes the credential field, allowing later
 // provider processing to determine its plan. Display formatting never
 // rewrites an unknown input.
@@ -18,23 +20,10 @@ export interface PlanTypeOption {
   [key: string]: unknown // Additional Select metadata.
 }
 
-// planTypeDisplayLabel returns a friendly label for recognized subscription
-// plan values. It compares trimmed lowercase strings, maps chatgptpro to
-// Pro, and returns unknown inputs exactly as supplied.
+// planTypeDisplayLabel returns the ChatGPT plan name for a recognized value and unknown
+// inputs exactly as supplied.
 export function planTypeDisplayLabel(value: string): string {
-  switch (value.trim().toLowerCase()) {
-    case 'plus':
-      return 'Plus'
-    case 'pro':
-    case 'chatgptpro':
-      return 'Pro'
-    case 'free':
-      return 'Free'
-    case 'team':
-      return 'Team'
-    default:
-      return value
-  }
+  return openAIPlanTypeLabel(value) || value
 }
 
 // readPlanType returns a trimmed plan string from provider credentials, or
@@ -46,36 +35,24 @@ export function readPlanType(credentials: Record<string, unknown> | undefined | 
 }
 
 // buildPlanTypeOptions supplies the clear option and subscription presets
-// while keeping a saved provider value selectable. A current alias such as
-// chatgptpro occupies the matching Pro label with its exact stored value.
-// Unknown values are appended after the presets when their case-insensitive
-// value is absent.
+// while keeping a saved provider value selectable. A saved spelling of a preset,
+// such as chatgptpro for Pro 200, takes the place of that preset with its exact
+// stored value, and other values are appended.
 //
 // Keeping the saved value separate from its display label prevents opening
 // and saving the editor from replacing a canonical subscription value merely
 // because the selector presents a shorter label.
 export function buildPlanTypeOptions(current: string, clearLabel: string): PlanTypeOption[] {
   const cur = (current || '').trim()
-  const curLabel = cur ? planTypeDisplayLabel(cur) : ''
-  const presets: PlanTypeOption[] = [
-    { value: 'plus', label: 'Plus' },
-    { value: 'pro', label: 'Pro' },
-    { value: 'free', label: 'Free' },
+  const planKey = (value: string) => normalizePlanType(value).replace(/^chatgpt/, '')
+  const values = OPENAI_PLAN_PRESETS.map((preset) =>
+    cur && planKey(preset) === planKey(cur) ? cur : preset,
+  )
+  if (cur && !values.includes(cur)) values.push(cur)
+  return [
+    { value: '', label: clearLabel },
+    ...values.map((value) => ({ value, label: planTypeDisplayLabel(value) })),
   ]
-  const opts: PlanTypeOption[] = [{ value: '', label: clearLabel }]
-  for (const p of presets) {
-    if (cur && p.value !== cur && p.label === curLabel) {
-      // Preserve the stored alias here so selecting its friendly label
-      // does not rewrite the provider credential.
-      opts.push({ value: cur, label: p.label })
-    } else {
-      opts.push(p)
-    }
-  }
-  if (cur && !opts.some((o) => o.value.toLowerCase() === cur.toLowerCase())) {
-    opts.push({ value: cur, label: planTypeDisplayLabel(cur) })
-  }
-  return opts
 }
 
 // applyPlanType writes a trimmed plan value into the supplied credential

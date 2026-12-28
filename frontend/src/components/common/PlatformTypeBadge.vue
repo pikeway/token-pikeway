@@ -58,6 +58,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProviderPlatform, ProviderType } from '@/api/admin/providers.types'
+import { normalizePlanType, openAIPlanTypeLabel } from '@/utils/openaiPlanType'
 import { platformBadgeLightClass, platformLabel as getPlatformLabel } from '@/utils/platformColors'
 import PlatformIcon from './PlatformIcon.vue'
 import GrokFreeIcon from './GrokFreeIcon.vue'
@@ -161,23 +162,16 @@ const typeLabel = computed(() => {
  * normalizedPlanType removes case and separators before plan aliases determine labels,
  * graphics, colors, and expiration eligibility.
  */
-const normalizedPlanType = computed(() =>
-  (props.planType || '')
-    .trim()
-    .toLowerCase()
-    /**
-     * Remove separator variations from provider metadata before comparing
-     * authentication or subscription aliases in the badge display selectors.
-     */
-    .replace(/[\s_-]+/g, ''),
-)
+const normalizedPlanType = computed(() => normalizePlanType(props.planType))
 
 /**
- * planLabel names recognized normalized plan aliases, preserves unknown supplied
- * labels, and leaves an absent plan unlabeled.
+ * planLabel names ChatGPT plans of OpenAI providers and recognized plan aliases of other
+ * platforms, preserves unknown supplied labels, and leaves an absent plan unlabeled.
  */
 const planLabel = computed(() => {
   if (!normalizedPlanType.value) return ''
+  const openAILabel = props.platform === 'openai' ? openAIPlanTypeLabel(props.planType) : ''
+  if (openAILabel) return openAILabel
   switch (normalizedPlanType.value) {
     case 'plus':
       return 'Plus'
@@ -342,10 +336,13 @@ const planBadgeClass = computed(() => {
   if (normalizedPlanType.value === 'plus') {
     return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
   }
-  if (normalizedPlanType.value === 'team') {
+  if (
+    normalizedPlanType.value === 'team' ||
+    /^(Business|Enterprise|Edu)/.test(planLabel.value ?? '')
+  ) {
     return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
   }
-  if (normalizedPlanType.value === 'pro' || normalizedPlanType.value === 'chatgptpro') {
+  if (['pro', 'chatgptpro', 'prolite', 'promax'].includes(normalizedPlanType.value)) {
     return 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
   }
   if (normalizedPlanType.value === 'ultra') {

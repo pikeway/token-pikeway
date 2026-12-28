@@ -825,7 +825,8 @@ async function handleSubmit() {
   try {
     const payload = {
       name: form.name.trim(),
-      description: form.description.trim() || null,
+      // An edit sends an empty string to clear the text; null would keep the old one.
+      description: form.description.trim() || (editingRouter.value ? '' : null),
       enabled: form.enabled,
       chatgpt_oauth_token_user_agent: form.chatgpt_oauth_token_user_agent.trim(),
       chatgpt_oauth_token_tls_fingerprint_profile_id:
