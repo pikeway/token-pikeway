@@ -3,6 +3,8 @@ package clientmeta
 import (
 	"regexp"
 	"strings"
+
+	"golang.org/x/net/http/httpguts"
 )
 
 // openai.go recognizes Codex client formats and pairs outbound User-Agent and
@@ -219,7 +221,7 @@ func matchCodexClientHeaderStrictPrefixes(value string, prefixes []string) bool 
 }
 
 // PairCodexClientIdentity returns a matching originator and User-Agent for an
-// outbound Codex request. It requires a slash after a nonempty leading name;
+// outbound Codex request. A value with control bytes is rejected. It requires a slash after a nonempty leading name;
 // when neither the leading name nor trailer supplies a usable recognized
 // identity, it returns empty values and ok=false for the caller's default selection.
 //
@@ -229,6 +231,11 @@ func matchCodexClientHeaderStrictPrefixes(value string, prefixes []string) bool 
 // known names become lowercase and family names retain their spelling, keeping
 // the returned originator equal to the rebuilt header's leading name.
 func PairCodexClientIdentity(userAgent string) (originator string, pairedUA string, ok bool) {
+	// Check before trimming, so a control byte cannot be cut off the edge and
+	// leave a value that passes for an official identity.
+	if !httpguts.ValidHeaderFieldValue(userAgent) || strings.ContainsAny(userAgent, "\r\n") {
+		return "", "", false
+	}
 	ua := strings.TrimSpace(userAgent)
 	slash := strings.IndexByte(ua, '/')
 	if slash <= 0 {

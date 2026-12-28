@@ -136,3 +136,12 @@ func BenchmarkReplaceOpenAIWSMessageModel_DualReplace(b *testing.B) {
 		benchmarkOpenAIWSBytesSink = ReplaceWSMessageModel(event, "gpt-5.1", "custom-model")
 	}
 }
+
+// TestDropWSModelsETag removes only the list tag of the metadata event.
+func TestDropWSModelsETag(t *testing.T) {
+	got := DropWSModelsETag([]byte(`{"type":"codex.response.metadata","headers":{"x-models-etag":"a","x-other":"b"}}`))
+	require.JSONEq(t, `{"type":"codex.response.metadata","headers":{"x-other":"b"}}`, string(got))
+	for _, message := range []string{`{"type":"response.output_text.delta","delta":"x-models-etag"}`, `{"type":"codex.response.metadata"}`} {
+		require.Equal(t, message, string(DropWSModelsETag([]byte(message))))
+	}
+}

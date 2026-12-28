@@ -123,3 +123,18 @@ func RequestPayloadView(body []byte) gjson.Result {
 	}
 	return root
 }
+
+// DropWSModelsETag removes the upstream model list tag from a
+// codex.response.metadata event. Codex compares it with the tag of the list it
+// downloaded and fetches the list again when they differ. The gateway serves
+// its own list without a tag, so the upstream one would cause a download on
+// every turn.
+func DropWSModelsETag(message []byte) []byte {
+	if !bytes.Contains(message, []byte("x-models-etag")) || gjson.GetBytes(message, "type").Str != "codex.response.metadata" {
+		return message
+	}
+	if updated, err := sjson.DeleteBytes(message, "headers.x-models-etag"); err == nil {
+		return updated
+	}
+	return message
+}

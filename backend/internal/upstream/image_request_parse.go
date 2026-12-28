@@ -198,6 +198,10 @@ func decodeImageMultipart(body []byte, boundary string, edits bool) (*ir.Request
 		if err != nil {
 			return nil, fmt.Errorf("read multipart body: %w", err)
 		}
+		if protocol.AmbiguousMultipartName(part.Header.Values("Content-Disposition")) {
+			_ = part.Close()
+			return nil, errors.New("ambiguous multipart field name")
+		}
 		name := strings.TrimSpace(part.FormName())
 		if name == "" {
 			// Unnamed parts supply no request field. Close them so their unread

@@ -45,7 +45,8 @@ type wireQoderProbeChatChunk struct {
 
 // Preview forwards content from the selected streaming protocol and requires
 // completion evidence before reporting success. Chat accepts finish_reason
-// without [DONE]. Responses requires a completed event.
+// without [DONE]. Responses requires a completed event. Both also require
+// visible text, because a relay can finish an empty answer normally.
 func (s TestStreamOutput) Preview(c *TestRun, body io.Reader, proto protocol.ProtocolID) error {
 	switch proto {
 	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIResponses:
@@ -53,7 +54,14 @@ func (s TestStreamOutput) Preview(c *TestRun, body io.Reader, proto protocol.Pro
 		return s.Error(c, "Unsupported native probe protocol")
 	}
 	reader := sse.NewReaderWithOptions(body, sse.ReaderOptions{MaxFrameBytes: upstream.DefaultSSELineLimit, EmitEmptyErrorEvent: true})
-	seenJSON, complete := false, false
+	seenJSON, complete, seenText := false, false, false
+	// Some endpoints send the text only in done events or in the final response.
+	// It is shown once, when nothing was streamed.
+	var doneText, itemText string
+	text := func(value string) {
+		seenText = seenText || strings.TrimSpace(value) != ""
+		s.content(c, value)
+	}
 	for reader.Scan() {
 		if err := c.Context.Err(); err != nil {
 			return err
@@ -104,12 +112,31 @@ func (s TestStreamOutput) Preview(c *TestRun, body io.Reader, proto protocol.Pro
 			}
 		case protocol.ProtocolOpenAIChatCompletions:
 			for _, choice := range data.Get("choices").Array() {
-				s.content(c, choice.Get("delta.content").String())
-				s.content(c, choice.Get("message.content").String())
+				text(choice.Get("delta.content").String())
+				if !seenText {
+					text(choice.Get("message.content").String())
+				}
 			}
 		case protocol.ProtocolOpenAIResponses:
-			if facts.Type == "response.output_text.delta" {
-				s.content(c, data.Get("delta").String())
+			switch facts.Type {
+			case "response.output_text.delta":
+				text(data.Get("delta").String())
+			case "response.output_text.done":
+				doneText += data.Get("text").String()
+			case "response.output_item.done":
+				itemText += outputItemText(data.Get("item"))
+			}
+			if facts.Completed && !seenText {
+				var finalText string
+				for _, item := range data.Get("response.output").Array() {
+					finalText += outputItemText(item)
+				}
+				for _, candidate := range []string{doneText, itemText, finalText} {
+					if strings.TrimSpace(candidate) != "" {
+						text(candidate)
+						break
+					}
+				}
 			}
 		}
 		if facts.Completed {
@@ -141,11 +168,32 @@ func (s TestStreamOutput) Preview(c *TestRun, body io.Reader, proto protocol.Pro
 			return s.Error(c, "Gemini stream ended before finishReason")
 		}
 	}
+	if !seenText && (proto == protocol.ProtocolOpenAIChatCompletions || proto == protocol.ProtocolOpenAIResponses) {
+		return s.Error(c, "The upstream finished without text output")
+	}
 	if proto == protocol.ProtocolOpenAIChatCompletions {
 		s.SendEvent(c, providercore.TestEvent{Type: "status", Text: "Verified through /v1/chat/completions"})
 	}
 	s.SendEvent(c, providercore.TestEvent{Type: "test_complete", Success: true})
 	return nil
+}
+
+// jsonNode is the part of a parsed event that outputItemText reads.
+type jsonNode[T any] interface {
+	Get(string) T
+	Array() []T
+	String() string
+}
+
+// outputItemText joins the text parts of one Responses output message.
+func outputItemText[T jsonNode[T]](item T) string {
+	var text string
+	for _, part := range item.Get("content").Array() {
+		if part.Get("type").String() == "output_text" {
+			text += part.Get("text").String()
+		}
+	}
+	return text
 }
 
 // content forwards nonempty text without buffering the response.

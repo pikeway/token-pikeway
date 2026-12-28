@@ -14,6 +14,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/catalogue"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // Compact model recovery is restricted to declared compaction and a single
@@ -67,7 +68,7 @@ func TestPrepareOpenAICompactFallbackRetryPreservesNativeTriggerAndContext(t *te
 // provider target, while an unmapped request must resolve the configured global model.
 func TestResolveOpenAICompactFallbackModelPrefersProviderMapping(t *testing.T) {
 	svc := newResponsesFixture(responsesFixtureInputs{compactModel: "global-compact"})
-	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, Credentials: map[string]any{
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{Platform: capability.PlatformOpenAI, LoadLocation: time.LoadLocation, Credentials: map[string]any{
 		"compact_model_mapping": map[string]any{"gpt-5.5": "provider-compact"},
 	}}}
 

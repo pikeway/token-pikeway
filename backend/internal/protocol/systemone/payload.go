@@ -12,6 +12,7 @@ import (
 	"net/textproto"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
@@ -189,7 +190,7 @@ func splitPayload(body []byte, contentType string) ([]byte, []payloadPart, strin
 			return nil, nil, "", errors.New("invalid SystemOne multipart body")
 		}
 		name := part.FormName()
-		if strings.TrimSpace(name) == "" || names[name] || (len(parts) == 0 && name != "request") {
+		if protocol.AmbiguousMultipartName(part.Header.Values("Content-Disposition")) || strings.TrimSpace(name) == "" || names[name] || (len(parts) == 0 && name != "request") {
 			return nil, nil, "", errors.New("multipart requires request first and unique nonempty part names")
 		}
 		names[name] = true
