@@ -184,8 +184,10 @@ func ReadPassthroughStreaming(ctx context.Context, resp *http.Response, c *upstr
 	// enter protocol output or establish the reader's client-content commitment.
 	for {
 		more := documentScanner.Scan()
+		frameEnded := false
 		var lines [][]byte
 		if more {
+			options.forwardKeepaliveLine(documentScanner.Text())
 			lines = heartbeatFilter.Push([]byte(documentScanner.Text() + "\n"))
 		} else {
 			lines = heartbeatFilter.Flush()
@@ -212,7 +214,7 @@ func ReadPassthroughStreaming(ctx context.Context, resp *http.Response, c *upstr
 					line = "data: " + data
 				}
 				rawEventType = normalizedType
-				if needModelReplace && strings.Contains(data, mappedModel) {
+				if needModelReplace {
 					line = wire.ReplaceModelInSSELine(line, mappedModel, originalModel)
 					if replacedData, replaced := wire.ExtractSSEDataLine(line); replaced {
 						dataBytes = []byte(replacedData)
@@ -367,8 +369,11 @@ func ReadPassthroughStreaming(ctx context.Context, resp *http.Response, c *upstr
 			if line == "" && lifecycle.ConsumeTerminalFailurePending() {
 				failureDelivered = true
 			}
+			frameEnded = line == ""
 		}
-		if !more {
+		// A complete terminal frame ends the attempt without waiting for an
+		// upstream that keeps the connection open.
+		if !more || (frameEnded && (sawDone || sawTerminalEvent && !lifecycle.bareTerminal) && !lifecycle.HasUnresolvedBareError()) {
 			break
 		}
 	}
@@ -467,7 +472,8 @@ func ReadPassthroughNonStreaming(ctx context.Context, resp *http.Response, sink 
 		return nil, err
 	}
 
-	if IsEventStreamResponse(resp.Header) {
+	jsonAsSSE := declaresSSEForJSON(resp.Header, body)
+	if IsEventStreamResponse(resp.Header) && !jsonAsSSE {
 		options.NonStream.ObserveSSE(string(body))
 		return ReadPassthroughSSEAsJSON(resp, sink, options, body, originalModel, mappedModel)
 	}
@@ -501,7 +507,7 @@ func ReadPassthroughNonStreaming(ctx context.Context, resp *http.Response, sink 
 	options.Headers(c.Writer.Header(), resp.Header)
 
 	contentType := resp.Header.Get("Content-Type")
-	if contentType == "" {
+	if contentType == "" || jsonAsSSE {
 		contentType = "application/json"
 	}
 	if originalModel != "" && mappedModel != "" && originalModel != mappedModel {
@@ -564,7 +570,7 @@ func ReadPassthroughSSEAsJSON(resp *http.Response, sink upstream.OutputSink, opt
 		}
 		return nil, options.NonStream.FailedTerminal(resp, terminalType, terminalPayload, msg, mappedModel)
 	}
-	finalResponse, ok := wire.ExtractCodexFinalResponse(bodyText)
+	finalResponse, ok := wire.ExtractFinalResponse(bodyText)
 
 	usage, state := wire.ReadSSEUsage(bodyText)
 	if ok {
@@ -625,6 +631,8 @@ func ReadPassthroughSSEAsJSON(resp *http.Response, sink upstream.OutputSink, opt
 		}
 	}
 	if !options.NonStream.WriteCompactBridge(resp.StatusCode, body) {
+		// The copied upstream headers can still name the event stream.
+		c.Writer.Header().Set("Content-Type", contentType)
 		c.Data(resp.StatusCode, contentType, body)
 	}
 

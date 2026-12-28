@@ -95,3 +95,21 @@ func TestEventFailureStatus(t *testing.T) {
 		require.False(t, OpenAIStreamErrorEventShouldFailover(payload, msg))
 	}
 }
+
+// TestSanitizeOpenAIResponseFailedEventStripsSafetyReview keeps the public
+// error fields but never another user's review text, before and after output
+// and when only the SSE event name identifies the failure.
+func TestSanitizeOpenAIResponseFailedEventStripsSafetyReview(t *testing.T) {
+	for _, tt := range []struct{ event, body string }{
+		{"response.failed", `{"type":"response.failed","response":{"id":"r","error":{"code":"c","message":"m","misalignment":{"text":"private"}}}}`},
+		{"response.failed", `{"response":{"error":{"code":"c","message":"m","misalignment":"private"}}}`},
+		{"error", `{"type":"error","error":{"code":"c","message":"m","misalignment":{"text":"private"}}}`},
+	} {
+		for _, started := range []bool{false, true} {
+			got, changed := SanitizeOpenAIResponseFailedEventForClient([]byte(tt.body), tt.event, started)
+			require.True(t, changed)
+			require.NotContains(t, string(got), "private")
+			require.Contains(t, string(got), `"message":"m"`)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package openai
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ import (
 )
 
 func sanitizeToolSchemaPatterns(body []byte) ([]byte, bool, error) {
-	return SanitizeToolSchemas(body, ToolSchemaSanitizeOptions{RemoveLookaroundPatterns: true})
+	return SanitizeToolSchemas(body, ToolSchemaSanitizeOptions{RemoveUnsupportedPatterns: true})
 }
 
 // TestSanitizeOpenAIResponsesToolParameterTypes_TopLevelFunctionTool supplies
@@ -690,8 +691,8 @@ func TestSanitizeToolSchemasCombinedSinglePassAndLazyMessageProbing(t *testing.T
 		]
 	}`)
 	got, changed, err := SanitizeToolSchemas(combined, ToolSchemaSanitizeOptions{
-		RepairParameterTypes:     true,
-		RemoveLookaroundPatterns: true,
+		RepairParameterTypes:      true,
+		RemoveUnsupportedPatterns: true,
 	})
 	require.NoError(t, err)
 	require.True(t, changed)
@@ -715,8 +716,8 @@ func TestSanitizeToolSchemasCombinedSinglePassAndLazyMessageProbing(t *testing.T
 // throughput and verify bounded allocations when schemas require no edits.
 func BenchmarkSanitizeToolSchemas_LargeConversation(b *testing.B) {
 	options := ToolSchemaSanitizeOptions{
-		RepairParameterTypes:     true,
-		RemoveLookaroundPatterns: true,
+		RepairParameterTypes:      true,
+		RemoveUnsupportedPatterns: true,
 	}
 	for _, sizeMiB := range []int{1, 5, 20, 32} {
 		payload := buildLargeResponsesSchemaFixture(sizeMiB << 20)
@@ -764,4 +765,39 @@ func buildLargeResponsesSchemaFixture(targetBytes int) []byte {
 	}
 	out = append(out, `]}`...)
 	return out
+}
+
+// TestSanitizeToolSchemasNullRequired drops null required lists, which xAI and
+// Moonshot refuse, from Responses, Chat and Messages tools.
+func TestSanitizeToolSchemasNullRequired(t *testing.T) {
+	const schema = `{"type":"object","required":null,"properties":{"required":{"type":"object","required":null},"a":{"type":"array","items":{"type":"object","properties":{},"required":null}}}}`
+	const want = `{"type":"object","properties":{"required":{"type":"object"},"a":{"type":"array","items":{"type":"object","properties":{}}}}}`
+	for name, format := range map[string]string{
+		"responses": `{"tools":[{"type":"function","name":"f","parameters":%s}]}`,
+		"chat":      `{"tools":[{"type":"function","function":{"name":"f","parameters":%s}}]}`,
+		"messages":  `{"tools":[{"name":"f","input_schema":%s}]}`,
+	} {
+		out, changed, err := SanitizeToolParameterTypes(fmt.Appendf(nil, format, schema))
+		require.NoError(t, err, name)
+		require.True(t, changed, name)
+		require.JSONEq(t, fmt.Sprintf(format, want), string(out), name)
+	}
+}
+
+// TestSanitizeToolSchemasUnsupportedRegex drops regexes Python's re refuses.
+// Properties a dropped patternProperties key allowed must stay allowed, also
+// when an edit inside additionalProperties becomes moot.
+func TestSanitizeToolSchemasUnsupportedRegex(t *testing.T) {
+	const body = `{"tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{` +
+		`"a":{"type":"string","pattern":"^\\p{L}+$"},"b":{"type":"string","pattern":"(?<year>\\d{4})"},"c":{"type":"string","pattern":"\\R"},` +
+		`"d":{"type":"string","pattern":"^\\w+\\\\pipe\\.$"}},` +
+		`"patternProperties":{"^\\p{Lu}":{"type":"string","pattern":"(?=x)"},"^x-":{"type":"object","patternProperties":{"^y":{}},"additionalProperties":false}},` +
+		`"additionalProperties":{"type":"string","pattern":"\\p{N}"}}}]}`
+	const want = `{"tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{` +
+		`"a":{"type":"string"},"b":{"type":"string"},"c":{"type":"string"},"d":{"type":"string","pattern":"^\\w+\\\\pipe\\.$"}},` +
+		`"patternProperties":{"^x-":{"type":"object","patternProperties":{"^y":{}},"additionalProperties":false}},"additionalProperties":true}}]}`
+	out, changed, err := SanitizeToolSchemas([]byte(body), ToolSchemaSanitizeOptions{RemoveUnsupportedPatterns: true, RepairParameterTypes: true})
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.JSONEq(t, want, string(out))
 }

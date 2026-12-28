@@ -160,11 +160,10 @@ func TestFindCyberSessionBlockedForRequestUsesScopeForTranscript(t *testing.T) {
 	require.Equal(t, blockKey, gatewayhttp.FindCyberSessionForRequest(ctx, svc, 9, nextCtx, nextBody, clientIP, "Codex CLI 1.2.4"))
 }
 
-// TestFindCyberSessionBlockedForRequestFailsClosedOnScopedTranscriptOverflow exceeds
-// the transcript candidate limit under inactive and active source scope.
-// The inactive case must remain unclaimed; the active case must return the
-// overflow block marker and make no bounded-store find call.
-func TestFindCyberSessionBlockedForRequestFailsClosedOnScopedTranscriptOverflow(t *testing.T) {
+// TestFindCyberSessionBlockedForRequestLongTranscript sends conversations with
+// more than 256 items under an active source scope. Length alone must not block
+// a request, while a blocked prefix must still be found behind 300 newer items.
+func TestFindCyberSessionBlockedForRequestLongTranscript(t *testing.T) {
 	settingSvc := moderation.NewRuntimeSettings(&fakeSettingRepo{vals: map[string]string{
 		moderation.SettingKeyCyberSessionBlockEnabled:    "true",
 		moderation.SettingKeyCyberSessionBlockTTLSeconds: "60",
@@ -176,19 +175,23 @@ func TestFindCyberSessionBlockedForRequestFailsClosedOnScopedTranscriptOverflow(
 	const clientIP = "203.0.113.20"
 	const userAgent = "Codex CLI 1.2.3"
 
-	// One excess candidate distinguishes scoped overflow from ordinary bounded lookup.
-	messages := make([]map[string]string, 256+1)
+	messages := make([]map[string]string, 301)
 	for i := range messages {
 		messages[i] = map[string]string{"role": "user", "content": "message-" + strconv.Itoa(i)}
 	}
 	body, err := json.Marshal(map[string]any{"messages": messages})
 	require.NoError(t, err)
 	c, _ := newCyberBlockTestCtx(nil, string(body))
-	require.Empty(t, gatewayhttp.FindCyberSessionForRequest(ctx, svc, apiKeyID, c, body, clientIP, userAgent), "overflow alone must not bypass the scope gate")
+	require.Empty(t, gatewayhttp.FindCyberSessionForRequest(ctx, svc, apiKeyID, c, body, clientIP, userAgent))
 	combo.store.scopes = map[string]bool{session.CyberSessionScopeKey(apiKeyID, clientIP, userAgent): true}
 
-	require.Equal(t, "transcript_lookup_limit_exceeded", gatewayhttp.FindCyberSessionForRequest(ctx, svc, apiKeyID, c, body, clientIP, userAgent))
-	require.Zero(t, combo.store.findCalls, "overflow must not issue an unbounded Redis lookup")
+	require.Empty(t, gatewayhttp.FindCyberSessionForRequest(ctx, svc, apiKeyID, c, body, clientIP, userAgent), "a long unrelated transcript is allowed")
+
+	blockedBody, err := json.Marshal(map[string]any{"messages": messages[:1]})
+	require.NoError(t, err)
+	blockKey := session.CyberSessionTranscriptBlockKeys(apiKeyID, blockedBody)[0]
+	svc.MarkCyberSessionBlocked(ctx, session.CyberSessionScopeKey(apiKeyID, clientIP, userAgent), []string{blockKey})
+	require.Equal(t, blockKey, gatewayhttp.FindCyberSessionForRequest(ctx, svc, apiKeyID, c, body, clientIP, userAgent))
 }
 
 // TestCyberSessionScopeKeyNormalizesUserAgentVersion compares one source across

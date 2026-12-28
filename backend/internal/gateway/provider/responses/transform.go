@@ -370,6 +370,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 				SkipDefaultInstructions:             true,
 				PreserveToolCallIDs:                 true,
 				OmitPromotedSystemMessagesFromInput: omitPromotedSystemMessages,
+				ResponsesLite:                       liteHeader,
 			})
 			protocolopenai.EnsureCodexInstructionsField(decoded)
 			markDecodedModified()
@@ -379,6 +380,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 				IsCompact:                           isCompactRequest,
 				SkipDefaultInstructions:             liteDeveloperInstructions,
 				OmitPromotedSystemMessagesFromInput: omitPromotedSystemMessages,
+				ResponsesLite:                       liteHeader,
 			})
 		}
 		if codexResult.Error != nil {
@@ -444,6 +446,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 
 	if !isCodexCLI {
 		maxOutputTokens := gjson.GetBytes(body, "max_output_tokens")
+		hasOutputLimit := maxOutputTokens.Exists() && maxOutputTokens.Type != gjson.Null
 		// Translate the Responses output cap for Anthropic, retain it for OpenAI,
 		// DeepSeek, MiniMax, and OpenCode, and remove it on other platform routes
 		// before final serialization.
@@ -457,7 +460,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 					return nil, decodeErr
 				}
 				delete(decoded, "max_output_tokens")
-				if _, hasMaxTokens := decoded["max_tokens"]; !hasMaxTokens {
+				if _, hasMaxTokens := decoded["max_tokens"]; !hasMaxTokens && hasOutputLimit {
 					decoded["max_tokens"] = maxOutputTokens.Value()
 				}
 				markDecodedModified()
@@ -472,7 +475,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 		// the Chat field.
 		if profile.Platform == "openai" {
 			if maxTokens := gjson.GetBytes(body, "max_tokens"); maxTokens.Exists() {
-				if !gjson.GetBytes(body, "max_output_tokens").Exists() {
+				if !hasOutputLimit && !isCompactRequest && maxTokens.Type != gjson.Null {
 					markPatchSet("max_output_tokens", maxTokens.Value())
 				}
 				markPatchDelete("max_tokens")
@@ -692,7 +695,7 @@ func applyConvertedCodexTransform(body []byte, in convertedCodexTransformInput) 
 		}
 	}
 
-	openai.ApplyCodexProviderIdentityClientMetadataMap(reqBody, in.IdentityNamespace, in.APIKeyID)
+	openai.ApplyCodexProviderIdentityClientMetadataMap(reqBody, in.IdentityNamespace, in.APIKeyID, in.ClientSessionID)
 	if in.ForMessages {
 		delete(reqBody, "prompt_cache_key")
 	}

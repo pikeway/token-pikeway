@@ -14,6 +14,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog/testkit"
+	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
@@ -559,16 +560,17 @@ func TestPrepareGrokImageEditNormalizesOfficialImageObjects(t *testing.T) {
 	}
 }
 
-// TestPrepareGrokImageEditRejectsMoreThanThreeSources supplies four source
+// TestPrepareGrokImageEditRejectsMoreThanFiveSources supplies six source
 // images to Grok edit preparation. It returns a source-count error with nil
-// output and the maximum-of-three explanation.
-func TestPrepareGrokImageEditRejectsMoreThanThreeSources(t *testing.T) {
-	body := []byte(`{"images":["https://example.com/1.png","https://example.com/2.png","https://example.com/3.png","https://example.com/4.png"]}`)
+// output and the client error.
+func TestPrepareGrokImageEditRejectsMoreThanFiveSources(t *testing.T) {
+	body := []byte(`{"images":["https://example.com/1.png","https://example.com/2.png","https://example.com/3.png","https://example.com/4.png","https://example.com/5.png","https://example.com/6.png"]}`)
 
 	out, _, err := GrokMediaCodec().NormalizeGrokMediaForwardBody(grok.GrokMediaEndpointImagesEdits, body, "application/json")
 	require.Error(t, err)
 	require.Nil(t, out)
-	require.Contains(t, err.Error(), "maximum of 3 source images")
+	require.Contains(t, err.Error(), "maximum of 5 source images")
+	require.Equal(t, apperror.CategoryOf(apperror.BadRequest("", "")), apperror.CategoryOf(err))
 }
 
 // TestGrokMediaForwardBodyPreservesModel varies image/video endpoint aliases

@@ -118,7 +118,6 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 	turnPreviousResponseIDKind := p.ClassifyPrevious(turnPreviousResponseID)
 	turnPromptCacheKey := payloadString(payload, "prompt_cache_key")
 	turnStoreDisabled := p.StoreDisabled(payload)
-	turnHasFunctionCallOutput := p.HasToolOutput(payload)
 	eventCount := 0
 	tokenEventCount := 0
 	terminalEventCount := 0
@@ -147,6 +146,7 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 		if replayInput := replayCollector.Items(); len(replayInput) > 0 {
 			result.SetWSReplayInput(replayInput, true)
 		}
+		result.SetWSProviderFailoverReplayInput(replayCollector.AllItems())
 		if imageCount > 0 {
 			result.ImageCount = imageCount
 			result.ImageFrameCount = imageCounter.FrameCount()
@@ -213,6 +213,7 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 		if eventType == "error" || eventType == "response.failed" {
 			p.MarkCyber(upstreamMessage, &usage)
 		}
+		missingPrevious := false
 		if eventType == "error" {
 			canonicalModel := p.SchedulingModel(routingModel)
 			errorDecision := p.ErrorDecision(ctx, canonicalModel, lease.Headers(), upstreamMessage)
@@ -236,7 +237,7 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 			errCode, errType, errMessage := p.SummarizeError(errCodeRaw, errTypeRaw, errMsgRaw)
 			recoverablePrevNotFound := fallbackReason == IngressStagePreviousResponseNotFound &&
 				turnPreviousResponseID != "" &&
-				!turnHasFunctionCallOutput &&
+				input.PreviousRecoverable &&
 				o.PreviousRecovery &&
 				!wroteDownstream
 			if recoverablePrevNotFound {
@@ -276,6 +277,7 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 					turnPromptCacheKey != "",
 				))
 			}
+			missingPrevious = fallbackReason == IngressStagePreviousResponseNotFound
 			// Suppress a recoverable previous_response_not_found event while ingress
 			// removes previous_response_id and replays the current turn once.
 			if recoverablePrevNotFound {
@@ -432,6 +434,13 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 			}
 			result := resultWithUsage(terminalPolicy.TerminalEvent)
 			return result, nil
+		}
+		if missingPrevious {
+			// Upstream sends this error without a terminal event and keeps the
+			// socket open. End the turn so the client can resend full input at once;
+			// a new socket keeps a late event of this turn out of the next one.
+			lease.MarkBroken()
+			return resultWithUsage("error"), nil
 		}
 	}
 }

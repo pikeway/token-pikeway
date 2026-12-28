@@ -186,6 +186,17 @@ func ApplyCodexProviderIdentityEmbeddedMetadata(values map[string]any, namespace
 	return true
 }
 
+// promptCacheKeyKind places a cache key that names the client's session in the
+// session domain. A Codex fork names itself in the body metadata but keeps its
+// parent's session header and cache key, so both ids are compared; otherwise
+// the fork misses its parent's prompt cache.
+func promptCacheKeyKind(key, bodySessionID, clientSessionID string) string {
+	if key == bodySessionID || key == clientSessionID {
+		return "session"
+	}
+	return "prompt-cache"
+}
+
 // ApplyCodexProviderIdentityClientMetadataMap scopes body identity and cache
 // keys in place. Callers own the decoded maps and serialize mutation. Nil
 // bodies or empty namespaces return false; only existing object client_metadata
@@ -197,7 +208,7 @@ func ApplyCodexProviderIdentityEmbeddedMetadata(values map[string]any, namespace
 // Both are scoped under the same key and credential namespace, retaining the
 // intended session relationship without merging unrelated cache keys into the
 // upstream session.
-func ApplyCodexProviderIdentityClientMetadataMap(requestBody map[string]any, namespace string, apiKeyID int64) bool {
+func ApplyCodexProviderIdentityClientMetadataMap(requestBody map[string]any, namespace string, apiKeyID int64, clientSessionID string) bool {
 	if requestBody == nil || namespace == "" {
 		return false
 	}
@@ -216,10 +227,7 @@ func ApplyCodexProviderIdentityClientMetadataMap(requestBody map[string]any, nam
 	if raw, ok := requestBody["prompt_cache_key"].(string); ok && strings.TrimSpace(raw) != "" {
 		// Capture and compare the supplied session before mutation so a default
 		// cache key follows the session domain while caller-selected cache keys remain separate.
-		kind := "prompt-cache"
-		if strings.TrimSpace(originalBodySessionID) != "" && raw == originalBodySessionID {
-			kind = "session"
-		}
+		kind := promptCacheKeyKind(raw, originalBodySessionID, clientSessionID)
 		next := ScopeCodexProviderIdentityValue(namespace, apiKeyID, kind, raw)
 		if next != raw {
 			requestBody["prompt_cache_key"] = next
@@ -241,7 +249,7 @@ func ApplyCodexProviderIdentityClientMetadataMap(requestBody map[string]any, nam
 // bytes after each operation succeeds; an error returns the original body with
 // false, preventing partially rewritten bytes from being published as a
 // successful result.
-func ApplyCodexProviderIdentityClientMetadataRaw(body []byte, namespace string, apiKeyID int64) ([]byte, bool, error) {
+func ApplyCodexProviderIdentityClientMetadataRaw(body []byte, namespace string, apiKeyID int64, clientSessionID string) ([]byte, bool, error) {
 	if len(body) == 0 || namespace == "" {
 		return body, false, nil
 	}
@@ -280,10 +288,7 @@ func ApplyCodexProviderIdentityClientMetadataRaw(body []byte, namespace string, 
 		raw := promptCacheKey.String()
 		// Capture and compare the supplied session before mutation so a default
 		// cache key follows the session domain while caller-selected cache keys remain separate.
-		kind := "prompt-cache"
-		if strings.TrimSpace(originalBodySessionID) != "" && raw == originalBodySessionID {
-			kind = "session"
-		}
+		kind := promptCacheKeyKind(raw, originalBodySessionID, clientSessionID)
 		scoped := ScopeCodexProviderIdentityValue(namespace, apiKeyID, kind, raw)
 		if scoped != raw {
 			rewritten, err := sjson.SetBytes(next, "prompt_cache_key", scoped)

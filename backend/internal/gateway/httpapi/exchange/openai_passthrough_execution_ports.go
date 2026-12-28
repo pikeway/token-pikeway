@@ -358,7 +358,7 @@ func (p *openAIPassthroughExecutionAdapter) RejectImages() {
 // Compact clears any prior provider's staged IDs but sends no fingerprint.
 func (p *openAIPassthroughExecutionAdapter) ApplyCodexIdentity(body []byte, compact bool) ([]byte, error) {
 	namespace := provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(p.c, p.provider.View()))
-	updated, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, namespace, gatewayhttp.APIKeyIDFromContext(p.c))
+	updated, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, namespace, gatewayhttp.APIKeyIDFromContext(p.c), gatewayhttp.CodexClientSessionID(p.c))
 	if err != nil {
 		return nil, err
 	}

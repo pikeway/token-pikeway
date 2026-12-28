@@ -559,7 +559,7 @@ func DeleteOpenAIRequestMapPath(reqBody map[string]any, path string) {
 // NormalizeOpenAIResponsesReasoningMode removes a string reasoning.mode and
 // supplies max effort for mode=pro when effort is missing, null, or blank.
 // Other string modes are also removed; non-string modes remain unchanged.
-// Failed raw patches return the supplied body.
+// Failed raw patches return the supplied body. GPT-6 Astra keeps its mode.
 //
 // An existing nonblank effort wins over pro mode. Removing the last reasoning
 // member deletes the now-empty object, preventing an unsupported compatibility
@@ -568,6 +568,12 @@ func DeleteOpenAIRequestMapPath(reqBody map[string]any, path string) {
 // returned changed body.
 func NormalizeOpenAIResponsesReasoningMode(body []byte) ([]byte, bool, error) {
 	if len(body) == 0 {
+		return body, false, nil
+	}
+	// GPT-6 Astra models take reasoning.mode as a setting beside the effort.
+	model := strings.ToLower(strings.TrimSpace(gjson.GetBytes(body, "model").String()))
+	model = model[strings.LastIndexByte(model, '/')+1:]
+	if strings.HasPrefix(model, "gpt-6") && strings.Contains(model, "-astra") {
 		return body, false, nil
 	}
 	mode := gjson.GetBytes(body, "reasoning.mode")

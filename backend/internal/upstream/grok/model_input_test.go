@@ -208,3 +208,40 @@ func TestSanitizeGrokResponsesModelInputSkipsInvalidOutputImages(t *testing.T) {
 	require.Equal(t, "function_call_output", gjson.GetBytes(patched, "input.0.type").String())
 	require.Equal(t, "message", gjson.GetBytes(patched, "input.1.type").String())
 }
+
+// TestSanitizeGrokResponsesModelInputConvertsCodexItems replays items only
+// Codex writes: an instruction from a delegating agent, and reasoning that has
+// ciphertext but no summary.
+func TestSanitizeGrokResponsesModelInputConvertsCodexItems(t *testing.T) {
+	body := []byte(`{"input":[
+		{"type":"agent_message","author":"/root","recipient":"/root/a","content":[{"type":"input_text","text":"Task: "},{"type":"encrypted_content","encrypted_content":"check the build"}]},
+		{"type":"reasoning","encrypted_content":"cipher"}
+	]}`)
+	patched, err := (BodyCodec{NewID: uuid.NewString}).SanitizeGrokResponsesModelInput(body)
+	require.NoError(t, err)
+	require.Equal(t, "message", gjson.GetBytes(patched, "input.0.type").String())
+	require.Equal(t, "user", gjson.GetBytes(patched, "input.0.role").String())
+	require.Equal(t, "Task: check the build", gjson.GetBytes(patched, "input.0.content").String())
+	require.False(t, gjson.GetBytes(patched, "input.0.author").Exists())
+	require.Equal(t, "[]", gjson.GetBytes(patched, "input.1.summary").Raw)
+	require.Equal(t, "cipher", gjson.GetBytes(patched, "input.1.encrypted_content").String())
+}
+
+// TestDropEmptyGrokReplayReasoning keeps only reasoning with usable state.
+func TestDropEmptyGrokReplayReasoning(t *testing.T) {
+	message := map[string]any{"type": "message", "role": "user", "content": "hi"}
+	body := map[string]any{"input": []any{
+		map[string]any{"type": "reasoning", "summary": []any{}},
+		map[string]any{"type": "reasoning", "summary": []any{}, "content": []any{}},
+		map[string]any{"type": "reasoning", "content": " "},
+		message,
+		map[string]any{"type": "reasoning", "encrypted_content": "cipher"},
+	}}
+	require.True(t, BodyCodec{}.DropEmptyGrokReplayReasoning(body))
+	require.Len(t, body["input"], 2)
+	require.False(t, BodyCodec{}.DropEmptyGrokReplayReasoning(body))
+
+	single := map[string]any{"input": map[string]any{"type": "reasoning", "summary": []any{}}}
+	require.True(t, BodyCodec{}.DropEmptyGrokReplayReasoning(single))
+	require.NotContains(t, single, "input")
+}

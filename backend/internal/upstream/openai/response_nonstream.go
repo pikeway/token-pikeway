@@ -84,6 +84,12 @@ func IsEventStreamResponse(header http.Header) bool {
 	return strings.Contains(strings.ToLower(header.Get("Content-Type")), "text/event-stream")
 }
 
+// declaresSSEForJSON reports a complete JSON document sent with an SSE content
+// type. The SSE parser finds no usage in it, so it takes the JSON path.
+func declaresSSEForJSON(header http.Header, body []byte) bool {
+	return IsEventStreamResponse(header) && !wire.BodyHasSSEFraming(body) && gjson.ValidBytes(body)
+}
+
 // ReadNonStreamingResponse reads a complete response and emits JSON or
 // dispatches buffered SSE conversion. The caller supplies response/body
 // ownership, output context, and required option callbacks, and closes the
@@ -105,7 +111,8 @@ func ReadNonStreamingResponse(ctx context.Context, resp *http.Response, c *upstr
 
 	// Compatible upstreams can return SSE even when stream=false was requested;
 	// recognize their Content-Type for every provider type.
-	if IsEventStreamResponse(resp.Header) {
+	jsonAsSSE := declaresSSEForJSON(resp.Header, body)
+	if IsEventStreamResponse(resp.Header) && !jsonAsSSE {
 		options.ObserveSSE(string(body))
 		return ReadSSEAsJSON(ctx, resp, c, options, body, originalModel, mappedModel)
 	}
@@ -155,7 +162,7 @@ func ReadNonStreamingResponse(ctx context.Context, resp *http.Response, c *upstr
 
 	contentType := "application/json"
 	if options.PreserveContentType {
-		if upstreamType := resp.Header.Get("Content-Type"); upstreamType != "" {
+		if upstreamType := resp.Header.Get("Content-Type"); upstreamType != "" && !jsonAsSSE {
 			contentType = upstreamType
 		}
 	}
@@ -220,7 +227,7 @@ func ReadSSEAsJSON(ctx context.Context, resp *http.Response, c *upstream.OutputC
 		}
 		return nil, options.FailedTerminal(resp, terminalType, terminalPayload, msg, mappedModel)
 	}
-	finalResponse, ok := wire.ExtractCodexFinalResponse(bodyText)
+	finalResponse, ok := wire.ExtractFinalResponse(bodyText)
 
 	usage := &wire.ForwardUsage{}
 	var state protocol.UsageState
@@ -229,6 +236,8 @@ func ReadSSEAsJSON(ctx context.Context, resp *http.Response, c *upstream.OutputC
 		state = observed
 		if parsed {
 			*usage = parsedUsage
+		} else {
+			usage, state = wire.ReadSSEUsage(bodyText)
 		}
 		// When the terminal event has an empty output array, reconstruct
 		// output from accumulated delta events so the client gets full content.
@@ -292,6 +301,8 @@ func ReadSSEAsJSON(ctx context.Context, resp *http.Response, c *upstream.OutputC
 		}
 	}
 	if !options.WriteCompactBridge(resp.StatusCode, body) {
+		// The copied upstream headers can still name the event stream.
+		c.Writer.Header().Set("Content-Type", contentType)
 		c.Data(resp.StatusCode, contentType, body)
 	}
 

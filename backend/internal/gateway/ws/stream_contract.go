@@ -102,6 +102,9 @@ type ReplayCollector interface {
 	// Ingress may share their bytes with prior request history, so callers retain
 	// immutable item storage while that history is in use.
 	Items() []json.RawMessage
+	// AllItems returns every collected output item, including the messages and
+	// reasoning that Items leaves out.
+	AllItems() []json.RawMessage
 }
 
 // StreamPort supplies protocol observation, provider failure handling, and

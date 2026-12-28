@@ -80,8 +80,8 @@ func ReplaceWSMessageModel(message []byte, fromModel, toModel string) []byte {
 		return message
 	}
 	modelValues := gjson.GetManyBytes(message, "model", "response.model")
-	replaceModel := modelValues[0].Exists() && modelValues[0].Str == fromModel
-	replaceResponseModel := modelValues[1].Exists() && modelValues[1].Str == fromModel
+	replaceModel := isModelOrSnapshot(modelValues[0].Str, fromModel)
+	replaceResponseModel := isModelOrSnapshot(modelValues[1].Str, fromModel)
 	if !replaceModel && !replaceResponseModel {
 		return message
 	}
@@ -100,6 +100,13 @@ func ReplaceWSMessageModel(message []byte, fromModel, toModel string) []byte {
 		}
 	}
 	return updated
+}
+
+// isModelOrSnapshot matches model itself and its dated snapshots, such as
+// gpt-5.4-2026-03-05. A connection can serve several models, so other names stay.
+func isModelOrSnapshot(got, model string) bool {
+	rest, ok := strings.CutPrefix(got, model)
+	return ok && (rest == "" || strings.HasPrefix(rest, "-20"))
 }
 
 // RequestPayloadView returns the nested response object of a response.create

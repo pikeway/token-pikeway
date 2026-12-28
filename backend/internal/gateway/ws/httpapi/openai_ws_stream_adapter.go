@@ -348,6 +348,12 @@ func (p *wsStreamAdapter) Debug(message string) { transport.LogOpenAIWSModeDebug
 // context alone, and inactive leases return the connection-closed sentinel.
 // The caller retains lease cleanup ownership.
 func (l *wsIngressLease) WriteRequest(ctx context.Context, body []byte, timeout time.Duration) error {
+	if l.codex {
+		var err error
+		if body, err = openai.CodexWSListInput(body); err != nil {
+			return err
+		}
+	}
 	return l.lease.WriteJSONWithContextTimeout(ctx, json.RawMessage(body), timeout)
 }
 

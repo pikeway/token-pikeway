@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 // TestDeriveStableUUIDv4_Deterministic derives a UUID-shaped identity twice
@@ -35,4 +36,26 @@ func TestDeriveStableUUIDv4_ValidFormat(t *testing.T) {
 	require.NoError(t, err, "应返回合法 UUID 格式")
 	assert.Equal(t, uuid.Version(4), parsed.Version(), "应为 UUIDv4")
 	assert.Equal(t, uuid.RFC4122, parsed.Variant(), "应为 RFC4122 变体")
+}
+
+// TestForkSharesParentPromptCacheKey sends a Codex fork: its body names the
+// fork, while its session header and cache key still name the parent.
+func TestForkSharesParentPromptCacheKey(t *testing.T) {
+	const parentBody = `{"prompt_cache_key":"parent","client_metadata":{"session_id":"parent"}}`
+	const forkBody = `{"prompt_cache_key":"parent","client_metadata":{"session_id":"fork"}}`
+	parent, _, err := ApplyCodexProviderIdentityClientMetadataRaw([]byte(parentBody), "ns", 1, "parent")
+	require.NoError(t, err)
+	fork, _, err := ApplyCodexProviderIdentityClientMetadataRaw([]byte(forkBody), "ns", 1, "parent")
+	require.NoError(t, err)
+	key := gjson.GetBytes(parent, "prompt_cache_key").String()
+	require.NotEqual(t, "parent", key)
+	require.Equal(t, key, gjson.GetBytes(fork, "prompt_cache_key").String())
+	require.NotEqual(t, gjson.GetBytes(parent, "client_metadata.session_id").String(), gjson.GetBytes(fork, "client_metadata.session_id").String())
+
+	decoded := map[string]any{"prompt_cache_key": "parent", "client_metadata": map[string]any{"session_id": "fork"}}
+	require.True(t, ApplyCodexProviderIdentityClientMetadataMap(decoded, "ns", 1, "parent"))
+	require.Equal(t, key, decoded["prompt_cache_key"])
+	own := map[string]any{"prompt_cache_key": "custom", "client_metadata": map[string]any{"session_id": "fork"}}
+	require.True(t, ApplyCodexProviderIdentityClientMetadataMap(own, "ns", 1, "parent"))
+	require.Equal(t, ScopeCodexProviderIdentityValue("ns", 1, "prompt-cache", "custom"), own["prompt_cache_key"])
 }

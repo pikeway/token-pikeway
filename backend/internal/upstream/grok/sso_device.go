@@ -1,6 +1,7 @@
 package grok
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/html"
 
 	wiregrok "github.com/TokenFlux/TokenRouter/internal/protocol/grok"
 )
@@ -169,7 +172,7 @@ func ConvertSSOToBuild(ctx context.Context, ssoToken string, opts *SSODeviceOpti
 // retains its user code through approval and its distinct device code through
 // token polling, preventing these grant identifiers from being interchanged.
 func (f *ssoDeviceFlow) convert(ctx context.Context) (*wiregrok.TokenResponse, error) {
-	status, finalURL, _, err := f.do(ctx, http.MethodGet, SSOAccountsURL, nil)
+	status, finalURL, _, err := f.do(ctx, http.MethodGet, SSOAccountsURL, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +186,7 @@ func (f *ssoDeviceFlow) convert(ctx context.Context) (*wiregrok.TokenResponse, e
 	status, _, body, err := f.do(ctx, http.MethodPost, SSODeviceURL, url.Values{
 		"client_id": {DefaultClientID},
 		"scope":     {SSOBuildScope},
-	})
+	}, "")
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +223,7 @@ func (f *ssoDeviceFlow) convert(ctx context.Context) (*wiregrok.TokenResponse, e
 		device.ExpiresIn = 1800
 	}
 
-	status, _, _, err = f.do(ctx, http.MethodGet, device.VerificationURIComplete, nil)
+	status, _, _, err = f.do(ctx, http.MethodGet, device.VerificationURIComplete, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +231,7 @@ func (f *ssoDeviceFlow) convert(ctx context.Context) (*wiregrok.TokenResponse, e
 		return nil, fmt.Errorf("open xAI device verification page: %w", SSOHTTPError{Status: status})
 	}
 
-	status, finalURL, _, err = f.do(ctx, http.MethodPost, SSOVerifyURL, url.Values{"user_code": {device.UserCode}})
+	status, finalURL, body, err = f.do(ctx, http.MethodPost, SSOVerifyURL, url.Values{"user_code": {device.UserCode}}, "")
 	if err != nil {
 		return nil, err
 	}
@@ -239,12 +242,18 @@ func (f *ssoDeviceFlow) convert(ctx context.Context) (*wiregrok.TokenResponse, e
 		return nil, errors.New("xAI device verification did not reach consent page")
 	}
 
-	status, finalURL, _, err = f.do(ctx, http.MethodPost, SSOApproveURL, url.Values{
+	approval := url.Values{
 		"user_code":      {device.UserCode},
 		"action":         {"allow"},
 		"principal_type": {"User"},
 		"principal_id":   {""},
-	})
+	}
+	if token := ssoConsentToken(body); token != "" {
+		approval.Set("consent_token", token)
+	}
+	// do returns only parsed, trusted URLs.
+	consent, _ := url.Parse(finalURL)
+	status, finalURL, _, err = f.do(ctx, http.MethodPost, SSOApproveURL, approval, consent.Scheme+"://"+consent.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -256,6 +265,29 @@ func (f *ssoDeviceFlow) convert(ctx context.Context) (*wiregrok.TokenResponse, e
 	}
 
 	return f.pollToken(ctx, device.DeviceCode, time.Duration(device.Interval)*time.Second, time.Duration(device.ExpiresIn)*time.Second)
+}
+
+// ssoConsentToken returns the hidden form token to which xAI binds the device
+// approval, or "" for pages without one.
+func ssoConsentToken(page []byte) string {
+	tokenizer := html.NewTokenizer(bytes.NewReader(page))
+	for {
+		kind := tokenizer.Next()
+		if kind == html.ErrorToken {
+			return ""
+		}
+		if kind != html.StartTagToken && kind != html.SelfClosingTagToken {
+			continue
+		}
+		token := tokenizer.Token()
+		attrs := make(map[string]string, len(token.Attr))
+		for _, attr := range token.Attr {
+			attrs[attr.Key] = attr.Val
+		}
+		if token.Data == "input" && attrs["name"] == "consent_token" && strings.EqualFold(attrs["type"], "hidden") {
+			return attrs["value"]
+		}
+	}
 }
 
 // pollToken waits before exchanging the device code until tokens arrive or
@@ -289,7 +321,7 @@ func (f *ssoDeviceFlow) pollToken(ctx context.Context, deviceCode string, interv
 			"client_id": {DefaultClientID},
 
 			"device_code": {deviceCode},
-		})
+		}, "")
 		if err != nil {
 			return nil, err
 		}
@@ -369,8 +401,9 @@ func (f *ssoDeviceFlow) pollToken(ctx context.Context, deviceCode string, interv
 // keep method and form. The flow therefore retains grant data only for
 // redirects whose method rule permits it. Missing locations, untrusted
 // targets, excessive redirects, oversized bodies, and read failures end the
-// exchange.
-func (f *ssoDeviceFlow) do(ctx context.Context, method, endpoint string, form url.Values) (int, string, []byte, error) {
+// exchange. A nonempty origin names the page whose form the first request
+// submits; xAI refuses the approval without it.
+func (f *ssoDeviceFlow) do(ctx context.Context, method, endpoint string, form url.Values, origin string) (int, string, []byte, error) {
 	if !safeXAIAuthURL(endpoint) {
 		return 0, "", nil, errors.New("xAI OAuth URL is not trusted")
 	}
@@ -391,6 +424,10 @@ func (f *ssoDeviceFlow) do(ctx context.Context, method, endpoint string, form ur
 		request.Header.Set("Accept", "application/json, text/html;q=0.9, */*;q=0.8")
 		request.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
 		request.Header.Set("User-Agent", f.userAgent)
+		if origin != "" {
+			request.Header.Set("Origin", origin)
+			origin = ""
+		}
 		if cookie := f.cookieHeader(request.URL); cookie != "" {
 			request.Header.Set("Cookie", cookie)
 		}

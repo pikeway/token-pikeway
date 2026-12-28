@@ -16,6 +16,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 
+	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
@@ -51,7 +52,7 @@ const (
 
 	// GrokMediaMaxEditSourceImages limits the combined parsed URL and upload
 	// sources before image-edit forwarding constructs its xAI JSON request.
-	GrokMediaMaxEditSourceImages = 3
+	GrokMediaMaxEditSourceImages = 5
 )
 
 // grokImagineAspectRatioValues supplies the labels and numeric ratios used for
@@ -540,7 +541,7 @@ func (m MediaCodec) NormalizeGrokMediaJSONImageRefs(body []byte) ([]byte, error)
 	// Count every parsed source before field rewriting, including reference_images
 	// entries that this helper leaves in their supplied representation.
 	if len(info.InputImageURLs) > GrokMediaMaxEditSourceImages {
-		return nil, fmt.Errorf("a maximum of %d source images is supported for image edits", GrokMediaMaxEditSourceImages)
+		return nil, apperror.BadRequest("INVALID_REQUEST", fmt.Sprintf("a maximum of %d source images is supported for image edits", GrokMediaMaxEditSourceImages))
 	}
 	out := body
 	var err error

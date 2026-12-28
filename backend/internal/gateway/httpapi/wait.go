@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -115,16 +116,24 @@ func (h *ConcurrencyHelper) TryAcquireUserSlot(ctx context.Context, userID int64
 	return result.ReleaseFunc, true, nil
 }
 
-// TryAcquireUserSlotForAPIKey obtains user capacity before adding
-// Key-statistics tracking. Failed or busy user admission returns directly.
-// Successful callers release the combined callback after work, which ends user
-// admission before the auxiliary Key count.
-func (h *ConcurrencyHelper) TryAcquireUserSlotForAPIKey(ctx context.Context, userID int64, maxConcurrency int, apiKeyID int64) (func(), bool, error) {
-	releaseFunc, acquired, err := h.TryAcquireUserSlot(ctx, userID, maxConcurrency)
-	if err != nil || !acquired {
-		return releaseFunc, acquired, err
+// AcquireUserSlotForAPIKeyWithWait obtains user capacity and Key-statistics
+// tracking for a connection that cannot carry SSE heartbeats, such as a
+// WebSocket turn. Like HTTP admission it joins the bounded user queue for up to
+// timeout. A full queue or an expired wait returns false without an error;
+// other failures, including cancellation of ctx, are returned.
+func (h *ConcurrencyHelper) AcquireUserSlotForAPIKeyWithWait(ctx context.Context, userID int64, maxConcurrency int, apiKeyID int64, timeout time.Duration) (func(), bool, error) {
+	lease, _, err := h.concurrencyService.AcquireUser(ctx, scheduler.UserAcquireOptions{
+		UserID: userID, APIKeyID: apiKeyID, Limit: maxConcurrency, Timeout: timeout, Mode: scheduler.ReleaseOnCompletion,
+	})
+	if err != nil {
+		var busy *scheduler.ConcurrencyError
+		var full *scheduler.WaitQueueFullError
+		if errors.As(err, &busy) || errors.As(err, &full) {
+			return nil, false, nil
+		}
+		return nil, false, err
 	}
-	return h.withAPIKeySlot(ctx, apiKeyID, releaseFunc), true, nil
+	return lease.Release, true, nil
 }
 
 // AcquireOpenAIWSIngressLease acquires a connection-wide lease independent of
@@ -175,27 +184,6 @@ func (h *ConcurrencyHelper) AcquireUserSlotWithWaitTimeout(c *gin.Context, userI
 	}
 	c.Request = c.Request.WithContext(scheduler.WithRequestLease(c.Request.Context(), lease))
 	return lease.Release, nil
-}
-
-// withAPIKeySlot adds auxiliary Key-statistics cleanup to an acquired user
-// release. Missing service or nonpositive Key IDs retain the original callback.
-// The combined callback invokes user cleanup first; repeated-call protection
-// depends on the callbacks it receives.
-func (h *ConcurrencyHelper) withAPIKeySlot(ctx context.Context, apiKeyID int64, releaseFunc func()) func() {
-	if h == nil || h.concurrencyService == nil || apiKeyID <= 0 {
-		return releaseFunc
-	}
-	apiKeyReleaseFunc := h.concurrencyService.TrackAPIKeySlot(ctx, apiKeyID)
-	// The Key count tracks admitted user work; finish user capacity cleanup before
-	// removing that auxiliary observation from concurrency statistics.
-	return func() {
-		if releaseFunc != nil {
-			releaseFunc()
-		}
-		if apiKeyReleaseFunc != nil {
-			apiKeyReleaseFunc()
-		}
-	}
 }
 
 // WaitForSlotWithPingTimeout delegates bounded slot waiting and optional

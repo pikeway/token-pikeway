@@ -314,3 +314,14 @@ func buildLargeOpenAIResponsesBody(targetBytes int) []byte {
 	_, _ = builder.WriteString(`],"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"query":{"type":"string"}}}}]}`)
 	return []byte(builder.String())
 }
+
+// TestReasoningModeKeptForAstra keeps reasoning.mode only for models that take it.
+func TestReasoningModeKeptForAstra(t *testing.T) {
+	for model, kept := range map[string]bool{"gpt-6.2-astra": true, "openai/GPT-6-Astra-high": true, "gpt-6.2": false, "gpt-5.4": false} {
+		body := []byte(`{"model":"` + model + `","reasoning":{"mode":"pro","effort":"low"}}`)
+		out, changed, err := NormalizeOpenAIResponsesReasoningMode(body)
+		require.NoError(t, err)
+		require.Equal(t, !kept, changed, model)
+		require.Equal(t, kept, gjson.GetBytes(out, "reasoning.mode").Exists(), model)
+	}
+}

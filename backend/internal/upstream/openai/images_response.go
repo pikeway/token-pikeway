@@ -683,6 +683,7 @@ func ReadImagesOAuthStreaming(
 	// from causing a false upstream-idle decision in the consumer.
 	go func() {
 		defer close(events)
+		defer recoverSSEReader(func(err error) { _ = sendEvent(readEvent{err: err}) })
 		reader := bufio.NewReader(resp.Body)
 		for {
 			line, err := readImageLine(reader, budget.ResponseLimitBytes)

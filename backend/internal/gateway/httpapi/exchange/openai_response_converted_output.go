@@ -280,6 +280,15 @@ func (p *OpenAIResponseOutput) ConvertedOptions(
 		Truncate: logredact.TruncateUTF8,
 	}
 
+	if provider != nil && provider.Record.Platform == capability.PlatformOpenAI {
+		opts.IdleFailure = func() error {
+			failure := p.NewStreamPolicyFailure(c, provider, false, requestID, nil, nil, openai.StreamIdleBeforeOutputMessage)
+			// Share the first-output switch budget, so several silent providers
+			// cannot add up to many idle intervals.
+			failure.SafeToFailoverAfterWrite = true
+			return failure
+		}
+	}
 	if source == protocol.ProtocolAnthropicMessages {
 		opts.MissingTerminal = func(message string) error {
 			return p.NewStreamPolicyFailure(c, provider, false, requestID, nil, nil, message)

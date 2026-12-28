@@ -219,6 +219,18 @@ func ClaudeCodeSessionIDFromHeader(c *gin.Context) string {
 	return gatewaysession.SanitizeClientSessionID(c.GetHeader(ClaudeCodeSessionHeader))
 }
 
+// CodexClientSessionID returns the client's own Codex session header, before
+// any outbound rewrite.
+func CodexClientSessionID(c *gin.Context) string {
+	if c == nil || c.Request == nil {
+		return ""
+	}
+	if id := strings.TrimSpace(c.GetHeader("session-id")); id != "" {
+		return id
+	}
+	return strings.TrimSpace(c.GetHeader("session_id"))
+}
+
 // ExtractClientSessionID resolves a validated persistence ID from supported
 // headers. Nil context or request returns empty; invalid earlier values allow
 // later headers, and Grok adds its conversation header after the common list.

@@ -208,3 +208,12 @@ func TestRunHTTPNonStreamCompactRecoveryAndTerminalClassification(t *testing.T) 
 		})
 	}
 }
+
+// TestRejectsEncryptedContent recognizes refused replay ciphertext without
+// taking every signature error for one.
+func TestRejectsEncryptedContent(t *testing.T) {
+	require.True(t, rejectsEncryptedContent("invalid_encrypted_content", ""))
+	require.True(t, rejectsEncryptedContent("thinking_signature_invalid", "the encrypted content for item rs_1 could not be verified"))
+	require.False(t, rejectsEncryptedContent("thinking_signature_invalid", "invalid signature in thinking block"))
+	require.False(t, rejectsEncryptedContent("invalid_value", "encrypted content could not be verified"))
+}

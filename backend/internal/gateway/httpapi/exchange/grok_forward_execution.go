@@ -130,6 +130,13 @@ func (a *grokForwardAdapter) options() gatewayresponses.Options {
 	}}
 }
 
+// isGrokCompactRequest reports both compaction forms. xAI knows neither the
+// compact endpoint nor Codex's compaction_trigger item, so each becomes a
+// summary turn.
+func isGrokCompactRequest(c *gin.Context) bool {
+	return gatewayhttp.IsOpenAIResponsesCompactPath(c) || gatewayhttp.IsOpenAINativeCompactionV2(c)
+}
+
 // input captures provider identity and request flags for responses
 // preparation. It retains the supplied body storage and start time; compact
 // detection comes from the active HTTP request path.
@@ -141,7 +148,7 @@ func (a *grokForwardAdapter) input(body []byte, model string, stream bool, start
 		Platform:      a.provider.Record.Platform,
 		OAuth:         a.provider.View().IsGrokOAuth(),
 		HTTPPresent:   a.c != nil,
-		Compact:       gatewayhttp.IsOpenAIResponsesCompactPath(a.c),
+		Compact:       isGrokCompactRequest(a.c),
 		Body:          body,
 		OriginalModel: model,
 		Stream:        stream,

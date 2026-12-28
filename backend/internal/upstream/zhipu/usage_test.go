@@ -80,3 +80,16 @@ func TestParseZhipuTokenTiers_IgnoresNonTokenEntries(t *testing.T) {
 	data := gjson.Parse(`{"limits":[{"type":"OTHER_LIMIT","unit":3,"percentage":99}]}`)
 	require.Empty(t, ParseZhipuTokenTiers(data))
 }
+
+// TestParseZhipuTokenTiers_CreditUnits keeps credit windows apart by unit when
+// the week resets first, and skips entries without a readable percentage.
+func TestParseZhipuTokenTiers_CreditUnits(t *testing.T) {
+	t.Parallel()
+	tiers := ParseZhipuTokenTiers(gjson.Parse(`{"limits":[
+		{"type":"CREDIT_LIMIT","unit":3,"nextResetTime":1700000000000},
+		{"type":"CREDIT_LIMIT","unit":6,"percentage":90,"nextResetTime":1700000000000},
+		{"type":"CREDIT_LIMIT","unit":3,"percentage":14,"nextResetTime":1700000099999}]}`))
+	require.Len(t, tiers, 2)
+	require.InDelta(t, 14, tiers[0].UsedPercent, 0)
+	require.InDelta(t, 90, tiers[1].UsedPercent, 0)
+}

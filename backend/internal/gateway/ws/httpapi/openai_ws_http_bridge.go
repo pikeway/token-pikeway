@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
@@ -110,6 +111,7 @@ type wsHTTPBridgeTurnInput struct {
 	ImageSizeTier     string                                   // requested image size tier for billing
 	ImageInputSize    string                                   // input image dimensions for edit billing
 	GrokCacheIdentity string                                   // resolved Grok prompt-cache affinity key
+	NativeParent      string                                   // previous response the provider resolves itself
 	Turn              int                                      // 1-based WebSocket turn ordinal
 	WriteClient       func([]byte) error                       // synchronous client WebSocket frame writer
 	RouterMatch       []egress.TLSFingerprintRouterMatchResult // matched TLS router overrides
@@ -635,6 +637,11 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 	if err != nil {
 		return nil, fmt.Errorf("prepare http bridge body: %w", err)
 	}
+	if in.NativeParent != "" {
+		if body, err = sjson.SetBytes(body, "previous_response_id", in.NativeParent); err != nil {
+			return nil, fmt.Errorf("prepare http bridge body: %w", err)
+		}
+	}
 	grokIntentSourceBody := append([]byte(nil), body...)
 	_, grokExplicitToolsField := openAIWSHTTPBridgeRawField(grokIntentSourceBody, "tools")
 	grokExplicitToolIntent := provider.Record.Platform == capability.PlatformGrok && grok.HasGrokResponsesToolIntent(grokIntentSourceBody)
@@ -724,6 +731,12 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 		}
 		if changed {
 			body = liteBody
+		}
+	}
+	if provider.Record.Platform == capability.PlatformOpenAI && provider.View().IsOpenAIOAuthLike() {
+		// The frame becomes an HTTP request here, where only compact ids are valid.
+		if body, _, err = upstreamopenai.CompactAdditionalToolsIDsBody(body); err != nil {
+			return nil, err
 		}
 	}
 	effort := requeststate.ExtractRoutingReasoningEffortForContext(ctx, body, protocolcore.ProtocolResponsesWebSocket)

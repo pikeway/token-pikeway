@@ -176,32 +176,36 @@ func TestAcquireUserSlotWithWait_TracksAPIKeySlot(t *testing.T) {
 	require.Equal(t, 1, cache.APIKeyReleaseCalls)
 }
 
-// TestTryAcquireUserSlotForAPIKey_TracksAPIKeySlot passes a Key ID during
-// immediate user acquisition. It protects paired user and Key-statistics
-// ownership and cleanup through the returned callback.
-func TestTryAcquireUserSlotForAPIKey_TracksAPIKeySlot(t *testing.T) {
-	cache := &httptestkit.ConcurrencySequence{
-		UserSeq: []bool{true},
+// TestAcquireUserSlotForAPIKeyWithWait covers WebSocket turn admission. A user
+// at the limit waits for a freed slot, and reports busy instead of an error only
+// when the queue is full or the wait expires.
+func TestAcquireUserSlotForAPIKeyWithWait(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cache    *httptestkit.ConcurrencySequence
+		acquired bool
+	}{
+		{"immediate", &httptestkit.ConcurrencySequence{UserSeq: []bool{true}}, true},
+		{"after wait", &httptestkit.ConcurrencySequence{UserSeq: []bool{false, true}, WaitAllowed: true}, true},
+		{"queue full", &httptestkit.ConcurrencySequence{UserSeq: []bool{false}}, false},
+		{"wait expired", &httptestkit.ConcurrencySequence{UserSeq: []bool{false, false, false, false, false, false, false, false}, WaitAllowed: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := scheduler.NewConcurrencyService(tc.cache, scheduler.Diagnostics{Logf: logging.LegacyPrintf, Event: logging.Event})
+			helper := NewConcurrencyHelper(service, SSEPingFormatNone, 5*time.Millisecond)
+			release, acquired, err := helper.AcquireUserSlotForAPIKeyWithWait(context.Background(), 202, 3, 77, 300*time.Millisecond)
+			require.NoError(t, err)
+			require.Equal(t, tc.acquired, acquired)
+			require.Equal(t, tc.cache.WaitIncrementCalls > 0 && tc.cache.WaitAllowed, tc.cache.WaitDecrementCalls == 1)
+			if !acquired {
+				return
+			}
+			require.Equal(t, []int64{77}, tc.cache.APIKeyTrackIDs)
+			release()
+			require.Equal(t, 1, tc.cache.UserReleaseCalls)
+			require.Equal(t, 1, tc.cache.APIKeyReleaseCalls)
+		})
 	}
-	concurrency := scheduler.NewConcurrencyService(cache, scheduler.Diagnostics{
-		Logf: logging.LegacyPrintf,
-
-		Event: logging.Event,
-	},
-	)
-	helper := NewConcurrencyHelper(concurrency, SSEPingFormatNone, 5*time.Millisecond)
-
-	release, acquired, err := helper.TryAcquireUserSlotForAPIKey(context.Background(), 202, 3, 77)
-	require.NoError(t, err)
-	require.True(t, acquired)
-	require.NotNil(t, release)
-	require.Equal(t, 1, cache.APIKeyTrackCalls)
-	require.Equal(t, []int64{77}, cache.APIKeyTrackIDs)
-
-	release()
-
-	require.Equal(t, 1, cache.UserReleaseCalls)
-	require.Equal(t, 1, cache.APIKeyReleaseCalls)
 }
 
 // TestAcquireUserSlotWithWait_WaitSuccessDecrementsBeforeReturn grants capacity

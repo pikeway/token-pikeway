@@ -76,11 +76,23 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		return err
 	}
 	state.SessionHash = p.GenerateHash(firstPayload.ClientRaw)
+	// Agents of one session share its hash. Turn state and connection affinity
+	// follow the declared thread instead, when the client names one.
+	state.ExecutionHash = p.ExecutionHash(firstPayload.ClientRaw)
+	if state.ExecutionHash == "" {
+		state.ExecutionHash = state.SessionHash
+	}
+	windowID := codexWindowID(firstMessage)
+	if windowID == "" {
+		windowID = state.WindowID
+	}
+	bridge := p.ShouldBridge(firstPayload)
 	// Load cached turn metadata only when no current value was supplied, letting
 	// an existing handshake value remain the session's selected continuation
-	// header.
-	if state.TurnState == "" && stateStore != nil && state.SessionHash != "" {
-		if value, ok := stateStore.GetSessionTurnState(groupID, state.SessionHash); ok {
+	// header. A bridge owns its upstream state for one connection, so it neither
+	// reads nor publishes the state of a native socket.
+	if !bridge && state.TurnState == "" && stateStore != nil && state.ExecutionHash != "" {
+		if value, ok := stateStore.GetSessionTurnState(groupID, state.ExecutionHash); ok {
 			state.TurnState = value
 		}
 	}
@@ -88,18 +100,18 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 	// store-disabled session affinity when no continuation is supplied, so
 	// unrelated caller preference does not select this lease.
 	state.PreferredConnID = ""
-	if stateStore != nil && firstPayload.PreviousResponseID != "" {
+	if !bridge && stateStore != nil && firstPayload.PreviousResponseID != "" {
 		if value, ok := stateStore.GetResponseConn(firstPayload.PreviousResponseID); ok {
 			state.PreferredConnID = value
 		}
 	}
 	state.StoreDisabled = p.StoreDisabled(firstPayload.PayloadRaw)
-	if stateStore != nil && state.StoreDisabled && firstPayload.PreviousResponseID == "" && state.SessionHash != "" {
-		if value, ok := stateStore.GetSessionConn(groupID, state.SessionHash); ok {
+	if !bridge && stateStore != nil && state.StoreDisabled && firstPayload.PreviousResponseID == "" && state.ExecutionHash != "" {
+		if value, ok := stateStore.GetSessionConn(groupID, state.ExecutionHash); ok {
 			state.PreferredConnID = value
 		}
 	}
-	if p.ShouldBridge(firstPayload) {
+	if bridge {
 		p.Log(fmt.Sprintf(
 			"ingress_ws_http_bridge_start provider_id=%d provider_type=%s payload_bytes=%d threshold_bytes=%d has_session_hash=%v store_disabled=%v",
 			o.ProviderID,
@@ -113,10 +125,8 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		// Keep the first payload as the Grok session seed while later turns select
 		// their routing model, so cache identity can separate model-specific history.
 		grokCacheSeedPayload := firstPayload.PayloadRaw
-		var bridgeReplayInput []json.RawMessage
-		bridgeReplayInputExists := false
-		var bridgeProviderFailoverInput []json.RawMessage
-		bridgeProviderFailoverInputExists := false
+		history := bridgeHistory{codec: codec, platform: o.Platform}
+		defer history.reset()
 		for turn := 1; ; turn++ {
 			refresh()
 			turnStartedAt := time.Now()
@@ -150,48 +160,42 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 					currentBridgePayload.PayloadRaw = strippedPayload
 					currentBridgePayload.PayloadBytes = len(strippedPayload)
 				}
-				if bridgeReplayInputExists {
-					bridgeReplayInput, _ = codec.StripItems(bridgeReplayInput, invalidDigests)
-				}
-				if bridgeProviderFailoverInputExists {
-					bridgeProviderFailoverInput, _ = codec.StripItems(bridgeProviderFailoverInput, invalidDigests)
-				}
+				history.strip(invalidDigests)
 			}
 			bridgePayloadRaw := currentBridgePayload.PayloadRaw
 
 			toolOutputCoverage := wire.AnalyzeToolCallOutputContextCoverageBytes(currentBridgePayload.PayloadRaw)
-			needsBridgeReplay := currentBridgePayload.PreviousResponseID != "" ||
+			parent := currentBridgePayload.PreviousResponseID
+			currentBridgePayload.NativeParent = ""
+			needsBridgeReplay := parent != "" ||
 				(toolOutputCoverage.HasFunctionCallOutput && !toolOutputCoverage.ContextCoversAllCallIDs)
-			// Build ordinary and replacement-provider histories from the same parsed
-			// current items. Their arrays or item bytes can be shared, so later history
-			// extension uses Combine rather than in-place append.
-			bridgeCurrentItems, bridgeCurrentItemsExist, extractErr := codec.Extract(
-				currentBridgePayload.PayloadRaw,
-			)
-			if extractErr != nil {
-				return fmt.Errorf("build websocket http bridge replay input: %w", extractErr)
+			if unresolved := parent != history.parent; parent != "" && (unresolved || history.lost) {
+				// Only this connection's replay, or the API-key provider that stored
+				// the response, can resolve the parent. Without either, HTTP would
+				// silently run the turn without its earlier conversation.
+				if s.providerStores(ctx, currentBridgePayload.PayloadRaw, parent) {
+					currentBridgePayload.NativeParent = parent
+					needsBridgeReplay = false
+				} else if unresolved && o.Platform != "grok" {
+					return NewClientCloseError(1008, "previous_response_id cannot be resolved on this connection; resend full input without previous_response_id", nil)
+				}
 			}
-			turnReplayInput, turnReplayInputExists := codec.BuildFromItems(
-				bridgeReplayInput,
-				bridgeReplayInputExists,
-				bridgeCurrentItems,
-				bridgeCurrentItemsExist,
-				needsBridgeReplay,
-			)
-			turnProviderFailoverInput, turnProviderFailoverInputExists := codec.BuildFromItems(
-				bridgeProviderFailoverInput,
-				bridgeProviderFailoverInputExists,
-				bridgeCurrentItems,
-				bridgeCurrentItemsExist,
-				needsBridgeReplay,
-			)
+			turnInput, historyErr := history.begin(currentBridgePayload.PayloadRaw, needsBridgeReplay)
+			if historyErr != nil {
+				return fmt.Errorf("build websocket http bridge replay input: %w", historyErr)
+			}
+			if currentBridgePayload.NativeParent != "" {
+				// This connection never saw the parent's conversation, so it can
+				// neither replay it later nor move the turn to another provider.
+				turnInput = bridgeTurn{}
+			}
 			// A continuation or uncovered tool output needs the retained full input on
 			// the HTTP path; install that sequence only when replay input presence is
 			// known.
-			if needsBridgeReplay && turnReplayInputExists {
+			if needsBridgeReplay && turnInput.replay.exists {
 				updatedPayload, setInputErr := codec.SetInput(
 					currentBridgePayload.PayloadRaw,
-					turnReplayInput,
+					turnInput.replay.items,
 					true,
 				)
 				if setInputErr != nil {
@@ -203,7 +207,7 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 					"ingress_ws_http_bridge_replay_input provider_id=%d turn=%d input_items=%d previous_response_id_present=%v has_tool_output=%v",
 					o.ProviderID,
 					turn,
-					len(turnReplayInput),
+					len(turnInput.replay.items),
 					currentBridgePayload.PreviousResponseID != "",
 					codec.HasOutput(currentBridgePayload.PayloadRaw),
 				))
@@ -245,8 +249,8 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 				if turn > 1 && p.IsFailover(bridgeErr) {
 					retryPayload, retrySafe, retryPayloadErr := codec.RetryPayload(
 						currentBridgePayload.ClientRaw,
-						turnProviderFailoverInput,
-						turnProviderFailoverInputExists,
+						turnInput.failover.items,
+						turnInput.failover.exists,
 						currentBridgePayload.OriginalModel,
 					)
 					if retryPayloadErr != nil {
@@ -266,33 +270,15 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 			if result == nil {
 				return errors.New("websocket http bridge turn result is nil")
 			}
-			// Both histories can share bridgeCurrentItems' array. Extend them through
-			// Combine so appending one output sequence cannot overwrite the other
-			// history's stored item references.
-			bridgeReplayInput = turnReplayInput
-			bridgeReplayInputExists = turnReplayInputExists
-			if replayInput, replayExists := result.WSReplayInput(); replayExists {
-				bridgeReplayInput = codec.Combine(bridgeReplayInput, replayInput)
-				bridgeReplayInputExists = true
+			history.finish(turnInput, result)
+			if currentBridgePayload.NativeParent != "" {
+				history.parent = ""
 			}
-			bridgeProviderFailoverInput = turnProviderFailoverInput
-			bridgeProviderFailoverInputExists = turnProviderFailoverInputExists
-			if failoverReplay := result.WSProviderFailoverReplayInput(); len(failoverReplay) > 0 {
-				bridgeProviderFailoverInput = codec.Combine(
-					bridgeProviderFailoverInput,
-					failoverReplay,
-				)
-				bridgeProviderFailoverInputExists = true
-			}
-			// Publish successful bridge continuation metadata after its completion
-			// callback, then write session, response-provider, and owner records
-			// independently; local generate=false warmups omit upstream provider
+			// Keep the upstream turn state on this connection, then write
+			// response-provider and owner records independently; local generate=false warmups omit upstream provider
 			// affinity because no server-stored response exists.
 			if bridgeTurnState := strings.TrimSpace(responseHeaderValue(result.ResponseHeaders, wire.CodexTurnStateHeader)); bridgeTurnState != "" {
 				state.TurnState = bridgeTurnState
-				if stateStore != nil && state.SessionHash != "" {
-					stateStore.BindSessionTurnState(groupID, state.SessionHash, bridgeTurnState, o.SessionStickyTTL)
-				}
 			}
 			responseID := strings.TrimSpace(result.RequestID)
 			if responseID != "" {
@@ -319,7 +305,15 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 				}
 				return fmt.Errorf("read client websocket request: %w", readErr)
 			}
-			nextPayload, parseErr := s.parseContinuation(nextClientMessage, turn+1, responseID, true)
+			chainParent := responseID
+			if nextFrame, nextWindow, changed := s.contextWindow(nextClientMessage, windowID); changed {
+				p.Log(fmt.Sprintf("ingress_ws_http_bridge_context_window_changed provider_id=%d turn=%d action=reset_replay", o.ProviderID, turn+1))
+				nextClientMessage, windowID, chainParent = nextFrame, nextWindow, ""
+				history.reset()
+			} else {
+				windowID = nextWindow
+			}
+			nextPayload, parseErr := s.parseContinuation(nextClientMessage, turn+1, chainParent, true)
 			if parseErr != nil {
 				return parseErr
 			}
@@ -428,6 +422,10 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 	var lastTurnStrictState PreviousTurn
 	lastTurnReplayInput := []json.RawMessage(nil)
 	lastTurnReplayInputExists := false
+	// A replay is complete when it holds the whole conversation. Only then can a
+	// turn drop previous_response_id without losing context.
+	lastTurnReplayComplete := false
+	currentTurnReplayComplete := false
 	currentTurnReplayInput := []json.RawMessage(nil)
 	currentTurnReplayInputExists := false
 	skipBeforeTurn := false
@@ -456,7 +454,7 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		if !IsPreviousResponseNotFound(relayErr) {
 			return false
 		}
-		if turnPrevRecoveryTried || !o.PreviousRecovery {
+		if turnPrevRecoveryTried || !o.PreviousRecovery || !currentTurnReplayComplete {
 			return false
 		}
 		// Keep continuation whenever current or replay input contains a tool output;
@@ -654,6 +652,8 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 			currentTurnReplayInput = nextReplayInput
 			currentTurnReplayInputExists = nextReplayInputExists
 		}
+		currentTurnReplayComplete = replayInputErr == nil && (currentPreviousResponseID == "" ||
+			(lastTurnReplayComplete && currentPreviousResponseID == expectedPrev))
 		replayHasFunctionCallOutput := currentTurnReplayInputExists &&
 			codec.ItemsHaveOutput(currentTurnReplayInput)
 		hasFunctionCallOutput = hasFunctionCallOutput || replayHasFunctionCallOutput
@@ -691,6 +691,14 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 					p.TruncateLog(currentPreviousResponseID, 64),
 					p.TruncateLog(expectedPrev, 64),
 					hasFunctionCallOutput,
+				))
+			} else if !shouldKeepPreviousResponseID && !currentTurnReplayComplete {
+				p.Log(fmt.Sprintf(
+					"ingress_ws_prev_response_strict_eval provider_id=%d turn=%d conn_id=%s action=keep_previous_response_id reason=%s drop_reason=incomplete_replay_history",
+					o.ProviderID,
+					turn,
+					p.TruncateLog(sessionConnID, 64),
+					p.NormalizeLog(strictReason),
 				))
 			} else if !shouldKeepPreviousResponseID {
 				// Publish a full unanchored request only after both anchor removal and
@@ -799,7 +807,7 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 					hasReplayToolContext := hasFCOutput &&
 						currentTurnReplayInputExists &&
 						codec.ItemsCoverOutput(currentTurnReplayInput)
-					if !turnPrevRecoveryTried && currentPreviousResponseID != "" && (!hasFCOutput || hasReplayToolContext) {
+					if !turnPrevRecoveryTried && currentPreviousResponseID != "" && currentTurnReplayComplete && (!hasFCOutput || hasReplayToolContext) {
 						updatedPayload, removed, dropErr := codec.DropPrevious(currentPayload)
 						if dropErr != nil || !removed {
 							reason := "not_removed"
@@ -886,6 +894,29 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 				}
 			}
 		}
+		if sessionLease.InitializedWithoutWebSearch() && wire.DeclaresWebSearch(currentPayload) {
+			// The Codex endpoint fixes hosted search support with the first request
+			// of a socket, so a turn that adds search moves to a new one.
+			fullPayload, safe, retryErr := codec.RetryPayload(currentPayload, currentTurnReplayInput, currentTurnReplayInputExists, "")
+			if retryErr != nil {
+				return fmt.Errorf("rebuild websocket input for web search activation: %w", retryErr)
+			}
+			if !safe || !currentTurnReplayComplete {
+				return NewClientCloseError(1008, "web search activation requires complete input history; please reconnect with full input", nil)
+			}
+			p.Log(fmt.Sprintf("ingress_ws_web_search_activation provider_id=%d turn=%d action=reconnect", o.ProviderID, turn))
+			resetSessionLease(true)
+			acquiredLease, acquireErr := acquireTurnLease(turn, "", false, true)
+			if acquireErr != nil {
+				return fmt.Errorf("acquire upstream websocket for web search activation: %w", acquireErr)
+			}
+			sessionLease = acquiredLease
+			sessionConnID = strings.TrimSpace(sessionLease.ConnID())
+			pinSessionConn(sessionConnID)
+			currentPayload = fullPayload
+			currentPayloadBytes = len(fullPayload)
+			currentPreviousResponseID = ""
+		}
 		connID := sessionConnID
 		if currentPreviousResponseID != "" {
 			chainedFromLast := expectedPrev != "" && currentPreviousResponseID == expectedPrev
@@ -909,7 +940,7 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 			))
 		}
 
-		result, relayErr := p.Relay(turn, sessionLease, ClientPayload{PayloadRaw: currentPayload, PayloadBytes: currentPayloadBytes, OriginalModel: currentOriginalModel, RoutingModel: currentRoutingModel, ImageBillingModel: currentImageBillingModel, ImageSizeTier: currentImageSizeTier, ImageInputSize: currentImageInputSize, RequestedReasoningEffort: currentRequestedReasoningEffort})
+		result, relayErr := p.Relay(turn, sessionLease, ClientPayload{PayloadRaw: currentPayload, PayloadBytes: currentPayloadBytes, OriginalModel: currentOriginalModel, RoutingModel: currentRoutingModel, ImageBillingModel: currentImageBillingModel, ImageSizeTier: currentImageSizeTier, ImageInputSize: currentImageInputSize, RequestedReasoningEffort: currentRequestedReasoningEffort, PreviousRecoverable: !turnPrevRecoveryTried && currentTurnReplayComplete && !hasCurrentOrReplayFunctionCallOutput(currentPayload)})
 		if relayErr != nil {
 			// Try bounded local recovery before reporting final completion, preserving
 			// the same admission resources and logical turn while its transport is
@@ -964,10 +995,17 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		// Combine allocates a new slice array when adding collected output.
 		lastTurnReplayInput = currentTurnReplayInput
 		lastTurnReplayInputExists = currentTurnReplayInputExists
-		if replayInput, replayExists := result.WSReplayInput(); replayExists {
-			lastTurnReplayInput = codec.Combine(lastTurnReplayInput, replayInput)
+		replayOutput, replayOutputExists := result.WSReplayInput()
+		fullOutput := result.WSProviderFailoverReplayInput()
+		if sessionLease.InitializedWithoutWebSearch() {
+			// Moving to a socket with search needs the complete conversation.
+			replayOutput, replayOutputExists = fullOutput, len(fullOutput) > 0
+		}
+		if replayOutputExists {
+			lastTurnReplayInput = codec.Combine(lastTurnReplayInput, replayOutput)
 			lastTurnReplayInputExists = true
 		}
+		lastTurnReplayComplete = currentTurnReplayComplete && len(fullOutput) == len(replayOutput) && result.UpstreamTerminalEvent != "error"
 		nextStrictState, strictStateErr := codec.BuildStrict(currentPayload)
 		if strictStateErr != nil {
 			lastTurnStrictState = nil
@@ -1005,8 +1043,8 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 			}
 			p.BindOwner(persistCtx, responseID)
 		}
-		if stateStore != nil && state.StoreDisabled && state.SessionHash != "" {
-			stateStore.BindSessionConn(groupID, state.SessionHash, connID, o.SessionStickyTTL)
+		if stateStore != nil && state.StoreDisabled && state.ExecutionHash != "" {
+			stateStore.BindSessionConn(groupID, state.ExecutionHash, connID, o.SessionStickyTTL)
 		}
 		if connID != "" {
 			state.PreferredConnID = connID
@@ -1028,6 +1066,18 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 			return fmt.Errorf("read client websocket request: %w", readErr)
 		}
 
+		if nextFrame, nextWindow, changed := s.contextWindow(nextClientMessage, windowID); changed {
+			p.Log(fmt.Sprintf("ingress_ws_context_window_changed provider_id=%d turn=%d conn_id=%s action=break_previous_response_chain", o.ProviderID, turn+1, p.TruncateLog(connID, 64)))
+			nextClientMessage, windowID, responseID = nextFrame, nextWindow, ""
+			lastTurnResponseID = ""
+			lastTurnPayload = nil
+			lastTurnStrictState = nil
+			lastTurnReplayInput = nil
+			lastTurnReplayInputExists = false
+			lastTurnReplayComplete = false
+		} else {
+			windowID = nextWindow
+		}
 		nextPayload, parseErr := s.parseContinuation(nextClientMessage, turn+1, responseID, false)
 		if parseErr != nil {
 			return parseErr
@@ -1085,6 +1135,47 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		}
 		turn++
 	}
+}
+
+// codexWindowID returns the context window a Codex frame declares, or empty.
+func codexWindowID(body []byte) string {
+	if id := payloadString(body, "client_metadata.x-codex-window-id"); id != "" {
+		return id
+	}
+	return metadataWindowID(payloadString(body, "client_metadata.x-codex-turn-metadata"))
+}
+
+// metadataWindowID reads the window from Codex turn metadata.
+func metadataWindowID(metadata string) string {
+	return strings.TrimSpace(gjson.Get(metadata, "window_id").String())
+}
+
+// contextWindow breaks the response chain when Codex starts a new context
+// window. A new window is a new conversation root, but its first WebSocket frame
+// can still carry the previous window's response ID.
+func (s *IngressSession) contextWindow(body []byte, last string) ([]byte, string, bool) {
+	window := codexWindowID(body)
+	if window == "" {
+		return body, last, false
+	}
+	if last == "" || window == last {
+		return body, window, false
+	}
+	// A frame that cannot be edited is malformed; the parser rejects it.
+	if updated, removed, err := s.Codec.DropPrevious(body); err == nil && removed {
+		body = updated
+	}
+	return body, window, true
+}
+
+// providerStores reports that parent was created by this API-key provider and
+// kept there, so the provider itself can continue it over HTTP.
+func (s *IngressSession) providerStores(ctx context.Context, payload []byte, parent string) bool {
+	if s.Store == nil || s.Options.Platform != "openai" || s.Options.ProviderType != "apikey" || s.Port.StoreDisabled(payload) {
+		return false
+	}
+	id, err := s.Store.GetResponseProvider(ctx, s.Options.GroupID, parent)
+	return err == nil && id == s.Options.ProviderID
 }
 
 // detachedIngressBindContext preserves context values while detaching session

@@ -10,6 +10,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewayexchange "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi/exchange"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	gatewayws "github.com/TokenFlux/TokenRouter/internal/gateway/ws"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
@@ -55,7 +56,9 @@ type openAIWSSessionPreemptRegistry struct {
 // connection ownership and returns its context and cleanup. Nil context uses
 // Background, an already armed context returns no-op cleanup, and dedicated
 // per-session mode returns unarmed. Eligible connections derive scope from the
-// request group, authenticated Key and explicit or body-derived session hash.
+// request group, authenticated Key and the thread or session the client
+// declares; without a declared identity nothing is registered. HTTP-bridged
+// targets are not registered either.
 //
 // The marker is published after registration and any reported prior-owner
 // affinity is cleared. Nested provider attempts therefore reuse the same
@@ -79,16 +82,21 @@ func (s *OpenAIWebSocketExecutor) BeginOpenAIWSIngressSessionPreemption(
 		provider != nil && provider.View().ResponsesWSConnectionMode() == providercore.ResponsesWSPerSession {
 		return ctx, func() {}, false
 	}
+	// A bridged connection owns its upstream requests and replay. Another
+	// connection of the same thread is independent of it.
+	if target, err := gatewayprovider.ProviderForProtocolAttempt(ctx, provider); err == nil && target.Route.Execution().ResponsesOverHTTP() {
+		return ctx, func() {}, false
+	}
 
-	preemptSessionHash := ""
+	var scope wsExecutionScope
 	preemptGroupID := gatewayexchange.OpenAIResponseGroupID(c)
 	if provider != nil && provider.Record.Platform == capability.PlatformOpenAI && provider.Record.Type == capability.ProviderTypeOAuth {
-		preemptSessionHash = gatewayhttp.GenerateOpenAISessionHash(c, firstClientMessage)
+		scope = resolveWSExecutionScope(c, firstClientMessage, gatewayhttp.APIKeyIDFromContext(c))
 	}
 	preemptCtx, cleanup, armed, preemptedPrevious := s.beginOpenAIWSSessionPreemptContext(
 		ctx,
 		provider,
-		preemptGroupID, gatewayhttp.APIKeyIDFromContext(c), preemptSessionHash,
+		preemptGroupID, gatewayhttp.APIKeyIDFromContext(c), scope.hash,
 		false,
 	)
 	if !armed {
@@ -97,9 +105,12 @@ func (s *OpenAIWebSocketExecutor) BeginOpenAIWSIngressSessionPreemption(
 	// A replacement starts a fresh continuation association; clear old turn-state
 	// and connection hints before marking the new context as entry-owned.
 	if preemptedPrevious {
+		transport.LogOpenAIWSModeInfo("ingress_ws_session_preempted provider_id=%d group_id=%d scope=%s thread_id=%s lane=%s",
+			provider.Record.ID, preemptGroupID, transport.TruncateOpenAIWSLogValue(scope.hash, 12),
+			transport.TruncateOpenAIWSLogValue(scope.thread, transport.OpenAIWSIDValueMaxLen), transport.TruncateOpenAIWSLogValue(scope.lane, transport.OpenAIWSIDValueMaxLen))
 		if stateStore := s.State; stateStore != nil {
-			stateStore.DeleteSessionTurnState(preemptGroupID, preemptSessionHash)
-			stateStore.DeleteSessionConn(preemptGroupID, preemptSessionHash)
+			stateStore.DeleteSessionTurnState(preemptGroupID, scope.hash)
+			stateStore.DeleteSessionConn(preemptGroupID, scope.hash)
 		}
 	}
 	return context.WithValue(preemptCtx, openAIWSSessionPreemptContextKey{}, true), cleanup, true

@@ -216,7 +216,7 @@ func (p *wsPassthroughAdapter) Compatibility(body []byte, lite bool) ([]byte, bo
 // separately so a replacement provider can derive its own namespace during
 // replay.
 func (p *wsPassthroughAdapter) ScopeIdentity(body []byte) ([]byte, bool, error) {
-	return openai.ApplyCodexProviderIdentityClientMetadataRaw(body, provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(p.request, p.provider.View())), gatewayhttp.APIKeyIDFromContext(p.request))
+	return openai.ApplyCodexProviderIdentityClientMetadataRaw(body, provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(p.request, p.provider.View())), gatewayhttp.APIKeyIDFromContext(p.request), gatewayhttp.CodexClientSessionID(p.request))
 }
 
 // FastPolicy applies selected-provider service-tier rules and returns a

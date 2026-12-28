@@ -425,6 +425,40 @@ func (w *sseKeepaliveWriter) loop() {
 	}
 }
 
+// ForwardSSEKeepalive delivers one upstream keepalive event to a Responses
+// client as a heartbeat. Codex restarts its stream idle timer on parsed events
+// only, so comment heartbeats cannot keep a long silent reasoning phase open.
+// The bytes are recorded as heartbeat bytes and leave the retry window open; an
+// event that would interrupt another frame is dropped.
+func ForwardSSEKeepalive(c *gin.Context, data []byte) {
+	if c == nil {
+		return
+	}
+	value, _ := c.Get(sseKeepaliveWriterKey)
+	w, ok := value.(*sseKeepaliveWriter)
+	if !ok || w == nil {
+		return
+	}
+	w.emissionMu.Lock()
+	defer w.emissionMu.Unlock()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.refreshLocked()
+	if w.disabled || w.terminal || !w.atBoundary || w.protocol != protocol.ProtocolOpenAIResponses {
+		return
+	}
+	if w.ResponseWriter.Written() {
+		if !w.committedSSELocked() {
+			return
+		}
+	} else {
+		w.ResponseWriter.Header().Set("Content-Type", "text/event-stream")
+		w.ResponseWriter.WriteHeader(http.StatusOK)
+	}
+	w.sendHeartbeatLocked("event: keepalive\ndata: "+string(data)+"\n\n", time.Now())
+	w.ensureLoopLocked()
+}
+
 // committedSSELocked reports a successful committed SSE response with mu held.
 func (w *sseKeepaliveWriter) committedSSELocked() bool {
 	status := w.ResponseWriter.Status()
@@ -485,7 +519,12 @@ func (w *sseKeepaliveWriter) beatLocked(now time.Time) {
 		header.Set("X-Accel-Buffering", "no")
 		w.ResponseWriter.WriteHeader(http.StatusOK)
 	}
-	frame := w.frameLocked()
+	w.sendHeartbeatLocked(w.frameLocked(), now)
+}
+
+// sendHeartbeatLocked writes one complete heartbeat frame and records its bytes
+// apart from protocol output.
+func (w *sseKeepaliveWriter) sendHeartbeatLocked(frame string, now time.Time) {
 	n, err := io.WriteString(w.ResponseWriter, frame)
 	w.bytes.Add(int64(n))
 	if err != nil || n != len(frame) {

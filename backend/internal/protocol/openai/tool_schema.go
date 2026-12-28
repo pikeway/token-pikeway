@@ -42,6 +42,7 @@ const (
 	openAIResponsesToolSchema                                                    // inspect one parameter schema object
 	openAIResponsesToolSchemaArray                                               // inspect an array of schemas
 	openAIResponsesToolSchemaMap                                                 // inspect named child schema values
+	openAIResponsesToolSchemaPatternMap                                          // inspect schemas named by a property regex
 	openAIResponsesToolSchemaOrArray                                             // inspect one schema or a schema array
 
 	// Body, traversal-depth, and edit limits stop the entire compatibility pass
@@ -78,17 +79,17 @@ type ToolSchemaSanitizeOptions struct {
 	// RepairParameterTypes enables explicit-null root replacement and bounded
 	// object-only union root type insertion.
 	RepairParameterTypes bool // repair parameter root type fields
-	// RemoveLookaroundPatterns deletes schema pattern members containing regex
-	// lookaround assertions.
-	RemoveLookaroundPatterns bool // remove lookaround pattern constraints
+	// RemoveUnsupportedPatterns deletes schema regexes the upstream refuses:
+	// lookaround, and syntax its Python re module does not know.
+	RemoveUnsupportedPatterns bool
 }
 
 // openAIResponsesToolSchemaOptions selects independent compatibility edits for
 // the scoped schema parser.
 type openAIResponsesToolSchemaOptions struct {
-	// removeLookaroundPatterns selects recognized lookaround member deletion
-	// after traversal establishes a schema context; instance-valued keywords remain skipped.
-	removeLookaroundPatterns bool // remove lookaround schema constraints
+	// removeUnsupportedPatterns selects deletion of refused regexes after
+	// traversal establishes a schema context; instance-valued keywords remain skipped.
+	removeUnsupportedPatterns bool
 	// replaceNullParameterTypes replaces null only when a parameter root has
 	// one type member, retaining duplicate-key roots and nested property types.
 	replaceNullParameterTypes bool // replace explicit null root types
@@ -126,22 +127,25 @@ type openAIResponsesToolSchemaParser struct {
 	// probeType retains the most recent successfully decoded string type in a
 	// temporary input-item probe. Nonstring type values leave that earlier result available.
 	probeType string // last decoded input type string
+	// patternKeyDropped reports whether the last patternProperties object lost
+	// an entry; its parent schema reads and clears it.
+	patternKeyDropped bool
 }
 
 // SanitizeToolSchemas runs the requested parameter-type and pattern repairs in
 // a single structural pass over body. Disabled options or empty input return
 // body unchanged; when only pattern removal is requested and the conservative
-// lookaround screen finds no candidate, source bytes pass through directly.
+// regex screen finds no candidate, source bytes pass through directly.
 func SanitizeToolSchemas(body []byte, options ToolSchemaSanitizeOptions) ([]byte, bool, error) {
-	if len(body) == 0 || (!options.RepairParameterTypes && !options.RemoveLookaroundPatterns) {
+	if len(body) == 0 || (!options.RepairParameterTypes && !options.RemoveUnsupportedPatterns) {
 		return body, false, nil
 	}
-	removePatterns := options.RemoveLookaroundPatterns && openAIResponsesBodyMayContainRegexLookaround(body)
+	removePatterns := options.RemoveUnsupportedPatterns && openAIResponsesBodyMayContainUnsupportedRegex(body)
 	if !options.RepairParameterTypes && !removePatterns {
 		return body, false, nil
 	}
 	return sanitizeOpenAIResponsesToolSchemas(body, openAIResponsesToolSchemaOptions{
-		removeLookaroundPatterns:        removePatterns,
+		removeUnsupportedPatterns:       removePatterns,
 		replaceNullParameterTypes:       options.RepairParameterTypes,
 		injectObjectUnionRootObjectType: options.RepairParameterTypes,
 	})
@@ -149,35 +153,40 @@ func SanitizeToolSchemas(body []byte, options ToolSchemaSanitizeOptions) ([]byte
 
 // SanitizeToolParameterTypes replaces a single explicit null type at a
 // parameter root and inserts a missing object type for a qualifying decoded
-// root union. Ordinary missing types and nested property types stay unchanged.
+// root union, and drops null required lists at any depth. Ordinary missing types and nested property types stay unchanged.
 // Empty input and parser safety limits pass through source bytes; malformed
 // parsed input returns an error.
 func SanitizeToolParameterTypes(body []byte) ([]byte, bool, error) {
 	return SanitizeToolSchemas(body, ToolSchemaSanitizeOptions{RepairParameterTypes: true})
 }
 
-// openAIResponsesBodyMayContainRegexLookaround screens for an opening
-// parenthesis (literal or Unicode-escaped) alongside a literal or escaped
-// pattern member key. A match allows scoped parsing while avoiding full-body
-// scans when ordinary message code contains parentheses without pattern keys.
-func openAIResponsesBodyMayContainRegexLookaround(body []byte) bool {
-	// Both a parenthesis and a literal or Unicode-escaped pattern key must appear
-	// before any schema pattern member can decode to a lookaround assertion.
-	hasParen := bytes.IndexByte(body, '(') >= 0 || bytes.Contains(body, []byte(`\u0028`))
-	if !hasParen {
+// openAIResponsesBodyMayContainUnsupportedRegex screens for a group or an
+// escape (literal or Unicode-escaped) alongside a literal or escaped pattern
+// key, so that ordinary messages avoid the full scan.
+func openAIResponsesBodyMayContainUnsupportedRegex(body []byte) bool {
+	if bytes.IndexByte(body, '(') < 0 && !bytes.Contains(body, []byte(`\\`)) && !bytes.Contains(body, openAIResponsesUnicodeKeyNeedle) {
 		return false
 	}
 	return bytes.Contains(body, openAIResponsesPatternFieldNeedle) ||
 		bytes.Contains(body, openAIResponsesUnicodeKeyNeedle)
 }
 
-// hasRegexLookaround reports any of the four lookahead/lookbehind marker
-// substrings in a pattern. It does not validate full regular-expression
-// syntax, so a matching literal substring is sufficient for this compatibility
-// selection.
-func hasRegexLookaround(pattern string) bool {
-	return strings.Contains(pattern, "(?=") || strings.Contains(pattern, "(?!") ||
-		strings.Contains(pattern, "(?<=") || strings.Contains(pattern, "(?<!")
+// hasUnsupportedRegex reports a regex the upstream refuses: lookaround, a
+// (?<name>) group, or a letter escape unknown to Python's re, such as \p or \R.
+func hasUnsupportedRegex(pattern string) bool {
+	if strings.Contains(pattern, "(?=") || strings.Contains(pattern, "(?!") || strings.Contains(pattern, "(?<") {
+		return true
+	}
+	for i := 0; i+1 < len(pattern); i++ {
+		if pattern[i] != '\\' {
+			continue
+		}
+		i++
+		if letter := pattern[i]; (letter|0x20 >= 'a' && letter|0x20 <= 'z') && !strings.ContainsRune("AbBdDsSwWZafnrtvxuUN", rune(letter)) {
+			return true
+		}
+	}
+	return false
 }
 
 // sanitizeOpenAIResponsesToolSchemas parses one JSON value and applies
@@ -306,6 +315,8 @@ func (p *openAIResponsesToolSchemaParser) parseObject(
 	parameterCount := 0
 	parameterValueStart := -1
 	parameterValueEnd := -1
+	patternKeyDropped, reopen := false, false
+	additionalStart, additionalEnd := -1, -1
 	for {
 		p.skipWhitespace()
 		memberStart := p.pos
@@ -359,10 +370,29 @@ func (p *openAIResponsesToolSchemaParser) parseObject(
 		}
 		// A pattern key is editable only in schema context. Keeping instance
 		// values in skipped contexts prevents deleting lookaround-like user data.
-		if context == openAIResponsesToolSchema && openAIResponsesJSONStringEquals(key, "pattern") && p.options.removeLookaroundPatterns {
-			if pattern, ok := decodeOpenAIResponsesJSONStringValue(p.body[valueStart:valueEnd]); ok && hasRegexLookaround(pattern) {
+		if context == openAIResponsesToolSchema && openAIResponsesJSONStringEquals(key, "pattern") && p.options.removeUnsupportedPatterns {
+			if pattern, ok := decodeOpenAIResponsesJSONStringValue(p.body[valueStart:valueEnd]); ok && hasUnsupportedRegex(pattern) {
 				deleteMember = true
 			}
+		}
+		if context == openAIResponsesToolSchemaPatternMap && p.options.removeUnsupportedPatterns {
+			if pattern, ok := decodeOpenAIResponsesJSONStringValue(key); ok && hasUnsupportedRegex(pattern) {
+				deleteMember = true
+				patternKeyDropped = true
+			}
+		}
+		if childContext == openAIResponsesToolSchemaPatternMap {
+			reopen = reopen || p.patternKeyDropped
+			p.patternKeyDropped = false
+		}
+		if context == openAIResponsesToolSchema && openAIResponsesJSONStringEquals(key, "additionalProperties") {
+			additionalStart, additionalEnd = valueStart, valueEnd
+		}
+		// A null required list means no required members. xAI and Moonshot refuse
+		// null, so the member is dropped.
+		if context == openAIResponsesToolSchema && p.options.replaceNullParameterTypes &&
+			openAIResponsesJSONStringEquals(key, "required") && bytes.Equal(p.body[valueStart:valueEnd], []byte("null")) {
+			deleteMember = true
 		}
 		if context == openAIResponsesToolSchema && schemaRoot && openAIResponsesJSONStringEquals(key, "type") {
 			// Duplicate JSON keys have parser-dependent effective values. Repair the
@@ -406,6 +436,15 @@ func (p *openAIResponsesToolSchemaParser) parseObject(
 				start = deleteRunPreviousComma
 			}
 			if err := p.addEdit(start, p.pos, ""); err != nil {
+				return err
+			}
+		}
+		if context == openAIResponsesToolSchemaPatternMap {
+			p.patternKeyDropped = patternKeyDropped
+		}
+		// Properties a dropped regex allowed must stay allowed.
+		if reopen && additionalStart >= 0 && !bytes.Equal(p.body[additionalStart:additionalEnd], []byte("true")) {
+			if err := p.addEdit(additionalStart, additionalEnd, "true"); err != nil {
 				return err
 			}
 		}
@@ -600,7 +639,8 @@ func openAIResponsesToolSchemaChildContext(
 		}
 	case openAIResponsesToolSchemaTool:
 		switch {
-		case openAIResponsesJSONStringEquals(key, "parameters"):
+		// Messages tools carry the same schema as input_schema.
+		case openAIResponsesJSONStringMatchesAny(key, "parameters", "input_schema"):
 			return openAIResponsesToolSchema, true
 		case openAIResponsesJSONStringEquals(key, "function"):
 			return openAIResponsesToolSchemaFunction, false
@@ -622,17 +662,19 @@ func openAIResponsesToolSchemaChildContext(
 		switch {
 		case openAIResponsesJSONStringMatchesAny(key,
 			"additionalProperties", "additionalItems", "contains", "not", "if", "then", "else",
-			"propertyNames", "unevaluatedProperties", "unevaluatedItems"):
+			"propertyNames", "unevaluatedProperties", "unevaluatedItems", "contentSchema"):
 			return openAIResponsesToolSchema, false
 		case openAIResponsesJSONStringEquals(key, "items"):
 			return openAIResponsesToolSchemaOrArray, false
+		case openAIResponsesJSONStringEquals(key, "patternProperties"):
+			return openAIResponsesToolSchemaPatternMap, false
 		case openAIResponsesJSONStringMatchesAny(key, "anyOf", "oneOf", "allOf", "prefixItems"):
 			return openAIResponsesToolSchemaArray, false
 		case openAIResponsesJSONStringMatchesAny(key,
-			"properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"):
+			"properties", "$defs", "definitions", "dependentSchemas", "dependencies"):
 			return openAIResponsesToolSchemaMap, false
 		}
-	case openAIResponsesToolSchemaMap:
+	case openAIResponsesToolSchemaMap, openAIResponsesToolSchemaPatternMap:
 		return openAIResponsesToolSchema, false
 	}
 	return openAIResponsesToolSchemaSkip, false
@@ -880,11 +922,17 @@ func decodeOpenAIResponsesJSONStringValue(raw []byte) (string, bool) {
 func applyOpenAIResponsesToolSchemaEdits(
 	body []byte, edits []openAIResponsesToolSchemaEdit,
 ) ([]byte, bool, error) {
+	// At one start, insertions precede spans and wider spans precede narrower
+	// ones, so that an enclosing edit is seen before those nested inside it.
 	sort.Slice(edits, func(i, j int) bool {
 		if edits[i].start != edits[j].start {
 			return edits[i].start < edits[j].start
 		}
-		return edits[i].end < edits[j].end
+		iInsert, jInsert := edits[i].start == edits[i].end, edits[j].start == edits[j].end
+		if iInsert != jInsert {
+			return iInsert
+		}
+		return edits[i].end > edits[j].end
 	})
 
 	// Nested removals can cover the same bytes. Merge deletion spans while
@@ -896,6 +944,10 @@ func applyOpenAIResponsesToolSchemaEdits(
 			continue
 		}
 		previous := &merged[len(merged)-1]
+		if edit.end <= previous.end {
+			// The enclosing edit already removes this whole span.
+			continue
+		}
 		if previous.replacement != "" || edit.replacement != "" {
 			return nil, false, fmt.Errorf("sanitize OpenAI Responses tool schemas: overlapping patches")
 		}

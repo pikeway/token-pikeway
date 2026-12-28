@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"sort"
@@ -11,8 +12,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tidwall/gjson"
 	"golang.org/x/sync/errgroup"
 
+	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
@@ -312,6 +315,13 @@ func (l *WSConnLease) SupportsIdlePingWithoutReader() bool {
 	return conn.supportsIdlePingWithoutReader()
 }
 
+// InitializedWithoutWebSearch reports that the first request on this socket
+// declared no web search. Released leases report false.
+func (l *WSConnLease) InitializedWithoutWebSearch() bool {
+	conn, err := l.activeConn()
+	return err == nil && conn.withoutWebSearch.Load()
+}
+
 // IsHealthy reports whether this lease remains unreleased and its underlying
 // connection has not observed local or asynchronous peer closure.
 func (l *WSConnLease) IsHealthy() bool {
@@ -482,8 +492,30 @@ func (c *WSConn) writeJSON(value any, writeCtx context.Context) error {
 		return err
 	}
 	c.awaitingFirstTurn.Store(false)
+	c.recordFirstRequest(value)
 	c.touch()
 	return nil
+}
+
+// recordFirstRequest remembers whether the first response.create of this socket
+// declared web search, which the Codex endpoint fixes for its lifetime. The
+// caller holds writeMu.
+func (c *WSConn) recordFirstRequest(value any) {
+	if c.firstRequestSent {
+		return
+	}
+	body, ok := value.(json.RawMessage)
+	if !ok {
+		var err error
+		if body, err = json.Marshal(value); err != nil {
+			return
+		}
+	}
+	if gjson.GetBytes(body, "type").String() != "response.create" {
+		return
+	}
+	c.firstRequestSent = true
+	c.withoutWebSearch.Store(!wire.DeclaresWebSearch(body))
 }
 
 // readMessageWithContextTimeout rejects nil/marked closed connections and
@@ -949,6 +981,11 @@ func (p *WSConnPool) runBackgroundPingSweep() {
 		}
 		g.Go(func() error {
 			if err := item.conn.pingWithTimeout(openAIWSConnHealthCheckTO); err != nil {
+				// A turn may have leased the connection while the probe waited.
+				// Evict only with the token in hand, or once it is closed.
+				if !item.conn.tryAcquire() && !item.conn.isClosed() && !item.conn.isPeerClosed() {
+					return nil
+				}
 				p.evictConn(item.providerID, item.conn.id)
 			}
 			return nil

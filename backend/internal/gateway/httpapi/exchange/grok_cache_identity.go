@@ -132,7 +132,7 @@ func isGrokClaudeDesktopResponsesCacheRequest(c *gin.Context) bool {
 // supplied explicit key and final model remain available to identity
 // precedence.
 func grokCacheInput(c *gin.Context, explicitKey, model string) grok.CacheIdentityInput {
-	input := grok.CacheIdentityInput{APIKeyID: gatewayhttp.APIKeyIDFromContext(c), Compact: gatewayhttp.IsOpenAIResponsesCompactPath(c), Model: model, ExplicitKey: explicitKey, StablePrefixSeed: gatewaysession.OpenAIStablePrefixSeed, AnchoredSeed: gatewaysession.OpenAIAnchoredContentSeed, PreviousResponseSeed: gatewaysession.GrokPreviousResponseSeed}
+	input := grok.CacheIdentityInput{APIKeyID: gatewayhttp.APIKeyIDFromContext(c), Compact: isGrokCompactRequest(c), Model: model, ExplicitKey: explicitKey, StablePrefixSeed: gatewaysession.OpenAIStablePrefixSeed, AnchoredSeed: gatewaysession.OpenAIAnchoredContentSeed, PreviousResponseSeed: gatewaysession.GrokPreviousResponseSeed}
 	if c != nil {
 		input.ClaudeSession = c.GetHeader(gatewayhttp.ClaudeCodeSessionHeader)
 		input.HeaderSession = gatewayhttp.ExplicitOpenAIHeaderSessionID(c)

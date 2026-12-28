@@ -203,7 +203,7 @@ func (c TurnCapture) canComplete(retry bool) bool {
 	if retry || r == nil || r.LocalWarmup {
 		return false
 	}
-	if c.Err == nil && r.UpstreamTerminalEvent != "response.failed" {
+	if c.Err == nil && r.UpstreamTerminalEvent != "response.failed" && r.UpstreamTerminalEvent != "error" {
 		return true
 	}
 	return r.ImageCount > 0 || r.SearchCount > 0 || r.WebSearchCalls > 0 || r.TokenEvidence().State == protocol.UsageValid

@@ -68,8 +68,8 @@ func ClassifyZhipuWindowUnit(unit int64) QuotaWindowKind {
 // ParseZhipuTokenTiers returns up to two percentage observations from
 // TOKENS_LIMIT entries, or CREDIT_LIMIT entries when token entries are absent.
 // Token unit 3 reserves the five-hour slot and unit 6 reserves the weekly slot;
-// later entries for an occupied unit join the unclassified candidates. Credit
-// entries use reset ordering regardless of their unit fields.
+// later entries for an occupied unit join the unclassified candidates. The same
+// units identify credit entries when those are used.
 //
 // Vacant slots are filled five-hour first after a stable ordering of
 // candidates: missing resets precede present resets, then gjson integer reset
@@ -78,7 +78,7 @@ func ClassifyZhipuWindowUnit(unit int64) QuotaWindowKind {
 // date. Explicit unit identities therefore survive a weekly reset preceding a
 // short window's reset.
 //
-// Missing or unparseable percentage values become zero. The returned values and
+// Entries without a readable percentage are skipped. The returned values and
 // optional reset text are passed to PercentageUsageLimits by Query, which
 // rejects negative or nonfinite percentages, retains values above one hundred,
 // and omits unparseable reset text.
@@ -95,6 +95,7 @@ func ParseZhipuTokenTiers(data gjson.Result) []usageview.PercentageQuotaWindow {
 		hasReset   bool    // parser reset presence marker
 		percentage float64 // selected used percentage
 		resetISO   string  // normalized reset time text
+		unit       int64   // reported window unit
 	}
 	var (
 		fiveHour     entry
@@ -104,8 +105,8 @@ func ParseZhipuTokenTiers(data gjson.Result) []usageview.PercentageQuotaWindow {
 		unclassified []entry
 	)
 
-	classify := func(item gjson.Result, e entry) {
-		switch ClassifyZhipuWindowUnit(item.Get("unit").Int()) {
+	classify := func(e entry) {
+		switch ClassifyZhipuWindowUnit(e.unit) {
 		case QuotaWindow5h:
 			if !fiveHourSet {
 				fiveHour, fiveHourSet = e, true
@@ -130,12 +131,11 @@ func ParseZhipuTokenTiers(data gjson.Result) []usageview.PercentageQuotaWindow {
 		if limitType != "TOKENS_LIMIT" && limitType != "CREDIT_LIMIT" {
 			return true
 		}
-		// An absent or unreadable percentage contributes zero here.
-		// PercentageUsageLimits later validates retained numeric observations,
-		// while this parser retains the candidate's window metadata.
-		percentage := 0.0
-		if p, ok := usageclient.ParseFloat64(item.Get("percentage").Value()); ok {
-			percentage = p
+		// An unreadable percentage says nothing about the window; reporting zero
+		// would show an exhausted account as unused.
+		percentage, ok := usageclient.ParseFloat64(item.Get("percentage").Value())
+		if !ok {
+			return true
 		}
 		var (
 			resetMs  int64
@@ -160,10 +160,10 @@ func ParseZhipuTokenTiers(data gjson.Result) []usageview.PercentageQuotaWindow {
 				hasReset = resetISO != ""
 			}
 		}
-		e := entry{resetMs: resetMs, hasReset: hasReset, percentage: percentage, resetISO: resetISO}
+		e := entry{resetMs: resetMs, hasReset: hasReset, percentage: percentage, resetISO: resetISO, unit: item.Get("unit").Int()}
 		if limitType == "TOKENS_LIMIT" {
 			hasTokensLimit = true
-			classify(item, e)
+			classify(e)
 		} else {
 			creditFallback = append(creditFallback, e)
 		}
@@ -174,7 +174,9 @@ func ParseZhipuTokenTiers(data gjson.Result) []usageview.PercentageQuotaWindow {
 	// shared normalizer. Keep them out of slot selection when any token
 	// entry has established that token allowances are present.
 	if !hasTokensLimit {
-		unclassified = append(unclassified, creditFallback...)
+		for _, e := range creditFallback {
+			classify(e)
+		}
 	}
 
 	// Reserve identified unit slots before considering these candidates.

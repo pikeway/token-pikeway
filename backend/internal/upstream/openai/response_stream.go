@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
@@ -57,6 +59,10 @@ type CyberObservation struct {
 	UpstreamInTok  int // observed input token count
 	UpstreamOutTok int // observed output token count
 }
+
+// StreamIdleBeforeOutputMessage describes the failover of a stream that stayed
+// silent for the whole idle interval before any model output.
+const StreamIdleBeforeOutputMessage = "OpenAI upstream stream idle timeout before model output"
 
 // StreamOptions selects attempt timing, staging, restoration, and caller-owned
 // output/failure observation policies.
@@ -110,6 +116,9 @@ type StreamOptions struct {
 	// WriteRejection lets the HTTP owner select JSON or an already
 	// committed SSE stream after an early rejection. It seals retry state.
 	WriteRejection func(int, string, string)
+	// ForwardKeepalive delivers the data of an upstream keepalive event past the
+	// first-output stage without counting it as output.
+	ForwardKeepalive func([]byte)
 	// ClientOutputStarted combines the local delivery flag with caller writer
 	// observations; the gateway can exclude tracked heartbeat bytes when deciding
 	// safe pre-output recovery.
@@ -385,14 +394,12 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 	streamInterval := options.StreamInterval
 	// Idle checks use producer arrival timestamps, so time spent in downstream
 	// conversion/write work cannot alone make recent upstream data look absent.
-	var intervalTicker *time.Ticker
-	if streamInterval > 0 {
-		intervalTicker = time.NewTicker(streamInterval)
-		defer intervalTicker.Stop()
-	}
+	var intervalTimer *time.Timer
 	var intervalCh <-chan time.Time
-	if intervalTicker != nil {
-		intervalCh = intervalTicker.C
+	if streamInterval > 0 {
+		intervalTimer = time.NewTimer(streamInterval)
+		intervalCh = intervalTimer.C
+		defer intervalTimer.Stop()
 	}
 
 	var firstOutputTimer *time.Timer
@@ -819,7 +826,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 			// Model replacement follows client identity restoration and operates on
 			// delivery text; provider observations already consumed the pre-replacement
 			// upstream payload.
-			if needModelReplace && mappedModel != "" && strings.Contains(line, mappedModel) {
+			if needModelReplace {
 				line = wire.ReplaceModelInSSELine(line, mappedModel, originalModel)
 			}
 			startsClientOutput := forceFlushFailedEvent || OpenAIStreamDataStartsClientOutput(data, eventType)
@@ -945,6 +952,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 	// Parse only retained lines so upstream heartbeats cannot close the first-output
 	// retry window. Scanner arrival timestamps still include all upstream reads.
 	processSSELine := func(line string, queueDrained bool) {
+		options.forwardKeepaliveLine(line)
 		for _, filtered := range heartbeatFilter.Push([]byte(line + "\n")) {
 			processOutputLine(strings.TrimSuffix(string(filtered), "\n"), queueDrained)
 		}
@@ -955,6 +963,13 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 		}
 	}
 
+	// The usage came with the terminal event, so its delivered frame ends the
+	// attempt: an upstream can hold a reused connection open for many seconds.
+	// A held bare error still waits for the terminal that resolves it.
+	terminalDelivered := func() bool {
+		return sawTerminalEvent && !eventInProgress && !lifecycle.bareTerminal && !lifecycle.HasUnresolvedBareError()
+	}
+
 	// With all timers disabled, direct scanning uses the same processing and
 	// failure machinery while returning its pooled buffer only after the synchronous reader exits.
 	if streamInterval <= 0 && firstOutputTimeout <= 0 {
@@ -963,6 +978,9 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 			processSSELine(documentScanner.Text(), true)
 			if streamEarlyErr != nil {
 				return resultWithUsage(), streamEarlyErr
+			}
+			if terminalDelivered() {
+				return finalizeStream()
 			}
 		}
 		if result, err, done := handleScanErr(documentScanner.Err()); done {
@@ -1015,6 +1033,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 	go func(scanBuf *httpclient.SSEScannerBuf64K) {
 		defer httpclient.PutSSEScannerBuf64K(scanBuf)
 		defer close(events)
+		defer recoverSSEReader(func(err error) { _ = sendEvent(scanEvent{err: err}) })
 		for documentScanner.Scan() {
 			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
 			if !sendEvent(scanEvent{line: documentScanner.Text()}) {
@@ -1049,13 +1068,19 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 			if streamEarlyErr != nil {
 				return resultWithUsage(), streamEarlyErr
 			}
+			if terminalDelivered() {
+				_ = resp.Body.Close()
+				return finalizeStream()
+			}
 
 		case <-intervalCh:
 			if failureDelivered {
 				return resultWithUsage(), fmt.Errorf("upstream response failed: %s", lifecycle.failedMessage)
 			}
 			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
-			if time.Since(lastRead) < streamInterval {
+			if remaining := streamInterval - time.Since(lastRead); remaining > 0 {
+				// Re-arm for the actual deadline instead of the next whole interval.
+				intervalTimer.Reset(remaining)
 				continue
 			}
 			if lifecycle.HasUnresolvedBareError() {
@@ -1078,6 +1103,14 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 					_ = resp.Body.Close()
 					return resultWithUsage(), options.IdleFailover(streamInterval)
 				}
+			}
+			if options.NativeOpenAI && !options.ClientOutputStarted(clientOutputStarted) && !eventShouldFlush {
+				_ = resp.Body.Close()
+				idleErr := options.Failover(upstreamRequestID, nil, StreamIdleBeforeOutputMessage)
+				// Share the first-output switch budget, so several silent providers
+				// cannot add up to many idle intervals.
+				options.MarkSafeFailover(idleErr)
+				return resultWithUsage(), idleErr
 			}
 			sendErrorEvent("stream_timeout")
 			return resultWithUsage(), fmt.Errorf("stream data interval timeout")
@@ -1151,6 +1184,17 @@ func (options StreamOptions) recordTerminalFailure(id string, f StreamFailure, s
 		}
 	}
 	return nil
+}
+
+// forwardKeepaliveLine recognizes the data line of an upstream keepalive event.
+// The heartbeat filter drops the event itself.
+func (options StreamOptions) forwardKeepaliveLine(line string) {
+	if options.ForwardKeepalive == nil || len(line) > 1024 || !strings.Contains(line, `"keepalive"`) {
+		return
+	}
+	if data, ok := wire.ExtractSSEDataLine(line); ok && gjson.Get(data, "type").String() == "keepalive" {
+		options.ForwardKeepalive([]byte(data))
+	}
 }
 
 // projectFailure lets callers with no presentation policy retain wire bytes.

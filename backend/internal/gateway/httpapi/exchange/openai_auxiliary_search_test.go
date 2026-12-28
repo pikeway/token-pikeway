@@ -337,8 +337,8 @@ func TestForwardAlphaSearchPATBackfillsMissingChatGPTAccountMetadata(t *testing.
 
 	upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
 		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(`{"output":"search result"}`)),
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n")),
 	}}
 	oauthService := providercore.NewOpenAIAuthorization(provideradapter.OpenAIAuthorizationOptions(&provideradapter.OpenAIAuthorizationDependencies{WhoamiURL: whoamiServer.URL}))
 	t.Cleanup(func() { require.NoError(t, oauthService.StopContext(context.Background())) })

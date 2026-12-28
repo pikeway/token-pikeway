@@ -2,6 +2,7 @@ package openai
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -154,7 +155,10 @@ func SanitizeOpenAIAlphaSearchBody(body []byte) ([]byte, error) {
 // present even when empty, and results is omitted when no citation is
 // collected.
 func OpenAIAlphaSearchResponseFromResponsesSSE(body []byte) ([]byte, error) {
-	output, results := ParseOpenAIResponsesSSEForAlphaSearch(body)
+	output, results, err := ParseOpenAIResponsesSSEForAlphaSearch(body)
+	if err != nil {
+		return nil, err
+	}
 	resp := map[string]any{
 		"output": output,
 	}
@@ -173,8 +177,9 @@ func OpenAIAlphaSearchResponseFromResponsesSSE(body []byte) ([]byte, error) {
 // text is blank does the last completed response supply full message text and
 // additional citations. Citation collection shares one URL set across those
 // phases, preventing a terminal replay of an already observed citation from
-// creating another result identifier.
-func ParseOpenAIResponsesSSEForAlphaSearch(body []byte) (string, []any) {
+// creating another result identifier. Only a completed response is a search:
+// failed, incomplete and cut-off streams return an error and are not billed.
+func ParseOpenAIResponsesSSEForAlphaSearch(body []byte) (string, []any, error) {
 	text := strings.ReplaceAll(string(body), "\r\n", "\n")
 	var output strings.Builder
 	var completedResponse any
@@ -195,20 +200,31 @@ func ParseOpenAIResponsesSSEForAlphaSearch(body []byte) (string, []any) {
 		if delta, _ := event["delta"].(string); delta != "" && event["type"] == "response.output_text.delta" {
 			_, _ = output.WriteString(delta)
 		}
-		if event["type"] == "response.completed" {
-			completedResponse = event["response"]
+		switch event["type"] {
+		case "error", "response.failed", "response.incomplete", "response.cancelled", "response.canceled":
+			return "", nil, fmt.Errorf("alpha search stream ended with %s", event["type"])
+		case "response.completed":
+			response, _ := event["response"].(map[string]any)
+			if status, exists := response["status"]; response == nil || exists && status != "completed" {
+				return "", nil, errors.New("alpha search stream has no completed response")
+			}
+			completedResponse = response
 		}
 		CollectOpenAIAlphaSearchURLCitations(event, &results, seenURLs)
+	}
+
+	if completedResponse == nil {
+		return "", nil, errors.New("alpha search stream ended before completion")
 	}
 
 	out := output.String()
 	// Terminal-only upstreams can omit text deltas. Read full output in that
 	// case, and share the URL set so repeated citations remain one result.
-	if strings.TrimSpace(out) == "" && completedResponse != nil {
+	if strings.TrimSpace(out) == "" {
 		out = ExtractOpenAIResponsesCompletedText(completedResponse)
 		CollectOpenAIAlphaSearchURLCitations(completedResponse, &results, seenURLs)
 	}
-	return out, results
+	return out, results, nil
 }
 
 // OpenAIAlphaSearchSSEData joins the data lines of one SSE block. It ignores

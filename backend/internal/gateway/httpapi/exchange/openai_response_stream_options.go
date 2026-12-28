@@ -190,6 +190,7 @@ func (p *OpenAIResponseOutput) sharedStreamOptions(ctx context.Context, c *gin.C
 				UpstreamOutTok: value.UpstreamOutTok,
 			})
 		},
+		ForwardKeepalive: func(data []byte) { gatewayhttp.ForwardSSEKeepalive(c, data) },
 		RestoreNamespace: func(body []byte) ([]byte, error) { return gatewayhttp.RestoreOpenAIResponsesNamespacePayload(c, body) },
 		RestoreToolNames: func(body []byte, eventType string) []byte {
 			return gatewayhttp.RestoreCodexToolNamesFromSSEContext(c, body, eventType)

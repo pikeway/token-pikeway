@@ -132,3 +132,106 @@ func TestReadStreamingResponse_RestoreClientToolsErrorMessage(t *testing.T) {
 	require.Contains(t, err.Error(), "restore OpenAI Responses client tool response: boom")
 	require.NotContains(t, err.Error(), "Grok")
 }
+
+// hangingBody serves data and then blocks until Close, like an upstream that
+// keeps a connection open. A panic value replaces the block.
+type hangingBody struct {
+	data   io.Reader
+	closed chan struct{}
+	panics bool
+}
+
+func (b *hangingBody) Read(p []byte) (int, error) {
+	if n, err := b.data.Read(p); err == nil {
+		return n, nil
+	}
+	if b.panics {
+		panic("reader bug")
+	}
+	<-b.closed
+	return 0, io.ErrClosedPipe
+}
+
+func (b *hangingBody) Close() error {
+	select {
+	case <-b.closed:
+	default:
+		close(b.closed)
+	}
+	return nil
+}
+
+const completedTextSSE = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n" +
+	"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n"
+
+func runHangingStream(t *testing.T, sse string, panics bool, opts StreamOptions) (string, *StreamingResult, error) {
+	t.Helper()
+	body := &hangingBody{data: strings.NewReader(sse), closed: make(chan struct{}), panics: panics}
+	timeout := time.AfterFunc(5*time.Second, func() { _ = body.Close() })
+	defer timeout.Stop()
+	sink := &streamTestSink{}
+	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: body}
+	started := time.Now()
+	result, err := ReadStreamingResponse(t.Context(), resp, upstream.NewOutputContext(sink), opts, started, "gpt-5", "gpt-5", "")
+	require.Less(t, time.Since(started), 4*time.Second)
+	_ = body.Close()
+	return sink.buf.String(), result, err
+}
+
+// TestReadStreamingResponse_EndsAtTerminalEvent finishes with complete usage
+// although the upstream never closes, with and without the timed reader.
+func TestReadStreamingResponse_EndsAtTerminalEvent(t *testing.T) {
+	for _, interval := range []time.Duration{0, time.Minute} {
+		for _, staged := range []bool{false, true} {
+			opts := newBaseStreamOptions(nil, true)
+			opts.StreamInterval, opts.StageFirstOutput = interval, staged
+			out, result, err := runHangingStream(t, completedTextSSE, false, opts)
+			require.NoError(t, err)
+			require.Contains(t, out, "response.completed")
+			require.True(t, strings.HasSuffix(out, "\n\n"))
+			require.Equal(t, 4, result.Usage.OutputTokens)
+		}
+	}
+}
+
+// TestReadStreamingResponse_ReaderPanic turns a panic of the background reader
+// into this stream's read error.
+func TestReadStreamingResponse_ReaderPanic(t *testing.T) {
+	opts := newBaseStreamOptions(nil, false)
+	opts.StreamInterval = time.Minute
+	_, _, err := runHangingStream(t, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n", true, opts)
+	require.ErrorIs(t, err, errSSEReaderPanic)
+}
+
+// TestReadStreamingResponse_IdleBeforeOutputFailsOver switches provider when a
+// native stream stays silent, but reports a timeout once output was delivered.
+func TestReadStreamingResponse_IdleBeforeOutputFailsOver(t *testing.T) {
+	retry := errors.New("retry elsewhere")
+	safe := false
+	opts := newBaseStreamOptions(nil, false)
+	opts.NativeOpenAI, opts.StageFirstOutput, opts.StreamInterval = true, true, 30*time.Millisecond
+	opts.Failover = func(string, []byte, string) error { return retry }
+	opts.MarkSafeFailover = func(err error) { safe = errors.Is(err, retry) }
+	created := "data: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\ndata: {\"type\":\"codex.rate_limits\"}\n\n"
+	out, _, err := runHangingStream(t, created, false, opts)
+	require.ErrorIs(t, err, retry)
+	require.True(t, safe)
+	require.Empty(t, out)
+
+	_, _, err = runHangingStream(t, created+"data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n", false, opts)
+	require.EqualError(t, err, "stream data interval timeout")
+}
+
+// TestReadStreamingResponse_ForwardsKeepalive hands upstream keepalive events
+// to the heartbeat writer without releasing the staged attempt.
+func TestReadStreamingResponse_ForwardsKeepalive(t *testing.T) {
+	var forwarded []string
+	opts := newBaseStreamOptions(nil, false)
+	opts.NativeOpenAI, opts.StageFirstOutput = true, true
+	opts.ForwardKeepalive = func(data []byte) { forwarded = append(forwarded, string(data)) }
+	sse := "event: keepalive\ndata: {\"type\":\"keepalive\",\"sequence_number\":1}\n\ndata: {\"type\":\"keepalive\"}\n\n"
+	out, _, err := runHangingStream(t, sse+completedTextSSE, false, opts)
+	require.NoError(t, err)
+	require.Equal(t, []string{`{"type":"keepalive","sequence_number":1}`, `{"type":"keepalive"}`}, forwarded)
+	require.NotContains(t, out, "keepalive")
+}

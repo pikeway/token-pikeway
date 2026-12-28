@@ -37,7 +37,11 @@ func (s *entrySession) serve(ctx context.Context, route *entryRoute) {
 		attemptRecords := s.records.attempt()
 		selectionCtx := attemptRecords.context(route.selectionCtx, 1)
 		selectionCtx = gatewayimage.WithResponsesImageSelection(selectionCtx, route.body, s.input.Codex)
-		selection, scheduleDecision, err := s.ports.Select(selectionCtx, route.previous, route.sessionHash, route.model, route.recovery.FailedProviderIDs, route.requiresResponses, route.canMove, s.input.Platform)
+		// An OpenAI response chain exists only on the provider that created it.
+		// Another provider cannot continue it, and dropping the anchor would
+		// silently lose the earlier conversation.
+		strictPrevious := route.previous != "" && s.input.Platform == "openai"
+		selection, scheduleDecision, err := s.ports.Select(selectionCtx, route.previous, route.sessionHash, route.model, route.recovery.FailedProviderIDs, route.requiresResponses, route.canMove && !strictPrevious, s.input.Platform)
 		if err != nil {
 			s.log.Warn("openai.websocket_provider_select_failed",
 				zap.Error(s.ports.SelectionLogError(err, s.input.Platform)),
@@ -61,6 +65,16 @@ func (s *entrySession) serve(ctx context.Context, route *entryRoute) {
 		provider := selection.Provider
 		providerLimit, ok := s.holdSelection(ctx, selection)
 		if !ok {
+			return
+		}
+		if strictPrevious && !scheduleDecision.StickyPreviousHit {
+			s.log.Warn("openai.websocket_previous_response_not_found",
+				zap.Int64("provider_id", provider.ID),
+				zap.String("schedule_layer", scheduleDecision.Layer),
+			)
+			s.leases.releaseProvider()
+			s.ports.PreviousResponseMissing(ctx)
+			s.ports.Close(1008, "previous_response_not_found")
 			return
 		}
 		// Affinity persistence is advisory for future requests: record its failure

@@ -20,17 +20,15 @@ import (
 // The full transcript key is the final retained prefix. A second candidate
 // names context before the latest user turn when earlier items look
 // model-generated; that heuristic also accepts client-supplied assistant
-// examples. Lookup receives bounded cumulative prefixes from the transcript
-// implementation, and CyberBlocks uses its separate truncation flag before
-// trusting scoped matching.
+// examples. Lookup receives every cumulative prefix from the transcript
+// implementation.
 
 // CyberSessionTranscriptBlockKeys returns the full transcript key and, when
 // available, the context preceding the latest user turn. Missing usable input
 // returns nil. The preceding-context key requires earlier model-labelled history
 // so a shared user-only setup does not become a block for another first question.
 //
-// The full key is the newest cumulative prefix, including when the bounded lookup
-// list rotated. A distinct pre-user key is appended for edited latest input;
+// The full key is the newest cumulative prefix. A distinct pre-user key is appended for edited latest input;
 // classification is heuristic and accepts supplied assistant/model labels rather
 // than authenticated generation evidence. CyberBlocks separately gates continuation
 // lookup on the request's active source scope.

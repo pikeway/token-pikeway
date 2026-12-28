@@ -342,6 +342,21 @@ func OpenAIWSExtractNormalizedInputSequence(payload []byte) ([]json.RawMessage, 
 	return []json.RawMessage{OpenAIWSRawMessageFromResult(payload, inputValue)}, true, nil
 }
 
+// CodexWSListInput replaces string input with the message list the Codex
+// endpoint requires; blank text becomes an empty list. Callers send the result
+// and keep the client's payload for replay comparisons.
+func CodexWSListInput(payload []byte) ([]byte, error) {
+	input := gjson.Get(OpenAIWSPayloadStringView(payload), "input")
+	if input.Type != gjson.String {
+		return payload, nil
+	}
+	items := []any{}
+	if text := input.String(); strings.TrimSpace(text) != "" {
+		items = append(items, map[string]any{"type": "message", "role": "user", "content": text})
+	}
+	return sjson.SetBytes(payload, "input", items)
+}
+
 // OpenAIWSRawItemsHasPrefix reports whether items begins with every supplied
 // prefix item in order. An empty prefix matches, and a shorter items slice
 // fails. Identical trimmed bytes bypass JSON normalization.

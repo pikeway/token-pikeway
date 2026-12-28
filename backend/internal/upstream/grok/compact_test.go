@@ -69,3 +69,10 @@ func TestConvertGrokResponseToOpenAICompactRequiresEncryptedContent(t *testing.T
 	_, err := (BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact([]byte(`{"output":[{"type":"message","content":[{"type":"output_text","text":"summary"}]}]}`))
 	require.ErrorContains(t, err, "reasoning.encrypted_content")
 }
+
+// TestConvertGrokResponseToOpenAICompactRequiresCompleted rejects a cut-off
+// summary, which would replace the whole conversation.
+func TestConvertGrokResponseToOpenAICompactRequiresCompleted(t *testing.T) {
+	_, err := (BodyCodec{NewID: func() string { return "id" }}).ConvertGrokResponseToOpenAICompact([]byte(`{"status":"incomplete","output":[{"type":"reasoning","encrypted_content":"x"}]}`))
+	require.ErrorContains(t, err, "not completed")
+}

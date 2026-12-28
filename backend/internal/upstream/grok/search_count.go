@@ -40,6 +40,11 @@ func CountGrokNativeSearchCallsFromJSONBytes(body []byte) int {
 	if len(body) == 0 || !gjson.ValidBytes(body) {
 		return 0
 	}
+	for _, path := range []string{"response.usage", "usage"} {
+		if n, ok := reportedGrokSearchCount(gjson.GetBytes(body, path)); ok {
+			return n
+		}
+	}
 	// Choose one output representation when compatibility JSON contains both,
 	// so a nested response array and its root copy cannot both contribute usage here.
 	if nested := gjson.GetBytes(body, "response.output"); nested.IsArray() {
@@ -68,8 +73,45 @@ func CountGrokNativeSearchCallsFromSSEBody(body string) int {
 // CountGrokNativeSearchCallsInSSEDataDedup with one stream-owned set when
 // item and final response events can repeat the same call.
 func CountGrokNativeSearchCallsInSSEData(data []byte) int {
+	if n, ok := terminalGrokSearchCount(data); ok {
+		return n
+	}
 	n, _ := CountGrokNativeSearchCallsInSSEDataWithKeys(data)
 	return n
+}
+
+// reportedSearchKey marks a stream whose terminal usage already settled the
+// count. Upstream identifiers are trimmed, so they cannot equal this key.
+const reportedSearchKey = " usage"
+
+// reportedGrokSearchCount reads xAI's per-class counts of successful server-side
+// calls from a usage object. xAI bills these, not the output items, which also
+// include failed calls. Only classes the item counter covers are read. ok is
+// false when the details are absent and items must be counted instead.
+func reportedGrokSearchCount(usage gjson.Result) (int, bool) {
+	details := usage.Get("server_side_tool_usage_details")
+	if !details.IsObject() {
+		return 0, false
+	}
+	total := 0
+	for _, class := range []string{"web_search_calls", "x_search_calls", "document_search_calls"} {
+		if n, ok := wireopenai.BoundedJSONNonNegativeInt(details.Get(class)); ok {
+			total += n
+		}
+	}
+	return total, true
+}
+
+// terminalGrokSearchCount reads the reported count of a terminal stream event.
+func terminalGrokSearchCount(data []byte) (int, bool) {
+	if !gjson.ValidBytes(data) {
+		return 0, false
+	}
+	switch strings.TrimSpace(gjson.GetBytes(data, "type").String()) {
+	case "response.completed", "response.incomplete", "response.done":
+		return reportedGrokSearchCount(gjson.GetBytes(data, "response.usage"))
+	}
+	return 0, false
 }
 
 // CountGrokNativeSearchCallsInSSEDataDedup adds unseen keys to one stream's
@@ -82,9 +124,22 @@ func CountGrokNativeSearchCallsInSSEData(data []byte) int {
 // Repeated item.done keys beginning synth: advance to the next unused
 // ordinal, including when an explicit identifier supplied that text. If no
 // usable keys can be constructed, the payload contributes zero.
+//
+// A terminal event reporting xAI's own success counts settles the stream: the
+// returned difference, possibly negative, turns the caller's running total into
+// the reported count, and later payloads contribute zero.
 func CountGrokNativeSearchCallsInSSEDataDedup(data []byte, seen map[string]struct{}) int {
 	if seen == nil {
 		return CountGrokNativeSearchCallsInSSEData(data)
+	}
+	if _, settled := seen[reportedSearchKey]; settled {
+		return 0
+	}
+	if n, ok := terminalGrokSearchCount(data); ok {
+		// Every key in seen was counted once, so its size is the running total.
+		n -= len(seen)
+		seen[reportedSearchKey] = struct{}{}
+		return n
 	}
 	n, keys := CountGrokNativeSearchCallsInSSEDataWithKeys(data)
 	if n <= 0 {

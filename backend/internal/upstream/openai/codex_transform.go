@@ -64,6 +64,7 @@ var (
 		"chat_template_kwargs",
 		"user",
 		"metadata",
+		"max_tool_calls",
 		"prompt_cache_retention",
 		"safety_identifier",
 		"stream_options",
@@ -75,7 +76,6 @@ var (
 	// internal list, with temperature/top_p exceptions controlled by supplied
 	// attributes.
 	OpenAICodexOAuthUnsupportedFields = append([]string{
-		"max_output_tokens",
 		"max_completion_tokens",
 		"temperature",
 		"top_p",
@@ -130,6 +130,8 @@ type CodexOAuthTransformOptions struct {
 	// promotion; mixed or malformed messages remain as developer input with shared
 	// map ownership.
 	OmitPromotedSystemMessagesFromInput bool
+	// ResponsesLite selects where a hosted tool added for replay is declared.
+	ResponsesLite bool
 }
 
 // CodexInputFilterOptions selects reference retention and call-ID handling for
@@ -256,7 +258,16 @@ func ApplyCodexOAuthTransformWithOptions(reqBody map[string]any, opts CodexOAuth
 			delete(reqBody, "stream")
 			result.Modified = true
 		}
+		if _, ok := reqBody["max_output_tokens"]; ok {
+			delete(reqBody, "max_output_tokens")
+			result.Modified = true
+		}
 	} else {
+		// A null limit means no limit, but the endpoint rejects its type.
+		if limit, ok := reqBody["max_output_tokens"]; ok && limit == nil {
+			delete(reqBody, "max_output_tokens")
+			result.Modified = true
+		}
 		// Ordinary internal Responses execution consumes inline history and streaming
 		// data; override supplied storage/stream flags together before replay input
 		// is filtered.
@@ -360,7 +371,12 @@ func ApplyCodexOAuthTransformWithOptions(reqBody map[string]any, opts CodexOAuth
 	// Promote system text before default injection, retaining mixed content as
 	// developer input and permitting the bridge to omit text-only eligible items.
 	// Extra part metadata is outside that eligibility check and can be discarded.
-	if ExtractSystemMessagesFromInput(reqBody, opts.OmitPromotedSystemMessagesFromInput) {
+	// Models that bill instructions uncached keep it in the cacheable input.
+	if usesCacheableDeveloperPrefix(normalizedModel) {
+		if renameSystemMessagesToDeveloper(reqBody) {
+			result.Modified = true
+		}
+	} else if ExtractSystemMessagesFromInput(reqBody, opts.OmitPromotedSystemMessagesFromInput) {
 		result.Modified = true
 	}
 
@@ -404,6 +420,9 @@ func ApplyCodexOAuthTransformWithOptions(reqBody map[string]any, opts CodexOAuth
 		}
 		result.Modified = true
 	}
+	if !opts.IsCompact && EnsureWebSearchToolForHistory(reqBody, opts.ResponsesLite) {
+		result.Modified = true
+	}
 
 	return result
 }
@@ -415,7 +434,7 @@ func ApplyCodexOAuthTransformWithOptions(reqBody map[string]any, opts CodexOAuth
 //
 // Other nonblank choice types remain when top-level tools or Lite
 // additional_tools contain that type. Unknown choices select auto rather than a
-// nonexistent hosted capability. Existing non-object or typeless choices remain
+// nonexistent hosted capability. An allowed_tools policy is kept. Existing non-object or typeless choices remain
 // for upstream validation. The operation can mutate the shared choice map
 // before replacing the top-level value.
 func NormalizeCodexToolChoice(reqBody map[string]any) bool {
@@ -428,7 +447,9 @@ func NormalizeCodexToolChoice(reqBody map[string]any) bool {
 		return false
 	}
 	choiceType := strings.TrimSpace(FirstNonEmptyString(choiceMap["type"]))
-	if choiceType == "" {
+	// allowed_tools restricts the declared tools instead of naming a tool type.
+	// Replacing it by auto would silently drop the client's restriction.
+	if choiceType == "" || choiceType == "allowed_tools" {
 		return false
 	}
 	modified := false
@@ -1312,6 +1333,27 @@ func ExtractTextFromContent(content any) string {
 	}
 }
 
+// usesCacheableDeveloperPrefix reports GPT-6.2 and GPT-6.3 models. Their
+// top-level instructions follow the input and are billed uncached.
+func usesCacheableDeveloperPrefix(model string) bool {
+	model = strings.ToLower(model[strings.LastIndex(model, "/")+1:])
+	return strings.HasPrefix(model, "gpt-6.2") || strings.HasPrefix(model, "gpt-6.3")
+}
+
+// renameSystemMessagesToDeveloper changes the role in place, since the Codex
+// endpoint rejects system messages in input.
+func renameSystemMessagesToDeveloper(reqBody map[string]any) bool {
+	input, _ := reqBody["input"].([]any)
+	modified := false
+	for _, raw := range input {
+		if item, _ := raw.(map[string]any); item["role"] == "system" {
+			item["role"] = "developer"
+			modified = true
+		}
+	}
+	return modified
+}
+
 // ExtractSystemMessagesFromInput promotes exact system-role text to
 // instructions and changes retained system messages to developer. Unsupported
 // input layouts are unchanged. Existing nonblank instructions follow the
@@ -1664,6 +1706,7 @@ func FilterCodexInputWithOptions(input []any, opts CodexInputFilterOptions) []an
 	referenceIDMappings := CodexItemReferenceIDMappings(input, opts.PreserveCallIDs)
 	inputItemIDs := CodexInputItemIDs(input)
 	inputCallIDs := CodexInputCallIDs(input)
+	toolsIDs := additionalToolsIDMappings(input)
 	for _, item := range input {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -1715,6 +1758,9 @@ func FilterCodexInputWithOptions(input []any, opts CodexInputFilterOptions) []an
 			}
 			newItem := make(map[string]any, len(m))
 			maps.Copy(newItem, m)
+			if id, _ := newItem["id"].(string); toolsIDs[id] != "" {
+				newItem["id"] = toolsIDs[id]
+			}
 			if id, ok := newItem["id"].(string); ok && strings.HasPrefix(strings.TrimSpace(id), "call_") {
 				trimmedID := strings.TrimSpace(id)
 				_, referencesExistingItem := inputItemIDs[trimmedID]
@@ -1798,7 +1844,13 @@ func FilterCodexInputWithOptions(input []any, opts CodexInputFilterOptions) []an
 			}
 		}
 
-		if !opts.PreserveReferences {
+		if typ == "additional_tools" {
+			// This id names a declaration of the request itself, not stored history.
+			if id, _ := m["id"].(string); toolsIDs[id] != "" {
+				ensureCopy()
+				newItem["id"] = toolsIDs[id]
+			}
+		} else if !opts.PreserveReferences {
 			ensureCopy()
 			delete(newItem, "id")
 		} else if id, ok := m["id"].(string); ok && ShouldStripOpenAIResponsesInputItemID(typ, id) {

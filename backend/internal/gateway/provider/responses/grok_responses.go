@@ -252,8 +252,9 @@ func Forward(ctx context.Context, p Ports, o Options, in Input) (*gatewayexecuti
 		Protocol:      protocol.ProtocolOpenAIResponses,
 		Body:          patchedBody,
 		ResponseModel: originalModel,
-		Stream:        reqStream,
-		Target:        target,
+		// The summary turn is unary; output restores the client's framing.
+		Stream: reqStream && !in.Compact,
+		Target: target,
 	}, sink)
 	if handled {
 		return handledResult, err
