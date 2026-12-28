@@ -148,6 +148,12 @@ VALUES('error-exclusive-end', 'openai', 'request', 'api_error', 503, $1)`, end)
 	after, total, err := repo.ListRequestDetails(ctx, filter)
 	require.NoError(t, err)
 	require.Equal(t, beforeTotal, total)
+	// Names are read from the provider, so a deleted provider leaves only its ID.
+	for _, item := range before {
+		if item.RequestID == "error-deleted" {
+			item.ProviderName = ""
+		}
+	}
 	require.Equal(t, before, after)
 	requestIDs := make([]string, 0, len(after))
 	for _, item := range after {
