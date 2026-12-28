@@ -1,6 +1,7 @@
 package modelrules
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
@@ -80,6 +81,34 @@ func IsAntigravityAdaptiveClaudeModel(model string) bool {
 	}
 }
 
+// AntigravityModelTiers returns the thinking tiers under which Antigravity
+// serves a bare Gemini model, in order of preference. The upstream catalogue has only
+// the suffixed names of these families and answers 404 for the bare name. Other
+// models return nil.
+func AntigravityModelTiers(model string) []string {
+	switch NormalizeAntigravityModel(model) {
+	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash":
+		return []string{"high", "medium", "low", "tiered"}
+	case "gemini-4-argon":
+		return []string{"high", "medium", "low"}
+	case "gemini-4-neon":
+		return []string{"high", "medium", "low", "xhigh"}
+	default:
+		return nil
+	}
+}
+
+// AntigravityTierBase splits a tiered Gemini name into its bare model. It reports
+// false for bare names and for models without thinking tiers.
+func AntigravityTierBase(model string) (string, bool) {
+	name := NormalizeAntigravityModel(model)
+	i := strings.LastIndexByte(name, '-')
+	if i < 0 || !slices.Contains(AntigravityModelTiers(name[:i]), name[i+1:]) {
+		return "", false
+	}
+	return name[:i], true
+}
+
 // IsAntigravityGeminiThinkingModel reports whether model names one of the
 // registered Antigravity Gemini reasoning variants that suppress sampling
 // controls and stop sequences on converted requests. Recognized resource
@@ -89,22 +118,11 @@ func IsAntigravityGeminiThinkingModel(model string) bool {
 	switch base {
 	case "gemini-2.5-flash-thinking",
 		"gemini-3-pro-high",
-		"gemini-3.1-pro-high",
-		"gemini-3.6-flash-high",
-		"gemini-3.6-flash-low",
-		"gemini-3.6-flash-medium",
-		"gemini-3.6-flash-tiered",
-		"gemini-3.7-flash-high",
-		"gemini-3.7-flash-low",
-		"gemini-3.7-flash-medium",
-		"gemini-3.7-flash-tiered",
-		"gemini-3.8-flash-high",
-		"gemini-3.8-flash-low",
-		"gemini-3.8-flash-medium",
-		"gemini-3.8-flash-tiered":
+		"gemini-3.1-pro-high":
 		return true
 	default:
-		return false
+		_, tiered := AntigravityTierBase(base)
+		return tiered
 	}
 }
 

@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 )
 
@@ -31,6 +33,9 @@ const (
 	Internal500PenaltyTier1Duration  = 30 * time.Minute // First round: pause for 30 minutes.
 	Internal500PenaltyTier2Duration  = 2 * time.Hour    // Second round: pause for two hours.
 	Internal500PenaltyTier3Threshold = 3                // Third and later rounds: set error status.
+	// Internal500ImageCooldown pauses one image model. Google's image endpoint
+	// returns INTERNAL far more often than text models do.
+	Internal500ImageCooldown = 2 * time.Minute
 
 	// CreditsExhaustedKey identifies exhausted AI Credits in model_rate_limits.
 	// It uses the same storage and expiry checks as model rate limits.
@@ -72,7 +77,7 @@ type AntigravityHealth struct {
 	Publish func(context.Context, *Record) error
 	// ModelKeys is required by model expansion and returns the keys attempted
 	// independently. Empty expansion reports failure before any storage write.
-	ModelKeys func(string) []string
+	ModelKeys func(*Record, string) []string
 	// Error, Warn, and Info are required on their reached penalty paths.
 	// Error reports counter/write failure, Warn reports stronger accepted
 	// penalties, and Info reports accepted first-round scheduling pauses.
@@ -146,6 +151,19 @@ func (s *AntigravityHealth) ApplyInternal500Penalty(
 			"provider_id", provider.ID, "provider_name", provider.Name,
 			"duration", Internal500PenaltyTier1Duration, "consecutive_count", count)
 	}
+}
+
+// HandleInternal500ForModel records exhausted INTERNAL 500 retries for model.
+// An image model fails on its own endpoint, so only that model is paused and the
+// provider's counter stays unchanged; every other model counts for the provider.
+func (s *AntigravityHealth) HandleInternal500ForModel(
+	ctx context.Context, store AntigravityHealthStore, prefix string, provider *Record, model string,
+) {
+	if provider != nil && strings.Contains(strings.ToLower(model), "-image") {
+		s.SetAntigravityModelRateLimits(ctx, store, provider, model, prefix, http.StatusInternalServerError, time.Now().Add(Internal500ImageCooldown), false)
+		return
+	}
+	s.HandleInternal500RetryExhausted(ctx, prefix, provider)
 }
 
 // HandleInternal500RetryExhausted increments the shared counter before penalty
@@ -289,7 +307,7 @@ func (s *AntigravityHealth) SetAntigravityModelRateLimits(ctx context.Context, r
 	if provider == nil || repo == nil {
 		return false
 	}
-	keys := s.ModelKeys(modelName)
+	keys := s.ModelKeys(provider, modelName)
 	if len(keys) == 0 {
 		return false
 	}

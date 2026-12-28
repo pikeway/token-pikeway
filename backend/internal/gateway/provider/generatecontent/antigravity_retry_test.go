@@ -51,9 +51,9 @@ func TestResolveAntigravityForwardBaseURL(t *testing.T) {
 		},
 
 		{
-			name:     "free defaults to prod",
+			name:     "free defaults to daily",
 			provider: &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, Credentials: map[string]any{"plan_type": "free"}}},
-			want:     prodURL,
+			want:     dailyURL,
 		},
 
 		{
@@ -117,7 +117,7 @@ func TestResolveAntigravityForwardBaseURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, antigravity.ResolveAntigravityForwardBaseURL(tt.env, provideradapter.AntigravityPaidTier(gatewayprovider.ExecutionRecord(tt.provider))))
+			require.Equal(t, tt.want, antigravity.ResolveAntigravityForwardBaseURL(tt.env, provideradapter.AntigravityUsesDailyEndpoint(gatewayprovider.ExecutionRecord(tt.provider))))
 		})
 	}
 }

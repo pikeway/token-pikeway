@@ -2,6 +2,7 @@ package generatecontent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -150,16 +151,17 @@ func (s *Gemini) ForwardNative(ctx context.Context, output Output, provider *gat
 		return nil, c.GoogleError(http.StatusNotFound, "Unsupported action: "+action)
 	}
 
-	// Supply the protocol/gemini compatibility signature for missing
-	// functionCall history on generation endpoints before model attribute
-	// preparation, skipping countTokens where Google validates raw Base64 bytes.
-	if action != "countTokens" {
-		body = ensureGeminiFunctionCallThoughtSignatures(body)
-	}
-
 	// Resolve the group-mapped model through provider mappings for every
 	// credential type.
 	mappedModel := gatewayprovider.ExecutionModelPolicy(provider).UpstreamModel(ctx, originalModel)
+
+	// Supply the protocol/gemini compatibility signature for missing
+	// functionCall history on generation endpoints before model attribute
+	// preparation, skipping countTokens where Google validates raw Base64 bytes
+	// and Claude models, which reject the placeholder.
+	if action != "countTokens" && !strings.HasPrefix(strings.ToLower(mappedModel), "claude-") {
+		body = ensureGeminiFunctionCallThoughtSignatures(body)
+	}
 	attributes, err := gatewayprovider.ResolveModelAttributes(ctx, provider, mappedModel, s.Attributes, "gemini_generate_content")
 	if err != nil {
 		return nil, err
@@ -334,6 +336,10 @@ func (s *Gemini) ForwardNative(ctx context.Context, output Output, provider *gat
 	imageInputSize := generatecontent.ImageInputSize(body)
 	imageSize := pricing.NormalizeImageBillingTierOrDefault(imageInputSize)
 	imageCount := c.imageCount(originalModel, mappedModel)
+	searchCount := result.SearchCount
+	if imageCount > 0 || !gemini.ChargesPerGroundingQuery(cmp.Or(result.UpstreamResponseModel, mappedModel)) {
+		searchCount = 0
+	}
 
 	return &gatewayexecution.NativeResult{
 		RequestID:             requestID,
@@ -351,6 +357,7 @@ func (s *Gemini) ForwardNative(ctx context.Context, output Output, provider *gat
 		ImageCount:            imageCount,
 		ImageSize:             imageSize,
 		ImageInputSize:        imageInputSize,
+		SearchCount:           searchCount,
 	}, executeErr
 }
 
@@ -382,6 +389,9 @@ func (s *Gemini) checkErrorPolicyInLoop(
 		Header:     resp.Header.Clone(),
 		Body:       io.NopCloser(bytes.NewReader(body)),
 	}
+	if gemininative.IsCachedContentNotFound(resp.StatusCode, body) {
+		return false, rebuilt
+	}
 	policy := s.Health.CheckErrorPolicy(ctx, gatewayprovider.ExecutionRecord(provider), gatewayhealth.FromContext(ctx, resp.StatusCode, nil, body, []string{mappedModel}))
 	if policy == providercore.ErrorPolicyTempUnscheduled {
 		// Carry the applied temporary-policy marker on the rebuilt
@@ -411,6 +421,11 @@ func (s *Gemini) buildGeminiFailureOutcome(
 	body []byte,
 	mappedModel string,
 ) geminiFinalFailure {
+	// The client named an unknown cache. Present the answer without provider
+	// policy, penalty, or failover.
+	if gemininative.IsCachedContentNotFound(resp.StatusCode, body) {
+		return geminiFinalFailure{policy: providercore.ErrorPolicyNone}
+	}
 	decision := s.applyGeminiUpstreamErrorPolicy(ctx, provider, resp.StatusCode, resp.Header, body, mappedModel)
 	outcome := geminiFinalFailure{policy: decision.Policy}
 	if decision.Policy == providercore.ErrorPolicyCustomSkipped || decision.Policy == providercore.ErrorPolicyPoolBypassed {
@@ -428,6 +443,13 @@ func (s *Gemini) buildGeminiFailureOutcome(
 		}
 	}
 	outcome.failover = gatewayhealth.HTTPFailure(provider, resp, body, decision)
+	if f := outcome.failover; resp.StatusCode == http.StatusTooManyRequests && !f.ProviderBlocked && !provider.View().IsPoolMode() &&
+		provider.Record.Type == capability.ProviderTypeServiceAccount && gemininative.IsVertexSharedCapacity429(body) {
+		// Shared capacity often returns within seconds. Back off on this provider,
+		// which also holds the request's cached content, before switching.
+		f.RetryableOnSameProvider = true
+		f.RequestScopedTransient = true
+	}
 	return outcome
 }
 

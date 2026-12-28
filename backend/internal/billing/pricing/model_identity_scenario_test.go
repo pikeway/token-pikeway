@@ -20,13 +20,18 @@ func TestPricingUsesCompleteIdentity(t *testing.T) {
 	query := &CatalogQuery{Entries: map[string]*CatalogModelPricing{
 		"claude-opus-5-5": price, "gemini-3.8-flash": price, "gpt-5.6-sol": price,
 	}}
-	for _, model := range []string{"claude-opus-5.5", "claude-opus-5-5-20260101", "gemini-3.8-flash-high", "gpt-5.6-sol-max", "vendor/gpt-5.6-sol", "gpt5.6sol"} {
+	for _, model := range []string{"claude-opus-5.5", "claude-opus-5-5-20260101", "gemini-3.8-flash-max", "gemini-4-argon-high", "gpt-5.6-sol-max", "vendor/gpt-5.6-sol", "gpt5.6sol"} {
 		require.Nil(t, query.GetModelPricing(model), model)
 		_, err := ResolveModelPricing(model, nil)
 		require.ErrorIs(t, err, ErrModelPricingUnavailable, model)
 	}
 	require.Same(t, price, query.GetModelPricing("claude-opus-5-5"))
 	require.Same(t, price, query.GetModelPricing("models/gemini-3.8-flash"))
+	// Antigravity route names differ only in thinking effort, so they share the
+	// price of their public model until they have their own.
+	require.Same(t, price, query.GetModelPricing("models/gemini-3.8-flash-high"))
+	query.Entries["gemini-3.8-flash-low"] = &CatalogModelPricing{Source: "unpriced"}
+	require.Same(t, price, query.GetModelPricing("gemini-3.8-flash-low"))
 	zero := 0.0
 	card := ModelPricingEntry{Models: []string{"gemini-3.8-flash-*"}, InputPrice: &zero}
 	require.NotNil(t, FindEffectivePricingForModel([]ModelPricingEntry{card}, NormalizePriceModelName("gemini-3.8-flash-high")))

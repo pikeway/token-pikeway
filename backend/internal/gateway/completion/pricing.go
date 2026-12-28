@@ -106,7 +106,7 @@ func (s *Recorder) CalculateRecordUsageCost(
 	// Search retains its own measured operation cost after native model pricing;
 	// positive surcharges add to totals even when that model yielded a zero placeholder.
 	tokenCost := s.CalculateTokenCost(ctx, result, apiKey, provider, billingModel, requestedModel, billingModelSource, groupMappedModel, multiplier, opts)
-	if result.SearchCount > 0 {
+	if chargesSearch(result, apiKey) {
 		price := groupSearchPricePer1kFromAPIKey(apiKey)
 		if price != nil && *price == 0 {
 			s.printf("service.gateway", "[Billing] search_price_per_1k explicit 0; search free group_model=%s count=%d", billingModel, result.SearchCount)
@@ -304,7 +304,29 @@ func (s *Recorder) CalculateTokenCost(
 	if cost != nil && cost.BillingMode == "" {
 		cost.BillingMode = string(pricing.BillingModeToken)
 	}
+	s.applyUpstreamPriceFactor(ctx, cost, result, billingModel, apiKey)
 	return cost
+}
+
+// applyUpstreamPriceFactor scales a token cost from default prices in place when
+// the used upstream endpoint charges more than the catalogue price. A configured
+// price is the final price and stays unchanged.
+func (s *Recorder) applyUpstreamPriceFactor(ctx context.Context, cost *pricing.CostBreakdown, result *Result, model string, apiKey *KeySnapshot) {
+	if cost == nil || result == nil || result.UpstreamPriceFactor <= 0 || result.UpstreamPriceFactor == 1 || cost.BillingMode != string(pricing.BillingModeToken) {
+		return
+	}
+	if configured, _ := s.resolveConfigPricingForUsage(ctx, model, apiKey); configured == nil {
+		pricing.ApplyCostBreakdownMultiplier(cost, result.UpstreamPriceFactor)
+	}
+}
+
+// chargesSearch reports whether the search operations of result are billable.
+func chargesSearch(result *Result, apiKey *KeySnapshot) bool {
+	if result == nil || result.SearchCount <= 0 {
+		return false
+	}
+	price := groupSearchPricePer1kFromAPIKey(apiKey)
+	return !result.SearchPriceRequired || price != nil && *price > 0
 }
 
 // CalculateOpenAIRecordUsageCostAt selects a charge from already separated token
@@ -404,6 +426,7 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 				if tokenCost != nil && tokenCost.BillingMode == "" {
 					tokenCost.BillingMode = string(pricing.BillingModeToken)
 				}
+				s.applyUpstreamPriceFactor(ctx, tokenCost, result, candidate, apiKey)
 				break
 			}
 			lastErr = err
@@ -411,7 +434,7 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 	}
 
 	var searchCost *pricing.CostBreakdown
-	if result != nil && result.SearchCount > 0 {
+	if chargesSearch(result, apiKey) {
 		price := groupSearchPricePer1kFromAPIKey(apiKey)
 		if price != nil && *price == 0 {
 			s.observeEvent(BillingEvent{Kind: "search_free", SearchCount: result.SearchCount, Model: billingModel, KeyID: apiKey.ID, GroupID: apiKey.GroupID})

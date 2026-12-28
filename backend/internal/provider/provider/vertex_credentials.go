@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -93,13 +94,14 @@ func VertexServiceAccountCacheKey(value *provider.Record, key *google.ServiceAcc
 // It parses stored key fields before any cache lookup, then binds exchange to
 // the record's loaded proxy. Cache and refresh-lock failures can still permit an
 // exchange; cancellation during lock contention returns the cancellation error.
-// A nil cache performs the exchange directly.
-func VertexServiceAccountAccessToken(ctx context.Context, cache provider.AccessTokenCache, value *provider.Record) (string, error) {
+// A nil cache performs the exchange directly. When Google reports that the service
+// account no longer exists, setError marks the provider so routing stops using it.
+func VertexServiceAccountAccessToken(ctx context.Context, cache provider.AccessTokenCache, value *provider.Record, setError func(context.Context, int64, string) error) (string, error) {
 	key, err := ParseVertexServiceAccountKey(value)
 	if err != nil {
 		return "", err
 	}
-	return provider.GetVertexServiceAccountAccessToken(ctx, provider.VertexTokenOptions{
+	token, err := provider.GetVertexServiceAccountAccessToken(ctx, provider.VertexTokenOptions{
 		ProviderID: value.ID,
 		CacheKey:   VertexServiceAccountCacheKey(value, key),
 		Cache:      cache,
@@ -108,4 +110,12 @@ func VertexServiceAccountAccessToken(ctx context.Context, cache provider.AccessT
 			return vertex.ExchangeServiceAccountToken(ctx, key, vertexServiceAccountProxyURL(value))
 		},
 	})
+	if rejected, ok := errors.AsType[*google.ServiceAccountTokenError](err); ok && rejected.AccountNotFound() && setError != nil {
+		stateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if stateErr := setError(stateCtx, value.ID, "Service account token rejected (400): "+rejected.Description); stateErr != nil {
+			slog.Warn("provider_set_error_failed", "provider_id", value.ID, "error", stateErr)
+		}
+	}
+	return token, err
 }

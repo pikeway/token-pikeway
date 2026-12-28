@@ -38,7 +38,7 @@ func TestVertexLockWaitCancellation(t *testing.T) {
 	cache := &vertexCancelCache{cancel: cancel}
 	a := &providercore.Record{ID: 99, Type: capability.ProviderTypeServiceAccount, Platform: capability.PlatformGemini, Credentials: map[string]any{"service_account_json": `{"type":"service_account","project_id":"fixture","private_key_id":"fixture","private_key":"unused-key","client_email":"fixture@example.invalid"}`}}
 	started := time.Now()
-	token, err := VertexServiceAccountAccessToken(ctx, cache, a)
+	token, err := VertexServiceAccountAccessToken(ctx, cache, a, nil)
 	if !errors.Is(err, context.Canceled) || token != "" {
 		t.Fatalf("canceled lock wait continued %v and returned token=%q err=%v; cache reads=%d", time.Since(started), token, err, cache.reads)
 	}

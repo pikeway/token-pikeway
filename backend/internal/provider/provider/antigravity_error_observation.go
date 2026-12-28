@@ -6,8 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
 
@@ -54,6 +57,7 @@ type AntigravityErrorInput struct {
 	RequestedModel   string            // incoming model spelling
 	OtherObservation HealthObservation // general health-error observation
 	Thinking         *bool             // optional thinking override
+	Effort           string            // routing effort of the request
 	// ClearSticky releases the caller's binding after a long model limit
 	// is attempted, including when the model-window write fails.
 	ClearSticky func() // optional binding-release callback
@@ -197,11 +201,23 @@ func (s *AntigravityErrorObserver) Observe(p AntigravityErrorInput) *Antigravity
 		}
 
 		resetAt := s.ResetTime(body)
+		if resetAt == nil {
+			if retryAt := upstream.RetryAfterResetTime(p.Headers, time.Now()); retryAt != nil {
+				// Windows are stored in whole seconds; keep the full delay.
+				seconds := retryAt.Add(time.Second - time.Nanosecond).Unix()
+				resetAt = &seconds
+			}
+		}
+		if resetAt == nil && !gjson.GetBytes(body, "error.details").Exists() && !upstream.ClaimUnexplainedCooldown(ctx) {
+			// Google also sends a bare 429 for one request that it will not serve.
+			logging.LegacyPrintf("service.antigravity_gateway", "%s status=429 bare_429_cooldown_skipped provider=%d (this request already cooled another provider)", prefix, value.ID)
+			return nil
+		}
 		defaultDur := s.DefaultDuration()
 
 		// The requested name may precede mapping and thinking normalization.
 		// Record the final model name so scheduling checks the same limit key.
-		modelKey := FinalAntigravityModel(value, requestedModel, p.Thinking)
+		modelKey := FinalAntigravityModelForEffort(value, requestedModel, p.Effort, p.Thinking)
 		if strings.TrimSpace(modelKey) == "" {
 			// Empty resolution can reflect a denied final whitelist or blank
 			// mapped target.

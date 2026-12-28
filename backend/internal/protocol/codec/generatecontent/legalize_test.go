@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
@@ -400,4 +401,39 @@ func countSubstring(s, sub string) int {
 		}
 	}
 	return n
+}
+
+// TestLegalizeKeepsLaterSystemMessagesInPlace sends the messages of an agent client
+// that adds a system notice after each tool result. systemInstruction must stay the
+// same from turn to turn, and each functionResponse must directly follow its call.
+func TestLegalizeKeepsLaterSystemMessagesInPlace(t *testing.T) {
+	text := func(role ir.Role, value string) ir.Message {
+		return ir.Message{Role: role, Parts: []ir.Part{{Kind: ir.PartText, Text: value}}}
+	}
+	req := &ir.Request{Model: "gemini-test", Messages: []ir.Message{
+		text(ir.RoleUser, "start"),
+		text(ir.RoleSystem, "environment"),
+		{Role: ir.RoleAssistant, Parts: []ir.Part{{Kind: ir.PartToolCall, Call: &ir.ToolCall{CallID: "c1", Tool: ir.ToolRef{Kind: ir.ToolFunction, Name: "ls"}, Arguments: `{}`}}}},
+		text(ir.RoleSystem, " early notice\n"),
+		{Role: ir.RoleTool, Parts: []ir.Part{{Kind: ir.PartToolResult, Result: &ir.ToolResult{CallID: "c1", Content: []ir.Part{{Kind: ir.PartText, Text: "a"}}}}}},
+		text(ir.RoleSystem, "late notice"),
+	}}
+	for _, schema := range []ir.SchemaDialect{ir.SchemaGemini, ir.SchemaAntigravity} {
+		encoded, _, err := EncodeRequest(req, ir.Dialect{SchemaDialect: schema, Tools: ir.ToolSupportFunction})
+		require.NoError(t, err)
+		require.Equal(t, "environment", gjson.GetBytes(encoded, "systemInstruction.parts.0.text").String())
+		require.Len(t, gjson.GetBytes(encoded, "systemInstruction.parts").Array(), 1)
+		notices := []string{"<system-reminder>\nearly notice\n</system-reminder>", "<system-reminder>\nlate notice\n</system-reminder>"}
+		require.True(t, gjson.GetBytes(encoded, "contents.2.parts.0.functionResponse").Exists(), string(encoded))
+		if schema == ir.SchemaGemini {
+			// Vertex AI rejects text after the results in the same entry.
+			require.Len(t, gjson.GetBytes(encoded, "contents.2.parts").Array(), 1)
+			require.Equal(t, "user", gjson.GetBytes(encoded, "contents.3.role").String())
+			require.Equal(t, notices[0], gjson.GetBytes(encoded, "contents.3.parts.0.text").String())
+			require.Equal(t, notices[1], gjson.GetBytes(encoded, "contents.3.parts.1.text").String())
+		} else {
+			require.Equal(t, notices[0], gjson.GetBytes(encoded, "contents.2.parts.1.text").String())
+			require.Equal(t, notices[1], gjson.GetBytes(encoded, "contents.2.parts.2.text").String())
+		}
+	}
 }

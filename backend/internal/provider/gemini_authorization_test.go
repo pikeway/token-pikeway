@@ -142,9 +142,8 @@ func newScriptedGeminiAuthOptions(fetchProject func(context.Context, string, str
 }
 
 // TestGeminiAuthorizationStopBoundsInFlightRefresh cancels a registered
-// refresh while unconditional retries remain. It checks bounded stop
-// reporting, stopped admission, eventual return, four calls, and retention of
-// the initial shutdown timeout.
+// refresh while retries remain. It checks that shutdown joins the refresh within
+// its budget, stops admission, and causes no further request.
 func TestGeminiAuthorizationStopBoundsInFlightRefresh(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client := &stoppingGeminiClient{entered: make(chan struct{})}
@@ -171,11 +170,11 @@ func TestGeminiAuthorizationStopBoundsInFlightRefresh(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("refresh did not start")
 		}
-		budget, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		budget, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 		defer cancel()
 		start := time.Now()
 		err := authorization.StopContext(budget)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NoError(t, err)
 		require.Less(t, time.Since(start), time.Second)
 		_, err = authorization.RefreshProviderToken(context.Background(), record)
 		require.ErrorContains(t, err, "stopped")
@@ -184,10 +183,10 @@ func TestGeminiAuthorizationStopBoundsInFlightRefresh(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("bounded refresh flow did not finish")
 		}
-		// Fixed retry sleeps outlast the short stop budget. Later completion leaves
-		// the retained first timeout visible to repeated shutdown callers.
-		require.ErrorIs(t, authorization.StopContext(context.Background()), context.DeadlineExceeded)
-		require.EqualValues(t, 4, client.calls.Load(), "in-flight retry count must remain unchanged")
+		// The cancelled retry wait ends at once, so shutdown joins the refresh within
+		// its budget and no further request leaves.
+		require.NoError(t, authorization.StopContext(context.Background()))
+		require.EqualValues(t, 1, client.calls.Load(), "a cancelled refresh must not send again")
 	})
 }
 
@@ -523,4 +522,15 @@ func TestIsNonRetryableGeminiOAuthError(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWaitOAuthRetryStopsWithContext checks that a cancelled refresh does not sit
+// out the backoff, and that an active one waits.
+func TestWaitOAuthRetryStopsWithContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	require.NoError(t, waitOAuthRetry(ctx, time.Millisecond))
+	cancel()
+	started := time.Now()
+	require.ErrorIs(t, waitOAuthRetry(ctx, time.Minute), context.Canceled)
+	require.Less(t, time.Since(started), 10*time.Second)
 }

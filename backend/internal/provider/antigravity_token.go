@@ -313,13 +313,8 @@ func (p *AntigravityTokenState) markBackfillAttempted(providerID int64) {
 	p.backfillCooldown.Store(providerID, time.Now())
 }
 
-// AntigravityTokenCacheKey selects a trimmed project key or row-ID fallback.
-// Pass a nonnil record whose credentials stay stable; rows sharing a project
-// address the same Antigravity token cache entry.
+// AntigravityTokenCacheKey selects the row-ID key of a nonnil record. Accounts
+// can share a project, so the project cannot identify an access token.
 func AntigravityTokenCacheKey(provider *Record) string {
-	projectID := strings.TrimSpace(provider.GetCredential("project_id"))
-	if projectID != "" {
-		return "ag:" + projectID
-	}
 	return "ag:provider:" + strconv.FormatInt(provider.ID, 10)
 }

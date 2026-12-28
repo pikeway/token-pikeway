@@ -111,6 +111,7 @@ func (s *Antigravity) handleUpstreamError(
 		Body:             body,
 		RequestedModel:   model,
 		Thinking:         requeststate.HealthThinking(ctx),
+		Effort:           requeststate.RoutingReasoningEffortFromContext(ctx),
 		OtherObservation: gatewayhealth.FromContext(ctx, status, headers, body, nil),
 	}
 	// Give this observer the current binding identity. Cache deletion

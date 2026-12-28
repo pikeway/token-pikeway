@@ -91,21 +91,24 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 
 - 模型链与目录：可请求模型由分组与实际可调度提供商能力决定（不含默认常量或无提供商支持的目标）。模型名依次经 Key 重定向、分组映射与提供商映射，Vertex 或 AI Studio 上游标识可与计费模型不同。
 - 通用目录与白名单：通用候选来自[统一模型目录](model_catalog_and_marketplace.md#model_catalog_resolution)；白名单为空允许任意型号（格式、认证与协议仍各自检查），默认测试型号用于探测。
-- Schema 清理：兼容层维护 thinking、工具 schema、图片、usage、终态与 thought signature。工具 schema 递归剥离不支持字段；INTEGER `exclusiveMinimum` 转为加 1 的 `minimum`（保留更严下界），无法等价转换的独占下界直接删除。
+- Schema 清理：兼容层维护 thinking、工具 schema、图片、usage、终态与 thought signature。工具 schema 只保留 Gemini 文档列出的字段，`const` 转为单值 `enum`，元组转为单一 `items`，其他约束写入描述；INTEGER `exclusiveMinimum` 转为加 1 的 `minimum`（保留更严下界），无法等价转换的独占下界直接删除。
 - 会话连续性：跨轮次依赖 signature、session 或缓存连续性时优先粘性复用原提供商；换号时重评续接，不把另一提供商内部状态当作通用上下文。
 - 推理连续性信封：带签名思考部件（含带签名文本尾随空思考块）封装为 `trc1:gemini`，无签名摘要封装为 `trc1:plain`，Chat 输出 `reasoning_content`（见[推理连续性](../architecture/protocol_conversion.md#reasoning_continuity)）。
 - 信封回传解封：历史回传时解封同方案（含 Antigravity `gemini-*`）签名，省略异源信封、裸令牌与无签名思考。
 - 调用关联缓存：按「API Key + 提供商 + 映射后上游模型」隔离作用域缓存客户端调用 ID 与原始 Gemini ID、方案及调用签名（1 小时 TTL、`16384` 条与 `32 MiB` 上限，已观测无签名调用记空令牌）。
 - 调用重放与签名重试：同方案命中非空上游 ID 时共用原 ID 并回填签名（无上游 ID 则省略客户端自造 ID 并按序提交结果）；每步首调用在已知无签名或未命中时补占位签名，后续已知无签名并行调用保持无签名。遇签名 `400` 时清空方案并跳过关联缓存在同号重试一次，重新封装新令牌。
-- 生图计费：原生和 Claude 兼容生图按上游实际返回的 `inlineData`/`inline_data` 图片 part 数计费（自定义别名同效）。流式取单个 payload 观测到的最大张数，避免累积 SSE 重复计费；仅在未观测到内联图片时回退按请求或映射后模型名判断是否生图模型。
+- 生图计费：原生和 Claude 兼容生图按上游实际返回的 `inlineData`/`inline_data` 与 `fileData`/`file_data` 图片 part 数计费（自定义别名同效）。流式取单个 payload 观测到的最大张数，避免累积 SSE 重复计费；仅在未观测到图片时回退按请求或映射后模型名判断是否生图模型。
+- 搜索计费：Gemini 3 及以上型号的原生响应按去重后的 `webSearchQueries` 计数。只有分组设置了大于零的 `search_price_per_1k` 才收费，不使用目录默认价。
+- 用量字段：同时接受 `usageMetadata` 和部分中转返回的 `usage_metadata` 下划线写法，两者同时存在时以前者为准。
 
 ## 配额、调度与错误处理
 
 - 配额与限流：Gemini tier、上游配额与按模型 reset 信息作为资格与容量信号。普通提供商遇 `429` 更新提供商或模型 `rate_limited_until`，恢复前被调度排除；公共池提供商的 `429` 走请求级同提供商重试或换号，不写默认本地限流（管理员自定义错误策略优先）。实时配额查询失败时剩余额度显示为未知。
 - 跨平台同组：Antigravity 可与 Gemini 提供商同组调度，遵循相同的分组、模型、endpoint、额度、并发和凭据约束；普通 Gemini 请求按 Gemini 协议处理且计费归属不变，Antigravity 专用路由只选 Antigravity。
-- 错误分类：OAuth 刷新、Service Account 换令牌、project/tier 发现与上游请求错误分别记录。`401`/`403` 区分凭据、project/region、API 未启用与策略拒绝；`429` 解析 reset 时间并更新限流；网络与 `5xx` 仅在响应输出前换号。
+- 错误分类：OAuth 刷新、Service Account 换令牌、project/tier 发现与上游请求错误分别记录。`401`/`403` 区分凭据、project/region、API 未启用与策略拒绝；`429` 解析 `RetryInfo` 与正文中的等待时间并更新限流；网络与 `5xx` 仅在响应输出前换号。
+- Vertex 限流：共享容量不足的 `429` 不冷却提供商，只在请求内退避重试或换号；没有重置时间的自身限流冷却 1 分钟，不等到 AI Studio 的日配额重置。引用不存在的 `cachedContents` 返回的 `403` 属于请求错误，不影响提供商。
 - 错误状态：跨协议错误使用[终态错误映射](gateway_error_policy.md#terminal_error_mapping)，同时适用于 Messages 计数与生图。
-- 响应格式与脱敏：v1beta 入口（含原生与出站跨协议转换）返回 Google 格式错误，Anthropic/OpenAI 入口返回对应客户端格式，并可应用[网关错误响应策略](gateway_error_policy.md)；project、service account JSON、token、API key 与上游内部响应默认不透传。
+- 响应格式与脱敏：v1beta 入口（含原生与出站跨协议转换）返回 Google 格式错误，Anthropic/OpenAI 入口返回对应客户端格式，并可应用[网关错误响应策略](gateway_error_policy.md)；project、service account JSON、token、API key 与上游内部响应默认不透传。原生错误只返回 `code`、`status` 和遮盖了项目、邮箱与链接的 `message`，不含 `details`。
 - 排查入口：依次核对 OAuth 变体、project/location/tier、最终模型、thought/session 状态、配额 reset 时间与 attempt 链。
 
 <a id="gemini_stream_lifecycle"></a>
@@ -122,7 +125,7 @@ Gemini REST、OAuth、Vertex 与 Antigravity 的原生 Gemini 输出，以及 Me
 ### 候选终态与超时
 
 - 多候选终态：按最终请求 `candidateCount`（默认 1）跟踪各候选索引，单个候选完成不提前结束其他候选；全部预期候选完成或出现明确 `promptFeedback.blockReason` 时建立终态。
-- 完成信号与空流判定：有效内容之后的 `[DONE]` 视为兼容完成信号但不下发；仅含用量、心跳或 DONE 判为空流。工具调用、安全阻止与 `MAX_TOKENS` 保留原语义。
+- 完成信号与空流判定：有效内容之后的 `[DONE]` 视为兼容完成信号但不下发；仅含用量、心跳或 DONE 判为空流。工具调用、安全阻止与 `MAX_TOKENS` 保留原语义。转换入口在没有可见输出时，把 `MALFORMED_FUNCTION_CALL` 等无效调用终态按空流处理，可以重试或换号；`promptFeedback.blockReason` 转为目标协议的安全终态。
 - 空闲超时：等待响应头由传输层超时控制；收到响应头后，`stream_data_interval_timeout` 限制相邻上游字节间隔（默认 180 秒，`0` 禁用），上游心跳刷新该时钟，本地下游心跳不刷新。
 - 用量尾帧与收尾：有效终态后停止下游心跳，继续收用量尾帧至 EOF、DONE 或固定 5 秒上限。尾部中断或超时记 `gemini.stream_tail_incomplete` 并保留已完成结果与已有用量，明确上游业务错误仍返回失败。结束时关闭响应体并等待读协程退出。
 
@@ -146,6 +149,8 @@ Gemini REST、OAuth、Vertex 与 Antigravity 的原生 Gemini 输出，以及 Me
 <a id="vertex_service_account_execution"></a>
 ## Vertex 服务账号执行
 
+- 多区域端点：`us` 和 `eu` 使用 `aiplatform.<区域>.rep.googleapis.com`。多区域未提供的 Gemini 型号自动使用 `global`，按模型设置的 location 优先。Google 对多区域加价 10%，因此默认目录价乘以 1.1，管理员设置的价格不变。
+- 模型同步与失效：模型同步按配置区域列出 Google 发布的 Gemini 型号。换令牌时 Google 返回服务账号不存在，提供商标记为错误并停止调度。Vertex 上的 Claude 不支持 `count_tokens`，返回 `404`。
 - 职责边界：`upstream/vertex` 负责 project/location 端点、Claude 日期与 body 变体以及 Beta 过滤；历史凭据字段、手动 project 与按模型 location 覆盖归 `provider`。
 - 签名隔离：`upstream/internal/googleauth` 仅接收整理好的密钥与代理执行 RSA JWT 签名，不读提供商、缓存或完整配置，私钥不出现在执行结果中。
 - 令牌缓存与并发：访问令牌按 `vertex:service_account:` 身份摘要缓存于 Redis（带并发锁、TTL 与 5 分钟提前刷新），由 Claude 与 Gemini 共用。锁竞争者等待 200ms 后重读缓存；等待期间被取消立即返回取消错误，不回读也不发起交换；Redis 故障时降级处理。

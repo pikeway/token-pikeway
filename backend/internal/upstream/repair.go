@@ -32,8 +32,9 @@ type (
 
 // RepairBudget lives across the selected provider's ordinary retry windows.
 type RepairBudget struct {
-	mu   sync.Mutex
-	used map[int64]uint64
+	mu     sync.Mutex
+	used   map[int64]uint64
+	cooled int64 // provider that a failure without a stated cause has cooled
 }
 
 // Bind selects the request-local allowance for this provider.
@@ -76,4 +77,23 @@ func TakeRepair(ctx context.Context, kind RepairKind) bool {
 	}
 	b.used[scope.id] |= bit
 	return true
+}
+
+// ClaimUnexplainedCooldown reports whether this request may cool the selected
+// provider for a failure that names no cause. When the same failure follows the
+// request to another provider, the request is the likely cause, so only the first
+// provider is cooled; one that is limited for everyone is cooled by the next
+// request that reaches it first. Callers without a request budget may cool.
+func ClaimUnexplainedCooldown(ctx context.Context) bool {
+	scope, ok := ctx.Value(repairKey{}).(repairScope)
+	if !ok {
+		return true
+	}
+	b := scope.budget
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cooled == 0 {
+		b.cooled = scope.id
+	}
+	return b.cooled == scope.id
 }

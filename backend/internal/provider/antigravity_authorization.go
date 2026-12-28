@@ -362,17 +362,30 @@ func (s *AntigravityAuthorization) obtainOrReuseAntigravitySessionToken(
 	return tokenResp, nil
 }
 
+// waitOAuthRetry spaces two token requests by delay. It returns the context error
+// as soon as ctx ends, so a cancelled refresh neither waits nor sends again.
+func waitOAuthRetry(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return ctx.Err()
+	}
+}
+
 // refreshToken attempts token renewal at most four times with one-, two-, and
-// four-second sleeps after failed attempts.
+// four-second waits after failed attempts, which end early with ctx.
 func (s *AntigravityAuthorization) refreshToken(ctx context.Context, refreshToken, proxyURL string) (*AntigravityTokenInfo, error) {
 	var lastErr error
 
 	for attempt := range 4 {
 		if attempt > 0 {
 			backoff := min(time.Duration(1<<uint(attempt-1))*time.Second, 30*time.Second)
-			// Retry after a failed attempt with finite spacing. The sleep ignores
-			// cancellation, so shutdown joins actual completion after this delay returns.
-			time.Sleep(backoff)
+			if err := waitOAuthRetry(ctx, backoff); err != nil {
+				return nil, err
+			}
 		}
 
 		client, err := s.Options.NewClient(proxyURL)

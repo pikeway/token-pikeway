@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
@@ -62,6 +63,9 @@ type AntigravityRetryRequest struct {
 	// Thinking selects the final Sonnet variant for window and policy keys when
 	// supplied. Nil retains the mapped suffix for those admission checks.
 	Thinking *bool
+	// Effort is the routing effort of the request, so window and policy keys name
+	// the same mapped or tiered model as the forwarded request.
+	Effort string
 	// UserAgent overrides platform request headers when nonblank after trimming.
 	// The selected value is applied after the platform creates each retry request.
 	UserAgent string
@@ -162,7 +166,7 @@ func (s *AntigravityRetry) Bind(p AntigravityRetryRequest) (*antigravity.RetryAd
 			return reset != nil && time.Now().Before(*reset)
 		},
 		ModelLimited: func(_ context.Context, model string) bool {
-			for _, key := range antigravityRequestLimitKeys(value, model, p.Thinking) {
+			for _, key := range antigravityRequestLimitKeys(value, model, p.Effort, p.Thinking) {
 				if reset := value.ModelRateLimitResetAt(key); reset != nil && time.Now().Before(*reset) {
 					return true
 				}
@@ -174,7 +178,7 @@ func (s *AntigravityRetry) Bind(p AntigravityRetryRequest) (*antigravity.RetryAd
 		// window is active.
 		ModelRemaining: func(_ context.Context, model string) time.Duration {
 			var remaining time.Duration
-			for _, key := range antigravityRequestLimitKeys(value, model, p.Thinking) {
+			for _, key := range antigravityRequestLimitKeys(value, model, p.Effort, p.Thinking) {
 				if reset := value.ModelRateLimitResetAt(key); reset != nil {
 					if left := time.Until(*reset); left > remaining {
 						remaining = left
@@ -239,12 +243,16 @@ func (s *AntigravityRetry) Bind(p AntigravityRetryRequest) (*antigravity.RetryAd
 		},
 		ClearSticky: clearSticky,
 		CreditsModel: func(model string) string {
-			return AntigravityCreditsModelKey(value, model, p.RequestedModel, p.Thinking)
+			return AntigravityCreditsModelKey(value, model, p.RequestedModel, p.Effort, p.Thinking)
 		},
-		ClearCredits:         func() { s.Health.ClearCreditsExhausted(p.Context, value); changed() },
-		CreditsFailure:       func(model string, resp *http.Response, err error) { s.creditsFailure(p, model, resp, err); changed() },
-		Internal500Exhausted: func() { s.Health.HandleInternal500RetryExhausted(p.Context, p.Prefix, value); changed() },
-		ResetInternal500:     func() { s.Health.ResetInternal500Counter(p.Context, p.Prefix, value.ID) },
+		ClearCredits:   func() { s.Health.ClearCreditsExhausted(p.Context, value); changed() },
+		CreditsFailure: func(model string, resp *http.Response, err error) { s.creditsFailure(p, model, resp, err); changed() },
+		Internal500Exhausted: func() {
+			model := FinalAntigravityModelForEffort(value, p.RequestedModel, p.Effort, p.Thinking)
+			s.Health.HandleInternal500ForModel(p.Context, p.ModelStore, p.Prefix, value, model)
+			changed()
+		},
+		ResetInternal500: func() { s.Health.ResetInternal500Counter(p.Context, p.Prefix, value.ID) },
 	}
 	return &antigravity.RetryAdapter{Options: options}, input
 }
@@ -265,7 +273,7 @@ func (s *AntigravityRetry) applyPolicy(p AntigravityRetryRequest, status int, he
 	if s.Policy == nil {
 		return false, status, nil
 	}
-	model := FinalAntigravityModel(p.Provider, p.RequestedModel, p.Thinking)
+	model := FinalAntigravityModelForEffort(p.Provider, p.RequestedModel, p.Effort, p.Thinking)
 	// Final admission can leave no policy model after whitelist rejection. Use
 	// the caller-supplied matching name so configured error rules still receive
 	// the model context for this attempt.
@@ -372,41 +380,57 @@ func (s *AntigravityRetry) creditsFailure(p AntigravityRetryRequest, model strin
 // An empty result after mapping, thinking and whitelist admission produces nil
 // keys. The helper therefore consults the same admitted target used for the
 // request's exact/shared model windows.
-func antigravityRequestLimitKeys(value *provider.Record, model string, thinking *bool) []string {
-	return AntigravityModelLimitKeys(FinalAntigravityModel(value, model, thinking))
+func antigravityRequestLimitKeys(value *provider.Record, model, effort string, thinking *bool) []string {
+	return AntigravityModelLimitKeys(value, FinalAntigravityModelForEffort(value, model, effort, thinking))
 }
 
+// Shared Antigravity quota scopes that cover several concrete Gemini models.
+const (
+	antigravityGeminiLimitKey = "antigravity:gemini"
+	antigravityArgonLimitKey  = "antigravity:gemini:argon"
+)
+
 // AntigravityModelLimitKeys returns the trimmed exact identity and any shared
-// Gemini key.
-// Blank input returns nil. Normalized Gemini-family names add antigravity:gemini
-// after the original exact spelling; other names retain a single key. Callers
-// use the complete set when deciding model-window eligibility or remaining wait.
-func AntigravityModelLimitKeys(model string) []string {
+// quota scope of value.
+// Blank input returns nil. Gemini text models share antigravity:gemini, image
+// models have their own quota, and Pro plans meter Argon apart from the other
+// Gemini models. Callers use the complete set when deciding model-window
+// eligibility or remaining wait.
+func AntigravityModelLimitKeys(value *provider.Record, model string) []string {
 	model = strings.TrimSpace(model)
 	if model == "" {
 		return nil
 	}
-	keys := []string{model}
-	if strings.HasPrefix(antigravity.NormalizeAntigravityModelName(model), "gemini-") && model != "antigravity:gemini" {
-		keys = append(keys, "antigravity:gemini")
+	name := antigravity.NormalizeAntigravityModelName(model)
+	if !strings.HasPrefix(name, "gemini-") || strings.Contains(name, "-image") {
+		return []string{model}
 	}
-	return keys
+	if (name == "gemini-4-argon" || strings.HasPrefix(name, "gemini-4-argon-")) && antigravityPlan(value) == "pro" {
+		return []string{model, antigravityArgonLimitKey}
+	}
+	return []string{model, antigravityGeminiLimitKey}
 }
 
-// AntigravityPaidTier reports whether stored plan_type is a Pro or Ultra string.
-// Comparison trims whitespace and ignores case. Nil records, missing credentials,
-// nonstrings and other plan names return false for the caller's endpoint tier
-// choice.
-func AntigravityPaidTier(value *provider.Record) bool {
+// antigravityPlan returns the lowercase plan name of value. Records written by
+// earlier versions can hold the raw tier ID instead of the plan name.
+func antigravityPlan(value *provider.Record) string {
 	if value == nil || value.Credentials == nil {
-		return false
+		return ""
 	}
-	tier, ok := value.Credentials["plan_type"].(string)
-	if !ok {
-		return false
+	plan, _ := value.Credentials["plan_type"].(string)
+	if plan = strings.TrimSpace(plan); plan == "" {
+		return ""
 	}
-	switch strings.ToLower(strings.TrimSpace(tier)) {
-	case "pro", "ultra":
+	return strings.ToLower(google.AntigravityTierIDToPlanType(plan))
+}
+
+// AntigravityUsesDailyEndpoint reports whether the stored plan is a consumer
+// plan (Free, Plus, Pro or Ultra). Google grants their quota on the daily host
+// only; production answers 429 RESOURCE_EXHAUSTED. Missing and unknown plans
+// return false and stay on production.
+func AntigravityUsesDailyEndpoint(value *provider.Record) bool {
+	switch antigravityPlan(value) {
+	case "free", "plus", "pro", "ultra":
 		return true
 	default:
 		return false
@@ -417,14 +441,14 @@ func AntigravityPaidTier(value *provider.Record) bool {
 // A nonblank trimmed upstreamModel wins even without a record. Otherwise nil
 // records return empty; available records try the final admitted request target,
 // then the platform-normalized request spelling when final resolution is blank.
-func AntigravityCreditsModelKey(value *provider.Record, upstreamModel, requestedModel string, thinking *bool) string {
+func AntigravityCreditsModelKey(value *provider.Record, upstreamModel, requestedModel, effort string, thinking *bool) string {
 	if key := strings.TrimSpace(upstreamModel); key != "" {
 		return key
 	}
 	if value == nil {
 		return ""
 	}
-	if key := FinalAntigravityModel(value, requestedModel, thinking); strings.TrimSpace(key) != "" {
+	if key := FinalAntigravityModelForEffort(value, requestedModel, effort, thinking); strings.TrimSpace(key) != "" {
 		return key
 	}
 	// Credits observations still need a marker when final admission supplies

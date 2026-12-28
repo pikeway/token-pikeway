@@ -915,8 +915,34 @@ func recordSchemaApproximated(doc *trackedDoc, loss ir.Loss) error {
 }
 
 // recordSystemRelocated enables phase-two folding of system and developer turns.
-func recordSystemRelocated(doc *trackedDoc, _ ir.Loss) error {
-	doc.systemRelocated = true
+// Detail kept_in_place instead turns the message at Path into a user turn whose
+// trimmed text is wrapped as a reminder.
+func recordSystemRelocated(doc *trackedDoc, loss ir.Loss) error {
+	if loss.Detail != "kept_in_place" {
+		doc.systemRelocated = true
+		return nil
+	}
+	steps, err := parseIRPath(loss.Path)
+	if err != nil {
+		return err
+	}
+	if len(steps) != 1 || steps[0].field != "messages" || !steps[0].hasIndex || steps[0].index >= len(doc.messages) {
+		return fmt.Errorf("system_relocated kept_in_place requires a messages[i] path, got %q", loss.Path)
+	}
+	msg := &doc.messages[steps[0].index]
+	msg.role = ir.RoleUser
+	for i := range msg.parts {
+		part := &msg.parts[i].part
+		if part.Kind != ir.PartText {
+			continue
+		}
+		text := strings.TrimSpace(part.Text)
+		if text == "" {
+			msg.parts[i].dropped = true
+			continue
+		}
+		part.Text = "<system-reminder>\n" + text + "\n</system-reminder>"
+	}
 	return nil
 }
 

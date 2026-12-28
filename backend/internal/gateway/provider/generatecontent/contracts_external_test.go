@@ -17,11 +17,11 @@ import (
 	gemininative "github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
 )
 
-// TestCountGeminiInlineImageOutputs compares camel/snake image fields, mixed
+// TestCountGeminiImageOutputs compares camel/snake image fields, mixed
 // parts, MIME variants, empty payloads, and malformed/error JSON. The returned
 // count matches each fixture while non-image and empty-data parts contribute
 // zero.
-func TestCountGeminiInlineImageOutputs(t *testing.T) {
+func TestCountGeminiImageOutputs(t *testing.T) {
 	cases := []struct {
 		name    string // table scenario name
 		payload string // upstream response fixture JSON
@@ -90,6 +90,15 @@ func TestCountGeminiInlineImageOutputs(t *testing.T) {
 		},
 
 		{
+			// Some models return a file link instead of inline bytes.
+			name: "file data image and video",
+
+			payload: geminiImageResponse(`{"fileData":{"mimeType":"image/png","fileUri":"gs://b/a.png"}},{"fileData":{"mimeType":"video/mp4","fileUri":"gs://b/a.mp4"}}`),
+
+			want: 1,
+		},
+
+		{
 			name: "empty data is not billable",
 
 			payload: geminiImageResponse(`{"inlineData":{"mimeType":"image/png","data":""}}`),
@@ -106,7 +115,7 @@ func TestCountGeminiInlineImageOutputs(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, gemininative.CountGeminiInlineImageOutputs([]byte(tc.payload)))
+			require.Equal(t, tc.want, gemininative.CountGeminiImageOutputs([]byte(tc.payload)))
 		})
 	}
 }

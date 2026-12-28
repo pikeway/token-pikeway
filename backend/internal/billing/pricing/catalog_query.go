@@ -24,12 +24,52 @@ type CatalogQuery struct {
 }
 
 // GetModelPricing returns the first stored price among complete identity
-// candidates. It requires a non-nil query; an absent Candidates callback uses
-// the default identity generator. Callers keep entries stable during lookup and
-// treat returned shared price pointers as read-only. Misses return nil.
+// candidates. A Gemini route name of Antigravity without its own price uses the
+// price of its public model. GetModelPricing requires a non-nil query; an absent
+// Candidates callback uses the default identity generator. Callers keep entries
+// stable during lookup and treat returned shared price pointers as read-only.
+// Misses return nil.
 func (s *CatalogQuery) GetModelPricing(modelName string) *CatalogModelPricing {
 	candidates := s.modelLookupCandidates(modelName)
-	return s.LookupModelCatalogEntry(candidates)
+	exact := s.LookupModelCatalogEntry(candidates)
+	if exact != nil && exact.Source != "unpriced" {
+		return exact
+	}
+	for _, candidate := range candidates {
+		if base := s.Entries[geminiRouteBaseModel(candidate)]; base != nil {
+			return base
+		}
+	}
+	return exact
+}
+
+// geminiRouteBaseModel returns the public model behind a Gemini name that only
+// Antigravity uses, or "" for every other name. These names select how much the
+// model thinks; Google charges the same token price for each of them.
+func geminiRouteBaseModel(model string) string {
+	switch model {
+	case "gemini-3-pro-high", "gemini-3-pro-low":
+		return "gemini-3-pro-preview"
+	case "gemini-3.1-pro-high", "gemini-3.1-pro-low", "gemini-pro-agent":
+		return "gemini-3.1-pro-preview"
+	case "gemini-2.5-flash-thinking":
+		return "gemini-2.5-flash"
+	case "gemini-2.5-flash-image-preview":
+		return "gemini-2.5-flash-image"
+	case "gemini-4-neon-xhigh":
+		return "gemini-4-neon"
+	}
+	end := strings.LastIndexByte(model, '-')
+	if end < 0 {
+		return ""
+	}
+	switch base, tier := model[:end], model[end+1:]; base {
+	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon":
+		if tier == "high" || tier == "medium" || tier == "low" || tier == "tiered" {
+			return base
+		}
+	}
+	return ""
 }
 
 // GetModelModalities derives compatibility input and output lists from the

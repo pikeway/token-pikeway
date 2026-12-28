@@ -99,7 +99,8 @@
         },
         {
           "kind": "system_relocated",
-          "path": "messages[4]"
+          "path": "messages[4]",
+          "detail": "kept_in_place"
         }
       ]
     },

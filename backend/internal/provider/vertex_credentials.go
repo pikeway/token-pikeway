@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // vertex_credentials.go selects Vertex locations, project IDs, and stored
@@ -26,7 +27,8 @@ import (
 // VertexLocation selects a trimmed model override, location, vertex_location,
 // then the default region. Nil records select the default; model overrides
 // require map[string]any with a nonblank string, and endpoint callers validate
-// the returned location.
+// the returned location. A Gemini model that the configured multi-region does not
+// serve uses the global location.
 func (r *Record) VertexLocation(model string) string {
 	if r == nil {
 		return google.VertexDefaultLocation
@@ -41,13 +43,28 @@ func (r *Record) VertexLocation(model string) string {
 			}
 		}
 	}
-	if v := strings.TrimSpace(r.GetCredential("location")); v != "" {
-		return v
+	location := strings.TrimSpace(r.GetCredential("location"))
+	if location == "" {
+		location = strings.TrimSpace(r.GetCredential("vertex_location"))
 	}
-	if v := strings.TrimSpace(r.GetCredential("vertex_location")); v != "" {
-		return v
+	if location == "" {
+		return google.VertexDefaultLocation
 	}
-	return google.VertexDefaultLocation
+	if r.Platform == capability.PlatformGemini && model != "" {
+		return google.VertexGeminiLocation(location, model)
+	}
+	return location
+}
+
+// UpstreamPriceFactor returns what the upstream charges for model on the endpoint
+// this provider uses, relative to the catalogue price. It is one except for Vertex
+// Gemini requests on a multi-region endpoint.
+func (r *Record) UpstreamPriceFactor(model string) float64 {
+	if r != nil && r.Platform == capability.PlatformGemini && r.Type == capability.ProviderTypeServiceAccount &&
+		google.VertexServesMultiRegion(r.VertexLocation(model), model) {
+		return google.VertexMultiRegionPriceFactor
+	}
+	return 1
 }
 
 // VertexServiceAccountJSON returns selected service-account credential bytes

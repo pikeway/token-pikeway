@@ -32,6 +32,11 @@ type TransportFailure struct {
 	Cooldown time.Duration
 }
 
+const (
+	reachabilityCooldown = 30 * time.Second
+	proxyAuthCooldown    = 10 * time.Minute
+)
+
 // ClassifyTransportFailure reports whether err matches refused or unreachable
 // connections, missing DNS names, or selected proxy-authentication text. Nil
 // and unrecognized errors return an unset classification; string markers are

@@ -451,7 +451,8 @@
         },
         {
           "kind": "system_relocated",
-          "path": "messages[3]"
+          "path": "messages[3]",
+          "detail": "kept_in_place"
         }
       ]
     },

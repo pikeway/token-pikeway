@@ -321,23 +321,22 @@ func ForwardBaseURLs() []string {
 }
 
 // ResolveAntigravityForwardBaseURLs returns the ordered forwarding endpoint
-// candidates for mode and paid status. Explicit non-auto modes return a single
-// pinned URL, paid auto/empty modes return ForwardBaseURLs ([daily, prod]) for
-// automatic fallback, and free auto/empty modes return only the primary prod
-// endpoint so free accounts never hit daily with 401 rejections.
-func ResolveAntigravityForwardBaseURLs(mode string, paid bool) []string {
+// candidates for mode. Explicit non-auto modes return a single pinned URL.
+// Otherwise daily accounts get ForwardBaseURLs ([daily, prod]) for automatic
+// fallback, and accounts without a known consumer plan get only production.
+func ResolveAntigravityForwardBaseURLs(mode string, daily bool) []string {
 	baseURLs := BaseURLs
 	if len(baseURLs) == 0 {
 		return nil
 	}
 	normalizedMode := strings.ToLower(strings.TrimSpace(mode))
 	if normalizedMode != "" && normalizedMode != "auto" {
-		if single := ResolveAntigravityForwardBaseURL(mode, paid); single != "" {
+		if single := ResolveAntigravityForwardBaseURL(mode, daily); single != "" {
 			return []string{single}
 		}
 		return nil
 	}
-	if paid {
+	if daily {
 		return ForwardBaseURLs()
 	}
 	return []string{baseURLs[0]}

@@ -74,8 +74,8 @@ func TestGetAntigravityUsage_ForceBypassAndFamilyWindowStats(t *testing.T) {
 					UpdatedAt: &now,
 					AntigravityQuotaSummary: &AntigravityQuotaSummary{
 						Gemini: &AntigravityQuotaGroup{
-							Weekly:   &AntigravityModelQuota{Utilization: int(n * 10), ResetTime: "2026-11-25T18:00:00Z"},
-							FiveHour: &AntigravityModelQuota{Utilization: int(n * 5), ResetTime: "2026-11-20T22:00:00Z"},
+							Weekly:   &AntigravityModelQuota{Utilization: float64(n * 10), ResetTime: "2026-11-25T18:00:00Z"},
+							FiveHour: &AntigravityModelQuota{Utilization: float64(n * 5), ResetTime: "2026-11-20T22:00:00Z"},
 						},
 						ClaudeGPT: &AntigravityQuotaGroup{
 							Weekly:   &AntigravityModelQuota{Utilization: 50, ResetTime: "2026-11-25T18:00:00Z"},
@@ -112,7 +112,7 @@ func TestGetAntigravityUsage_ForceBypassAndFamilyWindowStats(t *testing.T) {
 	require.Equal(t, int32(1), fetchCalls.Load())
 	// Shared weekly and 5h reset timestamps deduplicate into two local queries.
 	require.Equal(t, int32(2), statsCalls.Load())
-	require.Equal(t, 10, first.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
+	require.Equal(t, 10.0, first.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
 	require.Equal(t, &WindowStats{Requests: 12, Tokens: 4500, Cost: 1.25, StandardCost: 1.5, UserCost: 2.0}, first.AntigravityQuotaSummary.Gemini.Weekly.WindowStats)
 	require.Equal(t, &WindowStats{Requests: 3, Tokens: 900, Cost: 0.2, StandardCost: 0.25, UserCost: 0.3}, first.AntigravityQuotaSummary.Gemini.FiveHour.WindowStats)
 	require.Equal(t, &WindowStats{Requests: 5, Tokens: 2000, Cost: 0.75, StandardCost: 0.9, UserCost: 1.1}, first.AntigravityQuotaSummary.ClaudeGPT.Weekly.WindowStats)
@@ -122,14 +122,14 @@ func TestGetAntigravityUsage_ForceBypassAndFamilyWindowStats(t *testing.T) {
 	cached, err := core.GetAntigravityUsage(context.Background(), rec, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), fetchCalls.Load())
-	require.Equal(t, 10, cached.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
+	require.Equal(t, 10.0, cached.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
 	require.Equal(t, int64(12), cached.AntigravityQuotaSummary.Gemini.Weekly.WindowStats.Requests)
 
 	// Forced read bypasses upstream cache and updates stored utilization.
 	forced, err := core.GetAntigravityUsage(context.Background(), rec, true)
 	require.NoError(t, err)
 	require.Equal(t, int32(2), fetchCalls.Load())
-	require.Equal(t, 20, forced.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
+	require.Equal(t, 20.0, forced.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
 }
 
 // TestAntigravityUsageAuthorizationState reports expired and rejected tokens.

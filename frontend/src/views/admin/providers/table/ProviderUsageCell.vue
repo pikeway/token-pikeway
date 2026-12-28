@@ -255,6 +255,7 @@
             v-if="group.weekly !== null"
             label="7d"
             :utilization="group.weekly.utilization"
+            precise-percent
             :resets-at="group.weekly.resetTime"
             :window-stats="group.weekly.windowStats"
             color="emerald"
@@ -263,6 +264,7 @@
             v-if="group.fiveHour !== null"
             label="5h"
             :utilization="group.fiveHour.utilization"
+            precise-percent
             :resets-at="group.fiveHour.resetTime"
             :window-stats="group.fiveHour.windowStats"
             color="indigo"

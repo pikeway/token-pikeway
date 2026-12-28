@@ -231,7 +231,7 @@ func (f *AntigravityQuota) fetchSubscriptionTier(ctx context.Context, client Ant
 }
 
 // NormalizeAntigravityTier returns the first matching lowercase substring
-// category as ULTRA, PRO, then FREE. Exactly empty input stays empty; other
+// category as ULTRA, PLUS, PRO, then FREE. Exactly empty input stays empty; other
 // text, including unrecognized whitespace-only input, returns UNKNOWN without
 // trimming or account eligibility validation.
 func NormalizeAntigravityTier(raw string) string {
@@ -242,6 +242,9 @@ func NormalizeAntigravityTier(raw string) string {
 	switch {
 	case strings.Contains(lower, "ultra"):
 		return "ULTRA"
+	// Checked before Pro, except for a Pro variant such as g1-pro-plus-tier.
+	case strings.Contains(lower, "plus") && !strings.Contains(lower, "pro"):
+		return "PLUS"
 	case strings.Contains(lower, "pro"):
 		return "PRO"
 	case strings.Contains(lower, "free"):
@@ -278,10 +281,7 @@ func (f *AntigravityQuota) BuildUsageInfoWithSummary(
 			continue
 		}
 
-		// The integer display receives the converted fraction directly. Finite
-		// representable values truncate; bounds and nonfinite observations are not
-		// validated or clamped before conversion.
-		utilization := int((1.0 - modelInfo.QuotaInfo.RemainingFraction) * 100)
+		utilization := usedQuotaPercent(modelInfo.QuotaInfo.RemainingFraction)
 
 		info.AntigravityQuota[modelName] = &AntigravityModelQuota{
 			Utilization: utilization,
@@ -400,7 +400,7 @@ func buildAntigravityQuotaSummary(
 				rem = 1
 			}
 		}
-		utilization := int(math.Round((1.0 - rem) * 100))
+		utilization := usedQuotaPercent(rem)
 
 		family := classifyAntigravitySummaryFamily(groupText, bucketID, bucket.DisplayName)
 		window := classifyAntigravitySummaryWindow(bucket, bucketID, resetTime, now)
@@ -573,8 +573,15 @@ func mergeAntigravityQuotaSlot(existing, next *AntigravityModelQuota) *Antigravi
 	return existing
 }
 
-// clampPercentage bounds an integer utilization observation to [0, 100].
-func clampPercentage(v int) int {
+// usedQuotaPercent converts a remaining fraction to the percentage used. It keeps
+// fractions of a percent, and rounds away the noise of the subtraction so equal
+// observations stay equal.
+func usedQuotaPercent(remaining float64) float64 {
+	return math.Round((1-remaining)*1e8) / 1e6
+}
+
+// clampPercentage bounds a utilization observation to [0, 100].
+func clampPercentage(v float64) float64 {
 	if v < 0 {
 		return 0
 	}

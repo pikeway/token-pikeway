@@ -2,10 +2,12 @@ package exchange
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	egressprovider "github.com/TokenFlux/TokenRouter/internal/egress/provider"
@@ -17,6 +19,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -92,10 +95,33 @@ func (o GoogleOutput) Commit() { gatewayhttp.MarkResponseCommitted(o.Context) }
 // Count writes the local Gemini token total as a JSON response.
 func (o GoogleOutput) Count(n int) { o.Context.JSON(200, map[string]any{"totalTokens": n}) }
 
-// GeminiErrorBody marks the request committed before writing the supplied
-// native error bytes. Outer error handling uses that marker to suppress another
+// googleClientError reduces an upstream error to code, status and a masked
+// message. Details and links name the Google project of the serving provider, so
+// the complete body stays in the operator diagnostics recorded by the caller.
+func googleClientError(status int, body []byte) []byte {
+	code, name := status, ""
+	if value := gjson.GetBytes(body, "error"); json.Valid(body) && value.IsObject() {
+		if n := int(value.Get("code").Int()); errorpolicy.ValidStatus(n) {
+			code = n
+		}
+		name = value.Get("status").String()
+	}
+	if name == "" {
+		name = httpx.HTTPStatusToGoogleStatus(code)
+	}
+	message := errorpolicy.MaskGoogleIdentity(upstream.ExtractErrorMessage(body))
+	if message == "" {
+		message = http.StatusText(status)
+	}
+	reduced, _ := json.Marshal(gin.H{"error": gin.H{"code": code, "message": message, "status": name}})
+	return reduced
+}
+
+// GeminiErrorBody marks the request committed before writing the reduced native
+// error; the envelope is always JSON, so the upstream content type is ignored.
+// Outer error handling uses that marker to suppress another
 // response even when the client write fails.
-func (o GoogleOutput) GeminiErrorBody(status int, content string, body []byte) {
+func (o GoogleOutput) GeminiErrorBody(status int, _ string, body []byte) {
 	// The native Antigravity exchange retains a Google envelope while rules
 	// must match the actual upstream platform.
 	if st, _, msg, matched := gatewayhttp.ApplyErrorPassthroughRule(o.Context, capability.PlatformAntigravity, status, body, status, "upstream_error", "Upstream request failed"); matched {
@@ -106,13 +132,7 @@ func (o GoogleOutput) GeminiErrorBody(status int, content string, body []byte) {
 		gatewayhttp.WriteGoogleError(o.Context, status, errorpolicy.PayloadLimitMessage(upstream.ExtractErrorMessage(body)))
 		return
 	}
-	if !o.Context.Writer.Written() {
-		if gatewayhttp.BeginGoogleError(o.Context) {
-			o.Context.Data(status, content, body)
-		}
-		return
-	}
-	gatewayhttp.WriteGoogleErrorBody(o.Context, status, body)
+	gatewayhttp.WriteGoogleErrorBody(o.Context, status, googleClientError(status, body))
 }
 
 // ReadBody performs a bounded upstream read using the inbound client protocol's

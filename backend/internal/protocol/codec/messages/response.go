@@ -322,7 +322,7 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 					sig = p.Reasoning.Token.Data
 				}
 			}
-			raw, err := marshalDeterministic(wireThinkingBlock{
+			raw, err := marshalDeterministic(wireThinkingReplyBlock{
 				Type:         "thinking",
 				Thinking:     joined,
 				Signature:    sig,

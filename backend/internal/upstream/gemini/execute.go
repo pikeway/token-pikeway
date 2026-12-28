@@ -185,6 +185,7 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 	var modelObserver protocol.ResponseModelObserver
 	defer func() { result.UpstreamResponseModel = modelObserver.Model() }()
 	priorRaw := response.ObserveRaw
+	groundingQueries := map[string]struct{}{}
 	// Chain the caller observation before attempt accounting. Record presence
 	// independently of numerical counts so explicit zero usage and later semantic
 	// output remain distinguishable.
@@ -203,8 +204,12 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 				result.Usage = *usage
 			}
 		}
-		if images := CountGeminiInlineImageOutputs(payload); images > result.ObservedImages {
+		if images := CountGeminiImageOutputs(payload); images > result.ObservedImages {
 			result.ObservedImages = images
+		}
+		if target.Mode == NativeResponse {
+			geminiwire.CollectGroundingQueries(payload, groundingQueries)
+			result.SearchCount = len(groundingQueries)
 		}
 	}
 	// Keep adapter state snapshots alongside raw observations because conversion

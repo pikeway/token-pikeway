@@ -338,3 +338,34 @@ func mustSlice(t *testing.T, v any) []any {
 	}
 	return s
 }
+
+// TestDropMixedBuiltinTools checks that only a request with both functions and
+// built-in tools changes, and that functions and their configuration survive.
+func TestDropMixedBuiltinTools(t *testing.T) {
+	for _, tc := range []struct{ name, in, want string }{
+		{"mixed", `{"tools":[{"googleSearch":{}},{"functionDeclarations":[{"name":"ls"}],"codeExecution":{}}],"toolConfig":{"includeServerSideToolInvocations":true,"functionCallingConfig":{"mode":"ANY"}}}`,
+			`{"tools":[{"functionDeclarations":[{"name":"ls"}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY"}}}`},
+		{"search only", `{"tools":[{"googleSearch":{}}]}`, `{"tools":[{"googleSearch":{}}]}`},
+		{"functions only", `{"tools":[{"functionDeclarations":[{"name":"ls"}]}]}`, `{"tools":[{"functionDeclarations":[{"name":"ls"}]}]}`},
+	} {
+		got, err := DropMixedBuiltinTools([]byte(tc.in))
+		if err != nil || string(got) != tc.want {
+			t.Fatalf("%s: got %s, %v; want %s", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+// TestFillFunctionCallIDs replays history without ids. Responses must pair with the
+// calls of the latest model turn by name and order, and supplied ids must not change.
+func TestFillFunctionCallIDs(t *testing.T) {
+	in := `{"contents":[{"role":"user","parts":[{"text":"hi"}]},` +
+		`{"role":"model","parts":[{"functionCall":{"name":"ls"}},{"functionCall":{"name":"cat"}},{"functionCall":{"name":"ls"}},{"functionCall":{"name":"own","id":"keep"}}]},` +
+		`{"role":"user","parts":[{"functionResponse":{"name":"cat"}},{"functionResponse":{"name":"ls"}},{"functionResponse":{"name":"ls"}},{"functionResponse":{"name":"own","id":"keep"}},{"functionResponse":{"name":"stray"}}]}]}`
+	want := `{"contents":[{"role":"user","parts":[{"text":"hi"}]},` +
+		`{"role":"model","parts":[{"functionCall":{"name":"ls","id":"call_1_0"}},{"functionCall":{"name":"cat","id":"call_1_1"}},{"functionCall":{"name":"ls","id":"call_1_2"}},{"functionCall":{"name":"own","id":"keep"}}]},` +
+		`{"role":"user","parts":[{"functionResponse":{"name":"cat","id":"call_1_1"}},{"functionResponse":{"name":"ls","id":"call_1_0"}},{"functionResponse":{"name":"ls","id":"call_1_2"}},{"functionResponse":{"name":"own","id":"keep"}},{"functionResponse":{"name":"stray"}}]}]}`
+	got, err := FillFunctionCallIDs([]byte(in))
+	if err != nil || string(got) != want {
+		t.Fatalf("got %s, %v; want %s", got, err, want)
+	}
+}

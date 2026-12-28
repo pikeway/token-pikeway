@@ -204,6 +204,7 @@ export function resolveAntigravityPlanType(
     if (lower === 'unknown') return undefined
     if (lower === 'g1-ultra-tier' || lower === 'ultra') return 'Ultra'
     if (lower === 'g1-pro-tier' || lower === 'pro') return 'Pro'
+    if (lower === 'g1-plus-tier' || lower === 'plus') return 'Plus'
     if (lower === 'free-tier' || lower === 'free') return 'Free'
     if (lower === 'abnormal') return 'Abnormal'
     return trimmed

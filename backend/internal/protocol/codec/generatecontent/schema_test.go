@@ -158,3 +158,45 @@ func TestCleanSchemas_BooleanAndEmptyEnumsAvoidsUpstreamInvalidArgument(t *testi
 	require.Contains(t, gemStr, `"nullEnum":{"type":"STRING"}`)
 	require.Contains(t, gemStr, `"scalarEnum":{"type":"STRING"}`)
 }
+
+// TestCleanGeminiSchemaKeepsOnlyDocumentedFields covers the keywords that MCP tools
+// send and Vertex AI rejects: none may remain, and the model must still read the
+// constraints in the description.
+func TestCleanGeminiSchemaKeepsOnlyDocumentedFields(t *testing.T) {
+	raw := jsontext.Value(`{
+		"type":"object","description":"Args","propertyNames":{"pattern":"^a"},"not":{"required":["b"]},
+		"properties":{
+			"not":{"type":"string","format":"uri"},
+			"when":{"type":"string","format":"date-time"},
+			"kind":{"const":"file"},
+			"both":{"enum":["a","b"],"const":"b","type":"string"},
+			"num":{"type":"number","const":3,"examples":[1]},
+			"pick":{"oneOf":[{"type":"string","multipleOf":2},{"type":"integer"}]},
+			"pair":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"}]},
+			"tuple":{"type":"array","items":[{"type":"string"},{"type":"number"}]},
+			"list":{"type":["array","null"]},
+			"obj":{"type":"object","default":{"type":"x","$ref":"kept"}}
+		}
+	}`)
+	first, changed, err := CleanGeminiSchema(raw)
+	require.NoError(t, err)
+	require.True(t, changed)
+	second, _, err := CleanGeminiSchema(raw)
+	require.NoError(t, err)
+	require.Equal(t, string(first), string(second))
+	require.JSONEq(t, `{
+		"type":"OBJECT","description":"Args [Constraint: not: {\"required\":[\"b\"]}, propertyNames: {\"pattern\":\"^a\"}]",
+		"properties":{
+			"not":{"type":"STRING","description":"[Constraint: format: uri]"},
+			"when":{"type":"STRING","format":"date-time"},
+			"kind":{"type":"STRING","enum":["file"]},
+			"both":{"type":"STRING","enum":["b"]},
+			"num":{"type":"NUMBER"},
+			"pick":{"anyOf":[{"type":"STRING","description":"[Constraint: multipleOf: 2]"},{"type":"INTEGER"}]},
+			"pair":{"type":"ARRAY","items":{"type":"NUMBER"},"description":"[Constraint: prefixItems: [{\"type\":\"number\"},{\"type\":\"number\"}]]"},
+			"tuple":{"type":"ARRAY","items":{"type":"STRING"},"description":"[Constraint: items: [{\"type\":\"string\"},{\"type\":\"number\"}]]"},
+			"list":{"type":"ARRAY","items":{"type":"STRING"}},
+			"obj":{"type":"OBJECT","default":{"type":"x","$ref":"kept"}}
+		}
+	}`, string(first))
+}

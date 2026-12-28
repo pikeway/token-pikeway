@@ -93,7 +93,9 @@ func TestEncodeRequestThinkingResolutionHeadroomAndMixedTools(t *testing.T) {
 	// maxOutputTokens (1024) <= budget (2048) raises maxOutputTokens to 2048 + 2048 = 4096.
 	require.Contains(t, s, `"maxOutputTokens":4096`)
 	require.Contains(t, s, `"thinkingBudget":2048`)
-	require.Contains(t, s, `"includeServerSideToolInvocations":true`)
+	// Antigravity rejects client functions together with built-in tools.
+	require.NotContains(t, s, `"googleSearch"`)
+	require.NotContains(t, s, `"includeServerSideToolInvocations"`)
 	require.NotContains(t, s, `"temperature"`)
 	require.NotContains(t, s, `"topP"`)
 	require.NotContains(t, s, `"topK"`)

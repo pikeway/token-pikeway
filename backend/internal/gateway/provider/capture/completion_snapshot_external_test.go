@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	"github.com/TokenFlux/TokenRouter/internal/billing"
+	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	billingtestkit "github.com/TokenFlux/TokenRouter/internal/billing/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/completion"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
@@ -39,4 +41,30 @@ func TestClaudeUsageSpeedDrivesFastBilling(t *testing.T) {
 	// Allow floating-point roundoff while checking the exact twofold Fast multiplier.
 	require.InDelta(t, baseCost.ActualCost*2, fastCost.ActualCost, 1e-12)
 	require.Equal(t, openai.ServiceTierPriority, completion.ClaudeServiceTier(fast.Usage.Speed))
+}
+
+// TestVertexUpstreamPricing prices one Gemini answer with two search queries. The
+// eu endpoint adds ten percent to the default price only, and the queries cost
+// money only when the group sets a search price.
+func TestVertexUpstreamPricing(t *testing.T) {
+	const model = "gemini-3.7-flash"
+	const input, configured = 1e-6, 3e-6
+	calculator := billingtestkit.Calculator(nil, map[string]*pricing.ModelPricing{model: {InputPricePerToken: input}})
+	charge := func(platform, location string, resolver *billing.PriceResolver, searchPrice *float64) float64 {
+		record := &providercore.Record{Platform: platform, Type: capability.ProviderTypeServiceAccount, Credentials: map[string]any{"location": location}}
+		result := capture.ProjectMessagesCompletionResult(&gatewayexecution.NativeResult{Model: model, UpstreamModel: model, SearchCount: 2, Usage: protocol.TokenUsage{InputTokens: 1000}}, record)
+		key := capture.ProjectCompletionKey(&apikey.APIKey{Group: &routing.Group{ID: 11}})
+		key.Group.SearchPricePer1k = searchPrice
+		recorder := completion.NewRecorder(completion.Dependencies{Calculator: calculator, Prices: resolver}, completion.RecorderOptions{DefaultMultiplier: 1})
+		return recorder.CalculateRecordUsageCost(t.Context(), result, key, capture.ProjectCompletionProvider(record), model, model, "", "", 1, 1, nil).ActualCost
+	}
+	defaults := billingtestkit.PriceResolver(nil, calculator)
+	cards := billingtestkit.SharedPriceResolver(calculator, 11, pricing.BillingSettings{}, []pricing.ModelPricingEntry{{Models: []string{model}, BillingMode: pricing.BillingModeToken, InputPrice: new(configured)}})
+	free, paid := 0.0, 14.0
+	gemini := capability.PlatformGemini
+	require.InDelta(t, 1000*input*1.1, charge(gemini, "eu", defaults, nil), 1e-12)
+	require.InDelta(t, 1000*input, charge(gemini, "global", defaults, nil), 1e-12)
+	require.InDelta(t, 1000*configured, charge(gemini, "eu", cards, nil), 1e-12)
+	require.InDelta(t, 1000*input, charge(gemini, "global", defaults, &free), 1e-12)
+	require.InDelta(t, 1000*input+2*paid/1000, charge(gemini, "global", defaults, &paid), 1e-12)
 }

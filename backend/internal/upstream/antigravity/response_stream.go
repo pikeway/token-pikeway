@@ -84,7 +84,7 @@ func (s *ResponseAdapter) HandleGeminiStreamingResponse(c *upstream.OutputContex
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 	result := &StreamResult{Usage: &protocol.TokenUsage{}}
-	observed, err := s.readGeminiStream(resp, s.UnwrapV1InternalResponse, func(event upstream.GeminiStreamEvent) error {
+	observed, err := s.readGeminiStream(resp, s.UnwrapV1InternalResponse, false, func(event upstream.GeminiStreamEvent) error {
 		if len(event.Data) == 0 {
 			if event.Terminal {
 				c.Complete()
@@ -118,11 +118,11 @@ func (s *ResponseAdapter) HandleGeminiStreamingResponse(c *upstream.OutputContex
 // readGeminiStream binds the selected envelope extraction to shared validation.
 // Native output keeps inner bytes, while converted output retains wrapper identity.
 // Both use the same limits, completion expectation, and trailing-usage policy.
-func (s *ResponseAdapter) readGeminiStream(resp *http.Response, unwrap func([]byte) ([]byte, error), consume func(upstream.GeminiStreamEvent) error) (upstream.GeminiStreamResult, error) {
+func (s *ResponseAdapter) readGeminiStream(resp *http.Response, unwrap func([]byte) ([]byte, error), converted bool, consume func(upstream.GeminiStreamEvent) error) (upstream.GeminiStreamResult, error) {
 	return upstream.ReadGeminiStream(s.Options.Context, resp, upstream.GeminiStreamOptions{
 		IdleTimeout:   time.Duration(s.Options.StreamDataIntervalTimeout) * time.Second,
 		MaxFrameBytes: s.Options.MaxLineSize, Candidates: s.Options.Candidates,
-		Unwrap: unwrap,
+		Unwrap: unwrap, RejectInvalidOutput: converted,
 	}, consume)
 }
 

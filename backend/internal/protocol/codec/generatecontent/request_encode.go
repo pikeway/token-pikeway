@@ -127,6 +127,10 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 		return nil, nil, err
 	}
 
+	if dialect.SchemaDialect == ir.SchemaAntigravity && !hasBuiltinTools {
+		explicitIncludeServerSide = nil
+	}
+
 	toolCfg, err := encodeToolConfig(
 		search.choice,
 		maxNameBytes,
@@ -193,6 +197,7 @@ func encodeRequestTools(
 	hasBuiltin := false
 	emittedHostedSearch := false
 	emittedCodeExec := false
+	functionsOnly := dialect.SchemaDialect == ir.SchemaAntigravity && hasClientTools(tools)
 
 	flushPendingFuncs := func() error {
 		if len(pendingFuncs) == 0 {
@@ -223,6 +228,7 @@ func encodeRequestTools(
 			// Dialect advertises ToolSupportHostedWebSearch.
 			if dialect.SchemaDialect == ir.SchemaAntigravity &&
 				dialect.Tools.Has(ir.ToolSupportHostedWebSearch) &&
+				!functionsOnly &&
 				isLegacyPromotedWebSearchName(t.Name) {
 				_ = restoreOrDropExtra(t.Extra, tPath, losses)
 				if emittedHostedSearch {
@@ -256,7 +262,9 @@ func encodeRequestTools(
 
 		case ir.ToolHosted:
 			_ = restoreOrDropExtra(t.Extra, tPath, losses)
-			if t.Hosted == nil {
+			if t.Hosted == nil || functionsOnly {
+				// v1internal answers 400 when built-in tools accompany functions, even
+				// with includeServerSideToolInvocations. The client's own tools win.
 				*losses = append(*losses, ir.Loss{Kind: ir.LossHostedToolDropped, Path: tPath})
 				continue
 			}
@@ -328,6 +336,14 @@ func encodeRequestTools(
 		return nil, false, false, err
 	}
 	return entries, hasFunctions, hasBuiltin, nil
+}
+
+// hasClientTools reports whether tools contains a function that is not a legacy
+// spelling of the built-in web search.
+func hasClientTools(tools []ir.Tool) bool {
+	return slices.ContainsFunc(tools, func(t ir.Tool) bool {
+		return t.Kind != ir.ToolHosted && !isLegacyPromotedWebSearchName(t.Name)
+	})
 }
 
 // isLegacyPromotedWebSearchName reports whether name matches one of the three
@@ -470,8 +486,8 @@ func isStrictGeminiParametersSchema(rawSchema jsontext.Value) bool {
 	return checkStrictGeminiSchemaMap(parsed)
 }
 
-// checkStrictGeminiSchemaMap recursively checks that m contains no forbidden
-// Gemini parameters keywords, no type arrays, and uppercase type strings when
+// checkStrictGeminiSchemaMap recursively checks that m contains only documented
+// Gemini Schema fields, no type arrays, and uppercase type strings when
 // present. Non-conforming subtrees return false so callers fall back to
 // parametersJsonSchema or responseJsonSchema.
 func checkStrictGeminiSchemaMap(m map[string]any) bool {
@@ -482,26 +498,25 @@ func checkStrictGeminiSchemaMap(m map[string]any) bool {
 		}
 	}
 	for k, v := range m {
-		if geminiUnsupportedSchemaKeys[k] {
+		if !geminiSchemaKeys[k] {
 			return false
 		}
-		if k == "properties" {
-			if props, ok := v.(map[string]any); ok {
-				for _, pv := range props {
-					if pm, isMap := pv.(map[string]any); isMap && !checkStrictGeminiSchemaMap(pm) {
-						return false
-					}
+		switch k {
+		case "properties":
+			props, _ := v.(map[string]any)
+			for _, property := range props {
+				if schema, ok := property.(map[string]any); ok && !checkStrictGeminiSchemaMap(schema) {
+					return false
 				}
-				continue
 			}
-		}
-		if subMap, ok := v.(map[string]any); ok {
-			if !checkStrictGeminiSchemaMap(subMap) {
+		case "items":
+			if schema, ok := v.(map[string]any); ok && !checkStrictGeminiSchemaMap(schema) {
 				return false
 			}
-		} else if subArr, ok := v.([]any); ok {
-			for _, elem := range subArr {
-				if em, isMap := elem.(map[string]any); isMap && !checkStrictGeminiSchemaMap(em) {
+		case "anyOf":
+			branches, _ := v.([]any)
+			for _, branch := range branches {
+				if schema, ok := branch.(map[string]any); ok && !checkStrictGeminiSchemaMap(schema) {
 					return false
 				}
 			}

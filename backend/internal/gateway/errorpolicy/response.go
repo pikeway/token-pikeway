@@ -24,6 +24,13 @@ var (
 	privateDiagnostic = regexp.MustCompile(`(?i)\b(?:bearer\s+|sk-[a-z0-9]|(?:authorization|cookie|prompt|x-api-key|api_key|token)["']?\s*[:=])`)
 )
 
+var (
+	// These patterns find the Google identity of the serving provider in error text.
+	googleProjectRef = regexp.MustCompile(`(?i)\bprojects/[a-z0-9][a-z0-9._:-]*`)
+	emailAddress     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	googleConsumerID = regexp.MustCompile(`(?i)\b(consumer|project(?:[ _-]?(?:id|number))?)(\s*[:=]?\s*['"]?)[0-9]{6,}`)
+)
+
 // Response contains no provider identifiers, credentials or raw response body.
 type Response struct {
 	Status  int
@@ -59,6 +66,16 @@ func SafeMessage(raw string) string {
 		return ""
 	}
 	return strings.TrimSpace(logredact.RedactText(logredact.SanitizeUpstreamQueries(raw)))
+}
+
+// MaskGoogleIdentity keeps the useful part of a Google error text and masks the
+// project, account e-mail and links of the provider that served the request.
+func MaskGoogleIdentity(raw string) string {
+	raw = logredact.SanitizeUpstreamQueries(raw)
+	raw = diagnosticURL.ReplaceAllString(raw, "[URL]")
+	raw = googleProjectRef.ReplaceAllString(raw, "projects/***")
+	raw = emailAddress.ReplaceAllString(raw, "***")
+	return strings.TrimSpace(googleConsumerID.ReplaceAllString(raw, "$1$2***"))
 }
 
 // ValidStatus excludes redirects and successful responses from error rules.

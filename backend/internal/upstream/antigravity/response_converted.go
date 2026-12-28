@@ -165,7 +165,7 @@ func (s *ResponseAdapter) ReadConvertedBuffered(
 			_, _ = buf.Close(err)
 		}
 	}()
-	observed, readErr := s.readGeminiStream(resp, unwrapV1InternalConvertedPayload, func(event upstream.GeminiStreamEvent) error {
+	observed, readErr := s.readGeminiStream(resp, unwrapV1InternalConvertedPayload, true, func(event upstream.GeminiStreamEvent) error {
 		if len(event.Data) == 0 {
 			return nil
 		}
@@ -272,7 +272,7 @@ func (s *ResponseAdapter) ReadConvertedStreaming(
 	})
 	completedKeepalive := false
 
-	observed, readErr := s.readGeminiStream(resp, unwrapV1InternalConvertedPayload, func(event upstream.GeminiStreamEvent) error {
+	observed, readErr := s.readGeminiStream(resp, unwrapV1InternalConvertedPayload, true, func(event upstream.GeminiStreamEvent) error {
 		if len(event.Data) > 0 {
 			s.observeRaw(event.Data)
 			// Keep draining ReadGeminiStream after client disconnect so billing usage

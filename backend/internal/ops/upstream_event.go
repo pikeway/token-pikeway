@@ -235,7 +235,7 @@ func attemptMessage(ev *OpsUpstreamErrorEvent) string {
 	}
 	// Avoid running the credential regexes on a plain status description.
 	// Assignments need a delimiter and standalone tokens have a fixed prefix.
-	if strings.ContainsAny(text, ":=") || strings.Contains(text, "GOCSPX-") || strings.Contains(text, "AIza") {
+	if strings.ContainsAny(text, ":=") || strings.Contains(text, "GOCSPX-") || strings.Contains(text, "AIza") || strings.Contains(text, "AQ.Ab") {
 		text = logredact.RedactText(logredact.SanitizeUpstreamQueries(text), "api_key", "token")
 	}
 	return strings.Clone(logredact.TruncateUTF8(text, limit))

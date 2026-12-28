@@ -174,6 +174,17 @@ type wireThinkingBlock struct {
 	Unknown      map[string]jsontext.Value `json:",embed"`                 // unmodeled thinking-block members
 }
 
+// wireThinkingReplyBlock serializes a "thinking" block for a client. Anthropic
+// always writes signature there, "" until the signature arrives, and strict
+// clients reject a block without the key. Requests keep omitting an empty one.
+type wireThinkingReplyBlock struct {
+	Type         string                    `json:"type"`                   // fixed "thinking" block discriminator
+	Thinking     string                    `json:"thinking"`               // visible reasoning text, including ""
+	Signature    string                    `json:"signature"`              // continuity token or ""
+	CacheControl *wireCacheControl         `json:"cache_control,omitzero"` // optional prompt cache breakpoint
+	Unknown      map[string]jsontext.Value `json:",embed"`                 // unmodeled thinking-block members
+}
+
 // wireRedactedThinkingBlock decodes or serializes a Messages "redacted_thinking" block.
 type wireRedactedThinkingBlock struct {
 	Type         string                    `json:"type"`                   // fixed "redacted_thinking" block discriminator

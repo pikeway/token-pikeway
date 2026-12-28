@@ -11,6 +11,7 @@ import (
 
 	acct "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
 )
@@ -198,4 +199,44 @@ func newAntigravityErrorFixture(store *antigravityErrorStoreFixture) *Antigravit
 		ResetTime:       func(body []byte) *int64 { return gemini.ParseGeminiRateLimitResetTime(body, nil) },
 		DefaultDuration: func() time.Duration { return antigravity.AntigravityDefaultRateLimitDuration },
 	}
+}
+
+// TestHandleUpstreamError_Bare429CoolsOneProviderPerRequest lets one request reach
+// two providers with a 429 that names no reason. Only the first is cooled, because
+// the request itself is then the likely cause. A stated reset or Retry-After is
+// about the provider and always applies.
+func TestHandleUpstreamError_Bare429CoolsOneProviderPerRequest(t *testing.T) {
+	store := &antigravityErrorStoreFixture{}
+	observer := newAntigravityErrorFixture(store)
+	budget := new(upstream.RepairBudget)
+	observe := func(id int64, headers http.Header, body string) int {
+		store.modelRateLimitCalls = nil
+		value := &acct.Record{ID: id, Platform: capability.PlatformAntigravity}
+		observer.Observe(AntigravityErrorInput{Context: budget.Bind(t.Context(), id), Provider: value, Status: http.StatusTooManyRequests, Headers: headers, Body: []byte(body), RequestedModel: "claude-sonnet-4-5"})
+		return len(store.modelRateLimitCalls)
+	}
+	bare := `{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}`
+	require.Equal(t, 1, observe(1, nil, bare))
+	require.Equal(t, 0, observe(2, nil, bare))
+	require.Equal(t, 1, observe(1, nil, bare))
+	require.Equal(t, 1, observe(2, http.Header{"Retry-After": {"90"}}, bare))
+	require.Equal(t, 1, observe(3, nil, string(buildGeminiRateLimitBody("5s"))))
+	budget = new(upstream.RepairBudget)
+	require.Equal(t, 1, observe(2, nil, bare))
+}
+
+// TestHandleUpstreamError_429UsesRetryAfter checks the stored deadline when only the
+// header names a delay.
+func TestHandleUpstreamError_429UsesRetryAfter(t *testing.T) {
+	store := &antigravityErrorStoreFixture{}
+	observer := newAntigravityErrorFixture(store)
+	observer.Health.Publish = func(context.Context, *acct.Record) error { return nil }
+	value := &acct.Record{ID: 1, Platform: capability.PlatformAntigravity}
+	observer.Observe(AntigravityErrorInput{Context: t.Context(), Provider: value, Status: http.StatusTooManyRequests, Headers: http.Header{"Retry-After": {"90"}}, Body: []byte(`{}`), RequestedModel: "claude-sonnet-4-5"})
+	limits, _ := value.Extra["model_rate_limits"].(map[string]any)
+	entry, _ := limits["claude-sonnet-4-5"].(map[string]any)
+	reset, _ := entry["rate_limit_reset_at"].(string)
+	until, err := time.Parse(time.RFC3339, reset)
+	require.NoError(t, err)
+	require.WithinDuration(t, time.Now().Add(90*time.Second), until, 3*time.Second)
 }

@@ -18,6 +18,10 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 )
 
+// probeOutputTokens leaves a thinking model room to think and still answer the
+// short test prompt. With one token such models return no text.
+const probeOutputTokens = 256
+
 // probe.go builds Claude and Gemini probes and executes them through
 // Antigravity retries.
 // Antigravity probes send minimal Claude or Gemini data through the same
@@ -63,8 +67,7 @@ func BuildGeminiTestRequest(projectID, model string, prompts ...string) ([]byte,
 			},
 		},
 		"generationConfig": map[string]any{
-			// One output token bounds generation requested by connection probes.
-			"maxOutputTokens": 1,
+			"maxOutputTokens": probeOutputTokens,
 		},
 	}
 	// Fixed maps and string/numeric values form this probe; encoding cannot
@@ -73,7 +76,7 @@ func BuildGeminiTestRequest(projectID, model string, prompts ...string) ([]byte,
 	return WrapV1InternalRequest(projectID, model, payloadBytes)
 }
 
-// BuildClaudeTestRequest converts a one-token Anthropic Messages probe into a
+// BuildClaudeTestRequest converts a short Anthropic Messages probe into a
 // v1internal Antigravity Gemini request through protocol/convert,
 // InjectIdentityPatchToGeminiRequestWithPrompt, CleanGeminiRequest, and
 // WrapV1InternalRequest. Blank or absent first prompts default to a dot while
@@ -92,14 +95,14 @@ func BuildClaudeTestRequest(projectID, mappedModel string, prompts ...string) ([
 	// claudeProbeRequest encodes a minimal buffered Anthropic Messages probe payload.
 	type claudeProbeRequest struct {
 		Model     string               `json:"model"`      // mapped probe model identifier
-		MaxTokens int                  `json:"max_tokens"` // one-token probe output cap
+		MaxTokens int                  `json:"max_tokens"` // probe output cap
 		Stream    bool                 `json:"stream"`     // buffered probe transport flag
 		Messages  []claudeProbeMessage `json:"messages"`   // single-turn user probe history
 	}
 
 	clientBytes, err := jsonv2.Marshal(claudeProbeRequest{
 		Model:     mappedModel,
-		MaxTokens: 1,
+		MaxTokens: probeOutputTokens,
 		Stream:    false,
 		Messages: []claudeProbeMessage{{
 			Role:    "user",

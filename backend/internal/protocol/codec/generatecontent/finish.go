@@ -57,6 +57,20 @@ func isTerminalFinishReason(rawReason string) bool {
 	return trimmed != "" && trimmed != "FINISH_REASON_UNSPECIFIED"
 }
 
+// promptBlocked reports whether the unmodeled promptFeedback member says the prompt itself was rejected.
+// Such responses carry no candidates and therefore no finish reason.
+func promptBlocked(unknown map[string]jsontext.Value) bool {
+	var feedback struct {
+		BlockReason string `json:"blockReason"`
+	}
+	raw := unknown["promptFeedback"]
+	if len(raw) == 0 || unmarshalJSONValue(raw, &feedback) != nil {
+		return false
+	}
+	reason := strings.TrimSpace(feedback.BlockReason)
+	return reason != "" && reason != "BLOCK_REASON_UNSPECIFIED"
+}
+
 // decodeFinishReason normalizes a Gemini FinishReason enum string alongside
 // whether candidate content included any functionCall part into an ir.Finish.
 // Blank or FINISH_REASON_UNSPECIFIED reasons select FinishToolCalls when
@@ -72,9 +86,11 @@ func decodeFinishReason(rawReason string, hasToolCall bool) ir.Finish {
 		return ir.Finish{Reason: ir.FinishLength}
 	case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY":
 		return ir.Finish{Reason: ir.FinishContentFilter}
-	case "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "LANGUAGE", "OTHER":
-		return ir.Finish{Reason: ir.FinishOther}
 	default:
+		// A complete tool call sent before an invalid one is still usable.
+		if hasToolCall {
+			return ir.Finish{Reason: ir.FinishToolCalls}
+		}
 		return ir.Finish{Reason: ir.FinishOther}
 	}
 }

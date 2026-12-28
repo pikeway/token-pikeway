@@ -161,3 +161,38 @@ func TestReadGeminiStreamConsumerFailure(t *testing.T) {
 	_, err := ReadGeminiStream(context.Background(), &http.Response{Body: io.NopCloser(strings.NewReader(body))}, GeminiStreamOptions{}, func(GeminiStreamEvent) error { return want })
 	require.ErrorIs(t, err, want)
 }
+
+// TestReadGeminiStreamRejectsInvalidOutput finishes a stream with an invalid call
+// after a thought. A converted client would read that as an empty successful turn,
+// so the reader fails before any output; visible text or a call keeps the turn.
+func TestReadGeminiStreamRejectsInvalidOutput(t *testing.T) {
+	read := func(part, reason string, reject bool) error {
+		body := `data: {"candidates":[{"content":{"parts":[{"text":"hm","thought":true},` + part + `]}}]}` + "\n\n" +
+			`data: {"candidates":[{"finishReason":"` + reason + `"}],"usageMetadata":{"promptTokenCount":1}}` + "\n\n"
+		result, err := ReadGeminiStream(context.Background(), &http.Response{Body: io.NopCloser(strings.NewReader(body))},
+			GeminiStreamOptions{RejectInvalidOutput: reject}, func(GeminiStreamEvent) error { return nil })
+		require.NotEmpty(t, result.UsageJSON)
+		return err
+	}
+	signature := `{"text":"","thoughtSignature":"abc"}`
+	for _, reason := range []string{"MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS", "MALFORMED_RESPONSE"} {
+		var failure *GeminiStreamError
+		require.ErrorAs(t, read(signature, reason, true), &failure)
+		require.Equal(t, "stream_empty", failure.Kind)
+		require.NoError(t, read(signature, reason, false))
+		require.NoError(t, read(`{"text":"partial answer"}`, reason, true))
+		require.NoError(t, read(`{"functionCall":{"name":"ls","args":{}}}`, reason, true))
+	}
+	require.NoError(t, read(signature, "STOP", true))
+}
+
+// TestReadGeminiStreamMergesSnakeCaseUsage checks that sparse frames with protobuf
+// field names end in one usage snapshot with the documented names.
+func TestReadGeminiStreamMergesSnakeCaseUsage(t *testing.T) {
+	body := `data: {"candidates":[{"content":{"parts":[{"text":"hi"}]}}],"usage_metadata":{"prompt_token_count":9}}` + "\n\n" +
+		`data: {"candidates":[{"finishReason":"STOP"}],"usage_metadata":{"candidates_token_count":2}}` + "\n\n"
+	result, err := ReadGeminiStream(context.Background(), &http.Response{Body: io.NopCloser(strings.NewReader(body))},
+		GeminiStreamOptions{}, func(GeminiStreamEvent) error { return nil })
+	require.NoError(t, err)
+	require.JSONEq(t, `{"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":2}}`, string(result.UsageJSON))
+}

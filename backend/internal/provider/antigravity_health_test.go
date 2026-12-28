@@ -597,3 +597,35 @@ func (s *antigravityPublicationFixture) publish(_ context.Context, v *Record) er
 	s.setProviderCalls = append(s.setProviderCalls, v)
 	return nil
 }
+
+// TestHandleInternal500ForModel checks that a failing image model pauses only itself,
+// while any other model still counts for the provider.
+func TestHandleInternal500ForModel(t *testing.T) {
+	counter := &mockInternal500Cache{incrementCount: 1}
+	store := &internal500ProviderRepoStub{}
+	limits := &antigravityModelLimitStoreStub{}
+	health := &AntigravityHealth{Store: store, Counter: counter, ModelKeys: func(_ *Record, model string) []string { return []string{model} }, Error: func(string, ...any) {}, Warn: func(string, ...any) {}, Info: func(string, ...any) {}, Logf: func(string, ...any) {}}
+	value := &Record{ID: 7}
+
+	health.HandleInternal500ForModel(t.Context(), limits, "[test]", value, "gemini-3.1-flash-image")
+	require.Empty(t, counter.incrementCalls)
+	require.Empty(t, store.tempUnschedCalls)
+	require.Equal(t, []string{"gemini-3.1-flash-image"}, limits.models)
+
+	health.HandleInternal500ForModel(t.Context(), limits, "[test]", value, "gemini-3.8-flash-high")
+	require.Len(t, counter.incrementCalls, 1)
+	require.Len(t, store.tempUnschedCalls, 1)
+	require.Len(t, limits.models, 1)
+}
+
+// antigravityModelLimitStoreStub records the models that receive a cooldown.
+type antigravityModelLimitStoreStub struct {
+	AntigravityHealthStore          // unused operations
+	models                 []string // models written in order
+}
+
+// SetModelRateLimit records model.
+func (s *antigravityModelLimitStoreStub) SetModelRateLimit(_ context.Context, _ int64, model string, _ time.Time, _ ...string) error {
+	s.models = append(s.models, model)
+	return nil
+}

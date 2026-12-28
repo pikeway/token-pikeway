@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"math"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -22,16 +23,24 @@ import (
 // fractional delay text is not shortened by integer truncation. The returned
 // pointer is a scheduling observation; absent parseable evidence returns nil.
 
-// retryInRegex recognizes the case-sensitive numeric retry hint used after
-// structured quota delays fail to provide a reset observation.
-var retryInRegex = regexp.MustCompile(`Please retry in ([0-9.]+)s`)
+// retryInRegex recognizes the case-sensitive retry hint used after structured
+// quota delays fail to provide a reset observation. Google writes short delays in
+// smaller units, for example "Please retry in 850.2ms".
+var retryInRegex = regexp.MustCompile(`Please retry in ((?:[0-9]+(?:\.[0-9]+)?(?:ms|us|µs|μs|ns|s|m|h))+)`)
+
+const (
+	// retryInfoType is the standard detail Vertex AI attaches to a 429.
+	retryInfoType = "type.googleapis.com/google.rpc.RetryInfo"
+	// maxRetryInfoDelay bounds a RetryInfo cooldown against absurd values.
+	maxRetryInfoDelay = 15 * time.Minute
+)
 
 // ParseGeminiRateLimitResetTime returns the selected reset timestamp in Unix
 // seconds, or nil when no source resolves it. A matching daily-quota message
 // first uses a nonnil nextDaily result supplied by caller policy.
 //
-// Otherwise the first parseable structured quotaResetDelay wins over the
-// textual retry hint. The duration is rounded upward and added to the current
+// Otherwise the first parseable structured quotaResetDelay wins, then a
+// google.rpc.RetryInfo delay of at most fifteen minutes, then the textual hint. The duration is rounded upward and added to the current
 // whole Unix second; negative structured durations are accepted as parsed.
 // Parsing uses field extraction without whole-document validation, and the
 // caller decides how this observation affects provider scheduling.
@@ -65,12 +74,25 @@ func ParseGeminiRateLimitResetTime(body []byte, nextDaily func() *int64) *int64 
 	if found != nil {
 		return found
 	}
+	gjson.GetBytes(body, "error.details").ForEach(func(_, detail gjson.Result) bool {
+		if detail.Get("@type").String() != retryInfoType {
+			return true
+		}
+		if dur, err := time.ParseDuration(detail.Get("retryDelay").String()); err == nil && dur > 0 {
+			ts := time.Now().Unix() + int64(math.Ceil(min(dur, maxRetryInfoDelay).Seconds()))
+			found = &ts
+		}
+		return found == nil
+	})
+	if found != nil {
+		return found
+	}
 
 	// When structured delay extraction fails, use the first textual retry hint so
 	// compatible errors lacking metadata can still supply a scheduling timestamp.
 	matches := retryInRegex.FindStringSubmatch(string(body))
 	if len(matches) == 2 {
-		if dur, err := time.ParseDuration(matches[1] + "s"); err == nil {
+		if dur, err := time.ParseDuration(matches[1]); err == nil {
 			ts := time.Now().Unix() + int64(math.Ceil(dur.Seconds()))
 			return &ts
 		}
@@ -87,4 +109,27 @@ func LooksLikeGeminiDailyQuota(message string) bool {
 		return true
 	}
 	return false
+}
+
+// IsVertexSharedCapacity429 recognizes the 429 that Vertex AI sends when its
+// shared pay-as-you-go pool has no capacity at that moment. It names no quota and
+// carries no detail, so it says nothing about the project of the provider.
+func IsVertexSharedCapacity429(body []byte) bool {
+	value := gjson.GetBytes(body, "error")
+	if !value.Exists() {
+		value = gjson.GetBytes(body, "0.error")
+	}
+	if !value.IsObject() || !strings.EqualFold(strings.TrimSpace(value.Get("status").String()), "RESOURCE_EXHAUSTED") || len(value.Get("details").Array()) > 0 {
+		return false
+	}
+	message := strings.ToLower(value.Get("message").String())
+	return strings.Contains(message, "resource exhausted") && strings.Contains(message, "try again later") &&
+		!strings.Contains(message, "quota") && !strings.Contains(message, "provisioned throughput")
+}
+
+// IsCachedContentNotFound recognizes the 403 for a cachedContent name that does
+// not exist, expired, or belongs to another project. The client chose that name,
+// so neither the provider's credentials nor another attempt can change the result.
+func IsCachedContentNotFound(status int, body []byte) bool {
+	return status == http.StatusForbidden && strings.Contains(strings.ToLower(string(body)), "cachedcontent not found")
 }

@@ -87,3 +87,26 @@ func TestNativeExtractGeminiUsage_PartitionsCachedPromptThoughtsAndImageDetails(
 		}, projected)
 	}
 }
+
+// TestNativeExtractGeminiUsage_SnakeCase reads usage from relays that send protobuf
+// field names. A documented field wins over its alias, even when it is zero.
+func TestNativeExtractGeminiUsage_SnakeCase(t *testing.T) {
+	snake := []byte(`{"usage_metadata":{"prompt_token_count":100,"cached_content_token_count":20,"candidates_token_count":3800,"thoughts_token_count":5,"candidates_tokens_details":[{"modality":"TEXT","token_count":20},{"modality":"image","token_count":3780}]}}`)
+	require.Equal(t, &NativeGeminiUsage{InputTokens: 80, CacheReadInputTokens: 20, OutputTokens: 3805, ImageOutputTokens: 3780}, NativeExtractGeminiUsage(snake))
+	require.Equal(t, protocol.UsageValid, ObservePayload(snake).UsageState)
+
+	mixed := []byte(`{"usageMetadata":{"promptTokenCount":0,"prompt_token_count":79,"candidates_token_count":4},"usage_metadata":{"candidates_token_count":99}}`)
+	require.Equal(t, &NativeGeminiUsage{OutputTokens: 4}, NativeExtractGeminiUsage(mixed))
+}
+
+// TestGroundingQueries counts distinct queries over candidates and frames, and
+// checks which models Google charges per query.
+func TestGroundingQueries(t *testing.T) {
+	seen := map[string]struct{}{}
+	CollectGroundingQueries([]byte(`{"candidates":[{"groundingMetadata":{"webSearchQueries":["alpha","beta","alpha"]}},{"groundingMetadata":{"webSearchQueries":["gamma"," ",3]}}]}`), seen)
+	CollectGroundingQueries([]byte(`{"candidates":[{"groundingMetadata":{"webSearchQueries":[" beta "]}}]}`), seen)
+	require.Len(t, seen, 3)
+	for model, want := range map[string]bool{"gemini-3-flash-preview": true, "models/gemini-4-argon": true, "gemini-2.5-flash": false, "gateway-flash": false, "": false} {
+		require.Equal(t, want, ChargesPerGroundingQuery(model), model)
+	}
+}

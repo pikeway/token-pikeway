@@ -1,9 +1,12 @@
 package provider
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
 
@@ -18,25 +21,53 @@ import (
 // normalization removes a leading models/ prefix before trimming whitespace;
 // missing records, blank names, and denied final targets return an empty
 // string. Callers use that empty result to reject the attempted route before
-// forwarding.
+// forwarding. A bare Gemini name that no mapping covers becomes the thinking
+// tier for the requested effort, because upstream serves only the tiered names.
 
 // resolveAntigravityModelForEffort resolves one provider mapping after
 // normalizing the request, consulting effort_model_mapping when effort is
 // nonblank before falling back to ordinary model_mapping.
 // Nil records and empty normalized names return an empty string. The returned
 // target still needs thinking selection and final whitelist admission by its
-// caller.
-func resolveAntigravityModelForEffort(value *provider.Record, requested, effort string) string {
+// caller. The second result reports whether a configured mapping matched.
+func resolveAntigravityModelForEffort(value *provider.Record, requested, effort string) (string, bool) {
 	if value == nil {
-		return ""
+		return "", false
 	}
 	requested = strings.TrimSpace(strings.TrimPrefix(requested, "models/"))
 	if requested == "" {
-		return ""
+		return "", false
 	}
 	mapping := provider.ResolveModelMapping(value, ModelDefaults())
-	mapped, _, _ := provider.ResolveMappedModelForEffort(mapping, provider.ResolveEffortModelMapping(value), requested, effort)
-	return mapped
+	mapped, matched, _ := provider.ResolveMappedModelForEffort(mapping, provider.ResolveEffortModelMapping(value), requested, effort)
+	return mapped, matched
+}
+
+// antigravityTierModel names the thinking tier that serves a bare Gemini model
+// at effort. A missing effort selects high, as Gemini 3 and later think by
+// default. When allows rejects the wanted tier, the first permitted tier is
+// used; without one, and for models without tiers, model is returned unchanged.
+func antigravityTierModel(model, effort string, allows func(string) bool) string {
+	tiers := modelrules.AntigravityModelTiers(model)
+	if len(tiers) == 0 {
+		return model
+	}
+	want := "high"
+	switch protocol.NormalizeReasoningEffort(effort) {
+	case protocol.ReasoningNone, protocol.ReasoningMinimal, protocol.ReasoningLow:
+		want = "low"
+	case protocol.ReasoningMedium:
+		want = "medium"
+	case protocol.ReasoningXHigh, protocol.ReasoningMax:
+		want = "xhigh"
+	}
+	base := modelrules.NormalizeAntigravityModel(model)
+	for _, tier := range append([]string{want}, tiers...) {
+		if slices.Contains(tiers, tier) && allows(base+"-"+tier) {
+			return base + "-" + tier
+		}
+	}
+	return model
 }
 
 // MapAntigravityModel returns the admitted target with its mapped suffix unchanged.
@@ -63,13 +94,17 @@ func FinalAntigravityModel(value *provider.Record, requested string, thinking *b
 // mapping for the thinking target is not applied again, so an alias chain cannot
 // redirect the identity after the admission check.
 func FinalAntigravityModelForEffort(value *provider.Record, requested, effort string, thinking *bool) string {
-	mapped := resolveAntigravityModelForEffort(value, requested, effort)
+	mapped, matched := resolveAntigravityModelForEffort(value, requested, effort)
 	if mapped == "" {
 		return ""
 	}
-	return finalAntigravityModel(mapped, thinking, func(model string) bool {
+	allows := func(model string) bool {
 		return value.FinalModelWhitelisted(model, ModelDefaults(), ModelRules(value))
-	})
+	}
+	if !matched {
+		mapped = antigravityTierModel(mapped, effort, allows)
+	}
+	return finalAntigravityModel(mapped, thinking, allows)
 }
 
 // FinalAntigravityModelWithRulesForEffort admits a target using an already
@@ -87,7 +122,10 @@ func FinalAntigravityModelWithRulesForEffort(rules *provider.ModelRulesSnapshot,
 	if requested == "" {
 		return ""
 	}
-	mapped, _, _ := rules.ResolveMappedModelForEffort(requested, effort)
+	mapped, matched, _ := rules.ResolveMappedModelForEffort(requested, effort)
+	if !matched {
+		mapped = antigravityTierModel(mapped, effort, rules.FinalModelWhitelisted)
+	}
 	return finalAntigravityModel(mapped, thinking, rules.FinalModelWhitelisted)
 }
 

@@ -67,7 +67,7 @@ func planGoogleSearch(tools []ir.Tool, choice *ir.ToolChoice, dialect ir.Dialect
 	if !hasSearch {
 		return plan, nil
 	}
-	if dialect.GoogleSearchStandaloneOnly && hasFunctions {
+	if dialect.GoogleSearchStandaloneOnly && hasFunctions || dialect.SchemaDialect == ir.SchemaAntigravity && hasClientTools(tools) {
 		plan.index = -1
 	}
 	if choice == nil {

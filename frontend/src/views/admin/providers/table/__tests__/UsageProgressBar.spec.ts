@@ -269,4 +269,19 @@ describe('UsageProgressBar', () => {
     expect(percent.classes()).toContain('w-[32px]')
     expect(percent.classes()).toContain('text-right')
   })
+
+  // Antigravity reports fractions of a percent. Precise bars keep small usage visible,
+  // while other bars keep whole percentages.
+  it.each([
+    [0.021136, '0.02%'],
+    [0.000001, '<0.01%'],
+    [0, '0%'],
+    [100, '100%'],
+  ])('precisePercent 保留小数用量 %s', (utilization, expected) => {
+    const props = { label: '7d', utilization, color: 'amber' as const }
+    expect(mount(UsageProgressBar, { props: { ...props, precisePercent: true } }).text()).toContain(
+      expected,
+    )
+    expect(mount(UsageProgressBar, { props }).text()).toContain(`${Math.round(utilization)}%`)
+  })
 })

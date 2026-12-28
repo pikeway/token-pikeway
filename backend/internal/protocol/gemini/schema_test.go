@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -217,4 +218,29 @@ func TestCleanJSONSchema_BooleanAndEmptyEnumsPreservesValidWireTypes(t *testing.
 	againAllowAsync, ok := againProps["allowAsync"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "Allow asynchronous worktree creation. [Constraint: enum: true]", againAllowAsync["description"])
+}
+
+// TestCleanJSONSchema_KeepsLiteralsTuplesAndContainers covers schema shapes that
+// lost their choices or made v1internal reject the request: literal unions,
+// tuples, items or enum on the wrong type, and nodes without a type.
+func TestCleanJSONSchema_KeepsLiteralsTuplesAndContainers(t *testing.T) {
+	clean := func(raw string) map[string]any {
+		var schema map[string]any
+		require.NoError(t, json.Unmarshal([]byte(raw), &schema))
+		return CleanJSONSchema(schema)
+	}
+	require.Equal(t, []any{"a", "b", "c"}, clean(`{"anyOf":[{"const":"a"},{"enum":["b","c"]},{"type":"null"}]}`)["enum"])
+	// A free string next to a literal must stay free.
+	require.NotContains(t, clean(`{"anyOf":[{"const":"auto","type":"string"},{"type":"string"}]}`), "enum")
+	require.Equal(t, []any{"x"}, clean(`{"type":"string","enum":["x","y"],"const":"x"}`)["enum"])
+
+	tuple := clean(`{"type":"array","prefixItems":[{"type":"number"},{"type":"number"}]}`)
+	require.NotContains(t, tuple, "prefixItems")
+	require.Equal(t, "number", tuple["items"].(map[string]any)["type"])
+	require.Equal(t, "string", clean(`{"type":"array"}`)["items"].(map[string]any)["type"])
+	require.Equal(t, "string", clean(`{"type":"array","items":{}}`)["items"].(map[string]any)["type"])
+	require.NotContains(t, clean(`{"type":"string","items":{"type":"string"}}`), "items")
+	require.NotContains(t, clean(`{"type":"array","items":{"type":"string"},"enum":["x"]}`), "enum")
+	require.Equal(t, "array", clean(`{"items":{"type":"string"}}`)["type"])
+	require.Equal(t, "string", clean(`{"enum":["x"]}`)["type"])
 }

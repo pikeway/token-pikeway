@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/conversation"
@@ -151,10 +152,18 @@ func (a *geminiExecutionAdapter) InjectIdentity(body []byte) ([]byte, error) {
 	return a.pikewayPatch(body, antigravity.InjectIdentityPatchToGeminiRequest) // Pikeway
 }
 
-// CleanSchema delegates native Gemini schema compatibility cleanup to
-// Antigravity request handling.
+// CleanSchema adapts native tool schemas, tool combinations and call ids to what
+// v1internal accepts.
 func (a *geminiExecutionAdapter) CleanSchema(body []byte) ([]byte, error) {
-	return a.pikewayPatch(body, antigravity.CleanGeminiRequest) // Pikeway
+	return a.pikewayPatch(body, func(body []byte) ([]byte, error) { // Pikeway
+		var err error
+		for _, patch := range []func([]byte) ([]byte, error){antigravity.CleanGeminiRequest, antigravity.DropMixedBuiltinTools, antigravity.FillFunctionCallIDs} {
+			if body, err = patch(body); err != nil {
+				return nil, err
+			}
+		}
+		return body, nil
+	})
 }
 
 // Wrap delegates v1internal project and model envelope construction for native
@@ -224,6 +233,10 @@ func (a *geminiExecutionAdapter) Recover(ctx context.Context, in conversation.Ge
 		},
 
 		CleanSignatures: func(body []byte) []byte {
+			if strings.HasPrefix(antigravity.NormalizeAntigravityModelName(in.Model), "claude-") {
+				// Claude rejects the Gemini placeholder as well; drop the thoughts.
+				return protocolgemini.CleanBareThoughtSignatures(body, "", "")
+			}
 			return protocolgemini.CleanNativeThoughtSignatures(body, protocol.DummyThoughtSignature)
 		},
 		ReadErrorBody: a.s.readUpstreamErrorBody,

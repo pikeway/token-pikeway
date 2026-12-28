@@ -394,7 +394,7 @@ func newAntigravityFixture(d antigravityDependencies) *generatecontent.Antigravi
 	retry := &provideradapter.AntigravityRetry{
 		Health: health,
 		BaseURL: func(value *providercore.Record) string {
-			return antigravity.ResolveAntigravityForwardBaseURL("auto", provideradapter.AntigravityPaidTier(value))
+			return antigravity.ResolveAntigravityForwardBaseURL("auto", provideradapter.AntigravityUsesDailyEndpoint(value))
 		},
 		BodyLimit: func() int64 {
 			// Bound retry-error inspection to a default diagnostic prefix before
@@ -573,7 +573,7 @@ func newGeminiTokenSourceForTest() *providercore.GeminiTokenSource {
 		Warn:  slog.Warn,
 
 		Vertex: func(ctx context.Context, value *providercore.Record) (string, error) {
-			return provideradapter.VertexServiceAccountAccessToken(ctx, nil, value)
+			return provideradapter.VertexServiceAccountAccessToken(ctx, nil, value, nil)
 		},
 	}}
 }

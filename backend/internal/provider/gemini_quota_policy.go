@@ -544,7 +544,7 @@ func GeminiCooldownForTier(tierID string) time.Duration {
 }
 
 // GeminiQuotaTierKeyForProvider selects local quota identity for a Gemini
-// record. Nil, other platforms, and third-party API Key records return empty
+// record. Nil, other platforms, third-party API Key and Vertex records return empty
 // so official local quota simulation does not apply.
 //
 // A recognized compatible tier wins; otherwise the OAuth variant selects Code
@@ -558,6 +558,10 @@ func GeminiQuotaTierKeyForProvider(provider *Record) string {
 	// Third-party providers have no Google tier, so local Google quota estimates
 	// do not apply.
 	if provider.IsGeminiThirdPartyProvider() {
+		return ""
+	}
+	// Vertex AI bills usage and has no AI Studio tier or daily quota.
+	if provider.Type == capability.ProviderTypeServiceAccount {
 		return ""
 	}
 

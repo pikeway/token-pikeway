@@ -405,12 +405,17 @@ func (r *AntigravityLoadCodeAssistResponse) GetAvailableCredits() []AntigravityA
 // input returns its supplied spelling, including a whitespace-only value whose
 // trimmed form matched no known tier.
 func AntigravityTierIDToPlanType(tierID string) string {
-	switch strings.ToLower(strings.TrimSpace(tierID)) {
-	case "free-tier":
+	id := strings.ToLower(strings.TrimSpace(tierID))
+	paid := strings.HasSuffix(id, "-tier")
+	// Google adds variants of a plan (g1-ultra-lite-tier); they keep its name.
+	switch {
+	case id == "free-tier":
 		return "Free"
-	case "g1-pro-tier":
+	case paid && strings.HasPrefix(id, "g1-plus-"):
+		return "Plus"
+	case paid && strings.HasPrefix(id, "g1-pro-"):
 		return "Pro"
-	case "g1-ultra-tier":
+	case paid && strings.HasPrefix(id, "g1-ultra-"):
 		return "Ultra"
 	default:
 		// Only exactly empty original input receives the Free display default.

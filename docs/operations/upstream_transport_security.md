@@ -78,6 +78,7 @@ URL 格式、scheme、allowlist 和字面量地址校验归 `egress`，DNS 查�
 - 隔离与应用顺序：资格判断归 `provider`，头名、模板与 wire 值校验归 `egress`（读取返回独立副本）。构包依次写平台认证与会话头、允许的 override、收口受控凭据（如 OpenCode Bearer 与 Gemini `x-goog-api-key`）；新路径须复用该过滤函数，禁直扫 credentials。
 - 日志脱敏：代理 URL、API Key、OAuth token、AWS/Google 凭据和 TLS 采集内容均不出现在普通错误、Ops body 或前端公开设置中；错误日志仅记代理/TLS/profile ID、目标 host、阶段及脱敏分类。
 - OpenAI 代理断流隔离：`egress.ProxyStreamCircuit` 按提供商与代理的组合维护有界隔离状态，同一代理上的其他提供商不受影响。同一复用连接短时间并发断流合并计 1 次；默认 1 分钟内 2 次独立失败触发 10 分钟隔离，单次成功即清零。网关仍决定适用提供商及首次无容量时的二次 fail-open；代理隔离与提供商永久禁用相互独立。
+- 建连失败停调：代理或上游不可达时停调提供商 30 秒，代理认证失败停调 10 分钟。
 
 <a id="request_body_encoding"></a>
 ## 请求体编码

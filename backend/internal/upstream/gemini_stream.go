@@ -58,6 +58,11 @@ type GeminiStreamOptions struct {
 	// Unwrap removes a platform envelope before validation. Nil selects native
 	// REST payloads, and returned bytes need remain valid only during delivery.
 	Unwrap func([]byte) ([]byte, error)
+	// RejectInvalidOutput fails a response whose only outcome is an invalid model
+	// output, such as MALFORMED_FUNCTION_CALL without text or a tool call. Set it
+	// when another protocol is presented: its client would see an empty successful
+	// turn, while a native client reads the finish reason itself.
+	RejectInvalidOutput bool
 }
 
 // GeminiStreamEvent carries one normalized generation payload or completion notification.
@@ -110,6 +115,8 @@ type geminiStreamState struct {
 	options  GeminiStreamOptions        // normalized read options
 	finished map[int]struct{}           // completed candidate indices
 	content  bool                       // observed candidate content
+	visible  bool                       // observed text, media, or tool call outside thoughts
+	invalid  string                     // last invalid-output finish reason
 	usage    map[string]json.RawMessage // accumulated usage fields
 	result   GeminiStreamResult         // retained stream outcome
 }
@@ -326,7 +333,7 @@ func (s *geminiStreamState) accept(frame geminiStreamFrame) (GeminiStreamEvent, 
 		return GeminiStreamEvent{}, false, GeminiResponseError(data)
 	}
 	observed := geminiwire.ObservePayload(data)
-	if usage := root.Get("usageMetadata"); usage.IsObject() {
+	if usage := geminiwire.UsageMetadata(data); usage.IsObject() {
 		if s.usage == nil {
 			s.usage = make(map[string]json.RawMessage)
 		}
@@ -341,6 +348,10 @@ func (s *geminiStreamState) accept(frame geminiStreamFrame) (GeminiStreamEvent, 
 		s.result.UsageJSON, _ = json.Marshal(map[string]any{"usageMetadata": s.usage})
 	}
 	s.content = s.content || observed.Semantic
+	s.visible = s.visible || geminiwire.HasVisibleOutput(data)
+	if reason := geminiwire.InvalidOutputReason(data); reason != "" {
+		s.invalid = reason
+	}
 	candidates.ForEach(func(index, candidate gjson.Result) bool {
 		value := candidate.Get("finishReason")
 		finish := strings.TrimSpace(value.String())
@@ -358,6 +369,9 @@ func (s *geminiStreamState) accept(frame geminiStreamFrame) (GeminiStreamEvent, 
 	})
 	blocked := root.Get("promptFeedback.blockReason")
 	completed := len(s.finished) >= s.options.Candidates || (blocked.Type == gjson.String && blocked.String() != "" && blocked.String() != "BLOCK_REASON_UNSPECIFIED")
+	if s.options.RejectInvalidOutput && completed && !s.result.Completed && s.invalid != "" && !s.visible {
+		return GeminiStreamEvent{}, false, NewGeminiInvalidOutputError(s.invalid)
+	}
 	event := GeminiStreamEvent{Terminal: !s.result.Completed && completed}
 	s.result.Completed = s.result.Completed || completed
 	var compact bytes.Buffer
@@ -380,6 +394,12 @@ func GeminiResponseError(data []byte) *GeminiStreamError {
 		message = "Upstream stream failed"
 	}
 	return &GeminiStreamError{Status: status, Kind: "upstream_error", Message: message, Body: bytes.Clone(data)}
+}
+
+// NewGeminiInvalidOutputError reports a finished response without usable output.
+// It shares the empty-stream kind so the same retry and failover rules apply.
+func NewGeminiInvalidOutputError(reason string) *GeminiStreamError {
+	return newGeminiStreamError("stream_empty", "Upstream returned no usable output (finish reason "+reason+")", nil)
 }
 
 // newGeminiStreamError classifies local read and protocol failures as HTTP 502.

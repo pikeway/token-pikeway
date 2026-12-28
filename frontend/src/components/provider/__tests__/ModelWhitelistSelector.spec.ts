@@ -386,4 +386,17 @@ describe('ModelWhitelistSelector', () => {
     expect(wrapper.get('[data-testid="model-option"]').text()).toContain('recovered')
     wrapper.unmount()
   })
+
+  // The API client rejects with a plain object. The toast must show the reason that the
+  // backend gave instead of the generic failure text.
+  it('同步失败时显示后端返回的原因', async () => {
+    syncUpstreamModelsPreview.mockRejectedValue({ status: 502, message: 'HTTP 403 from upstream' })
+    const wrapper = mountSelector({
+      syncCredentials: { platform: 'openai', type: 'apikey', api_key: 'key' },
+    })
+    await syncButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(showError).toHaveBeenCalledTimes(1)
+    expect(showError.mock.calls[0]![0]).toContain('HTTP 403 from upstream')
+  })
 })

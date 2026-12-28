@@ -13,7 +13,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
-	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/bedrock"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/vertex"
@@ -494,11 +493,9 @@ func (p ModelPolicy) LimitKeys(ctx context.Context, requested string) []string {
 	keys := []string{key}
 	switch value.Platform {
 	case capability.PlatformAntigravity:
-		// Gemini quota on Antigravity can cover several concrete models, so include
-		// its shared window alongside this attempt's model-specific scheduling key.
-		if strings.HasPrefix(antigravity.NormalizeAntigravityModelName(key), "gemini-") && key != "antigravity:gemini" {
-			keys = append(keys, "antigravity:gemini")
-		}
+		// Antigravity quota can cover several concrete models; health observations
+		// write the same scopes.
+		return provideradapter.AntigravityModelLimitKeys(value, key)
 	case capability.PlatformOpenAI:
 		// A text model can invoke image generation through tools. Request intent
 		// therefore joins declared output evidence when assigning the shared image cooldown scope.

@@ -20,7 +20,8 @@ import (
 // original-coordinate ir.Loss entries for every relocated, repaired, lowered,
 // dropped, inlined, or reordered element.
 //
-// System and developer messages fold into systemInstruction with
+// System and developer messages before the first model turn fold into
+// systemInstruction and later ones stay in place as user text, both with
 // LossSystemRelocated, adjacent assistant turns merge before pairing, and
 // unanswered tool_call items or orphan tool_result items prune with
 // LossToolPairingRepaired. Paired functionResponse parts reorder into call
@@ -127,7 +128,7 @@ type mergedContentTurn struct {
 // mutating caller-owned slices. Empty message lists or conversations where no
 // user or model parts survive legalization return a non-nil error.
 //
-// System and developer turns relocate into out.systemParts before turn staging,
+// Leading system and developer turns relocate into out.systemParts before turn staging,
 // and adjacent assistant messages merge into one stageTurn so split call batches
 // share a single pairing window against following RoleTool results. Out.strippedThinking
 // reports whether an unsigned historical reasoning block downgraded to plain text
@@ -156,6 +157,18 @@ func legalizeRequestConversation(
 	invalidCallIDs := make(map[string]bool)
 	nextCallSerial := 1
 
+	// System messages before the first model turn are standing instructions. Agent
+	// clients add later ones as notices, often after each tool result. Moving those
+	// to systemInstruction, which precedes the contents, would change the start of
+	// the prompt on every turn and defeat Gemini's prefix cache. They stay as user
+	// text, after any tool results that must directly follow their calls.
+	sawModel := false
+	var notices []stageTurn
+	flushNotices := func() {
+		stages = append(stages, notices...)
+		notices = nil
+	}
+
 	for mIdx, msg := range req.Messages {
 		mPath := fmt.Sprintf("messages[%d]", mIdx)
 		if msg.ID != "" {
@@ -166,11 +179,22 @@ func legalizeRequestConversation(
 		}
 
 		if msg.Role == ir.RoleSystem || msg.Role == ir.RoleDeveloper {
+			dropMessageExtraOnRelocate(msg.Extra, mPath, losses)
+			if sawModel {
+				*losses = append(*losses, ir.Loss{
+					Kind:   ir.LossSystemRelocated,
+					Path:   mPath,
+					Detail: systemKeptInPlace,
+				})
+				if stage, ok := systemNoticeStage(msg, mPath, losses); ok {
+					notices = append(notices, stage)
+				}
+				continue
+			}
 			*losses = append(*losses, ir.Loss{
 				Kind: ir.LossSystemRelocated,
 				Path: mPath,
 			})
-			dropMessageExtraOnRelocate(msg.Extra, mPath, losses)
 			for pIdx, p := range msg.Parts {
 				pPath := fmt.Sprintf("%s.parts[%d]", mPath, pIdx)
 				if outPart, ok := encodeRelocatedSystemPart(p, pPath, losses); ok {
@@ -180,6 +204,12 @@ func legalizeRequestConversation(
 			continue
 		}
 
+		if msg.Role != ir.RoleTool {
+			flushNotices()
+		}
+		if msg.Role == ir.RoleAssistant {
+			sawModel = true
+		}
 		msgUnknown := restoreOrDropExtra(msg.Extra, mPath, losses)
 
 		if msg.Role == ir.RoleTool {
@@ -285,6 +315,8 @@ func legalizeRequestConversation(
 		})
 	}
 
+	flushNotices()
+
 	outContents, stripped, err := pairAndSerializeStages(stages, dialect, maxNameBytes, invalidCallIDs, losses)
 	if err != nil {
 		return out, err
@@ -292,9 +324,66 @@ func legalizeRequestConversation(
 	if len(outContents) == 0 {
 		return out, errors.New("encode generatecontent request: no conversation parts survived legalization")
 	}
+	if dialect.SchemaDialect != ir.SchemaAntigravity {
+		outContents = splitAfterFunctionResponses(outContents)
+	}
 	out.contents = outContents
 	out.strippedThinking = stripped
 	return out, nil
+}
+
+// systemKeptInPlace details a LossSystemRelocated for a system message that stays
+// at its position as user text.
+const systemKeptInPlace = "kept_in_place"
+
+// systemNoticeStage converts a system or developer message sent after the first
+// model turn into a user turn. Its text is trimmed, because clients send the same
+// message as blocks first and as a string once it is history, and wrapped the way
+// agent clients mark harness text.
+func systemNoticeStage(msg ir.Message, mPath string, losses *[]ir.Loss) (stageTurn, bool) {
+	stage := stageTurn{role: ir.RoleUser, firstMsgPath: mPath}
+	for pIdx, p := range msg.Parts {
+		pPath := fmt.Sprintf("%s.parts[%d]", mPath, pIdx)
+		if p.Kind == ir.PartReasoning {
+			// Reasoning cannot appear in a user turn; this only records its loss.
+			_, _ = encodeRelocatedSystemPart(p, pPath, losses)
+			continue
+		}
+		if p.Kind == ir.PartText || p.Kind == ir.PartRefusal {
+			text := strings.TrimSpace(p.Text)
+			if text == "" {
+				continue
+			}
+			p = p.Clone()
+			p.Text = "<system-reminder>\n" + text + "\n</system-reminder>"
+		}
+		stage.userParts = append(stage.userParts, trackedReqPart{part: p, path: pPath, origOrder: pIdx})
+	}
+	return stage, len(stage.userParts) > 0
+}
+
+// splitAfterFunctionResponses gives user text and media that follow the last
+// functionResponse of an entry a user entry of their own. Vertex AI rejects a
+// request that ends with such a mixed entry. Part order does not change.
+func splitAfterFunctionResponses(contents []wireOutContent) []wireOutContent {
+	out := make([]wireOutContent, 0, len(contents))
+	for _, content := range contents {
+		last := -1
+		for i := range content.Parts {
+			if content.Parts[i].part.FunctionResponse != nil {
+				last = i
+			}
+		}
+		if last < 0 || last == len(content.Parts)-1 {
+			out = append(out, content)
+			continue
+		}
+		// Content members belong to the user message, not to the tool results.
+		out = append(out,
+			wireOutContent{Role: content.Role, Parts: content.Parts[: last+1 : last+1]},
+			wireOutContent{Role: content.Role, Parts: content.Parts[last+1:], Unknown: content.Unknown})
+	}
+	return out
 }
 
 // indexRequestCallRefs builds a read-only CallID-to-ToolRef map mimicking ir.Link

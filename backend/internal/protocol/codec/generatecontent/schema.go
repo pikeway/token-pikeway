@@ -5,7 +5,9 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,8 +21,9 @@ import (
 // additionalProperties, while Antigravity enforces a strict seven-key whitelist.
 //
 // CleanGeminiSchema rewrites standard Gemini schemas while preserving json/v2
-// lossless numbers: stripping unsupported keywords while keeping user-defined
-// property names inside properties maps intact, converting type strings to
+// lossless numbers: keeping only documented Schema fields and user-defined
+// property names inside properties maps, moving other constraints into
+// description text, converting type strings to
 // uppercase, selecting the first non-null branch of type arrays, normalizing
 // non-empty scalar enum entries to JSON strings while dropping unsupported
 // boolean or empty enums, and folding integer exclusiveMinimum bounds into
@@ -28,13 +31,19 @@ import (
 // [undefined] pruning to protocol/gemini so native Gemini and cross-protocol
 // Antigravity paths share one canonical seven-key schema cleaner.
 
-// geminiUnsupportedSchemaKeys lists JSON Schema keywords stripped by
-// CleanGeminiSchema at schema object levels outside properties maps.
-var geminiUnsupportedSchemaKeys = map[string]bool{
-	"$schema":              true,
-	"$id":                  true,
-	"$ref":                 true,
-	"$defs":                true,
+// geminiSchemaKeys lists the fields of the documented Gemini and Vertex AI Schema
+// type that CleanGeminiSchema keeps at schema object levels. Any other keyword in
+// a function declaration makes the upstream reject the whole request with 400.
+var geminiSchemaKeys = map[string]bool{
+	"type": true, "format": true, "title": true, "description": true, "nullable": true, "default": true,
+	"items": true, "enum": true, "properties": true, "propertyOrdering": true, "required": true,
+	"minProperties": true, "maxProperties": true, "minimum": true, "maximum": true,
+	"pattern": true, "example": true, "anyOf": true,
+}
+
+// geminiSilentSchemaKeys lists keywords that disappear without a description hint:
+// reference plumbing, annotations, and length bounds that tool authors often emit.
+var geminiSilentSchemaKeys = map[string]bool{
 	"definitions":          true,
 	"additionalProperties": true,
 	"patternProperties":    true,
@@ -44,6 +53,14 @@ var geminiUnsupportedSchemaKeys = map[string]bool{
 	"maxItems":             true,
 	"exclusiveMinimum":     true,
 	"deprecated":           true,
+	"examples":             true,
+}
+
+// geminiSchemaFormats lists the documented format values per schema type.
+var geminiSchemaFormats = map[string][]string{
+	"STRING":  {"email", "byte", "date", "date-time", "password", "enum"},
+	"NUMBER":  {"float", "double"},
+	"INTEGER": {"int32", "int64"},
 }
 
 // schemaNumber preserves exact raw JSON numeric tokens across schema decoding,
@@ -117,22 +134,43 @@ func cleanGeminiSchemaValue(schema any) any {
 	switch v := schema.(type) {
 	case map[string]any:
 		cleaned := make(map[string]any, len(v))
+		dropped := make(map[string]any)
 		for key, value := range v {
-			if geminiUnsupportedSchemaKeys[key] {
+			if key == "oneOf" && v["anyOf"] == nil {
+				key = "anyOf"
+			}
+			if key == "const" || geminiSilentSchemaKeys[key] || strings.HasPrefix(key, "$") {
 				continue
 			}
-			if key == "properties" {
+			if !geminiSchemaKeys[key] {
+				dropped[key] = value
+				continue
+			}
+			switch key {
+			case "properties":
 				if propMap, ok := value.(map[string]any); ok {
 					cleanedProps := make(map[string]any, len(propMap))
 					for propName, propVal := range propMap {
 						cleanedProps[propName] = cleanGeminiSchemaValue(propVal)
 					}
 					cleaned[key] = cleanedProps
-					continue
 				}
+			case "items":
+				if items, ok := value.(map[string]any); ok {
+					cleaned[key] = cleanGeminiSchemaValue(items)
+				} else if tuple, ok := value.([]any); ok {
+					dropped[key] = tuple
+				}
+			case "anyOf":
+				if branches, ok := value.([]any); ok {
+					cleaned[key] = cleanGeminiSchemaValue(branches)
+				}
+			default:
+				// Values such as default and example are data, not schemas.
+				cleaned[key] = value
 			}
-			cleaned[key] = cleanGeminiSchemaValue(value)
 		}
+		foldGeminiConst(cleaned, v)
 
 		// Standard Gemini Schema.type expects a single uppercase type name; type
 		// arrays pick their first non-null string or drop "type" when none exists.
@@ -176,6 +214,22 @@ func cleanGeminiSchemaValue(schema any) any {
 				}
 			}
 		}
+
+		if format, ok := cleaned["format"].(string); ok {
+			name, _ := cleaned["type"].(string)
+			if !slices.Contains(geminiSchemaFormats[name], format) {
+				dropped["format"] = format
+				delete(cleaned, "format")
+			}
+		}
+
+		// Gemini requires items on every ARRAY. Tuples declare it per position.
+		if cleaned["type"] == "ARRAY" {
+			if items, ok := cleaned["items"].(map[string]any); !ok || len(items) == 0 {
+				cleaned["items"] = tupleItemSchema(v)
+			}
+		}
+		describeDroppedConstraints(cleaned, dropped)
 		return cleaned
 
 	case []any:
@@ -188,6 +242,75 @@ func cleanGeminiSchemaValue(schema any) any {
 	default:
 		return v
 	}
+}
+
+// foldGeminiConst turns a string const into a one-value enum, because the Gemini
+// Schema has no const. It keeps only values an existing enum allows. Constants of
+// other types cannot be written as an enum and are dropped.
+func foldGeminiConst(cleaned, source map[string]any) {
+	value, ok := source["const"].(string)
+	if !ok {
+		return
+	}
+	if existing, hasEnum := source["enum"].([]any); !hasEnum || slices.Contains(existing, any(value)) {
+		cleaned["enum"] = []any{value}
+	}
+	if _, hasType := cleaned["type"]; !hasType {
+		cleaned["type"] = "STRING"
+	}
+}
+
+// tupleItemSchema selects items for an array that has none of its own: the shared
+// type of its tuple positions, or a string when they differ or are absent.
+func tupleItemSchema(source map[string]any) map[string]any {
+	positions, ok := source["prefixItems"].([]any)
+	if !ok {
+		positions, _ = source["items"].([]any)
+	}
+	name := ""
+	for _, position := range positions {
+		schema, _ := cleanGeminiSchemaValue(position).(map[string]any)
+		current, _ := schema["type"].(string)
+		switch current {
+		case "STRING", "NUMBER", "INTEGER", "BOOLEAN":
+		default:
+			return map[string]any{"type": "STRING"}
+		}
+		if name != "" && name != current {
+			return map[string]any{"type": "STRING"}
+		}
+		name = current
+	}
+	if name == "" {
+		name = "STRING"
+	}
+	return map[string]any{"type": name}
+}
+
+// describeDroppedConstraints appends removed keywords to the description, so the
+// model still reads them. Sorted keys give the same request bytes on every turn,
+// which upstream prefix caching depends on.
+func describeDroppedConstraints(cleaned, dropped map[string]any) {
+	hints := make([]string, 0, len(dropped))
+	for _, key := range slices.Sorted(maps.Keys(dropped)) {
+		text, ok := dropped[key].(string)
+		if !ok {
+			encoded, err := marshalDeterministic(dropped[key])
+			if err != nil {
+				continue
+			}
+			text = string(encoded)
+		}
+		hints = append(hints, key+": "+text)
+	}
+	if len(hints) == 0 {
+		return
+	}
+	hint := "[Constraint: " + strings.Join(hints, ", ") + "]"
+	if description, _ := cleaned["description"].(string); strings.TrimSpace(description) != "" {
+		hint = description + " " + hint
+	}
+	cleaned["description"] = hint
 }
 
 // normalizeGeminiEnum converts scalar enum values into non-empty JSON-formatted

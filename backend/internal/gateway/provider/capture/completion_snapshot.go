@@ -174,6 +174,7 @@ func ProjectMessagesCompletionResult(v *gatewayexecution.NativeResult, a *provid
 		SearchCount:                 v.SearchCount,
 	}
 	captureTokenEvidence(out, v.Usage.Evidence(v.UsageState, protocol.InputDisjoint), a)
+	captureUpstreamPricing(out, a)
 	if v.AudioUsage != nil {
 		out.AudioUsage = &completion.AudioUsage{Mode: v.AudioUsage.Mode, DurationOrUnits: v.AudioUsage.DurationOrUnits}
 	}
@@ -229,6 +230,7 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 		DeepSeekToolStandalone:      v.DeepSeekToolStandalone,
 	}
 	captureTokenEvidence(out, v.TokenEvidence(), a)
+	captureUpstreamPricing(out, a)
 	if v.AudioUsage != nil {
 		out.AudioUsage = &completion.AudioUsage{Mode: v.AudioUsage.Mode, DurationOrUnits: v.AudioUsage.DurationOrUnits}
 	}
@@ -240,6 +242,20 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 		out.Usage.CacheCreation12hTokens = new(details.Tokens12h)
 	}
 	return completion.SnapshotResult(out)
+}
+
+// captureUpstreamPricing records how the provider's own prices differ from the
+// catalogue. Gemini search queries stay free until a group sets a search price.
+func captureUpstreamPricing(out *completion.Result, a *provider.Record) {
+	if a == nil {
+		return
+	}
+	out.SearchPriceRequired = a.Platform == capability.PlatformGemini
+	model := out.UpstreamModel
+	if model == "" {
+		model = out.Model
+	}
+	out.UpstreamPriceFactor = a.UpstreamPriceFactor(model)
 }
 
 // captureTokenEvidence projects the authoritative layout once. In particular,

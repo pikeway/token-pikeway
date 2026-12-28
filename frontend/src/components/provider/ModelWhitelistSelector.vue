@@ -210,6 +210,7 @@ import MotionTransition from '@/components/common/MotionTransition.vue'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { extractApiErrorMessage } from '@/utils/apiError'
 import { providersAPI } from '@/api/admin/providers'
 import type {
   SyncUpstreamModelsResult,
@@ -599,8 +600,7 @@ const syncUpstreamModels = async () => {
     // Canceled or superseded requests fail after their owner was replaced; only the
     // current request reports an error.
     if (syncRequest !== controller) return
-    const message =
-      error instanceof Error ? error.message : t('admin.providers.syncUpstreamModelsFailed')
+    const message = extractApiErrorMessage(error, t('admin.providers.syncUpstreamModelsFailed'))
     appStore.showError(t('admin.providers.syncUpstreamModelsError', { message }))
   } finally {
     // A canceled invocation can settle after another starts, so only the current owner

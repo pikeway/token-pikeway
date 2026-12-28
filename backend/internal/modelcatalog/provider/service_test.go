@@ -139,9 +139,10 @@ func TestDefaultCatalogSnapshot_CacheTierContract(t *testing.T) {
 
 // TestCatalogLookupGeminiThinkingTiers queries complete Gemini IDs through
 // recognized resource paths, case folding, and suffix variants. Base identities
-// must retain their configured price and modalities; missing suffix entries
-// remain unresolved.
+// must retain their configured price and modalities. Tiers of the families that
+// Antigravity splits use the base price; other suffix entries stay unresolved.
 func TestCatalogLookupGeminiThinkingTiers(t *testing.T) {
+	tiered := map[string]bool{"gemini-3.6-flash": true, "gemini-3.7-flash": true, "gemini-3.8-flash": true}
 	for _, base := range []string{
 		"gemini-3.1-pro", "gemini-3.5-flash", "gemini-3.6-flash",
 		"gemini-3.7-flash", "gemini-3.8-flash", "gemini-17-pro", "gemini-17.2-flash",
@@ -153,7 +154,11 @@ func TestCatalogLookupGeminiThinkingTiers(t *testing.T) {
 				for _, prefix := range []string{"", "models/", "publishers/google/models/", "projects/demo/locations/global/publishers/google/models/"} {
 					model := " " + strings.ToUpper(prefix+base+suffix) + " "
 					if suffix != "" {
-						require.Nil(t, svc.GetModelPricing(model), model)
+						if tiered[base] {
+							require.Same(t, pricing, svc.GetModelPricing(model), model)
+						} else {
+							require.Nil(t, svc.GetModelPricing(model), model)
+						}
 						input, output := svc.GetModelModalities(model)
 						require.Nil(t, input)
 						require.Nil(t, output)
@@ -723,8 +728,8 @@ func TestGetModelPricing_UnknownCompactAliasIsUnpriced(t *testing.T) {
 }
 
 // TestCatalogService_Gemini36FlashThinkingTiersUseBasePricing supplies the
-// exact Gemini 3.6 Flash base price and queries its thinking suffixes. The base
-// entry must resolve, while each missing suffixed identity returns nil.
+// exact Gemini 3.6 Flash base price and queries its thinking suffixes. Each
+// suffixed identity without its own entry resolves to the base price.
 func TestCatalogService_Gemini36FlashThinkingTiersUseBasePricing(t *testing.T) {
 	basePricing := &billingpricing.CatalogModelPricing{
 		InputCostPerToken:       1.5e-6,
@@ -743,11 +748,7 @@ func TestCatalogService_Gemini36FlashThinkingTiersUseBasePricing(t *testing.T) {
 		"gemini-3.6-flash-tiered",
 	} {
 		t.Run(model, func(t *testing.T) {
-			if model == "gemini-3.6-flash" || model == "gemini-3.5-flash" {
-				require.Same(t, basePricing, svc.GetModelPricing(model))
-			} else {
-				require.Nil(t, svc.GetModelPricing(model))
-			}
+			require.Same(t, basePricing, svc.GetModelPricing(model))
 		})
 	}
 }
@@ -814,16 +815,17 @@ func TestCatalogService_Gemini35FlashTierSpecificPricingTakesPrecedence(t *testi
 }
 
 // TestDefaultPricingIncludesGemini36FlashRates loads the embedded Gemini 3.6
-// Flash price. Suffixed identities absent from the published map must also
-// remain absent from lookup, preserving the complete-name distinction.
+// Flash price. Suffixed identities absent from the published map must use the
+// same price.
 func TestDefaultPricingIncludesGemini36FlashRates(t *testing.T) {
 	svc := NewService(Options{DataDir: t.TempDir()}, nil)
 	require.NoError(t, svc.Initialize())
-	require.NotNil(t, svc.GetModelPricing("gemini-3.6-flash"))
+	base := svc.GetModelPricing("gemini-3.6-flash")
+	require.NotNil(t, base)
 	for _, suffix := range []string{"high", "low", "medium", "tiered"} {
 		model := "gemini-3.6-flash-" + suffix
 		if _, exists := svc.pricingData[model]; !exists {
-			require.Nil(t, svc.GetModelPricing(model))
+			require.Same(t, base, svc.GetModelPricing(model))
 		}
 	}
 }

@@ -122,3 +122,16 @@ func TestSizeHintRequiresLimitWording(t *testing.T) {
 	}
 	require.Equal(t, "Request payload exceeds the 12.5 MB limit.", errorpolicy.PayloadLimitMessage("Maximum size: 12.5 MB; secret"))
 }
+
+// TestGeminiErrorBodyMasksProvider writes a native error that names the project,
+// account and links of the serving provider. The client keeps code, status and the
+// useful text only.
+func TestGeminiErrorBodyMasksProvider(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	raw := `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid value at contents for projects/sample-1234/locations/global by bot@sample.example, see https://console.example.test/x?project=1","details":[{"metadata":{"consumer":"projects/999"}}]}}`
+	GoogleOutput{Context: c}.GeminiErrorBody(400, "text/html", []byte(raw))
+	require.Equal(t, 400, recorder.Code)
+	require.Contains(t, recorder.Header().Get("Content-Type"), "application/json")
+	require.JSONEq(t, `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid value at contents for projects/***/locations/global by ***, see [URL]"}}`, recorder.Body.String())
+}

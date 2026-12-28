@@ -50,7 +50,7 @@ type decodedProbePart struct {
 
 // decodedProbeGenCfg decodes the maxOutputTokens limit inside a probe payload's generationConfig object.
 type decodedProbeGenCfg struct {
-	MaxOutputTokens int `json:"maxOutputTokens"` // expected 1-token probe cap
+	MaxOutputTokens int `json:"maxOutputTokens"` // probe output cap
 }
 
 // decodeProbeEnvelopeBytes unmarshals raw v1internal probe request JSON bytes into decodedProbeEnvelope.
@@ -126,7 +126,9 @@ func TestBuildClaudeTestRequest_EnvelopeAndValidation(t *testing.T) {
 			require.Equal(t, "user", claudeEnv.Request.Contents[0].Role)
 			require.Len(t, claudeEnv.Request.Contents[0].Parts, 1)
 			require.Equal(t, tc.wantPrompt, claudeEnv.Request.Contents[0].Parts[0].Text)
-			require.Equal(t, 1, claudeEnv.Request.GenerationConfig.MaxOutputTokens)
+			// Thinking models must have room to answer after they think.
+			require.Equal(t, 256, claudeEnv.Request.GenerationConfig.MaxOutputTokens)
+			require.Equal(t, 256, geminiEnv.Request.GenerationConfig.MaxOutputTokens)
 
 			require.NotEmpty(t, claudeEnv.Request.SystemInstruction.Parts)
 			require.Equal(t, GetDefaultIdentityPatch(), claudeEnv.Request.SystemInstruction.Parts[0].Text)

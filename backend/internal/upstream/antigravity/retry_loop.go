@@ -216,15 +216,15 @@ func (p RetryInput) String() string {
 }
 
 // ResolveAntigravityForwardBaseURL selects a configured endpoint by normalized
-// mode and paid status. Daily or sandbox modes select index one when
-// available; an empty mode also selects that index for paid accounts.
+// mode and account kind. Daily or sandbox modes select index one when
+// available; an empty or auto mode also selects that index for daily accounts.
 //
-// Other modes and free defaults select index zero, and an empty endpoint list
+// Other modes and accounts select index zero, and an empty endpoint list
 // returns empty. Index selection uses BaseURLs as configured rather than
 // resolving endpoint availability or token audience. Callers serialize package
 // endpoint replacement with readers, and the retry loop uses the selected
 // single URL for forwarding.
-func ResolveAntigravityForwardBaseURL(mode string, paid bool) string {
+func ResolveAntigravityForwardBaseURL(mode string, daily bool) string {
 	baseURLs := BaseURLs
 	if len(baseURLs) == 0 {
 		return ""
@@ -233,7 +233,7 @@ func ResolveAntigravityForwardBaseURL(mode string, paid bool) string {
 	if (mode == "daily" || mode == "sandbox") && len(baseURLs) > 1 {
 		return baseURLs[1]
 	}
-	if (mode == "" || mode == "auto") && paid && len(baseURLs) > 1 {
+	if (mode == "" || mode == "auto") && daily && len(baseURLs) > 1 {
 		return baseURLs[1]
 	}
 	return baseURLs[0]

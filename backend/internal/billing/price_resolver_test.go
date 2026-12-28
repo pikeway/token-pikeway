@@ -68,7 +68,15 @@ func TestResolveCatalogAliasesPreserveConfigPricing(t *testing.T) {
 				resolver := billingtestkit.PriceResolver(pricingConfigs, newCalculator(catalog))
 				input := billing.PricingInput{Model: tc.alias, GroupID: &groupID}
 				resolved := resolver.Resolve(context.Background(), input)
-				require.True(t, resolved.IsUnpriced(), "catalog=%v", hasCatalog)
+				if tc.platform == capability.PlatformGemini && hasCatalog {
+					// A Gemini thinking tier takes the catalogue price of its public
+					// model. The card on the base name still does not apply to it.
+					require.False(t, resolved.IsUnpriced())
+					require.False(t, resolved.HasEffectiveOverridePricing())
+					require.InDelta(t, 1e-6, resolved.BasePricing.InputPricePerToken, 1e-12)
+				} else {
+					require.True(t, resolved.IsUnpriced(), "catalog=%v", hasCatalog)
+				}
 				// Distinct full model names can have independent cards.
 				if billingpricing.NormalizePriceModelName(tc.base) == billingpricing.NormalizePriceModelName(tc.alias) {
 					continue
@@ -97,9 +105,9 @@ func TestResolveCatalogAliasesPreserveConfigPricing(t *testing.T) {
 }
 
 // TestResolveCatalogAliasesUseUnifiedPricingConfig configures two Gemini
-// base-name cards and requests one suffixed model. Resolution must remain
-// unpriced, even though the fixture catalog contains the unsuffixed model's
-// token amount.
+// base-name cards and requests suffixed models. The cards never apply to them:
+// a tier takes the catalogue amount of its public model, or stays unpriced when
+// the catalogue has none.
 func TestResolveCatalogAliasesUseUnifiedPricingConfig(t *testing.T) {
 	groupID := int64(999)
 	price := 9e-6
@@ -115,6 +123,10 @@ func TestResolveCatalogAliasesUseUnifiedPricingConfig(t *testing.T) {
 	}})
 	resolver := billingtestkit.PriceResolver(pricingConfigs, newCalculator(catalog))
 	resolved := resolver.Resolve(context.Background(), billing.PricingInput{Model: "gemini-3.8-flash-tiered", GroupID: &groupID})
+	require.InDelta(t, 1e-6, resolved.BasePricing.InputPricePerToken, 1e-12)
+
+	// Without a catalogue price for the public model the tier stays unpriced.
+	resolved = resolver.Resolve(context.Background(), billing.PricingInput{Model: "gemini-3.7-flash-tiered", GroupID: &groupID})
 	require.True(t, resolved.IsUnpriced())
 }
 

@@ -28,8 +28,7 @@ export const EFFORT_MODEL_MAPPING_CREDENTIAL_KEY = 'effort_model_mapping'
 // credential switch that strips wire effort fields on effort-mapping matches.
 export const EFFORT_MODEL_MAPPING_STRIP_EFFORT_CREDENTIAL_KEY = 'effort_model_mapping_strip_effort'
 
-// _antigravityDefaultMappingsCache retains fetched mapping rows for later editors,
-// including an empty result after failure.
+// _antigravityDefaultMappingsCache retains fetched mapping rows for later editors.
 let _antigravityDefaultMappingsCache:
   | {
       from: string // Request model source pattern.
@@ -38,8 +37,8 @@ let _antigravityDefaultMappingsCache:
   | null = null
 
 // fetchAntigravityDefaultMappings returns cached Antigravity mapping rows or
-// fetches them from the backend. Failures log a warning and cache an empty array;
-// callers receive the shared cached array and should treat it as read-only.
+// fetches them from the backend. A failure logs a warning and returns an empty array
+// without caching it, so the next editor tries again. Otherwise callers receive the shared cached array and should treat it as read-only.
 export async function fetchAntigravityDefaultMappings(): Promise<
   {
     from: string // Request model source pattern.
@@ -54,9 +53,7 @@ export async function fetchAntigravityDefaultMappings(): Promise<
     _antigravityDefaultMappingsCache = Object.entries(mapping).map(([from, to]) => ({ from, to }))
   } catch (e) {
     console.warn('[fetchAntigravityDefaultMappings] API failed, using empty fallback', e)
-    // Cache a failed load as an empty result so later editors reuse the same outcome until
-    // the module reloads.
-    _antigravityDefaultMappingsCache = []
+    return []
   }
   return _antigravityDefaultMappingsCache
 }

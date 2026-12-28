@@ -153,7 +153,7 @@ func (s *AntigravityOutput) GoogleError(status int, message string) error {
 	body, _ := json.Marshal(gin.H{
 		"error": gin.H{
 			"code":    status,
-			"message": message,
+			"message": errorpolicy.MaskGoogleIdentity(message),
 			"status":  statusStr,
 		},
 	})

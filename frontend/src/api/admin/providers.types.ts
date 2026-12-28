@@ -48,6 +48,7 @@ export interface GeminiCredentials {
     | 'legacy-tier'
     | 'free-tier'
     | 'LEGACY'
+    | 'PLUS'
     | 'PRO'
     | 'ULTRA'
     | string // Upstream subscription tier identifier.

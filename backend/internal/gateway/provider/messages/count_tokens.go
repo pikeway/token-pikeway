@@ -95,6 +95,13 @@ func (p *countAttempt) countTokens(ctx context.Context, parsed *requeststate.Par
 		return nil
 	}
 
+	// Claude on Vertex has no count exchange here. Sending the Google token to the
+	// Anthropic endpoint would return 401 and disable a working provider.
+	if in.Platform == "anthropic" && in.ProviderType == "service_account" {
+		p.c.CountError(404, "not_found_error", "count_tokens endpoint is not supported for Vertex AI service accounts")
+		return nil
+	}
+
 	body := parsed.Body.Bytes()
 	replaceBody := func(next []byte) error {
 		if err := parsed.ReplaceBody(next); err != nil {

@@ -70,11 +70,11 @@ func provideAntigravityRetry(store *providerpostgres.ProviderStore, counter prov
 		Do:     transport.Do,
 
 		BaseURL: func(value *provider.Record) string {
-			return antigravity.ResolveAntigravityForwardBaseURL(cfg.Provider.Antigravity.ForwardEndpoint, provideradapter.AntigravityPaidTier(value))
+			return antigravity.ResolveAntigravityForwardBaseURL(cfg.Provider.Antigravity.ForwardEndpoint, provideradapter.AntigravityUsesDailyEndpoint(value))
 		},
 
 		BaseURLs: func(value *provider.Record) []string {
-			return antigravity.ResolveAntigravityForwardBaseURLs(cfg.Provider.Antigravity.ForwardEndpoint, provideradapter.AntigravityPaidTier(value))
+			return antigravity.ResolveAntigravityForwardBaseURLs(cfg.Provider.Antigravity.ForwardEndpoint, provideradapter.AntigravityUsesDailyEndpoint(value))
 		},
 
 		BodyLimit: func() int64 {
