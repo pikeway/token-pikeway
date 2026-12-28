@@ -152,7 +152,7 @@ func (s *ResponseAdapter) readConvertedBufferedSSE(
 			_, _ = buf.Close(err)
 		}
 	}()
-	observed, readErr := s.readStream(resp, isOAuth, func(event upstream.GeminiStreamEvent) error {
+	observed, readErr := s.readStream(resp, isOAuth, true, func(event upstream.GeminiStreamEvent) error {
 		if len(event.Data) == 0 {
 			return nil
 		}
@@ -227,6 +227,10 @@ func (s *ResponseAdapter) readConvertedBufferedJSON(
 	// stream failure callback so provider health and failover rules still apply.
 	if inlineErr := extractInlineGeminiStreamError(respBody); inlineErr != nil {
 		return nil, s.handleBufferedStreamFailure(ctx, c, conv, inlineErr)
+	}
+	// A finished response without usable output would become an empty success.
+	if reason := geminiwire.InvalidOutputReason(respBody); reason != "" && !geminiwire.HasVisibleOutput(respBody) {
+		return ExtractGeminiUsage(respBody), s.handleBufferedStreamFailure(ctx, c, conv, upstream.NewGeminiInvalidOutputError(reason))
 	}
 
 	s.observeRaw(respBody)
@@ -320,7 +324,7 @@ func (s *ResponseAdapter) ReadConvertedStreaming(
 	})
 	completedKeepalive := false
 
-	observed, readErr := s.readStream(resp, isOAuth, func(event upstream.GeminiStreamEvent) error {
+	observed, readErr := s.readStream(resp, isOAuth, true, func(event upstream.GeminiStreamEvent) error {
 		if len(event.Data) > 0 {
 			s.observeRaw(event.Data)
 			if s.Options.ObserveImages != nil {

@@ -1,6 +1,10 @@
 package gemini
 
 import (
+	"encoding/json"
+	"strconv"
+	"strings"
+
 	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -66,7 +70,7 @@ type NativeGeminiUsage struct {
 func ObservePayload(payload []byte) Observation {
 	value := gjson.ParseBytes(payload)
 	observed := Observation{}
-	usage := value.Get("usageMetadata")
+	usage := UsageMetadata(payload)
 	observed.UsageState = protocol.InspectUsage(usage)
 	observed.HasUsage = observed.UsageState == protocol.UsageValid
 	value.Get("candidates").ForEach(func(_, candidate gjson.Result) bool {
@@ -84,19 +88,102 @@ func ObservePayload(payload []byte) Observation {
 	return observed
 }
 
-// firstImageModalityTokens returns the first exact uppercase IMAGE modality
-// token count from a usageMetadata details array, or zero when absent.
+// InvalidOutputReason returns the first candidate finish reason that says the
+// model produced output Gemini could not use, or "" for every other outcome.
+func InvalidOutputReason(payload []byte) string {
+	reason := ""
+	gjson.GetBytes(payload, "candidates").ForEach(func(_, candidate gjson.Result) bool {
+		switch value := candidate.Get("finishReason").String(); value {
+		case "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS", "MALFORMED_RESPONSE":
+			reason = value
+		}
+		return reason == ""
+	})
+	return reason
+}
+
+// HasVisibleOutput reports whether any candidate carries output a client can
+// use. Thought summaries do not count: they precede almost every invalid call.
+func HasVisibleOutput(payload []byte) bool {
+	visible := false
+	gjson.GetBytes(payload, "candidates").ForEach(func(_, candidate gjson.Result) bool {
+		candidate.Get("content.parts").ForEach(func(_, part gjson.Result) bool {
+			if part.Get("thought").Bool() {
+				return true
+			}
+			part.ForEach(func(key, value gjson.Result) bool {
+				switch key.String() {
+				case "thought", "thoughtSignature", "thought_signature":
+				case "text":
+					visible = visible || value.String() != ""
+				default:
+					visible = true
+				}
+				return !visible
+			})
+			return !visible
+		})
+		return !visible
+	})
+	return visible
+}
+
+// usageAliases maps the protobuf spelling of usage fields, which some compatible
+// relays send, to the documented JSON names.
+var usageAliases = map[string]string{
+	"prompt_token_count":         "promptTokenCount",
+	"candidates_token_count":     "candidatesTokenCount",
+	"cached_content_token_count": "cachedContentTokenCount",
+	"thoughts_token_count":       "thoughtsTokenCount",
+	"total_token_count":          "totalTokenCount",
+	"prompt_tokens_details":      "promptTokensDetails",
+	"cache_tokens_details":       "cacheTokensDetails",
+	"candidates_tokens_details":  "candidatesTokensDetails",
+}
+
+// UsageMetadata returns the usage object of a response with the documented field
+// names, whichever spelling the upstream used. A documented field that is present
+// wins over its alias, even when it is zero.
+func UsageMetadata(data []byte) gjson.Result {
+	usage := gjson.GetBytes(data, "usageMetadata")
+	if alias := gjson.GetBytes(data, "usage_metadata"); usage.Type == gjson.Null && alias.Exists() {
+		usage = alias
+	}
+	if !usage.IsObject() || !strings.Contains(usage.Raw, `_token`) {
+		return usage
+	}
+	fields := map[string]json.RawMessage{}
+	usage.ForEach(func(key, value gjson.Result) bool {
+		name, alias := usageAliases[key.String()]
+		if !alias {
+			name = key.String()
+		}
+		if alias && (value.Type == gjson.Null || usage.Get(name).Type != gjson.Null) {
+			return true
+		}
+		fields[name] = json.RawMessage(strings.ReplaceAll(value.Raw, `"token_count"`, `"tokenCount"`))
+		return true
+	})
+	encoded, err := json.Marshal(fields)
+	if err != nil {
+		return usage
+	}
+	return gjson.ParseBytes(encoded)
+}
+
+// firstImageModalityTokens returns the first IMAGE modality token count from a
+// usage details array, or zero when absent.
 func firstImageModalityTokens(details gjson.Result) int {
 	if !details.Exists() {
 		return 0
 	}
 	count := 0
 	details.ForEach(func(_, detail gjson.Result) bool {
-		if detail.Get("modality").String() == "IMAGE" {
-			count = int(detail.Get("tokenCount").Int())
-			return false
+		if !strings.EqualFold(strings.TrimSpace(detail.Get("modality").String()), "IMAGE") {
+			return true
 		}
-		return true
+		count = int(detail.Get("tokenCount").Int())
+		return false
 	})
 	return count
 }
@@ -108,11 +195,11 @@ func firstImageModalityTokens(details gjson.Result) int {
 //
 // Cached content tokens are subtracted from promptTokenCount so InputTokens
 // holds uncached input, thoughtsTokenCount is added to candidatesTokenCount,
-// and the first exact "IMAGE" entries in promptTokensDetails,
+// and the first IMAGE entries in promptTokensDetails,
 // cacheTokensDetails, and candidatesTokensDetails populate ImageInputTokens,
 // ImageCacheReadTokens, and ImageOutputTokens as overlapping modality subsets.
 func NativeExtractGeminiUsage(data []byte) *NativeGeminiUsage {
-	usage := gjson.GetBytes(data, "usageMetadata")
+	usage := UsageMetadata(data)
 	if !usage.Exists() {
 		return nil
 	}
@@ -130,7 +217,9 @@ func NativeExtractGeminiUsage(data []byte) *NativeGeminiUsage {
 	// Subtract cached prompt tokens from inclusive promptTokenCount and fold
 	// thinking tokens into OutputTokens to match shared gateway billing buckets.
 	return &NativeGeminiUsage{
-		InputTokens:          prompt - cached,
+		// A blocked prompt can report only its cached tokens. Without the floor
+		// the negative input would reduce the charge.
+		InputTokens:          max(prompt-cached, 0),
 		OutputTokens:         cand + thoughts,
 		CacheReadInputTokens: cached,
 		ImageInputTokens:     imageInputTokens,
@@ -154,4 +243,30 @@ func NativeUsageProjection(usage *NativeGeminiUsage) *protocol.TokenUsage {
 		ImageCacheReadTokens: usage.ImageCacheReadTokens,
 		ImageOutputTokens:    usage.ImageOutputTokens,
 	}
+}
+
+// CollectGroundingQueries adds the distinct Google Search queries that payload
+// reports, over all candidates, to seen.
+func CollectGroundingQueries(payload []byte, seen map[string]struct{}) {
+	gjson.GetBytes(payload, "candidates").ForEach(func(_, candidate gjson.Result) bool {
+		candidate.Get("groundingMetadata.webSearchQueries").ForEach(func(_, query gjson.Result) bool {
+			if text := strings.TrimSpace(query.String()); query.Type == gjson.String && text != "" {
+				seen[text] = struct{}{}
+			}
+			return true
+		})
+		return true
+	})
+}
+
+// ChargesPerGroundingQuery reports whether Google charges Google Search grounding
+// per query for model. Gemini 3 and newer do; older models charge per request.
+func ChargesPerGroundingQuery(model string) bool {
+	version, ok := strings.CutPrefix(model[strings.LastIndexByte(model, '/')+1:], "gemini-")
+	end := strings.IndexAny(version, ".-")
+	if !ok || end < 0 {
+		return false
+	}
+	major, err := strconv.Atoi(version[:end])
+	return err == nil && major >= 3
 }

@@ -153,11 +153,12 @@ func (s *ResponseAdapter) collectSSE(resp *http.Response, isOAuth bool) (map[str
 // readStream applies this platform's envelope decoder to shared Gemini consumption.
 // OAuth and Code Assist readers unwrap their response field before validation;
 // native REST readers retain their JSON object. The shared consumer owns body cleanup.
-func (s *ResponseAdapter) readStream(resp *http.Response, wrapped bool, consume func(upstream.GeminiStreamEvent) error) (upstream.GeminiStreamResult, error) {
+func (s *ResponseAdapter) readStream(resp *http.Response, wrapped, converted bool, consume func(upstream.GeminiStreamEvent) error) (upstream.GeminiStreamResult, error) {
 	options := s.Options.Stream
 	if wrapped {
 		options.Unwrap = UnwrapGeminiResponse
 	}
+	options.RejectInvalidOutput = converted
 	return upstream.ReadGeminiStream(s.Options.Context, resp, options, consume)
 }
 
@@ -240,7 +241,7 @@ func (s *ResponseAdapter) HandleNativeStreamingResponse(c *upstream.OutputContex
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 	result := &NativeStreamResult{Usage: &protocol.TokenUsage{}}
-	observed, err := s.readStream(resp, isOAuth, func(event upstream.GeminiStreamEvent) error {
+	observed, err := s.readStream(resp, isOAuth, false, func(event upstream.GeminiStreamEvent) error {
 		if len(event.Data) == 0 {
 			if event.Terminal {
 				c.Complete()

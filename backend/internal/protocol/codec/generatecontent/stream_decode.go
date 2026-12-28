@@ -172,7 +172,12 @@ func (d *StreamDecoder) Decode(frame sse.Frame) ([]ir.Event, error) {
 		return nil, fmt.Errorf("decode gemini sse usage: %w", err)
 	}
 
-	if len(env.Candidates) == 0 && !hasUsage {
+	blocked := len(env.Candidates) == 0 && !d.sawFinish && promptBlocked(env.Unknown)
+	if blocked {
+		d.sawFinish = true
+		d.finishReason = "SAFETY"
+	}
+	if len(env.Candidates) == 0 && !hasUsage && !blocked {
 		// Empty keepalive envelopes carrying neither candidates nor usageMetadata
 		// start the response header only when responseId or modelVersion is present.
 		if env.ResponseID != "" || env.ModelVersion != "" {

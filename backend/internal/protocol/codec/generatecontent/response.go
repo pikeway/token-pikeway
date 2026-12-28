@@ -169,6 +169,8 @@ func DecodeResponse(body []byte) (*ir.Response, error) {
 				})
 			}
 		}
+	} else if promptBlocked(raw.Unknown) {
+		rawFinishReason = "SAFETY"
 	}
 
 	resp := &ir.Response{

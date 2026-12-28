@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
 )
 
 // TestFinishReasonAndErrorEnvelopeMapping exercises bidirectional FinishReason
@@ -52,4 +53,28 @@ func TestFinishReasonAndErrorEnvelopeMapping(t *testing.T) {
 	require.Equal(t, structuredCause, truncatedStreamError(structuredCause))
 	require.Equal(t, "stream_interrupted", truncatedStreamError(errors.New("broken pipe")).Code)
 	require.Equal(t, "stream_truncated", truncatedStreamError(nil).Code)
+}
+
+// TestBlockedPromptAndInvalidOutputFinish checks that a prompt rejected without
+// candidates ends as a content filter, not as an empty success or a broken stream,
+// and that a tool call before an invalid one keeps its turn usable.
+func TestBlockedPromptAndInvalidOutputFinish(t *testing.T) {
+	body := []byte(`{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"},"usageMetadata":{"promptTokenCount":3}}`)
+	response, err := DecodeResponse(body)
+	require.NoError(t, err)
+	require.Equal(t, ir.FinishContentFilter, response.Finish.Reason)
+
+	for _, frame := range []string{string(body), `{"promptFeedback":{"blockReason":"SAFETY"}}`} {
+		decoder := NewStreamDecoder()
+		_, err = decoder.Decode(sse.Frame{Data: []byte(frame)})
+		require.NoError(t, err)
+		events := decoder.Close(nil)
+		require.NotEmpty(t, events)
+		last := events[len(events)-1]
+		require.Equal(t, ir.EventResponseEnd, last.Kind)
+		require.Equal(t, ir.FinishContentFilter, last.Finish.Reason)
+	}
+
+	require.Equal(t, ir.FinishToolCalls, decodeFinishReason("MALFORMED_FUNCTION_CALL", true).Reason)
+	require.Equal(t, ir.FinishOther, decodeFinishReason("TOO_MANY_TOOL_CALLS", false).Reason)
 }
