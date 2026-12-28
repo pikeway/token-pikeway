@@ -32,12 +32,12 @@ import (
 const (
 	OpenAIImagesGenerationsEndpoint = "/v1/images/generations" // image generation endpoint path
 	OpenAIImagesEditsEndpoint       = "/v1/images/edits"       // image editing endpoint path
-	OpenAIImageMaxUploadPartSize    = 20 << 20                 // 20 MiB per named multipart part
+	OpenAIImageMaxUploadPartSize    = 50 << 20                 // OpenAI limit per edit source image
 )
 
 var (
 	// ErrImagePartTooLarge rejects incomplete uploads before review or billing.
-	ErrImagePartTooLarge = errors.New("image multipart part exceeds 20 MiB")
+	ErrImagePartTooLarge = errors.New("image multipart part exceeds 50 MiB")
 
 	// gifControlNames lists the JSON member names whose duplication can alter
 	// animated GIF eligibility or hosted image tool parsing.

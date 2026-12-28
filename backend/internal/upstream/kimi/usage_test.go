@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
 // Two coding-limit details in one response must produce one five-hour
@@ -37,15 +39,23 @@ func TestParseKimiUsageTiers(t *testing.T) {
 	require.Equal(t, "2026-08-18T00:00:00Z", tiers[1].ResetAt)
 }
 
-// TestParseKimiUsageTiers_LimitZero supplies a zero limit and zero remaining
-// amount in one detail. It checks that the parser emits one window with zero
-// utilization.
-func TestParseKimiUsageTiers_LimitZero(t *testing.T) {
+// TestParseKimiUsageTiers_Shapes covers the ratio plans and rejects malformed
+// windows, which would otherwise show an exhausted account as unused.
+func TestParseKimiUsageTiers_Shapes(t *testing.T) {
 	t.Parallel()
-	body := []byte(`{"limits":[{"detail":{"limit":0,"remaining":0,"resetTime":"2026-08-14T15:00:00Z"}}]}`)
-	tiers := ParseKimiUsageTiers(body)
-	require.Len(t, tiers, 1)
-	// Check zero utilization with the percentage assertion's absolute
-	// tolerance.
-	require.InDelta(t, 0.0, tiers[0].UsedPercent, 1e-9)
+	type window = usageview.PercentageQuotaWindow
+	for _, tt := range []struct {
+		body string
+		want []window
+	}{
+		{`{"usages":{"limit_5h":{"used_ratio":0.25,"reset_time":"2026-11-13T15:00:00Z"},"limit_month_total":{"used_ratio":0.5,"reset_time":"2026-11-26T00:00:00Z"},"limit_month_code":{"used_ratio":0.75,"reset_time":"2026-11-20T00:00:00Z"}}}`,
+			[]window{{Window: "5h", UsedPercent: 25, ResetAt: "2026-11-13T15:00:00Z"}, {Window: "monthly", UsedPercent: 75, ResetAt: "2026-11-26T00:00:00Z"}}},
+		{`{"usage":{"limit":10,"remaining":0},"usages":{"limit_7d":{"used_ratio":1}}}`, []window{{Window: "7d", UsedPercent: 100}}},
+		{`{"usages":{"limit_month_code":{"used_ratio":0}}}`, []window{{Window: "monthly"}}},
+		{`{"limits":[{"detail":{}},{"detail":{"limit":4,"remaining":1}}]}`, []window{{Window: "5h", UsedPercent: 75}}},
+		{`{"limits":[{"detail":{"limit":0,"remaining":0}}],"usage":{"limit":5}}`, nil},
+		{`{"usages":{"limit_5h":{"used_ratio":65},"limit_7d":{"used_ratio":"NaN"}}}`, nil},
+	} {
+		require.Equal(t, tt.want, ParseKimiUsageTiers([]byte(tt.body)), tt.body)
+	}
 }

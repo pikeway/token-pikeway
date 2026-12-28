@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
@@ -88,7 +89,10 @@ func (m BodyCodec) BuildGrokCompactRequestBody(body []byte) ([]byte, error) {
 	payload["stream"] = false
 	if tools, ok := payload["tools"].([]any); ok && len(tools) > 0 {
 		payload["tool_choice"] = "none"
+	} else {
+		delete(payload, "tool_choice")
 	}
+	delete(payload, "stream_options")
 
 	encoded, err := wirejson.Marshal(payload)
 	if err != nil {
@@ -98,7 +102,7 @@ func (m BodyCodec) BuildGrokCompactRequestBody(body []byte) ([]byte, error) {
 }
 
 // NormalizeGrokCompactInput returns an item array for nil, string, object or
-// existing array input. Existing arrays and maps retain shared mutable storage;
+// existing array input without Codex's compaction trigger. Existing arrays and maps retain shared mutable storage;
 // callers isolate decoded data before mutation. Unsupported input types return
 // an error.
 func (m BodyCodec) NormalizeGrokCompactInput(value any) ([]any, error) {
@@ -106,7 +110,10 @@ func (m BodyCodec) NormalizeGrokCompactInput(value any) ([]any, error) {
 	case nil:
 		return []any{}, nil
 	case []any:
-		return input, nil
+		return slices.DeleteFunc(input, func(raw any) bool {
+			item, _ := raw.(map[string]any)
+			return item["type"] == "compaction_trigger"
+		}), nil
 	case string:
 		return []any{map[string]any{
 			"type": "message",
@@ -200,6 +207,10 @@ func (m BodyCodec) ConvertGrokResponseToOpenAICompact(body []byte) ([]byte, erro
 	var response map[string]any
 	if err := m.DecodeGrokCompactJSON(body, &response); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
+	}
+	// A cut-off summary would replace the whole conversation.
+	if status := m.GrokCompactStringValue(response["status"]); status != "" && status != "completed" {
+		return nil, fmt.Errorf("response status is %q, not completed", status)
 	}
 	output, ok := response["output"].([]any)
 	if !ok {

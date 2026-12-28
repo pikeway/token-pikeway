@@ -12,12 +12,10 @@ import (
 
 // usage.go queries Kimi coding quotas and wallet balances and converts them to
 // shared usage observations.
-// Kimi coding usage supplies a short window through the first limits entry with
-// a detail field and a weekly window through usage. The parser keeps those
-// windows in that order and derives each percentage from limit and remaining.
-// It floors negative derived usage at zero and reports zero utilization for a
-// nonpositive limit, while a reported deficit larger than the limit can exceed
-// one hundred percent.
+// Two plan shapes exist. Older plans report limits[].detail (five hours) and
+// usage (weekly) as limit and remaining counts. Newer plans report used_ratio
+// fractions in usages.limit_5h, limit_7d, limit_month_total and
+// limit_month_code. Malformed windows are skipped instead of shown as unused.
 //
 // The coding adapter converts these observations to shared percentage limits,
 // whose consumer validates finite nonnegative usage. The balance adapter
@@ -34,83 +32,70 @@ type KimiCodingUsageAdapter struct{}
 // queries.
 type KimiBalanceUsageAdapter struct{}
 
-// ParseKimiUsageTiers derives a five-hour observation from the first limits
-// entry whose detail field exists, then adds a weekly observation when usage
-// exists. Numeric conversion success flags are ignored: unsupported fields
-// become zero, while a parsed nonfinite result can enter the calculation.
-// Callers validate the derived percentage observations separately.
-//
-// Derived usage is limit minus remaining, floored at zero. A positive limit
-// converts it to percent, while a nonpositive limit reports zero utilization.
-// The parser retains over-one-hundred percentages and optional normalized reset
-// text, and later details cannot add duplicate five-hour windows.
+// ParseKimiUsageTiers returns the five-hour, weekly and monthly windows present
+// in body, in that order. A ratio window wins over the older weekly counts. The
+// two monthly limits each stop the account, so the fuller one is reported with
+// the later reset.
 func ParseKimiUsageTiers(body []byte) []usageview.PercentageQuotaWindow {
 	var tiers []usageview.PercentageQuotaWindow
-
-	if limits := gjson.GetBytes(body, "limits"); limits.IsArray() {
-		limits.ForEach(func(_, item gjson.Result) bool {
-			detail := item.Get("detail")
-			if !detail.Exists() {
-				return true
-			}
-			// Numeric conversion success flags are ignored.
-			// Unsupported fields become zero, while returned
-			// nonfinite values can reach the calculation; callers
-			// validate the derived percentage separately.
-			limit, _ := usageclient.ParseFloat64(detail.Get("limit").Value())
-			remaining, _ := usageclient.ParseFloat64(detail.Get("remaining").Value())
-			used := limit - remaining
-			// A remaining amount above the limit would imply
-			// negative usage. Floor that derived amount so the
-			// percentage remains usable by shared quota consumers.
-			if used < 0 {
-				used = 0
-			}
-			var util float64
-			if limit > 0 {
-				// Convert the observed fraction to the shared
-				// percentage unit.
-				util = used / limit * 100
-			}
-			tiers = append(tiers, usageview.PercentageQuotaWindow{
-				Window:      "5h",
-				UsedPercent: util,
-				ResetAt:     usageclient.NormalizeResetTime(detail.Get("resetTime").Value()),
-			})
-			// Stop at the selected detail so subsequent limit
-			// entries cannot add another five-hour window to the
-			// normalized result.
-			return false
-		})
+	add := func(tier usageview.PercentageQuotaWindow, ok bool) bool {
+		if ok {
+			tiers = append(tiers, tier)
+		}
+		return ok
 	}
 
-	if usage := gjson.GetBytes(body, "usage"); usage.Exists() {
-		// Weekly conversion also uses returned numbers without their
-		// success flags. Keep window metadata while shared limit
-		// normalization checks the derived percentage, including any
-		// nonfinite calculation result.
-		limit, _ := usageclient.ParseFloat64(usage.Get("limit").Value())
-		remaining, _ := usageclient.ParseFloat64(usage.Get("remaining").Value())
-		used := limit - remaining
-		// Weekly remaining can exceed the limit too. Floor derived
-		// usage so this observation uses the same nonnegative
-		// percentage convention.
-		if used < 0 {
-			used = 0
+	found := false
+	for _, item := range gjson.GetBytes(body, "limits").Array() {
+		if found = add(kimiCountWindow(item.Get("detail"), "5h")); found {
+			break
 		}
-		var util float64
-		if limit > 0 {
-			// Express weekly usage in the shared percentage unit.
-			util = used / limit * 100
-		}
-		tiers = append(tiers, usageview.PercentageQuotaWindow{
-			Window:      "7d",
-			UsedPercent: util,
-			ResetAt:     usageclient.NormalizeResetTime(usage.Get("resetTime").Value()),
-		})
+	}
+	if !found {
+		add(kimiRatioWindow(body, "limit_5h", "5h"))
+	}
+	if !add(kimiRatioWindow(body, "limit_7d", "7d")) {
+		add(kimiCountWindow(gjson.GetBytes(body, "usage"), "7d"))
 	}
 
+	monthly, ok := kimiRatioWindow(body, "limit_month_total", "monthly")
+	if code, hasCode := kimiRatioWindow(body, "limit_month_code", "monthly"); hasCode {
+		monthly.Window = code.Window
+		monthly.UsedPercent = max(monthly.UsedPercent, code.UsedPercent)
+		// Both values are UTC RFC3339 text, whose order is the time order.
+		monthly.ResetAt = max(monthly.ResetAt, code.ResetAt)
+		ok = true
+	}
+	add(monthly, ok)
 	return tiers
+}
+
+// kimiCountWindow converts limit and remaining counts to a used percentage.
+func kimiCountWindow(node gjson.Result, window string) (usageview.PercentageQuotaWindow, bool) {
+	limit, okLimit := usageclient.ParseFloat64(node.Get("limit").Value())
+	remaining, okRemaining := usageclient.ParseFloat64(node.Get("remaining").Value())
+	if !okLimit || !okRemaining || !usageview.ValidFiniteNumber(limit) || limit <= 0 || !(remaining >= 0 && remaining <= limit) {
+		return usageview.PercentageQuotaWindow{}, false
+	}
+	return usageview.PercentageQuotaWindow{
+		Window:      window,
+		UsedPercent: (limit - remaining) / limit * 100,
+		ResetAt:     usageclient.NormalizeResetTime(node.Get("resetTime").Value()),
+	}, true
+}
+
+// kimiRatioWindow reads usages.<key>, whose used_ratio is a fraction of one.
+func kimiRatioWindow(body []byte, key, window string) (usageview.PercentageQuotaWindow, bool) {
+	node := gjson.GetBytes(body, "usages."+key)
+	ratio, ok := usageclient.ParseFloat64(node.Get("used_ratio").Value())
+	if !ok || !(ratio >= 0 && ratio <= 1) {
+		return usageview.PercentageQuotaWindow{}, false
+	}
+	return usageview.PercentageQuotaWindow{
+		Window:      window,
+		UsedPercent: ratio * 100,
+		ResetAt:     usageclient.NormalizeResetTime(node.Get("reset_time").Value()),
+	}, true
 }
 
 // Name returns the registry identifier for Kimi coding-plan usage queries.

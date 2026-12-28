@@ -91,7 +91,7 @@ func (p *OpenAIResponseOutput) writeTerminalRejection(c *gin.Context, provider *
 func (p *OpenAIResponseOutput) NonStreamOptions(ctx context.Context, c *gin.Context, provider *gatewayprovider.ExecutionProvider) openai.NonStreamOptions {
 	options := openai.NonStreamOptions{
 		OAuthProvider:       provider != nil && provider.Record.Type == capability.ProviderTypeOAuth,
-		GrokCompact:         provider != nil && provider.View().IsGrok() && gatewayhttp.IsOpenAIResponsesCompactPath(c),
+		GrokCompact:         provider != nil && provider.View().IsGrok() && isGrokCompactRequest(c),
 		PreserveContentType: p.Options.Configured && !p.Options.ResponseHeadersEnabled,
 		ReadBody: func(reader io.Reader) ([]byte, error) {
 			return gatewayhttp.ReadUpstreamResponseBody(reader, p.Options.ReadLimit, c, gatewayhttp.OpenAIResponseTooLarge)
@@ -123,6 +123,12 @@ func (p *OpenAIResponseOutput) NonStreamOptions(ctx context.Context, c *gin.Cont
 	if provider != nil && provider.View().IsGrok() {
 		// Restrict Grok's web_search_call item counter to Grok providers so
 		// non-Grok Responses search items are never miscounted as Grok searches.
+		if gatewayhttp.IsOpenAINativeCompactionV2(c) {
+			options.WriteCompactBridge = func(status int, body []byte) bool {
+				gatewayhttp.MarkOpenAICompactClientStream(c)
+				return gatewayhttp.WriteOpenAICompactSSEBridge(c, status, body, gatewayhttp.MarkOpsStreamError)
+			}
+		}
 		options.CountJSONSearch = grok.CountGrokNativeSearchCallsFromJSONBytes
 		options.CountSSESearch = grok.CountGrokNativeSearchCallsFromSSEBody
 	}

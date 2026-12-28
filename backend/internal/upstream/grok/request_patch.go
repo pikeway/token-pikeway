@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -224,38 +225,49 @@ func (m BodyCodec) SanitizeGrokCompactionReplayBody(body []byte) ([]byte, bool, 
 	return retryBody, true, nil
 }
 
-// DropEmptyGrokReplayReasoning removes empty reasoning entries from a decoded
-// input array and reports a change. Filtering reuses its backing storage, so
-// callers own the mutable map and slice. Any encrypted key, nonempty summary or
-// nonnil content keeps an entry.
+// DropEmptyGrokReplayReasoning removes reasoning entries that carry no
+// encrypted state, summary or content from a decoded input, which xAI refuses,
+// and reports a change. Filtering reuses the array's storage, so callers own the
+// mutable map and slice. An input left without entries is deleted.
 func (m BodyCodec) DropEmptyGrokReplayReasoning(requestBody map[string]any) bool {
 	items, ok := requestBody["input"].([]any)
 	if !ok {
+		items = []any{requestBody["input"]}
+	}
+	kept := slices.DeleteFunc(items, m.emptyGrokReasoning)
+	if len(kept) == len(items) {
 		return false
 	}
-	// Reuse the decoded input's storage while removing empty reasoning; callers
-	// must isolate aliases before this recovery filter rewrites positions.
-	filtered := items[:0]
-	changed := false
-	for _, rawItem := range items {
-		item, ok := rawItem.(map[string]any)
-		if !ok || strings.TrimSpace(m.GrokStringValue(item["type"])) != "reasoning" {
-			filtered = append(filtered, rawItem)
-			continue
-		}
-		summary, _ := item["summary"].([]any)
-		content, hasContent := item["content"]
-		_, hasEncrypted := item["encrypted_content"]
-		if hasEncrypted || len(summary) > 0 || (hasContent && content != nil) {
-			filtered = append(filtered, rawItem)
-			continue
-		}
-		changed = true
+	if len(kept) == 0 {
+		delete(requestBody, "input")
+	} else {
+		requestBody["input"] = kept
 	}
-	if changed {
-		requestBody["input"] = filtered
+	return true
+}
+
+// emptyGrokReasoning reports a reasoning entry without usable replay state.
+func (m BodyCodec) emptyGrokReasoning(raw any) bool {
+	item, ok := raw.(map[string]any)
+	if !ok || strings.TrimSpace(m.GrokStringValue(item["type"])) != "reasoning" {
+		return false
 	}
-	return changed
+	if _, encrypted := item["encrypted_content"]; encrypted {
+		return false
+	}
+	if summary, _ := item["summary"].([]any); len(summary) > 0 {
+		return false
+	}
+	switch content := item["content"].(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(content) == ""
+	case []any:
+		return len(content) == 0
+	default:
+		return false
+	}
 }
 
 // RequestHasGrokEncryptedReasoning reports a nonnull, nonblank encrypted_content
@@ -332,6 +344,7 @@ func (m BodyCodec) TrimGrokInvalidEncryptedContentRetryBody(body []byte) ([]byte
 	if !protocolopenai.TrimEncryptedReasoningItems(requestBody) {
 		return body, false, nil
 	}
+	m.DropEmptyGrokReplayReasoning(requestBody)
 
 	retryBody, err := wirejson.Marshal(requestBody)
 	if err != nil {

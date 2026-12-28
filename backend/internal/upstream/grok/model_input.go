@@ -118,6 +118,23 @@ func (m BodyCodec) SanitizeGrokResponsesModelInput(body []byte) ([]byte, error) 
 		// Convert standalone text and alternate tool-call shapes into message or
 		// function forms, giving the remaining replay normalization one representation to handle.
 		switch itemType {
+		case "agent_message":
+			// xAI does not know agent messages. Their encrypted_content carries the
+			// readable instruction of the delegating Codex agent, not a cipher.
+			text := m.GrokStringValue(item["content"])
+			parts, _ := item["content"].([]any)
+			for _, rawPart := range parts {
+				part, _ := rawPart.(map[string]any)
+				switch m.GrokStringValue(part["type"]) {
+				case "text", "input_text":
+					text += m.GrokStringValue(part["text"])
+				case "encrypted_content":
+					text += m.GrokStringValue(part["encrypted_content"])
+				}
+			}
+			role = "user"
+			item = map[string]any{"type": "message", "role": role, "content": text}
+			itemType = "message"
 		case "text", "input_text", "output_text":
 			text := strings.TrimSpace(m.GrokStringValue(item["text"]))
 			if text == "" {
@@ -168,6 +185,10 @@ func (m BodyCodec) SanitizeGrokResponsesModelInput(body []byte) ([]byte, error) 
 			delete(item, "status")
 			if content, exists := item["content"]; exists && content == nil {
 				delete(item, "content")
+			}
+			// xAI refuses reasoning without a summary array.
+			if _, ok := item["summary"].([]any); !ok {
+				item["summary"] = []any{}
 			}
 		} else if itemType == "function_call" {
 			// Flatten alternate function names and arguments while assigning the paired

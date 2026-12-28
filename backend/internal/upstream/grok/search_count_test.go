@@ -1,9 +1,11 @@
 package grok
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 // TestCountGrokNativeSearchCallsFromJSONBytes supplies empty output and mixed
@@ -122,4 +124,25 @@ func TestCountGrokNativeSearchCallsFromJSON_MessagesStyleBody(t *testing.T) {
 	// Buffered Messages responses use the same Responses output counter.
 	body := []byte(`{"id":"r1","output":[{"type":"web_search_call","id":"ws1"},{"type":"message","role":"assistant"}]}`)
 	require.Equal(t, 1, CountGrokNativeSearchCallsFromJSONBytes(body))
+}
+
+// TestCountGrokNativeSearchCallsUsesReportedCounts checks that xAI's success
+// counts replace the item count, also when some calls failed or no item exists.
+func TestCountGrokNativeSearchCallsUsesReportedCounts(t *testing.T) {
+	t.Parallel()
+	item := `{"type":"response.output_item.done","item":{"type":"web_search_call","id":"%s"}}`
+	terminal := `{"type":"response.completed","response":{"output":[{"type":"web_search_call","id":"a"}],"usage":{"input_tokens":1,"server_side_tool_usage_details":{"web_search_calls":%d,"x_search_calls":%d,"code_interpreter_calls":9}}}}`
+	for _, tt := range []struct{ items, web, x, want int }{{2, 1, 0, 1}, {2, 0, 0, 0}, {0, 1, 3, 4}, {1, 1, 0, 1}} {
+		seen := make(map[string]struct{})
+		total := 0
+		for _, id := range []string{"a", "b"}[:tt.items] {
+			total += CountGrokNativeSearchCallsInSSEDataDedup(fmt.Appendf(nil, item, id), seen)
+		}
+		last := fmt.Appendf(nil, terminal, tt.web, tt.x)
+		total += CountGrokNativeSearchCallsInSSEDataDedup(last, seen)
+		total += CountGrokNativeSearchCallsInSSEDataDedup(last, seen)
+		require.Equal(t, tt.want, total)
+		require.Equal(t, tt.want, CountGrokNativeSearchCallsFromJSONBytes([]byte(gjson.GetBytes(last, "response").Raw)))
+		require.Equal(t, tt.want, CountGrokNativeSearchCallsFromSSEBody("data: "+string(last)+"\n\n"))
+	}
 }
