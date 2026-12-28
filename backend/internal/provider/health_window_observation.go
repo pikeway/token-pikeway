@@ -57,6 +57,9 @@ type SessionWindowObservation struct {
 	// usable values before selecting a local estimate for a missing or expired
 	// window.
 	Reset string
+	// FableUtilization carries an explicit Fable weekly reading, as a fraction,
+	// when the response does not report that window as exhausted.
+	FableUtilization *float64
 	// Passive supplies Extra fields for sampling. PersistPassiveUsage copies this
 	// map shallowly, so callers keep nested mutable values stable throughout
 	// storage.
@@ -134,6 +137,53 @@ func (s *HealthService) ApplyExhaustedQuotaWindow(ctx context.Context, provider 
 		"reset_in", time.Until(limit.ResetAt).Truncate(time.Second))
 	s.updateAnthropicRejectedSessionWindow(ctx, provider, limit)
 	return true
+}
+
+// ApplyFableCreditsRequired pauses only the Fable family after a 429 that says
+// the organization has no usage credits for it; other models keep serving. A
+// nil or past reset uses the configured short 429 cooldown, and a failed write
+// is logged without widening the pause to the provider.
+func (s *HealthService) ApplyFableCreditsRequired(ctx context.Context, provider *Record, reset *time.Time) {
+	now := s.options.Now()
+	if reset == nil || !reset.After(now) {
+		cooldown, enabled := s.Fallback429Cooldown(ctx, provider)
+		if !enabled {
+			s.options.Info("anthropic_fable_credits_required_cooldown_ignored", "provider_id", provider.ID)
+			return
+		}
+		until := now.Add(cooldown)
+		reset = &until
+	}
+	if err := s.providerRepo.SetModelRateLimit(ctx, provider.ID, AnthropicFableRateLimitKey, *reset, AnthropicFableCreditsReason); err != nil {
+		s.options.Warn("anthropic_fable_credits_required_rate_limit_set_failed", "provider_id", provider.ID, "reset_at", *reset, "error", err)
+		return
+	}
+	s.options.Info("anthropic_fable_credits_required_model_rate_limited", "provider_id", provider.ID, "scope", AnthropicFableRateLimitKey, "reset_at", *reset)
+}
+
+// modelLimitRecoveryWriter lifts one observed model limit without touching a
+// newer limit or another scope.
+type modelLimitRecoveryWriter interface {
+	ClearModelRateLimitIfObserved(ctx context.Context, id int64, scope string, observedResetAt time.Time, observedReason string) (bool, error)
+}
+
+// recoverFableWindowLimit lifts the Fable limit written for an exhausted weekly
+// window once upstream reports usage clearly below exhaustion, for example
+// after a usage reset. Limits with another reason, such as missing credits or
+// an administrator threshold, stay in place.
+func recoverFableWindowLimit(ctx context.Context, store any, value *Record, utilization float64, warn func(string, ...any)) {
+	if value == nil || utilization < 0 || utilization >= fableWindowRecoveredUtilization ||
+		value.modelRateLimitReason(AnthropicFableRateLimitKey) != AnthropicFableWindowReason || !value.ModelRateLimitActive(AnthropicFableRateLimitKey) {
+		return
+	}
+	writer, ok := store.(modelLimitRecoveryWriter)
+	if !ok {
+		return
+	}
+	reset := *value.ModelRateLimitResetAt(AnthropicFableRateLimitKey)
+	if _, err := writer.ClearModelRateLimitIfObserved(ctx, value.ID, AnthropicFableRateLimitKey, reset, AnthropicFableWindowReason); err != nil {
+		warn("anthropic_fable_window_recovery_clear_failed", "provider_id", value.ID, "utilization", utilization, "error", err)
+	}
 }
 
 // updateAnthropicRejectedSessionWindow writes a rejected five-hour session
@@ -269,14 +319,7 @@ func (s *HealthService) UpdateSessionWindow(ctx context.Context, provider *Recor
 	// columns and fresh sample are written. Ignore clearing errors and continue
 	// those independent writes.
 	if windowEnd != nil && needInitWindow {
-		_ = s.options.SessionWindows.UpdateExtra(ctx, provider.ID, map[string]any{
-			"session_window_utilization":      nil,
-			"passive_usage_7d_utilization":    nil,
-			"passive_usage_7d_reset":          nil,
-			"passive_usage_7d_oi_utilization": nil,
-			"passive_usage_7d_oi_reset":       nil,
-			"passive_usage_sampled_at":        nil,
-		})
+		_ = s.options.SessionWindows.UpdateExtra(ctx, provider.ID, rolloverUsageClears(provider.Extra, s.options.Now()))
 	}
 
 	// Nil bounds leave the existing columns intact while recording status. A
@@ -287,6 +330,9 @@ func (s *HealthService) UpdateSessionWindow(ctx context.Context, provider *Recor
 	}
 
 	s.PersistPassiveUsage(ctx, provider, observation.Passive)
+	if observation.FableUtilization != nil {
+		recoverFableWindowLimit(ctx, s.providerRepo, provider, *observation.FableUtilization, s.options.Warn)
+	}
 
 	// After attempting observation writes, exact allowed status can clear the
 	// supplied record's live rate limit through recovery. A failed recovery is
@@ -296,6 +342,27 @@ func (s *HealthService) UpdateSessionWindow(ctx context.Context, provider *Recor
 			s.options.Warn("rate_limit_clear_failed", "provider_id", provider.ID, "error", err)
 		}
 	}
+}
+
+// rolloverUsageClears returns the sample fields to clear when a new five-hour
+// window starts. A weekly reading stays until its own reset passes: only Fable
+// responses carry 7d_oi, so an exhausted Fable window could not be sampled
+// again before that reset.
+func rolloverUsageClears(extra map[string]any, now time.Time) map[string]any {
+	clears := map[string]any{"session_window_utilization": nil}
+	kept := false
+	for _, window := range []string{"passive_usage_7d", "passive_usage_7d_oi"} {
+		if reset := ParseExtraFloat64(extra[window+"_reset"]); reset > float64(now.Unix()) {
+			kept = true
+			continue
+		}
+		clears[window+"_utilization"] = nil
+		clears[window+"_reset"] = nil
+	}
+	if !kept {
+		clears["passive_usage_sampled_at"] = nil
+	}
+	return clears
 }
 
 // PersistPassiveUsage merges nonempty usage fields with a UTC RFC3339 sample

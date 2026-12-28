@@ -269,7 +269,8 @@ func lookupProviderSchedulingThreshold(thresholds map[string]int, platform strin
 // openAIThresholdCandidates builds five-hour and seven-day observations after
 // checking trusted snapshot identity. Nil providers or conflicting OAuth
 // identity fields return nil; individual unusable windows remain nil entries
-// for the selector to skip.
+// for the selector to skip. A window whose auto-pause the administrator turned
+// off is left out.
 func openAIThresholdCandidates(provider *Record, now time.Time) []*SchedulingThresholdCandidate {
 	if provider == nil {
 		return nil
@@ -280,10 +281,13 @@ func openAIThresholdCandidates(provider *Record, now time.Time) []*SchedulingThr
 	if !openAICodexSnapshotIdentityTrusted(provider) {
 		return nil
 	}
-	return []*SchedulingThresholdCandidate{
-		openAIThresholdCandidate(provider.Extra, "5h", now),
-		openAIThresholdCandidate(provider.Extra, "7d", now),
+	var candidates []*SchedulingThresholdCandidate
+	for _, window := range []string{"5h", "7d"} {
+		if !ResolveProviderExtraBool(provider.Extra, "auto_pause_"+window+"_disabled") {
+			candidates = append(candidates, openAIThresholdCandidate(provider.Extra, window, now))
+		}
 	}
+	return candidates
 }
 
 // openAICodexSnapshotIdentityTrusted checks the current OpenAI OAuth identity
@@ -370,8 +374,8 @@ func firstStringValue(values map[string]any, keys ...string) string {
 // with its resolved reset deadline from resolveOpenAIQuotaResetAt (preferring
 // codex_<window>_reset_at over codex_<window>_reset_after_seconds anchored to
 // codex_usage_updated_at or now). Absent percentage keys, unsupported windows,
-// reached resets, and stale observations return nil. Missing or malformed
-// observation times leave the age check undecided.
+// reached resets, and stale observations without a reset return nil. Missing or
+// malformed observation times leave the age check undecided.
 func openAIThresholdCandidate(extra map[string]any, window string, now time.Time) *SchedulingThresholdCandidate {
 	if len(extra) == 0 {
 		return nil
@@ -392,9 +396,10 @@ func openAIThresholdCandidate(extra map[string]any, window string, now time.Time
 		return nil
 	}
 	resetAt := resolveOpenAIQuotaResetAt(extra, window, now)
-	// A reached reset or known-old observation no longer supports this pause.
-	// Missing timestamps remain eligible under the shared Codex staleness rule.
-	if (resetAt != nil && !now.Before(*resetAt)) || OpenAICodexSnapshotStaleForPause(extra, now) {
+	// A known reset decides alone: the window stays used up until then, however
+	// old the observation is. Without one, only a known-old observation is
+	// dropped, so a paused provider can receive traffic and refresh it.
+	if resetAt != nil && !now.Before(*resetAt) || resetAt == nil && OpenAICodexSnapshotStaleForPause(extra, now) {
 		return nil
 	}
 	return &SchedulingThresholdCandidate{

@@ -280,8 +280,8 @@ func TestEvaluateProviderSchedulingThreshold_OpenAIPreservesPercentageSemantics(
 }
 
 // TestEvaluateProviderSchedulingThreshold_OpenAISkipsStaleSnapshot supplies
-// exhausted usage observed exactly two hours earlier with a future reset. It
-// verifies reaching the staleness cutoff suppresses the pause.
+// exhausted usage observed exactly two hours earlier. Without a reset the
+// staleness cutoff suppresses the pause; a known future reset keeps it.
 func TestEvaluateProviderSchedulingThreshold_OpenAISkipsStaleSnapshot(t *testing.T) {
 	t.Parallel()
 
@@ -291,13 +291,18 @@ func TestEvaluateProviderSchedulingThreshold_OpenAISkipsStaleSnapshot(t *testing
 		Extra: map[string]any{
 			"codex_usage_updated_at": now.Add(-2 * time.Hour).Format(time.RFC3339),
 			"codex_5h_used_percent":  100.0,
-			"codex_5h_reset_at":      now.Add(3 * time.Hour).Format(time.RFC3339),
 		},
 	}
 
-	decision := EvaluateProviderSchedulingThreshold(provider, map[string]int{capability.PlatformOpenAI: 90}, now)
+	thresholds := map[string]int{capability.PlatformOpenAI: 90}
+	require.False(t, EvaluateProviderSchedulingThreshold(provider, thresholds, now).ShouldPause)
 
-	require.False(t, decision.ShouldPause)
+	provider.Extra["codex_5h_reset_at"] = now.Add(3 * time.Hour).Format(time.RFC3339)
+	require.True(t, EvaluateProviderSchedulingThreshold(provider, thresholds, now).ShouldPause)
+
+	// An administrator can turn the pause off for one window.
+	provider.Extra["auto_pause_5h_disabled"] = true
+	require.False(t, EvaluateProviderSchedulingThreshold(provider, thresholds, now).ShouldPause)
 }
 
 // TestEvaluateProviderSchedulingThreshold_OpenAISkipsResetWindow supplies

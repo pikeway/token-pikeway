@@ -1,6 +1,8 @@
 package upstream
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -123,4 +125,66 @@ func IsHTMLResponse(body []byte) bool {
 	trimmed := strings.TrimSpace(strings.ToLower(string(body)))
 	return strings.HasPrefix(trimmed, "<!doctype html") ||
 		strings.HasPrefix(trimmed, "<html")
+}
+
+// requestRateLimitMarkers and quotaMarkers separate a short request-rate
+// rejection from exhausted quota or balance wording.
+var (
+	requestRateLimitMarkers = []string{
+		"速率限制", "请求频率", "访问频率", "请求过于频繁", "请求太频繁",
+		"too many requests", "rate limit exceeded", "rate_limit_exceeded", "ratelimit exceeded",
+	}
+	quotaMarkers = []string{"额度", "已用尽", "用完", "quota", "usage limit", "insufficient", "balance"}
+)
+
+// ResponseIndicatesRequestRateLimit reports request-frequency wording in a
+// body that mentions neither quota nor balance. A body mixing both returns
+// false, because an exhausted quota needs the longer cooldown.
+func ResponseIndicatesRequestRateLimit(body []byte) bool {
+	text := strings.ToLower(string(body))
+	contains := func(marker string) bool { return strings.Contains(text, marker) }
+	return slices.ContainsFunc(requestRateLimitMarkers, contains) && !slices.ContainsFunc(quotaMarkers, contains)
+}
+
+// IsCloudflareBlock reports Cloudflare's 1010 edge rejection, in plain text or
+// at any depth of a JSON body. A bare numeric 1010 counts only beside
+// cloudflare_error, since another service may use the same number.
+func IsCloudflareBlock(body []byte) bool {
+	var payload any
+	if json.Unmarshal(body, &payload) == nil {
+		return containsCloudflareBlock(payload)
+	}
+	return strings.Contains(strings.ToLower(string(body)), "error code: 1010")
+}
+
+// containsCloudflareBlock searches decoded JSON for the 1010 evidence.
+func containsCloudflareBlock(value any) bool {
+	switch node := value.(type) {
+	case map[string]any:
+		if name, _ := node["error_name"].(string); strings.EqualFold(strings.TrimSpace(name), "browser_signature_banned") {
+			return true
+		}
+		if edge, _ := node["cloudflare_error"].(bool); edge && (isCloudflareBlockCode(node["code"]) || isCloudflareBlockCode(node["error_code"])) {
+			return true
+		}
+		for _, child := range node {
+			if containsCloudflareBlock(child) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(node, containsCloudflareBlock)
+	}
+	return false
+}
+
+// isCloudflareBlockCode accepts the numeric and string forms of code 1010.
+func isCloudflareBlockCode(value any) bool {
+	switch code := value.(type) {
+	case float64:
+		return code == 1010
+	case string:
+		return strings.TrimSpace(code) == "1010"
+	}
+	return false
 }

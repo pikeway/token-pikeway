@@ -13,6 +13,7 @@ import (
 	anthropicupstream "github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
 	openaiupstream "github.com/TokenFlux/TokenRouter/internal/upstream/openai"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/zhipu"
 )
 
 // rate_limit_observation.go translates upstream quota signals into provider
@@ -73,7 +74,7 @@ func (s *RateLimitObserver) Observe429(ctx context.Context, provider *providerco
 	if provider.Platform == capability.PlatformOpenAI {
 		providercore.PersistOpenAIObservedPlan(ctx, s.Plans, provider, openaiupstream.ParseUsageLimitPlanType(responseBody), slog.Info, slog.Warn)
 		s.PersistCodexSnapshot(ctx, provider, headers)
-		if resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, slog.Info); resetAt != nil {
+		if _, resetAt := providercore.OpenAIExhaustedWindow(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now); resetAt != nil {
 			if !s.Health.ApplyObservedRateLimit(ctx, provider, *resetAt) {
 				return
 			}
@@ -200,6 +201,18 @@ func (s *RateLimitObserver) observeAPIKeyQuota(ctx context.Context, value *provi
 	if upstream.ResponseIndicatesInsufficientBalance(body) {
 		s.Health.ApplyInsufficientBalance(ctx, value, upstream.ExtractErrorMessage(body))
 		return true
+	}
+	if value.IsCodingPlan() {
+		if value.Platform == capability.PlatformZhipu {
+			if reset := zhipu.StatedQuotaReset(upstream.ExtractErrorMessage(body), time.Now()); reset != nil && s.Health.ApplyObservedRateLimit(ctx, value, *reset) {
+				return true
+			}
+		}
+		// A request-rate limit ends within seconds. Leave it to the short default
+		// cooldown unless a quota window is nearly used up.
+		if upstream.ResponseIndicatesRequestRateLimit(body) && providercore.CodingPlanHasQuota(value) {
+			return false
+		}
 	}
 	return s.Health.ApplyCodingPlanQuotaCooldown(ctx, value)
 }

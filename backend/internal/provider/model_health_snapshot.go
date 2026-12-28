@@ -48,6 +48,15 @@ func (r *Record) ModelRateLimitResetAt(scope string) *time.Time {
 	return &resetAt
 }
 
+// modelRateLimitReason returns the diagnostic stored with one model scope, or
+// an empty string when the scope or its reason is absent.
+func (r *Record) modelRateLimitReason(scope string) string {
+	limits, _ := r.Extra["model_rate_limits"].(map[string]any)
+	limit, _ := limits[scope].(map[string]any)
+	reason, _ := limit["reason"].(string)
+	return reason
+}
+
 // SetModelRateLimitSnapshot replaces one scope's local cooldown payload on a
 // mutable record. Nil records and blank scopes are ignored; nonempty scope
 // spelling is retained as supplied, and a trimmed nonempty reason is added.

@@ -89,12 +89,17 @@ func TestEvaluateQuotaAutoPause_RespectsSharedResetAndStaleness(t *testing.T) {
 	paused, _ = EvaluateQuotaAutoPause(capability.PlatformOpenAI, extra, settings, now)
 	require.False(t, paused)
 
-	// Stale observation suppresses pause even with future reset.
+	// An old observation keeps the pause until its known future reset.
 	stale := map[string]any{
 		"codex_usage_updated_at": now.Add(-CodexAutoPauseStaleAfter).Format(time.RFC3339),
 		"codex_5h_used_percent":  100.0,
 		"codex_5h_reset_at":      now.Add(2 * time.Hour).Format(time.RFC3339),
 	}
+	paused, _ = EvaluateQuotaAutoPause(capability.PlatformOpenAI, stale, settings, now)
+	require.True(t, paused)
+
+	// Without a reset time it no longer supports a pause.
+	delete(stale, "codex_5h_reset_at")
 	paused, _ = EvaluateQuotaAutoPause(capability.PlatformOpenAI, stale, settings, now)
 	require.False(t, paused)
 

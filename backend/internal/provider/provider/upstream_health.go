@@ -98,7 +98,7 @@ func QuotaWindowObservation(value *anthropicupstream.WindowLimit) *providercore.
 // and passive measurements for health handling. Missing or nil headers yield
 // empty strings and whatever observations the passive parser can recognize.
 func SessionWindowObservation(headers http.Header) providercore.SessionWindowObservation {
-	return providercore.SessionWindowObservation{Status: headers.Get("anthropic-ratelimit-unified-5h-status"), Reset: headers.Get("anthropic-ratelimit-unified-5h-reset"), Passive: anthropicupstream.PassiveUsageFields(headers)}
+	return providercore.SessionWindowObservation{Status: headers.Get("anthropic-ratelimit-unified-5h-status"), Reset: headers.Get("anthropic-ratelimit-unified-5h-reset"), FableUtilization: anthropicupstream.FableRecoveredUtilization(headers), Passive: anthropicupstream.PassiveUsageFields(headers)}
 }
 
 // ClientRejectionObservation classifies supplied message text and the body's
@@ -120,7 +120,19 @@ func ForbiddenObservation(value *providercore.Record, message string, body []byt
 	if kind == providercore.ForbiddenTypeValidation {
 		url = antigravity.ExtractValidationURL(string(body))
 	}
-	return providercore.ForbiddenObservation{Message: message, Body: body, HTML: upstream.IsHTMLResponse(body), Kind: kind, ValidationURL: url, ConcurrentRequestLimited: KimiConcurrencyLimit403(value, message), ConcurrencyReason: "cn_concurrency_limit: " + kimi.ConcurrentRequestLimitMessage}
+	return providercore.ForbiddenObservation{Message: message, Body: body, HTML: upstream.IsHTMLResponse(body), Kind: kind, ValidationURL: url, EdgeBlocked: upstream.IsCloudflareBlock(body), ConcurrentRequestLimited: KimiConcurrencyLimit403(value, message), QuotaExhausted: codingPlanQuotaExhausted403(value, message, body)}
+}
+
+// codingPlanQuotaExhausted403 reports a Coding Plan whose quota window is used
+// up. Pay-as-you-go accounts keep the ordinary denial policy, because their
+// limits do not reset with a window.
+func codingPlanQuotaExhausted403(value *providercore.Record, message string, body []byte) bool {
+	if value == nil || !value.SupportsUsageMonitoring() || !value.IsCodingPlan() {
+		return false
+	}
+	lower := strings.ToLower(message)
+	return strings.Contains(lower, "usage limit") || strings.Contains(lower, "quota will reset") ||
+		strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "error.type").String()), "access_terminated_error")
 }
 
 // KimiConcurrencyLimit403 reports the platform's recognized Kimi concurrency
@@ -264,8 +276,9 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 	if statusCode == http.StatusTooManyRequests && provider.Platform == capability.PlatformAnthropic {
 		// The Fable-only window can pause its own model set while other models remain
 		// candidates. Record that scope before checking provider-wide exhausted
-		// windows.
-		fableLimited := s.observeFableWindow(ctx, provider, headers)
+		// windows. Missing Fable credits arrive as 429 too and have the same scope.
+		fableLimited := s.observeFableCredits(ctx, provider, observation)
+		fableLimited = s.observeFableWindow(ctx, provider, headers) || fableLimited
 		if s.observeExhaustedWindow(ctx, provider, headers) {
 			return false
 		}
@@ -325,6 +338,25 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 	}
 
 	return shouldDisable
+}
+
+// observeFableCredits handles a 429 whose structured code says the organization
+// has no usage credits for a Fable model. Other responses and other models
+// return false and keep the provider-wide handling.
+func (s *UpstreamHealth) observeFableCredits(ctx context.Context, value *providercore.Record, observation HealthObservation) bool {
+	details := gjson.GetBytes(observation.Body, "error.details")
+	if !strings.EqualFold(strings.TrimSpace(details.Get("error_code").String()), "credits_required") {
+		return false
+	}
+	model := strings.TrimSpace(details.Get("model").String())
+	if model == "" {
+		model = observation.Model
+	}
+	if !anthropicupstream.IsAnthropicFableModel(model) {
+		return false
+	}
+	s.Core.ApplyFableCreditsRequired(ctx, value, anthropicupstream.CreditsReset(observation.Headers, time.Now()))
+	return true
 }
 
 // observeFableWindow selects the Fable-only quota window and passes it with

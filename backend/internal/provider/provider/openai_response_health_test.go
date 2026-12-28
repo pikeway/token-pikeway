@@ -35,7 +35,7 @@ func TestOpenAI429FastPath_BlocksOAuthOnlyAfterRetryWindow(t *testing.T) {
 	require.False(t, svc.RetryOAuth429(provider, http.StatusTooManyRequests, false, nil, nil))
 }
 
-// TestOpenAIHTTP429StillUsesQuotaResetHeaders observes a nonexhausted weekly
+// TestOpenAIHTTP429StillUsesQuotaResetHeaders observes an exhausted weekly
 // window with a reported reset after retry expiry. The runtime block must
 // remain active six days later under that header deadline.
 func TestOpenAIHTTP429StillUsesQuotaResetHeaders(t *testing.T) {
@@ -43,7 +43,7 @@ func TestOpenAIHTTP429StillUsesQuotaResetHeaders(t *testing.T) {
 	provider := &providercore.Record{LoadLocation: time.LoadLocation, ID: 422, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth}
 	clock := expireResponseRetryForTest(svc, provider.ID)
 	headers := http.Header{}
-	headers.Set("x-codex-primary-used-percent", "37")
+	headers.Set("x-codex-primary-used-percent", "100")
 	headers.Set("x-codex-primary-reset-after-seconds", "604800")
 	headers.Set("x-codex-primary-window-minutes", "10080")
 

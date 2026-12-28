@@ -285,7 +285,7 @@ func BuildUsageInfo(resp *anthropic.ClaudeUsageResponse, updatedAt *time.Time, n
 	// Map overage-included usage to Fable, the display field also used for 7d_oi
 	// response-header observations. Nonempty invalid reset text retains that usage
 	// with a diagnostic instead of removing the specialized window.
-	if fable := resp.SevenDayOverageIncluded; fable.ResetsAt != "" {
+	if fable := resp.FableWindow(); fable.ResetsAt != "" {
 		if fableReset, err := ParseUsageTime(fable.ResetsAt); err == nil {
 			info.SevenDayFable = &UsageProgress{
 				Utilization:      fable.Utilization,

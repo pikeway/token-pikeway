@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -39,21 +38,19 @@ func CanRetryOpenAI429(state *provider.RuntimeBlockState, value *provider.Record
 }
 
 // ClassifyOpenAI429 returns quota exhaustion or a reset time before classifying
-// a response as transient. It first uses exhausted Codex windows, then any
-// reset selected from their headers, and finally the usage-limit body.
+// a response as transient. It first uses exhausted Codex windows, then the
+// usage-limit body. Resets of windows below one hundred percent are ignored: a
+// burst limit would otherwise bench the provider for up to seven days.
 //
 // An exhausted window can return its quota disposition with a nil time when
 // utilization is present but its reset is absent. Only responses without an
-// exhausted window or a usable header/body reset become transient and permit
+// exhausted window or a usable body reset become transient and permit
 // consideration of same-provider recovery. Header-derived quota signals win
 // over conflicting body information, and each delegated parser receives the
 // current clock for relative reset calculations.
 func ClassifyOpenAI429(headers http.Header, body []byte) (provider.OpenAI429Disposition, *time.Time) {
 	if kind, reset := provider.OpenAIExhaustedWindow(openai.ParseCodexRateLimitHeaders(headers), time.Now); kind != provider.OpenAI429Transient {
 		return kind, reset
-	}
-	if reset := provider.OpenAI429ResetTime(openai.ParseCodexRateLimitHeaders(headers), time.Now, slog.Info); reset != nil {
-		return provider.OpenAI429QuotaReset, reset
 	}
 	if unix := openai.ParseUsageLimitResetTime(body, time.Now); unix != nil {
 		reset := time.Unix(*unix, 0)
