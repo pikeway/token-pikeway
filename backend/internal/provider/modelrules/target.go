@@ -221,7 +221,7 @@ func (t Target) ServiceID() string {
 			} else {
 				service = "minimax-cn"
 			}
-		case "api.minimaxi.com":
+		case "api.minimaxi.com", "api.minimax.cn":
 			service = "minimax-cn"
 		case "api.minimax.io":
 			service = "minimax"
@@ -313,7 +313,7 @@ func compatibleService(host, path, mode string) string {
 			service += "-coding-plan"
 		}
 		return service
-	case "api.minimaxi.com", "api.minimax.io":
+	case "api.minimaxi.com", "api.minimax.cn", "api.minimax.io":
 		service := "minimax-cn"
 		if host == "api.minimax.io" {
 			service = "minimax"

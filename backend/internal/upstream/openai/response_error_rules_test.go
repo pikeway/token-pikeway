@@ -113,3 +113,46 @@ func TestSanitizeOpenAIResponseFailedEventStripsSafetyReview(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamCredentialFailureReadsStatusAlias(t *testing.T) {
+	for payload, want := range map[string]bool{
+		`{"error":{"status":401}}`:                                       true,
+		`{"type":"response.failed","response":{"error":{"status":401}}}`: true,
+		`{"error":{"status":429}}`:                                       false,
+		`{"type":"response.failed","response":{"status":"failed"}}`:      false,
+	} {
+		require.Equal(t, want, OpenAIStreamCredentialAuthFailure([]byte(payload)), payload)
+	}
+}
+
+func TestCapacityShedDropsRetryDelay(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`{"error":{"code":"slow_down","retry_after":326,"headers":{"Retry-After":"326","x-id":"a"}}}`, `{"error":{"code":"server_error","headers":{"x-id":"a"}}}`},
+		{`{"response":{"error":{"code":"server_error","message":"Server is overloaded","resets_in_seconds":9,"headers":{"retry-after-ms":"9000"}}}}`, `{"response":{"error":{"code":"server_error","message":"Server is overloaded","headers":{}}}}`},
+		{`{"error":{"code":"rate_limit_exceeded","resets_in_seconds":9}}`, `{"error":{"code":"rate_limit_exceeded","resets_in_seconds":9}}`},
+	} {
+		got, changed := SanitizeOpenAICapacityShedErrorCodeForClient([]byte(tc.in))
+		require.JSONEq(t, tc.want, string(got))
+		require.Equal(t, tc.in != tc.want, changed)
+	}
+}
+
+func TestEmptyStreamContentIsNotOutput(t *testing.T) {
+	for _, tc := range []struct {
+		event, data string
+		want        bool
+	}{
+		{"response.output_text.delta", `{"delta":""}`, false},
+		{"response.output_text.delta", `{"delta":" "}`, true},
+		{"response.output_text.delta", `{"delta":{}}`, true},
+		{"response.output_text.delta", `{"delta":"`, true},
+		{"response.function_call_arguments.delta", `{"delta":""}`, false},
+		{"response.output_text.done", `{"text":""}`, false},
+		{"response.refusal.done", `{"refusal":"no"}`, true},
+		{"response.content_part.done", `{"part":{"type":"output_text","text":""}}`, false},
+		{"response.content_part.done", `{"part":{"type":"refusal","refusal":"no"}}`, true},
+		{"response.reasoning_summary_part.done", `{"part":{"type":"summary_text","text":""}}`, false},
+	} {
+		require.Equal(t, tc.want, OpenAIStreamDataStartsClientOutput(tc.data, tc.event), tc.event+tc.data)
+	}
+}

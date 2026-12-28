@@ -84,7 +84,8 @@ export default {
           '客户端建立连接后，超过此时间还没发来第一条请求，网关会关闭连接。',
         ingress_inter_turn_idle_timeout_seconds: '0 表示不限制。',
         client_read_limit_bytes: '超过此上限的客户端消息会被拒绝。修改后仅对新连接生效。',
-        http_bridge_threshold_bytes: '请求超过这个大小时改走上游 HTTP，需要分组允许这项转换。',
+        http_bridge_threshold_bytes:
+          '请求超过这个大小时改走上游 HTTP，需要分组允许这项转换。填 0 表示跟随上游的限制。',
         dial_timeout_seconds: '给每次新建上游连接预留的时间，包括握手。',
         read_timeout_seconds: '每次等待下一条上游消息的时限，整轮回复可以更长。',
         write_timeout_seconds: '网关向上游写入一条消息的最长时间。',

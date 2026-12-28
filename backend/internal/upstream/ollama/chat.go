@@ -1,6 +1,7 @@
 package ollama
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 
@@ -33,9 +34,8 @@ import (
 //
 // A nonempty reasoning or thinking string takes precedence, including strings
 // containing only whitespace. The source reasoning_content and other message
-// fields remain in the patched representation. Each update accumulates on the
-// prior result; an update error returns the supplied body, so callers receive
-// one completed normalization result.
+// fields remain in the patched representation. Work and memory stay linear in
+// the body size.
 func NormalizeOllamaCloudChatCompletionsRequest(body []byte) []byte {
 	if !gjson.ValidBytes(body) {
 		return body
@@ -44,40 +44,49 @@ func NormalizeOllamaCloudChatCompletionsRequest(body []byte) []byte {
 	if !messages.IsArray() {
 		return body
 	}
-	updated := body
+	// Rebuild the array once. Patching the whole body for each message makes long
+	// histories quadratic.
+	var rebuilt bytes.Buffer
 	changed := false
 	for i, msg := range messages.Array() {
-		if msg.Get("role").String() != "assistant" {
-			continue
+		if i > 0 {
+			rebuilt.WriteByte(',')
 		}
-		reasoningContent, ok := jsonNonEmptyString(msg.Get("reasoning_content"))
-		if !ok {
-			continue
-		}
-		// An existing provider reasoning alias takes precedence over
-		// copied history. Keep that content associated with the
-		// assistant message when adding compatibility fields.
-		if _, has := jsonNonEmptyString(msg.Get("reasoning")); has {
-			continue
-		}
-		if _, has := jsonNonEmptyString(msg.Get("thinking")); has {
-			continue
-		}
-		next, err := sjson.SetBytes(updated, "messages."+strconv.Itoa(i)+".reasoning", reasoningContent)
-		if err != nil {
-			// A failed history patch invalidates this normalization
-			// attempt. Return the supplied body so callers cannot
-			// forward a partially normalized set of assistant
-			// messages.
-			return body
-		}
-		updated = next
-		changed = true
+		raw, ok := withOllamaReasoning(msg)
+		changed = changed || ok
+		rebuilt.WriteString(raw)
 	}
 	if !changed {
 		return body
 	}
+	updated, err := sjson.SetRawBytes(body, "messages", append(append([]byte{'['}, rebuilt.Bytes()...), ']'))
+	if err != nil {
+		return body
+	}
 	return updated
+}
+
+// withOllamaReasoning returns one message as JSON, with its nonempty
+// reasoning_content copied to reasoning, and whether it changed. An existing
+// provider reasoning alias takes precedence over copied history.
+func withOllamaReasoning(msg gjson.Result) (string, bool) {
+	if msg.Get("role").String() != "assistant" {
+		return msg.Raw, false
+	}
+	content, ok := jsonNonEmptyString(msg.Get("reasoning_content"))
+	if !ok {
+		return msg.Raw, false
+	}
+	for _, alias := range []string{"reasoning", "thinking"} {
+		if _, has := jsonNonEmptyString(msg.Get(alias)); has {
+			return msg.Raw, false
+		}
+	}
+	updated, err := sjson.Set(msg.Raw, "reasoning", content)
+	if err != nil {
+		return msg.Raw, false
+	}
+	return updated, true
 }
 
 // NormalizeOllamaCloudChatCompletionsResponseJSON fills missing

@@ -193,7 +193,8 @@ func (s *OpenAIFirstOutputStage) Write(p []byte) (int, error) {
 // memory-only stages keep their storage choice.
 //
 // A spill first creates and unlinks the empty temporary file, then copies the
-// memory buffer before publishing the descriptor. Unlink failure closes that
+// memory buffer before publishing the descriptor. Without a temporary file the
+// stage stays in memory. Unlink failure closes that
 // file, retries removal, records cleanup errors, and selects memory for later
 // writes so named request plaintext is not written. A failed initial copy
 // closes the descriptor and leaves existing memory available for the caller to
@@ -212,7 +213,10 @@ func (s *OpenAIFirstOutputStage) prepareWrite(incoming int) error {
 	}
 	file, err := s.createTemp()
 	if err != nil {
-		return fmt.Errorf("create first-output spool: %w", err)
+		// A full or read-only temporary directory must not fail the request.
+		// The byte limit still bounds the staged data in memory.
+		s.memoryOnly = true
+		return nil
 	}
 	path := file.Name()
 	// Unlink before writing request data. Unix keeps the descriptor readable while

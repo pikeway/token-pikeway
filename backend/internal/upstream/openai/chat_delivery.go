@@ -31,6 +31,7 @@ type chatDelivery struct {
 	pendingBytes int // bounded preamble, independent of stream duration
 	started      bool
 	disconnected bool
+	dirty        bool // written lines not yet flushed to the client
 }
 
 // observe accepts a complete frame before its event header can be sent.
@@ -118,7 +119,26 @@ func (d *chatDelivery) flush() {
 	d.pendingBytes = 0
 	clear(d.pending)
 	d.pending = d.pending[:0]
-	if !d.disconnected {
+	d.dirty = true
+}
+
+// push hands written lines to the client.
+func (d *chatDelivery) push() {
+	if d.dirty && !d.disconnected {
 		d.out.Writer.Flush()
 	}
+	d.dirty = false
+}
+
+// pushBeforeRead flushes the client only when the next upstream read may wait,
+// so frames that arrive together share one flush.
+type pushBeforeRead struct {
+	source   io.Reader
+	delivery *chatDelivery
+}
+
+// Read flushes delivered lines, then reads upstream.
+func (r pushBeforeRead) Read(p []byte) (int, error) {
+	r.delivery.push()
+	return r.source.Read(p)
 }

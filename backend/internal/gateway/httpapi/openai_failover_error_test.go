@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewaytestkit "github.com/TokenFlux/TokenRouter/internal/gateway/testkit"
 )
 
@@ -60,4 +61,16 @@ func TestWriteOpenAIFailoverExhausted_ApplyRuleObservationSkipSLA(t *testing.T) 
 	require.Equal(t, "context length exceeded", gotMsg)
 	require.True(t, c.GetBool(OpsSkipSLAPassthroughKey))
 	require.False(t, c.GetBool(OpsSkipPassthroughKey))
+}
+
+// TestCapacityShedHidesUpstreamRetryAfter keeps a long overload delay from the
+// client, while a quota delay stays.
+func TestCapacityShedHidesUpstreamRetryAfter(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"error":{"code":"server_is_overloaded"}}`: "",
+		`{"error":{"code":"rate_limit_exceeded"}}`:  "326",
+	} {
+		failure := &failover.UpstreamFailoverError{StatusCode: 429, ResponseBody: []byte(body), ResponseHeaders: http.Header{"Retry-After": {"326"}}}
+		require.Equal(t, want, ProjectOpenAIFailoverError(failure).Headers.Get("Retry-After"))
+	}
 }

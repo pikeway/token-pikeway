@@ -397,6 +397,14 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 		if !isCompactRequest && p.ClientMetadata(decoded) {
 			markDecodedModified()
 		}
+		// Without a key the upstream cannot reuse its prompt cache between turns.
+		// Set it before provider scoping, so headers and body share one seed.
+		if _, provided := decoded["prompt_cache_key"]; !provided && profile.OpenAI && !isCompactRequest && !compatMessagesBridge {
+			if key := p.SessionCacheKey(); key != "" {
+				decoded["prompt_cache_key"] = key
+				markDecodedModified()
+			}
+		}
 		if currentClientPromptCacheKey, ok := decoded["prompt_cache_key"].(string); ok {
 			clientPromptCacheKey = currentClientPromptCacheKey
 		}

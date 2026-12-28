@@ -49,8 +49,8 @@ var oauthForeignModelPrefixes = []string{
 	"yi-",
 }
 
-// IsOpenAIOAuthServableModel rejects configured foreign prefixes and bare Kimi
-// Code names. Empty and unlisted names return true for later caller
+// IsOpenAIOAuthServableModel rejects configured foreign prefixes, bare Kimi
+// Code names, and GPT-5.5, which ChatGPT sign-in no longer serves. Empty and unlisted names return true for later caller
 // validation; matching ignores case and examines the final model segment.
 func IsOpenAIOAuthServableModel(requestedModel string) bool {
 	model := strings.ToLower(capability.LastOpenAIModelSegment(requestedModel))
@@ -66,6 +66,11 @@ func IsOpenAIOAuthServableModel(requestedModel string) bool {
 	// precise IDs separately so the prefix filter cannot admit this known foreign
 	// family.
 	if model == "k3" || model == "k3-256k" || modelrules.IsKimiK31(model) {
+		return false
+	}
+	// OpenAI retired GPT-5.5 for ChatGPT sign-in in October 2026 and still
+	// serves it to API keys.
+	if model == "gpt-5.5" || strings.HasPrefix(model, "gpt-5.5-") {
 		return false
 	}
 	for _, prefix := range oauthForeignModelPrefixes {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,6 +42,28 @@ const (
 // ErrSessionPreempted identifies cancellation by a newer request for the same
 // scoped session, allowing entry to avoid ordinary upstream failure reporting.
 var ErrSessionPreempted = errors.New("openai ws session preempted by newer request")
+
+// preemptCloseGrace bounds how long a displaced client may take to answer its
+// close frame before its context is cancelled.
+const preemptCloseGrace = time.Second
+
+// SessionPreemptedReason is the close reason a displaced client receives.
+const SessionPreemptedReason = "session preempted by a newer connection"
+
+// preemptedFlagKey carries the flag that is set before the close frame is sent,
+// so errors the displaced session meets until its cancellation count as preemption.
+type preemptedFlagKey struct{}
+
+// SessionPreempted reports whether a newer request took over ctx's session.
+func SessionPreempted(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	if flag, _ := ctx.Value(preemptedFlagKey{}).(*atomic.Bool); flag != nil && flag.Load() {
+		return true
+	}
+	return errors.Is(context.Cause(ctx), ErrSessionPreempted)
+}
 
 // PreemptKey identifies local ownership by group, API Key, and session hash.
 type PreemptKey struct {
@@ -150,24 +173,37 @@ func (r *PreemptRegistry) Begin(key PreemptKey, cancel func()) (cleanup func(), 
 // Remote claim runs before local registration; either a different remote token
 // or a prior local entry reports preemptedPrevious. A once-guarded displacement
 // clears cached turn state and connection affinity before canceling with
-// ErrSessionPreempted. Remote failures leave local registration active, and
+// ErrSessionPreempted. An optional notify first closes the displaced client,
+// because cancellation would drop its connection without a close frame. Remote failures leave local registration active, and
 // successful claim starts an ownership watcher. Cleanup signals that watcher
 // without joining it, removes the local generation, compare-deletes the remote
 // token when claimed, and finally cancels the derived context. The third result
 // is true for this invoked registration path.
-func (s *Preemption) Begin(ctx context.Context, key PreemptKey) (context.Context, func(), bool, bool) {
-	preemptCtx, cancel := context.WithCancelCause(ctx)
+func (s *Preemption) Begin(ctx context.Context, key PreemptKey, notify func()) (context.Context, func(), bool, bool) {
+	preempted := new(atomic.Bool)
+	preemptCtx, cancel := context.WithCancelCause(context.WithValue(ctx, preemptedFlagKey{}, preempted))
 	ownerToken := uuid.NewString()
 	var preemptOnce sync.Once
 	preempt := func() {
 		// Local displacement and remote mismatch can both report loss, so guard the
 		// cache clear and cancel sequence against duplicate execution.
 		preemptOnce.Do(func() {
+			preempted.Store(true)
 			if stateStore := s.State; stateStore != nil {
 				stateStore.DeleteSessionTurnState(key.GroupID, key.SessionHash)
 				stateStore.DeleteSessionConn(key.GroupID, key.SessionHash)
 			}
-			cancel(ErrSessionPreempted)
+			if notify == nil {
+				cancel(ErrSessionPreempted)
+				return
+			}
+			// Runs beside the replacing connection, which must not wait for this client.
+			timer := time.AfterFunc(preemptCloseGrace, func() { cancel(ErrSessionPreempted) })
+			go func() {
+				defer cancel(ErrSessionPreempted)
+				defer timer.Stop()
+				notify()
+			}()
 		})
 	}
 	previousRemoteOwner, remoteClaimed := s.Claim(ctx, key, ownerToken)

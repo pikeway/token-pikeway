@@ -281,6 +281,13 @@ func PreparePrelude(ctx context.Context, body []byte, profile gatewayprovider.Pr
 			value.SanitizedToolSchemasPlatform = ""
 		}
 	}
+	if profile.OpenAI {
+		if updated, dropped, err := openai.DropPlaceholderTools(body); err != nil {
+			return nil, err
+		} else if dropped {
+			body = updated
+		}
+	}
 	value.Body = body
 	value.OriginalBody = body
 	value.View = requeststate.NewOpenAIRequestView(body)
@@ -299,13 +306,15 @@ func PreparePrelude(ctx context.Context, body []byte, profile gatewayprovider.Pr
 	// credentials; every adopted repair refreshes both byte snapshots and the
 	// decoded request view.
 	if profile.OpenAI && (profile.APIKey || profile.OAuthLike) {
-		if updated, changed, err := openai.NormalizeOpenAIResponsesReasoningContentReplay(body); err != nil {
-			return nil, fmt.Errorf("normalize OpenAI Responses reasoning content replay: %w", err)
-		} else if changed {
-			body = updated
-			value.Body = body
-			value.OriginalBody = body
-			value.View = requeststate.NewOpenAIRequestView(body)
+		if profile.RejectsReasoningContent {
+			if updated, changed, err := openai.NormalizeOpenAIResponsesReasoningContentReplay(body); err != nil {
+				return nil, fmt.Errorf("normalize OpenAI Responses reasoning content replay: %w", err)
+			} else if changed {
+				body = updated
+				value.Body = body
+				value.OriginalBody = body
+				value.View = requeststate.NewOpenAIRequestView(body)
+			}
 		}
 		value.SanitizedReasoningReplay = true
 		if updated, changed, err := compat.SanitizeOpenAIResponsesInputItemIDs(body); err != nil {

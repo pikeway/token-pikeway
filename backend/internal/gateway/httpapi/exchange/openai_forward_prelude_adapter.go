@@ -82,6 +82,7 @@ func openAIForwardProfile(provider *gatewayprovider.ExecutionProvider) gatewaypr
 		OpenAI:                     provider.View().IsOpenAI(),
 		OAuth:                      provider.View().IsOAuth(),
 		OAuthLike:                  provider.View().IsOpenAIOAuthLike(),
+		RejectsReasoningContent:    compat.RejectsReasoningContent(provider.View()),
 		APIKey:                     provider.Record.Type == capability.ProviderTypeAPIKey,
 		Grok:                       provider.Record.Platform == capability.PlatformGrok,
 		EncodeResponsesClientTools: gatewayprovider.ExecutionProtocolTarget(provider).RequiresResponsesClientToolEncoding(),

@@ -50,7 +50,7 @@ func newBaseStreamOptions(corrector *CodexToolCorrector, codex bool) StreamOptio
 		Failover:              func(string, []byte, string) error { return nil },
 		FailoverWithModel:     func(string, StreamFailure, string, http.Header) error { return nil },
 		MarkSafeFailover:      func(error) {},
-		RecordError:           func(string, StreamFailure) {},
+		RecordError:           func(string, StreamFailure, bool) {},
 		CompactFallback:       func([]byte, string) error { return nil },
 		ErrorRule:             func(StreamFailure) (int, string, string, bool) { return 0, "", "", false },
 		CapacitySuppressed:    func(string, string) {},

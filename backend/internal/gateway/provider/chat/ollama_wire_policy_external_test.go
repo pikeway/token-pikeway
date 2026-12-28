@@ -60,3 +60,20 @@ func rawChatCompletionsTestProvider() *gatewayprovider.ExecutionProvider {
 		},
 	}
 }
+
+// TestReasoningContentSwitch turns the field mirroring on for an ordinary OpenAI
+// API key provider. OAuth providers and other values keep the wire bytes.
+func TestReasoningContentSwitch(t *testing.T) {
+	request := `{"messages":[{"role":"assistant","reasoning_content":"think"}]}`
+	line := `data: {"choices":[{"delta":{"reasoning":"think"}}]}`
+	provider := rawChatCompletionsTestProvider()
+	require.Equal(t, line, chat.ApplyOllamaCloudRawChatCompletionsSSELine(provider, line))
+
+	provider.Record.Extra = map[string]any{chat.OpenAIChatReasoningContentExtraKey: true}
+	require.Contains(t, chat.ApplyOllamaCloudRawChatCompletionsSSELine(provider, line), `"reasoning_content":"think"`)
+	require.Contains(t, string(chat.ApplyOllamaCloudRawChatCompletionsRequest(provider, []byte(request))), `"reasoning":"think"`)
+	require.Contains(t, string(chat.ApplyOllamaCloudRawChatCompletionsResponse(provider, []byte(`{"choices":[{"message":{"reasoning":"think"}}]}`))), `"reasoning_content":"think"`)
+
+	provider.Record.Type = capability.ProviderTypeOAuth
+	require.Equal(t, request, string(chat.ApplyOllamaCloudRawChatCompletionsRequest(provider, []byte(request))))
+}

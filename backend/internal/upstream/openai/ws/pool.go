@@ -141,11 +141,12 @@ type openAIWSPoolMetrics struct {
 // independently; provider state has its own mutex. clientDialer is installed
 // before concurrent operation and is not synchronized by the test setter.
 type WSConnPool struct {
-	started   bool           // periodic worker startup latch
-	runtimeMu sync.Mutex     // shutdown and registration mutex
-	closed    bool           // pool shutdown publication flag
-	acquireWG sync.WaitGroup // registered acquisition completion group
-	prewarmWG sync.WaitGroup // registered prewarm completion group
+	messageLimits messageLimits  // announced upstream message sizes
+	started       bool           // periodic worker startup latch
+	runtimeMu     sync.Mutex     // shutdown and registration mutex
+	closed        bool           // pool shutdown publication flag
+	acquireWG     sync.WaitGroup // registered acquisition completion group
+	prewarmWG     sync.WaitGroup // registered prewarm completion group
 	// prewarmCtx supplies the pool-owned parent for demand prewarming, and
 	// prewarmCancel closes that lifecycle on shutdown. Ordinary acquisition dials
 	// keep their caller contexts, so canceling this pair does not cancel them.
@@ -1765,6 +1766,7 @@ func (p *WSConnPool) dialConn(ctx context.Context, req WSAcquireRequest) (*WSCon
 			Err: errors.New("openai ws dialer returned nil connection"),
 		}
 	}
+	p.RecordMessageLimit(req.Provider.ID, handshakeHeaders)
 	id := p.nextConnID(req.Provider.ID)
 	pooledConn := NewWSConn(id, req.Provider.ID, conn, handshakeHeaders, req.TLSProfile, req.TLSProfileKey)
 	pooledConn.compatibility = wsCompatibilityForRequest(req)

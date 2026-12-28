@@ -36,6 +36,7 @@ type SSEHeartbeatLineFilter struct {
 	pendingBytes int      // retained candidate byte count
 	event        string   // candidate SSE event name
 	data         []string // candidate SSE data fields
+	metadata     bool     // candidate carries an id or retry field
 	// emitted records ordinary output in this frame so comment-only separators
 	// can disappear. passthrough prevents another candidate after a failed classification.
 	emitted     bool // current frame produced output
@@ -77,7 +78,9 @@ func (f *SSEHeartbeatLineFilter) Push(line []byte) [][]byte {
 	if len(value) == 0 {
 		var out [][]byte
 		if len(f.pending) > 0 {
-			if !IsSSEHeartbeatEvent(f.event, strings.Join(f.data, "\n")) {
+			// A frame with only id or retry fields sets client state, so it stays.
+			metadataOnly := f.metadata && f.event == "" && len(f.data) == 0
+			if metadataOnly || !IsSSEHeartbeatEvent(f.event, strings.Join(f.data, "\n")) {
 				out = append(f.pending, line)
 			}
 		} else if f.emitted {
@@ -91,9 +94,24 @@ func (f *SSEHeartbeatLineFilter) Push(line []byte) [][]byte {
 		return [][]byte{line}
 	}
 	data, isData := strings.CutPrefix(string(value), "data:")
+	// A field name without a colon is the field with an empty value.
+	isData = isData || string(value) == "data"
 	event, isEvent := strings.CutPrefix(string(value), "event:")
+	isMetadata := bytes.HasPrefix(value, []byte("id:")) || bytes.HasPrefix(value, []byte("retry:"))
+	if isData && data == "data" {
+		data = ""
+	}
 	if len(f.pending) > 0 {
-		if isData && len(f.pending) < SSEHeartbeatFrameMaxLines && f.pendingBytes+len(line) <= SSEHeartbeatFrameMaxBytes {
+		fits := len(f.pending) < SSEHeartbeatFrameMaxLines && f.pendingBytes+len(line) <= SSEHeartbeatFrameMaxBytes
+		if name := strings.TrimSpace(event); fits && (isMetadata || (isEvent && f.event == "" && name != "error")) {
+			f.retain(line)
+			f.metadata = f.metadata || isMetadata
+			if isEvent {
+				f.event = name
+			}
+			return nil
+		}
+		if isData && fits {
 			f.retain(line)
 			f.data = append(f.data, strings.TrimPrefix(data, " "))
 			payload := strings.Join(f.data, "\n")
@@ -120,8 +138,9 @@ func (f *SSEHeartbeatLineFilter) Push(line []byte) [][]byte {
 		f.passthrough = true
 		return out
 	}
-	if !f.emitted && ((isEvent && strings.TrimSpace(event) != "error") || (isData && IsSSEHeartbeatEvent("", data))) && len(line) <= SSEHeartbeatFrameMaxBytes {
+	if !f.emitted && ((isEvent && strings.TrimSpace(event) != "error") || (isData && IsSSEHeartbeatEvent("", data)) || isMetadata) && len(line) <= SSEHeartbeatFrameMaxBytes {
 		f.retain(line)
+		f.metadata = isMetadata
 		if isEvent {
 			f.event = strings.TrimSpace(event)
 		}

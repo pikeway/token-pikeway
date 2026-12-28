@@ -65,6 +65,15 @@ func NormalizeResponsesLiteForProvider(value *providercore.Record, body []byte) 
 	return openai.NormalizeResponsesLiteParallelToolCallsPayload(body)
 }
 
+// RejectsReasoningContent reports an official OpenAI destination, which refuses
+// replayed reasoning.content. A custom endpoint can need that content, so it
+// stays there. The rejected-field retry still removes it when such an endpoint
+// refuses it.
+func RejectsReasoningContent(provider *providercore.Record) bool {
+	return provider.IsOpenAIOAuthLike() ||
+		provider.IsOpenAIApiKey() && openai.IsOfficialAPIEndpoint(provider.GetCredential("base_url"))
+}
+
 // NormalizeOpenAIResponsesWebSocketCompatibilityBody prepares OpenAI Responses
 // input through ordered credential-specific compatibility stages with no
 // pre-completed stages skipped. Nil or other-platform providers return the
@@ -105,9 +114,15 @@ func NormalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, provider 
 			skip.SkipInputItemIDs = false
 		}
 	}
+	if next, dropped, err := openai.DropPlaceholderTools(normalized); err != nil {
+		return body, false, err
+	} else if dropped {
+		normalized = next
+		changed = true
+	}
 	// Normalize historical reasoning content before credential-specific replay rules
 	// so those later rules inspect the same accepted Responses representation.
-	if !skip.SkipReasoningContentReplay {
+	if !skip.SkipReasoningContentReplay && RejectsReasoningContent(provider) {
 		if next, normalizedReasoningContent, err := openai.NormalizeOpenAIResponsesReasoningContentReplay(normalized); err != nil {
 			return body, false, err
 		} else if normalizedReasoningContent {

@@ -143,6 +143,7 @@ func (s *entrySession) serve(ctx context.Context, route *entryRoute) {
 			return
 		}
 		if IsSessionPreemptedError(err) {
+			s.log.Info("openai.websocket_ingress_preempted", zap.Int64("provider_id", provider.ID))
 			return
 		}
 		failure, _ := errors.AsType[*failover.UpstreamFailoverError](err)

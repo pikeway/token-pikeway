@@ -1917,6 +1917,10 @@ func NormalizeCodexTools(reqBody map[string]any) bool {
 	validTools := make([]any, 0, len(tools))
 
 	for _, tool := range tools {
+		if tool == nil {
+			modified = true
+			continue
+		}
 		toolMap, ok := tool.(map[string]any)
 		if !ok {
 			// Unknown declaration shapes remain for upstream validation, since dropping
@@ -1926,7 +1930,12 @@ func NormalizeCodexTools(reqBody map[string]any) bool {
 			continue
 		}
 
-		toolType, _ := toolMap["type"].(string)
+		rawType, hasType := toolMap["type"]
+		toolType, isString := rawType.(string)
+		if hasType && (rawType == nil || isString && placeholderToolType(toolType)) {
+			modified = true
+			continue
+		}
 		toolType = strings.TrimSpace(toolType)
 		if toolType != "function" {
 			validTools = append(validTools, toolMap)

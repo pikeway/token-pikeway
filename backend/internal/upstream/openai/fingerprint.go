@@ -198,7 +198,7 @@ func RewriteCodexTurnMetadataFields(h http.Header, fields map[string]any) {
 		metadata = make(map[string]any, len(fields))
 	}
 	maps.Copy(metadata, fields)
-	rebuilt, err := json.Marshal(metadata)
+	rebuilt, err := MarshalTurnMetadata(metadata)
 	// Optional metadata rewriting leaves the existing header when the supplied
 	// fields cannot be encoded, rather than publishing a partial identity document.
 	if err != nil {
@@ -427,7 +427,7 @@ func RewriteClientMetadataEmbeddedTurnMetadata(clientMetadata map[string]any, fi
 	maps.Copy(metadata, fields)
 	// Publish complete embedded JSON only after encoding succeeds, so a failed
 	// optional rewrite leaves the existing metadata string available to the request builder.
-	if rebuilt, err := json.Marshal(metadata); err == nil {
+	if rebuilt, err := MarshalTurnMetadata(metadata); err == nil {
 		clientMetadata[clientmeta.CodexTurnMetadataHeader] = string(rebuilt)
 	}
 }

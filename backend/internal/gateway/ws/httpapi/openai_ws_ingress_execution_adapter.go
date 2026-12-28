@@ -102,11 +102,11 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 	// Entry-owned registrations are reused across provider attempts; direct calls
 	// obtain cleanup here, with the deferred cause check reporting confirmed session
 	// replacement after transport cleanup has run.
-	if preemptCtx, cleanupPreempt, armed := s.BeginOpenAIWSIngressSessionPreemption(ctx, c, provider, firstClientMessage); armed {
+	if preemptCtx, cleanupPreempt, armed := s.BeginOpenAIWSIngressSessionPreemption(ctx, c, provider, firstClientMessage, clientConn); armed {
 		ctx = preemptCtx
 		defer cleanupPreempt()
 		defer func() {
-			if isOpenAIWSSessionPreempted(ctx) {
+			if gatewayws.SessionPreempted(ctx) {
 				returnErr = gatewayws.ErrSessionPreempted
 			}
 		}()
@@ -526,7 +526,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		return gatewayws.DefaultParameters()
 	}, Options: gatewayws.IngressOptions{
 		ProviderID: provider.Record.ID, ProviderType: provider.Record.Type, Platform: provider.Record.Platform, GroupID: groupID,
-		Debug: debugEnabled, BridgeThreshold: s.openAIWSHTTPBridgeThresholdBytes(), PreviousRecovery: s.openAIWSIngressPreviousResponseRecoveryEnabled(), StoreDisabledMode: s.openAIWSStoreDisabledConnMode(),
+		Debug: debugEnabled, BridgeThreshold: s.openAIWSHTTPBridgeThresholdBytes(provider), PreviousRecovery: s.openAIWSIngressPreviousResponseRecoveryEnabled(), StoreDisabledMode: s.openAIWSStoreDisabledConnMode(),
 		PreflightPingIdle: openAIWSIngressPreflightPingIdle, HealthCheckTimeout: openaiws.WSConnHealthCheckTimeout, ResponseStickyTTL: s.OpenAIHTTPResponseStickyTTL(), SessionStickyTTL: s.Selection.SessionStickyTTL(),
 	}}
 	return runtime.Run(ctx, firstClientMessage)

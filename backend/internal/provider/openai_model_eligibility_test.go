@@ -17,6 +17,9 @@ func TestIsOpenAIOAuthServableModel(t *testing.T) {
 	require.True(t, IsOpenAIOAuthServableModel("DeepThink-x"))  // An unlisted prefix remains eligible.
 	require.False(t, IsOpenAIOAuthServableModel("DeepSeek-V4")) // Prefix matching is case-insensitive.
 	require.False(t, IsOpenAIOAuthServableModel("qwen3-235b-thinking"))
+	require.False(t, IsOpenAIOAuthServableModel("gpt-5.5")) // Retired for ChatGPT sign-in.
+	require.False(t, IsOpenAIOAuthServableModel("openai/GPT-5.5-2026-04-23"))
+	require.True(t, IsOpenAIOAuthServableModel("gpt-5.50"))
 	require.False(t, IsOpenAIOAuthServableModel("k3"))
 	require.False(t, IsOpenAIOAuthServableModel("k3-256k"))
 	require.False(t, IsOpenAIOAuthServableModel("provider/k3"))

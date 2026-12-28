@@ -285,7 +285,7 @@ type GatewayOpenAIWSConfig struct {
 	DialTimeoutSeconds int `yaml:"dial_timeout_seconds"`
 	// concurrency-derived pool capacity switch
 	DynamicMaxConnsByProviderConcurrencyEnabled bool `yaml:"dynamic_max_conns_by_provider_concurrency_enabled"`
-	// large message HTTP-bridge threshold bytes
+	// large message HTTP-bridge threshold bytes; zero follows the upstream limit
 	HTTPBridgeThresholdBytes int64 `yaml:"http_bridge_threshold_bytes"`
 	// ingress between-turn idle seconds
 	IngressInterTurnIdleTimeoutSeconds int `yaml:"ingress_inter_turn_idle_timeout_seconds"`
@@ -1003,8 +1003,8 @@ func (c *Config) validateGateway() error {
 	if c.Gateway.OpenAI.ResponsesWS.ClientReadLimitBytes <= 0 {
 		return fmt.Errorf("gateway.openai.responses_ws.client_read_limit_bytes must be positive")
 	}
-	if c.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes <= 0 {
-		return fmt.Errorf("gateway.openai.responses_ws.http_bridge_threshold_bytes must be positive")
+	if c.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes < 0 {
+		return fmt.Errorf("gateway.openai.responses_ws.http_bridge_threshold_bytes must be non-negative")
 	}
 	if c.Scheduling.Advanced.LBTopK <= 0 {
 		return fmt.Errorf("scheduling.advanced.lb_top_k must be positive")

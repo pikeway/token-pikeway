@@ -473,7 +473,9 @@ func ReadPassthroughNonStreaming(ctx context.Context, resp *http.Response, sink 
 	}
 
 	jsonAsSSE := declaresSSEForJSON(resp.Header, body)
-	if IsEventStreamResponse(resp.Header) && !jsonAsSSE {
+	// ChatGPT sign-in can answer with SSE and no Content-Type.
+	unlabeledSSE := options.NonStream.OAuthProvider && wire.BodyHasSSEFraming(body)
+	if (IsEventStreamResponse(resp.Header) && !jsonAsSSE) || unlabeledSSE {
 		options.NonStream.ObserveSSE(string(body))
 		return ReadPassthroughSSEAsJSON(resp, sink, options, body, originalModel, mappedModel)
 	}

@@ -198,6 +198,11 @@ func (s *OpenAIProviderTest) Execute(c *TestRun, value *providercore.Record, mod
 		upstreamTestModelID = strings.TrimSpace(testModelID)
 	}
 	payload := openai.TestResponsesPayload(upstreamTestModelID, prompt, isOAuth)
+	// A platform key can have Responses access without Codex access, so the
+	// official host gets a plain request without Codex instructions.
+	if !isOAuth && openai.IsOfficialAPIEndpoint(apiURL) {
+		delete(payload, "instructions")
+	}
 	if err := applyProbeSampling(c, s.Attributes, value, upstreamTestModelID, "openai_responses", payload); err != nil {
 		return (TestStreamOutput{}).Error(c, err.Error())
 	}

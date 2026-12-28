@@ -223,6 +223,7 @@ security:
       - "api.moonshot.cn"
       - "open.bigmodel.cn"
       - "api.minimaxi.com"
+      - "api.minimax.cn"
       - "api.minimax.io"
       - "generativelanguage.googleapis.com"
       - "cloudcode-pa.googleapis.com"
@@ -402,8 +403,9 @@ gateway:
       # Maximum client message size (bytes).
       client_read_limit_bytes: 67108864
       # Bridge the first request to HTTP when it reaches this size and the group
-      # permits HTTP (bytes).
-      http_bridge_threshold_bytes: 15728640
+      # permits HTTP (bytes). 0 follows the limit the upstream announces, or 15 MiB
+      # until one is known. A positive value caps that limit.
+      http_bridge_threshold_bytes: 0
       # Upstream connection timeout (seconds).
       dial_timeout_seconds: 10
       # Message read timeout (seconds).

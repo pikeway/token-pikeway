@@ -375,6 +375,7 @@ func (p *wsPassthroughAdapter) DialOnce(ctx context.Context) (gatewayws.DialResu
 		_ = conn.Close()
 		return gatewayws.DialResult{PreparationError: true}, errors.New("openai ws passthrough upstream connection does not support frame relay")
 	}
+	p.service.Connections.Pool().RecordMessageLimit(p.provider.Record.ID, handshake)
 	result.Conn = openAIWSCoreFrames{frames}
 	logOpenAIWSV2Passthrough("relay_dial_ok provider_id=%d status_code=%d upstream_request_id=%s", p.provider.Record.ID, status, transport.OpenAIWSHeaderValueForLog(handshake, "x-request-id"))
 	return result, nil
@@ -421,8 +422,12 @@ func (p *wsPassthroughAdapter) DialFailure(ctx context.Context, model string, re
 }
 
 // NormalizeCompleted repairs image-generation status fields in a completed
-// response and reports whether bytes changed.
+// response, makes an overload error retryable for the client, and reports
+// whether bytes changed.
 func (p *wsPassthroughAdapter) NormalizeCompleted(body []byte) ([]byte, bool) {
+	if updated, changed := openai.SanitizeOpenAICapacityShedErrorCodeForClient(body); changed {
+		return updated, true
+	}
 	return openaicore.NormalizeCompletedImageGenerationStatus(body)
 }
 

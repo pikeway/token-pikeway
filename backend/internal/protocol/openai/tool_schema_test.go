@@ -801,3 +801,16 @@ func TestSanitizeToolSchemasUnsupportedRegex(t *testing.T) {
 	require.True(t, changed)
 	require.JSONEq(t, want, string(out))
 }
+
+// TestTypeRepairGate skips the document walk when no repair is possible. The
+// invalid tail proves that the walk did not run.
+func TestTypeRepairGate(t *testing.T) {
+	body := []byte(`{"tools":[{"type":"function","parameters":{"type":"object"}}]} tail`)
+	got, changed, err := SanitizeToolParameterTypes(body)
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Equal(t, body, got)
+	for _, value := range []string{`null`, `{"oneOf":[]}`, `{"anyOf":[]}`, `{"oneOf":[]}`} {
+		require.True(t, openAIResponsesBodyMayNeedTypeRepair([]byte(value)), value)
+	}
+}

@@ -56,7 +56,7 @@ func TestExecutionPreemption(t *testing.T) {
 	svc := newWSFixture(wsFixtureInputs{})
 	target := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 1, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth}}
 	begin := func(headers ...string) (context.Context, bool) {
-		ctx, cleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(context.Background(), executionScopeContext(headers...), target, []byte(`{"type":"response.create","input":"hello"}`))
+		ctx, cleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(context.Background(), executionScopeContext(headers...), target, []byte(`{"type":"response.create","input":"hello"}`), nil)
 		t.Cleanup(cleanup)
 		return ctx, armed
 	}

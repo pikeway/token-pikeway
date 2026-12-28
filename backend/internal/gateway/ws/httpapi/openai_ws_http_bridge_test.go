@@ -43,6 +43,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	xai "github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
+	openaiws "github.com/TokenFlux/TokenRouter/internal/upstream/openai/ws"
 )
 
 // bridgeDiagnosticRoundTrip replaces the wire response while preserving the production
@@ -3502,4 +3503,25 @@ func TestAstraBridgeReplay(t *testing.T) {
 	require.Len(t, collector.Items(), 4)
 	require.Equal(t, collector.Items(), collector.AllItems())
 	require.Contains(t, string(collector.Items()[3]), "0.05")
+}
+
+// TestHTTPBridgeThresholdFollowsUpstream applies the announced limit, and lets
+// a configured size cap it.
+func TestHTTPBridgeThresholdFollowsUpstream(t *testing.T) {
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{ID: 7, Platform: capability.PlatformOpenAI}}
+	for _, tc := range []struct {
+		configured int64
+		announced  string
+		want       int64
+	}{
+		{0, "", 15 << 20},
+		{0, "134217728", 127 << 20},
+		{20 << 20, "134217728", 20 << 20},
+		{20 << 20, "8388608", 7 << 20},
+		{20 << 20, "", 20 << 20},
+	} {
+		svc := newWSFixture(wsFixtureInputs{options: &wsFixtureOptions{WS: ws.Parameters{HTTPBridgeThresholdBytes: tc.configured}}})
+		svc.Connections.Pool().RecordMessageLimit(7, http.Header{openaiws.MaxMessageBytesHeader: {tc.announced}})
+		require.Equal(t, tc.want, svc.openAIWSHTTPBridgeThresholdBytes(provider))
+	}
 }

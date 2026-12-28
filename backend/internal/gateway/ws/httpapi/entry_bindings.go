@@ -100,7 +100,7 @@ type Bindings struct {
 	ReportSelection func(*gatewayprovider.SelectionResult, int64, string, bool, *int)                                                                           // selected provider outcome reporter
 	Credential      func(context.Context, *gin.Context, *gatewayprovider.ExecutionProvider) (string, string, error)                                             // provider request credential resolver
 	ResolveRouting  func(context.Context, *int64, *gatewayprovider.ExecutionProvider, string, provider.OpenAIEndpointCapability) (string, error)                // selected provider eligibility resolver
-	BeginPreemption func(context.Context, *gin.Context, *gatewayprovider.ExecutionProvider, []byte) (context.Context, func(), bool)                             // session replacement registration callback
+	BeginPreemption func(context.Context, *gin.Context, *gatewayprovider.ExecutionProvider, []byte, *coderws.Conn) (context.Context, func(), bool)              // session replacement registration callback
 	Relay           func(context.Context, *gin.Context, *coderws.Conn, *gatewayprovider.ExecutionProvider, string, []byte, *gatewayws.OpenAIIngressHooks) error // upgraded session execution callback
 }
 
@@ -715,7 +715,7 @@ func (t *openAIWSEntryTarget) PrepareCompletion(ctx context.Context, result *gat
 // provider attempts, and nested execution adapters reuse an already armed
 // context.
 func (t *openAIWSEntryTarget) BeginPreemption(ctx context.Context, first []byte) (context.Context, func(), bool) {
-	return t.root.bindings.BeginPreemption(ctx, t.root.c, t.provider, first)
+	return t.root.bindings.BeginPreemption(ctx, t.root.c, t.provider, first, t.root.conn)
 }
 
 // Run adds the HTTP attempt observation to this provider's own callback set.

@@ -95,6 +95,7 @@ func defaultConfig() Config {
 		"api.deepseek.com",
 		"api.typesafe.ai",
 		"api.minimaxi.com",
+		"api.minimax.cn",
 		"api.minimax.io",
 		"generativelanguage.googleapis.com",
 		"cloudcode-pa.googleapis.com",
@@ -381,7 +382,7 @@ func defaultConfig() Config {
 	cfg.Gateway.OpenAI.ResponsesWS.MaxIngressConnectionsPerAPIKey = 64
 	cfg.Gateway.OpenAI.ResponsesWS.IngressPreviousResponseRecoveryEnabled = true
 	cfg.Gateway.OpenAI.ResponsesWS.ClientReadLimitBytes = 64 * 1024 * 1024
-	cfg.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes = 15 * 1024 * 1024
+	cfg.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes = 0
 	cfg.Gateway.OpenAI.ResponsesWS.MaxConnsPerProvider = 128
 	cfg.Gateway.OpenAI.ResponsesWS.MinIdlePerProvider = 4
 	cfg.Gateway.OpenAI.ResponsesWS.MaxIdlePerProvider = 12

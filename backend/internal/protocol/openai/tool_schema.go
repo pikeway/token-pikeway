@@ -141,13 +141,14 @@ func SanitizeToolSchemas(body []byte, options ToolSchemaSanitizeOptions) ([]byte
 		return body, false, nil
 	}
 	removePatterns := options.RemoveUnsupportedPatterns && openAIResponsesBodyMayContainUnsupportedRegex(body)
-	if !options.RepairParameterTypes && !removePatterns {
+	repairTypes := options.RepairParameterTypes && openAIResponsesBodyMayNeedTypeRepair(body)
+	if !repairTypes && !removePatterns {
 		return body, false, nil
 	}
 	return sanitizeOpenAIResponsesToolSchemas(body, openAIResponsesToolSchemaOptions{
 		removeUnsupportedPatterns:       removePatterns,
-		replaceNullParameterTypes:       options.RepairParameterTypes,
-		injectObjectUnionRootObjectType: options.RepairParameterTypes,
+		replaceNullParameterTypes:       repairTypes,
+		injectObjectUnionRootObjectType: repairTypes,
 	})
 }
 
@@ -158,6 +159,18 @@ func SanitizeToolSchemas(body []byte, options ToolSchemaSanitizeOptions) ([]byte
 // parsed input returns an error.
 func SanitizeToolParameterTypes(body []byte) ([]byte, bool, error) {
 	return SanitizeToolSchemas(body, ToolSchemaSanitizeOptions{RepairParameterTypes: true})
+}
+
+// openAIResponsesBodyMayNeedTypeRepair reports whether a type repair could
+// change body. Each repair needs a literal null or a oneOf/anyOf key, and a key
+// with an escaped ASCII letter always contains \u00. Other bodies skip the walk.
+func openAIResponsesBodyMayNeedTypeRepair(body []byte) bool {
+	for _, needle := range []string{"null", "oneOf", "anyOf", `\u00`} {
+		if bytes.Contains(body, []byte(needle)) {
+			return true
+		}
+	}
+	return false
 }
 
 // openAIResponsesBodyMayContainUnsupportedRegex screens for a group or an
@@ -224,11 +237,11 @@ func sanitizeOpenAIResponsesToolSchemas(
 	if p.pos != len(body) {
 		return nil, false, fmt.Errorf("sanitize OpenAI Responses tool schemas: trailing data at byte %d", p.pos)
 	}
-	if !json.Valid(body) {
-		return nil, false, fmt.Errorf("sanitize OpenAI Responses tool schemas: invalid JSON")
-	}
 	if len(p.edits) == 0 {
 		return body, false, nil
+	}
+	if !json.Valid(body) {
+		return nil, false, fmt.Errorf("sanitize OpenAI Responses tool schemas: invalid JSON")
 	}
 	return applyOpenAIResponsesToolSchemaEdits(body, p.edits)
 }

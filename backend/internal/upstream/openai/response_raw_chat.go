@@ -225,10 +225,11 @@ func ReadRawChatStreaming(c *upstream.OutputContext, resp *http.Response, option
 	if interval := readConvertedStreamInterval(options.StreamInterval); interval > 0 {
 		source.R = &idleBoundBody{body: resp.Body, interval: interval}
 	}
-	scanner := options.Scanner(source)
-	scanner.Split(splitChatFrames())
 	var evidence chatEvidence
 	delivery := chatDelivery{out: c, headers: NewCompatStreamHeaderWriter(c, resp.Header, options.Headers), detector: NewChatSilentRefusalDetector(requestBodyLen)}
+	defer delivery.push()
+	scanner := options.Scanner(pushBeforeRead{source: source, delivery: &delivery})
+	scanner.Split(splitChatFrames())
 	resultWithUsage := func() *CompatResponseResult {
 		return &CompatResponseResult{
 			UsageState:       evidence.state,

@@ -2,6 +2,7 @@ package minimax
 
 import (
 	"context"
+	"net/url"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -43,7 +44,12 @@ func (*MinimaxCodingUsageAdapter) Name() string {
 // return shared usage errors.
 func (*MinimaxCodingUsageAdapter) Query(ctx context.Context, input *usagecontract.Request) (*usageview.UpstreamUsageInfo, error) {
 	client := usageclient.New(input)
-	endpoint, err := usageclient.FixedUsageEndpoint(client.BaseURL, "/v1/coding_plan/remains", false)
+	path := "/v1/coding_plan/remains"
+	mainland := isMainlandHost(client.BaseURL)
+	if mainland {
+		path = "/backend/account/token_plan/remains_percent"
+	}
+	endpoint, err := usageclient.FixedUsageEndpoint(client.BaseURL, path, false)
 	if err != nil {
 		return nil, usageview.ErrUpstreamUsageConfigInvalid.WithCause(err)
 	}
@@ -55,7 +61,7 @@ func (*MinimaxCodingUsageAdapter) Query(ctx context.Context, input *usagecontrac
 		return nil, err
 	}
 	statusCode := gjson.GetBytes(body, "base_resp.status_code")
-	if !statusCode.Exists() || statusCode.Type != gjson.Number {
+	if !(mainland && !statusCode.Exists()) && statusCode.Type != gjson.Number {
 		return nil, usageview.ErrUpstreamUsageInvalidResponse
 	}
 	// MiniMax remains endpoints return HTTP 200 with base_resp status codes for
@@ -72,6 +78,13 @@ func (*MinimaxCodingUsageAdapter) Query(ctx context.Context, input *usagecontrac
 	}
 	tiers := ParseMinimaxUsageTiers(body)
 	return usageclient.PercentageUsageLimits("minimax", tiers)
+}
+
+// isMainlandHost reports whether the base uses api.minimax.cn, which serves the
+// M Plan allowances from its own endpoint.
+func isMainlandHost(base string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(base))
+	return err == nil && strings.EqualFold(parsed.Hostname(), "api.minimax.cn")
 }
 
 // ParseMinimaxUsageTiers extracts five-hour and weekly percentage observations
@@ -115,6 +128,8 @@ func ParseMinimaxUsageTiers(body []byte) []usageview.PercentageQuotaWindow {
 	if fiveHour, ok := parseMinimaxWindow(
 		selected,
 		"5h",
+		"current_interval_status",
+		"current_interval_used_percent",
 		"current_interval_remaining_percent",
 		"current_interval_total_count",
 		"current_interval_usage_count",
@@ -125,6 +140,8 @@ func ParseMinimaxUsageTiers(body []byte) []usageview.PercentageQuotaWindow {
 	if weekly, ok := parseMinimaxWindow(
 		selected,
 		"7d",
+		"current_weekly_status",
+		"current_weekly_used_percent",
 		"current_weekly_remaining_percent",
 		"current_weekly_total_count",
 		"current_weekly_usage_count",
@@ -135,15 +152,30 @@ func ParseMinimaxUsageTiers(body []byte) []usageview.PercentageQuotaWindow {
 	return tiers
 }
 
-// parseMinimaxWindow derives one named percentage window from remaining-percent
+// parseMinimaxWindow derives one named percentage window from used-percent, remaining-percent
 // or legacy count fields on a selected model_remains object. Null percentage
 // fields fall through to legacy counts, while unparseable or nonfinite numbers
 // return false so damaged payloads fail validation.
 func parseMinimaxWindow(
 	item gjson.Result,
-	window, remPercentField, totalCountField, remCountField, resetField string,
+	window, statusField, usedPercentField, remPercentField, totalCountField, remCountField, resetField string,
 ) (usageview.PercentageQuotaWindow, bool) {
 	resetISO := usageclient.NormalizeResetTime(item.Get(resetField).Value())
+	switch item.Get(statusField).Int() {
+	case 2:
+		// Exhausted; the percentage fields may be missing.
+		return usageview.PercentageQuotaWindow{Window: window, UsedPercent: 100, ResetAt: resetISO}, true
+	case 3:
+		// The plan has no limit for this window.
+		return usageview.PercentageQuotaWindow{}, false
+	}
+	if raw := item.Get(usedPercentField); raw.Exists() && raw.Type != gjson.Null {
+		used, ok := usageclient.ParseFloat64(strings.TrimSuffix(strings.TrimSpace(raw.String()), "%"))
+		if !ok || !usageview.ValidFiniteNumber(used) || used < 0 {
+			return usageview.PercentageQuotaWindow{}, false
+		}
+		return usageview.PercentageQuotaWindow{Window: window, UsedPercent: used, ResetAt: resetISO}, true
+	}
 	if rawPercent := item.Get(remPercentField); rawPercent.Exists() && rawPercent.Type != gjson.Null {
 		remPercent, ok := usageclient.ParseFloat64(rawPercent.Value())
 		if !ok || !usageview.ValidFiniteNumber(remPercent) {

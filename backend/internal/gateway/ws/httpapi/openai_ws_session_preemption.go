@@ -2,9 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"strings"
 
+	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
@@ -60,6 +60,9 @@ type openAIWSSessionPreemptRegistry struct {
 // declares; without a declared identity nothing is registered. HTTP-bridged
 // targets are not registered either.
 //
+// A given client connection is closed with a reason before its replacement
+// cancels the context, so the client can reconnect at once.
+//
 // The marker is published after registration and any reported prior-owner
 // affinity is cleared. Nested provider attempts therefore reuse the same
 // context and cannot unregister entry's owner when they return. The outer
@@ -71,6 +74,7 @@ func (s *OpenAIWebSocketExecutor) BeginOpenAIWSIngressSessionPreemption(
 	c *gin.Context,
 	provider *gatewayprovider.ExecutionProvider,
 	firstClientMessage []byte,
+	client *coderws.Conn,
 ) (context.Context, func(), bool) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -88,6 +92,12 @@ func (s *OpenAIWebSocketExecutor) BeginOpenAIWSIngressSessionPreemption(
 		return ctx, func() {}, false
 	}
 
+	var notify func()
+	if client != nil {
+		notify = func() {
+			CloseResponsesWS(client, coderws.StatusTryAgainLater, gatewayws.SessionPreemptedReason)
+		}
+	}
 	var scope wsExecutionScope
 	preemptGroupID := gatewayexchange.OpenAIResponseGroupID(c)
 	if provider != nil && provider.Record.Platform == capability.PlatformOpenAI && provider.Record.Type == capability.ProviderTypeOAuth {
@@ -98,6 +108,7 @@ func (s *OpenAIWebSocketExecutor) BeginOpenAIWSIngressSessionPreemption(
 		provider,
 		preemptGroupID, gatewayhttp.APIKeyIDFromContext(c), scope.hash,
 		false,
+		notify,
 	)
 	if !armed {
 		return ctx, func() {}, false
@@ -138,6 +149,7 @@ func (s *OpenAIWebSocketExecutor) beginOpenAIWSSessionPreemptContext(
 	groupID, apiKeyID int64,
 	sessionHash string,
 	httpIngressWSOneShot bool,
+	notify func(),
 ) (context.Context, func(), bool, bool) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -150,7 +162,7 @@ func (s *OpenAIWebSocketExecutor) beginOpenAIWSSessionPreemptContext(
 		return ctx, func() {}, false, false
 	}
 
-	return s.wsPreemption().Begin(ctx, gatewayws.PreemptKey{GroupID: key.groupID, APIKeyID: key.apiKeyID, SessionHash: key.sessionHash})
+	return s.wsPreemption().Begin(ctx, gatewayws.PreemptKey{GroupID: key.groupID, APIKeyID: key.apiKeyID, SessionHash: key.sessionHash}, notify)
 }
 
 // openAIWSSessionPreemptionCache returns the optional shared-cache ownership
@@ -178,12 +190,4 @@ func (s *OpenAIWebSocketExecutor) wsPreemption() *gatewayws.Preemption {
 		state = s.State
 	}
 	return &gatewayws.Preemption{Registry: &s.openaiWSSessionPreemptions.PreemptRegistry, Cache: s.openAIWSSessionPreemptionCache(), State: state, RedisTimeout: session.StateStoreRedisTimeout}
-}
-
-// isOpenAIWSSessionPreempted reports whether the context's cancellation cause
-// wraps ErrSessionPreempted. A nil or live context returns false; the check
-// reads the cause selected by local displacement or confirmed remote ownership
-// loss.
-func isOpenAIWSSessionPreempted(ctx context.Context) bool {
-	return ctx != nil && errors.Is(context.Cause(ctx), gatewayws.ErrSessionPreempted)
 }

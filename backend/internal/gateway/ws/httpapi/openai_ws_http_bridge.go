@@ -172,14 +172,26 @@ func (s *OpenAIWebSocketExecutor) openAIWSHTTPBridgeEnabled() bool {
 }
 
 // openAIWSHTTPBridgeThresholdBytes returns the inclusive payload threshold for
-// size-based HTTP conversion. A nil executor, nil Options, or nonpositive
-// configured bytes selects 15 MiB; the group still needs an allowed HTTP
-// route.
-func (s *OpenAIWebSocketExecutor) openAIWSHTTPBridgeThresholdBytes() int64 {
-	if s == nil || s.Options == nil || s.Options.HTTPBridgeThresholdBytes <= 0 {
-		return openAIWSHTTPBridgeThresholdBytesDefault
+// size-based HTTP conversion. It follows the message limit that the upstream
+// announced, and a positive configured value caps it. Without either it selects
+// 15 MiB. The group still needs an allowed HTTP route.
+func (s *OpenAIWebSocketExecutor) openAIWSHTTPBridgeThresholdBytes(provider *gatewayprovider.ExecutionProvider) int64 {
+	var configured, announced int64
+	if s != nil {
+		if s.Options != nil {
+			configured = s.Options.HTTPBridgeThresholdBytes
+		}
+		if provider != nil && s.Connections != nil {
+			announced = s.Connections.Pool().MessageLimit(provider.Record.ID)
+		}
 	}
-	return s.Options.HTTPBridgeThresholdBytes
+	switch {
+	case announced > 0 && (configured <= 0 || announced < configured):
+		return announced
+	case configured > 0:
+		return configured
+	}
+	return openAIWSHTTPBridgeThresholdBytesDefault
 }
 
 // shouldBridgeOpenAIWSHTTP selects Grok bridging or oversized unanchored
@@ -196,7 +208,7 @@ func (s *OpenAIWebSocketExecutor) shouldBridgeOpenAIWSHTTP(provider *gatewayprov
 	if strings.TrimSpace(previousResponseID) != "" {
 		return false
 	}
-	threshold := s.openAIWSHTTPBridgeThresholdBytes()
+	threshold := s.openAIWSHTTPBridgeThresholdBytes(provider)
 	return threshold > 0 && int64(payloadBytes) >= threshold
 }
 
@@ -216,7 +228,7 @@ func (s *OpenAIWebSocketExecutor) shouldBridgeOpenAIWSPassthroughFirstMessage(pr
 	if provider != nil && provider.Record.Platform == capability.PlatformGrok {
 		return true
 	}
-	if !s.openAIWSHTTPBridgeEnabled() || int64(len(payload)) < s.openAIWSHTTPBridgeThresholdBytes() {
+	if !s.openAIWSHTTPBridgeEnabled() || int64(len(payload)) < s.openAIWSHTTPBridgeThresholdBytes(provider) {
 		return false
 	}
 	if !json.Valid(payload) {

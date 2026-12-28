@@ -167,6 +167,10 @@ func NormalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, respon
 	code := strings.ToLower(strings.TrimSpace(upstream.ExtractErrorCode(responseBody)))
 	message := strings.ToLower(strings.TrimSpace(upstream.ExtractErrorMessage(responseBody)))
 	param := strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, "error.param").String()))
+	if strings.HasPrefix(message, accountBoundHistoryMessage) {
+		retryBody, changed, err := removeAccountBoundHistory(body)
+		return retryBody, "account-bound history rejection", changed, err
+	}
 	if code == "invalid_function_parameters" &&
 		openAIResponsesToolParametersParamPattern.MatchString(param) &&
 		openAIResponsesMissingSchemaTypePattern.MatchString(message) {
@@ -530,7 +534,9 @@ func NormalizeOpenAIResponsesRejectedNullContentAtIndex(body []byte, index int) 
 }
 
 // RemoveOpenAIResponsesRejectedReasoningContentAtIndex deletes nonempty array
-// content from a reasoning item. Missing, empty, or differently shaped fields
+// content from every reasoning item when the item at index has some. The
+// upstream names one item per rejection, so single repairs would exhaust the
+// retry budget. Missing, empty, or differently shaped fields
 // return nil/false. Call after NormalizeOpenAIResponsesRejectedFieldRetryBody
 // has matched the upstream zero-maximum rejection; this helper checks the
 // selected item shape rather than inspecting error evidence.
@@ -541,7 +547,7 @@ func RemoveOpenAIResponsesRejectedReasoningContentAtIndex(body []byte, index int
 	if !item.IsObject() || strings.TrimSpace(item.Get("type").String()) != "reasoning" || !content.IsArray() || len(content.Array()) == 0 {
 		return nil, "", false, nil
 	}
-	retryBody, err := sjson.DeleteBytes(body, itemPath+".content")
+	retryBody, _, err := NormalizeOpenAIResponsesReasoningContentReplay(body)
 	if err != nil {
 		return nil, "", false, fmt.Errorf("delete rejected reasoning content at input[%d]: %w", index, err)
 	}

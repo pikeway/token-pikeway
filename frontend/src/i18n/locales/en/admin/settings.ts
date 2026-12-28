@@ -88,7 +88,7 @@ export default {
         ingress_inter_turn_idle_timeout_seconds: '0 means unlimited.',
         client_read_limit_bytes: 'Reject larger client messages. Changes apply to new connections.',
         http_bridge_threshold_bytes:
-          'Larger requests go to the upstream over HTTP. The group must allow this conversion.',
+          'Larger requests go to the upstream over HTTP. The group must allow this conversion. 0 follows the upstream limit.',
         dial_timeout_seconds:
           'Allow this long to open a new upstream connection and complete the handshake.',
         read_timeout_seconds:

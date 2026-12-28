@@ -200,8 +200,8 @@ func TestLoadDefaultOpenAIWSConfig(t *testing.T) {
 		t.Fatalf("Gateway.OpenAIWS.ClientReadLimitBytes = %d, want %d", cfg.Gateway.OpenAI.ResponsesWS.ClientReadLimitBytes, 64*1024*1024)
 	}
 
-	if cfg.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes != 15*1024*1024 {
-		t.Fatalf("Gateway.OpenAIWS.HTTPBridgeThresholdBytes = %d, want %d", cfg.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes, 15*1024*1024)
+	if cfg.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes != 0 {
+		t.Fatalf("Gateway.OpenAIWS.HTTPBridgeThresholdBytes = %d, want 0", cfg.Gateway.OpenAI.ResponsesWS.HTTPBridgeThresholdBytes)
 	}
 
 	if cfg.Scheduling.Advanced.ScoreWeights.QuotaHeadroom != 0 {

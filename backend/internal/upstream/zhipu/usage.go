@@ -207,6 +207,19 @@ func ParseZhipuTokenTiers(data gjson.Result) []usageview.PercentageQuotaWindow {
 	return tiers
 }
 
+// prefixedTeamID adds the prefix Zhipu expects on a team identifier. Without it
+// the quota endpoint answers 200 with empty data. A bare prefix is no identifier.
+func prefixedTeamID(raw, prefix string) string {
+	id := strings.TrimSpace(raw)
+	if len(id) >= len(prefix) && strings.EqualFold(id[:len(prefix)], prefix) {
+		id = id[len(prefix):]
+	}
+	if id == "" {
+		return ""
+	}
+	return prefix + id
+}
+
 // Name returns the registry identifier for Zhipu coding quota queries.
 func (*ZhipuCodingUsageAdapter) Name() string { return usageview.UpstreamUsageAdapterZhipuCoding }
 
@@ -224,7 +237,7 @@ func (*ZhipuCodingUsageAdapter) Query(ctx context.Context, input *usagecontract.
 	// through GetURLWithHeaders, so forwarding Bearer formatting cannot
 	// select a different credential representation.
 	teamHeaders := map[string]string{"Authorization": client.APIKey}
-	organization := strings.TrimSpace(client.ZhipuOrganization)
+	organization := prefixedTeamID(client.ZhipuOrganization, "org-")
 	if organization != "" {
 		// Reject line breaks before inserting organization identity
 		// into HTTP headers, so the selected team value cannot
@@ -244,7 +257,7 @@ func (*ZhipuCodingUsageAdapter) Query(ctx context.Context, input *usagecontract.
 		parsed.RawQuery = query.Encode()
 		endpoint = parsed.String()
 		teamHeaders["bigmodel-organization"] = organization
-		if project := strings.TrimSpace(client.ZhipuProject); project != "" {
+		if project := prefixedTeamID(client.ZhipuProject, "proj_"); project != "" {
 			// Validate the optional team project before it becomes
 			// a header value, using the same line-break restriction
 			// as the organization identity.

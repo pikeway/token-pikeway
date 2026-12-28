@@ -180,7 +180,36 @@ func OpenAIStreamDataStartsClientOutput(data, eventType string) bool {
 	case "response.output_item.added", "response.content_part.added", "response.reasoning_summary_part.added":
 		return OpenAIStreamAddedEventStartsClientOutput([]byte(trimmed), eventType)
 	}
+	if emptyStreamContent(trimmed, strings.TrimSpace(eventType)) {
+		return false
+	}
 	return !OpenAIStreamEventIsPreamble(eventType)
+}
+
+// emptyStreamContent reports a text event whose content field is an empty
+// string. Some upstreams send these before an error, and they must not close
+// provider recovery. A missing or malformed field still counts as output.
+func emptyStreamContent(data, eventType string) bool {
+	var path string
+	switch eventType {
+	case "response.output_text.delta", "response.refusal.delta",
+		"response.reasoning_summary_text.delta", "response.reasoning_text.delta",
+		"response.function_call_arguments.delta", "response.custom_tool_call_input.delta":
+		path = "delta"
+	case "response.output_text.done", "response.reasoning_summary_text.done", "response.reasoning_text.done":
+		path = "text"
+	case "response.refusal.done":
+		path = "refusal"
+	case "response.content_part.done", "response.reasoning_summary_part.done":
+		path = "part.text"
+		if gjson.Get(data, "part.type").String() == "refusal" {
+			path = "part.refusal"
+		}
+	default:
+		return false
+	}
+	value := gjson.Get(data, path)
+	return value.Type == gjson.String && value.Str == "" && gjson.Valid(data)
 }
 
 // OpenAIStreamDataStartsFirstFlush applies the HTTP reader's first-output
@@ -248,8 +277,11 @@ func IsOpenAIUpstreamCapacityShedEvent(payload []byte) bool {
 
 // SanitizeOpenAICapacityShedErrorCodeForClient rewrites blank,
 // server_is_overloaded, or slow_down error codes on a valid capacity-shed
-// payload to server_error. Other codes and messages remain supplied. Invalid or
-// unmatched payloads return unchanged.
+// payload to server_error, and removes the upstream retry delay. Other codes
+// and messages remain supplied. Invalid or unmatched payloads return unchanged.
+//
+// The upstream delay can be several minutes. Codex clients obey it instead of
+// their own short backoff and appear to hang.
 //
 // Both response.error and bare error locations are considered before a changed
 // copy is returned. Any patch failure returns the supplied payload and false,
@@ -257,7 +289,7 @@ func IsOpenAIUpstreamCapacityShedEvent(payload []byte) bool {
 // accounting/health and use this delivery representation only after recovery
 // can no longer keep the error inside the attempt.
 func SanitizeOpenAICapacityShedErrorCodeForClient(payload []byte) ([]byte, bool) {
-	if len(payload) == 0 || !gjson.ValidBytes(payload) || !IsOpenAIUpstreamCapacityShedEvent(payload) {
+	if !bytes.Contains(payload, []byte(`"error"`)) || !gjson.ValidBytes(payload) || !IsOpenAIUpstreamCapacityShedEvent(payload) {
 		return payload, false
 	}
 	// Accumulate both error-node rewrites privately; a patch error returns the
@@ -270,17 +302,47 @@ func SanitizeOpenAICapacityShedErrorCodeForClient(payload []byte) ([]byte, bool)
 			continue
 		}
 		code := strings.ToLower(strings.TrimSpace(gjson.GetBytes(updated, path).String()))
-		if code != "" && code != "server_is_overloaded" && code != "slow_down" {
+		switch code {
+		case OpenAICapacityShedRetryableClientCode:
+		case "", "server_is_overloaded", "slow_down":
+			next, err := sjson.SetBytes(updated, path, OpenAICapacityShedRetryableClientCode)
+			if err != nil {
+				return payload, false
+			}
+			updated = next
+			changed = true
+		default:
 			continue
 		}
-		next, err := sjson.SetBytes(updated, path, OpenAICapacityShedRetryableClientCode)
-		if err != nil {
-			return payload, false
+		for _, field := range retryDelayFields(gjson.GetBytes(updated, parent)) {
+			next, err := sjson.DeleteBytes(updated, parent+"."+field)
+			if err != nil {
+				return payload, false
+			}
+			updated = next
+			changed = true
 		}
-		updated = next
-		changed = true
 	}
 	return updated, changed
+}
+
+// retryDelayFields lists the paths inside an error object that tell a client how
+// long to wait before a retry.
+func retryDelayFields(errorNode gjson.Result) []string {
+	var fields []string
+	for _, name := range []string{"retry_after", "retry_after_ms", "resets_at", "resets_in_seconds"} {
+		if errorNode.Get(name).Exists() {
+			fields = append(fields, name)
+		}
+	}
+	errorNode.Get("headers").ForEach(func(key, _ gjson.Result) bool {
+		switch strings.ReplaceAll(strings.ToLower(key.String()), "_", "-") {
+		case "retry-after", "retry-after-ms":
+			fields = append(fields, "headers."+key.String())
+		}
+		return true
+	})
+	return fields
 }
 
 // ClassifyStreamFailure distinguishes a numeric event from an inferred status.
@@ -353,7 +415,7 @@ func OpenAIStreamCredentialAuthFailure(payload []byte) bool {
 	if len(bytes.TrimSpace(payload)) == 0 || !gjson.ValidBytes(payload) {
 		return false
 	}
-	for _, path := range []string{"response.error.status_code", "error.status_code", "status_code"} {
+	for _, path := range []string{"response.error.status_code", "response.error.status", "error.status_code", "error.status", "status_code", "status"} {
 		if int(gjson.GetBytes(payload, path).Int()) == http.StatusUnauthorized {
 			return true
 		}
