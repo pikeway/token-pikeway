@@ -28,40 +28,40 @@ func TestStopReasonMapping(t *testing.T) {
 	require.Equal(t, ir.Finish{Reason: ir.FinishPause}, decodeStopReason("pause_turn", nil, false))
 	require.Equal(t, ir.Finish{Reason: ir.FinishOther}, decodeStopReason("vendor_custom", nil, false))
 
-	reason, outSeq := encodeStopReason(ir.Finish{}, false)
+	reason, outSeq := encodeStopReason(ir.Finish{}, false, false)
 	require.Equal(t, "end_turn", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{}, true)
+	reason, outSeq = encodeStopReason(ir.Finish{}, true, false)
 	require.Equal(t, "tool_use", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishLength}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishLength}, false, false)
 	require.Equal(t, "max_tokens", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishToolCalls}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishToolCalls}, false, false)
 	require.Equal(t, "tool_use", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishContentFilter}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishContentFilter}, false, false)
 	require.Equal(t, "refusal", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishPause}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishPause}, false, false)
 	require.Equal(t, "pause_turn", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishStopSequence, StopSequence: "</stop>"}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishStopSequence, StopSequence: "</stop>"}, false, false)
 	require.Equal(t, "stop_sequence", reason)
 	require.NotNil(t, outSeq)
 	require.Equal(t, "</stop>", *outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishStopSequence}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishStopSequence}, false, false)
 	require.Equal(t, "stop_sequence", reason)
 	require.Nil(t, outSeq)
 
-	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishOther}, false)
+	reason, outSeq = encodeStopReason(ir.Finish{Reason: ir.FinishOther}, false, false)
 	require.Equal(t, "end_turn", reason)
 	require.Nil(t, outSeq)
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/deepseek"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
@@ -176,6 +177,9 @@ func (s *OpenAIRequests) BuildAnthropic(ctx context.Context, c *gin.Context, pro
 	}
 	body = stripOpenAIWireEffortIfMatched(ctx, c, provider, body, protocol.ProtocolAnthropicMessages)
 	body = applyDeepSeekOutboundUserID(ctx, c, provider, body, protocol.ProtocolAnthropicMessages)
+	if deepseek.IsOfficialURL(targetURL) {
+		body = deepseek.FillMissingThinking(body)
+	}
 	wireModel, _ := readOpenAIRoutingBodyFields(body)
 	var headers http.Header
 	if c != nil && c.Request != nil {

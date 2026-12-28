@@ -32,6 +32,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/search/contract"
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
 
@@ -641,4 +642,39 @@ func TestUnifiedTextDispatchOpenCodeGeminiIRConversionAndSignatureRetry(t *testi
 			require.Equal(t, 4, res2.NativeUsage.OutputTokens)
 		})
 	}
+}
+
+// enabledSearch publishes a fixed searcher and keeps the global gate open.
+type enabledSearch struct {
+	queries *[]string // recorded search queries
+}
+
+func (s enabledSearch) Current() searchtools.Searcher { return s }
+
+func (enabledSearch) IsWebSearchEmulationEnabled(context.Context) bool { return true }
+
+func (s enabledSearch) SearchWithBestProvider(_ context.Context, request contract.SearchRequest) (*contract.SearchResponse, string, error) {
+	*s.queries = append(*s.queries, request.Query)
+	return &contract.SearchResponse{Results: []contract.SearchResult{{Title: "Result", URL: "https://example.com"}}}, "fixture", nil
+}
+
+// TestCompatibleProviderAnswersPureWebSearch requires that a web-search-only
+// Messages request is answered by the gateway when an OpenAI-compatible key
+// opted in, because its upstream conversion has no such tool.
+func TestCompatibleProviderAnswersPureWebSearch(t *testing.T) {
+	var queries []string
+	search := enabledSearch{&queries}
+	executor := &UnifiedTextExecutor{Anthropic: NewMessagesExecutor(messages.NewRuntime(messages.Dependencies{
+		Search: searchtools.NewEmulator(search, search, nil, nil, func() string { return "0123456789abcdef0123" }, nil),
+	}, messages.Options{}), nil)}
+	body := []byte(`{"model":"deepseek-chat","stream":false,"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"latest go release"}]}`)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(string(body)))
+	target := &gatewayadapter.ExecutionProvider{Record: provider.Record{ID: 7, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"api_key": "k"}, Extra: map[string]any{"web_search_emulation": "enabled"}}}
+	result, err := executor.Exchange(t.Context(), c, target, TextExchange{Source: protocol.ProtocolAnthropicMessages, Body: body, ClientModel: "deepseek-chat", MappedModel: "deepseek-chat"})
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, []string{"latest go release"}, queries)
+	require.Contains(t, recorder.Body.String(), "web_search_tool_result")
 }

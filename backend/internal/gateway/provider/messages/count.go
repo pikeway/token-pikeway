@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
+
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
@@ -127,6 +130,13 @@ func (a *countAttempt) CountPolicyBlocked(err error) (string, bool) {
 
 // CountRejection retains the source body for matching but only delivers safe text.
 func (a *countAttempt) CountRejection(status int, body []byte, message string) {
+	if status == http.StatusBadRequest {
+		// The upstream names the field it rejects. Provider faults have already
+		// left through failover, so this text is about the client's request.
+		if detail := logredact.SanitizeUpstreamQueries(strings.TrimSpace(gjson.GetBytes(body, "error.message").String())); detail != "" {
+			message = detail
+		}
+	}
 	rule := a.c.MatchRule(a.provider.Record.Platform, status, body)
 	out := rule.Resolve(status, upstream.ExtractErrorMessage(body), errorpolicy.Response{Status: status, Type: errorpolicy.ClientType(status), Message: message})
 	if rule != nil {

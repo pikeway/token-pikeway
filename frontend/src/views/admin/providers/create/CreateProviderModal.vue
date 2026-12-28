@@ -1496,17 +1496,22 @@
                 :options="anthropicAPIKeyAuthSchemeOptions"
               />
             </SettingRow>
-            <!-- Provider overrides are hidden when web-search emulation is globally disabled. -->
+          </SettingsSection>
+
+          <!-- Provider overrides are hidden when web-search emulation is globally disabled. -->
+          <SettingsSection
+            v-if="webSearchGlobalEnabled && supportsWebSearchMode(form.platform, providerCategory)"
+            :title="t('admin.providers.sections.webSearch')"
+          >
             <SettingRow
-              v-if="webSearchGlobalEnabled"
-              id="create-anthropic-web-search"
-              label-for="create-anthropic-web-search-select"
+              id="create-web-search"
+              label-for="create-web-search-select"
               :label="t('admin.providers.anthropic.webSearchEmulation')"
               :hint="t('admin.providers.anthropic.webSearchEmulationDesc')"
               field
             >
               <Select
-                id="create-anthropic-web-search-select"
+                id="create-web-search-select"
                 v-model="webSearchEmulationMode"
                 :options="webSearchEmulationOptions"
               />
@@ -1847,6 +1852,7 @@ import {
   buildAnthropicOAuthCreateExtra,
   buildAntigravityCreateExtra,
   buildGrokOAuthCreateExtra,
+  supportsWebSearchMode,
   withClaudeCodeClientRestrictionExtra,
   withDeepSeekUserIdExtra,
   withUpstreamRequestIdHeader as applyUpstreamRequestIdHeader,
@@ -3071,8 +3077,8 @@ watch([providerCategory, () => form.platform], ([category, platform]) => {
   if (platform !== 'anthropic' || category !== 'apikey') {
     anthropicPassthroughEnabled.value = false
     anthropicAPIKeyAuthScheme.value = 'x_api_key'
-    webSearchEmulationMode.value = 'default'
   }
+  if (!supportsWebSearchMode(platform, category)) webSearchEmulationMode.value = 'default'
 })
 
 watch(

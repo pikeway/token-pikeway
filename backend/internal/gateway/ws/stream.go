@@ -224,8 +224,8 @@ func RelayTurn(ctx context.Context, p StreamPort, lease StreamLease, input Clien
 				// Remember ciphertext rejected in the outbound payload under the scoped
 				// session before error output, allowing later turns to strip that lineage
 				// without marking cross-account carriers already removed before dispatch.
-				if digests := p.EncryptedDigests(outboundPayload); len(digests) > 0 {
-					p.MarkEncrypted(digests)
+				if digests, identified := p.EncryptedDigests(outboundPayload, errMsgRaw); len(digests) > 0 {
+					p.MarkEncrypted(digests, identified)
 					p.Log(fmt.Sprintf(
 						"ingress_ws_invalid_encrypted_lineage_mark provider_id=%d turn=%d digests=%d",
 						o.ProviderID,

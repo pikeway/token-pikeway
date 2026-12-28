@@ -1162,7 +1162,8 @@ func sealReasoningPart(r *ir.Reasoning, route Route, pPath string, losses *[]ir.
 		})
 	}
 
-	if route.Client == protocol.ProtocolOpenAIChatCompletions {
+	// Chat carries signed Claude thinking in reasoning_details and nothing else.
+	if route.Client == protocol.ProtocolOpenAIChatCompletions && (scheme != ir.SchemeAnthropic || r.Token == nil || r.Token.Data == "") {
 		return nil
 	}
 

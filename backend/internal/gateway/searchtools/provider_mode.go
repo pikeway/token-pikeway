@@ -5,7 +5,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/search/contract"
 )
 
-// provider_mode.go interprets Anthropic API-key provider settings as search
+// provider_mode.go interprets API-key provider settings as search
 // emulation modes. The legacy false value retains default mode, allowing the
 // later group feature to decide execution after global prerequisites.
 //
@@ -31,8 +31,8 @@ type ProviderPolicy struct {
 	ID       int64  // selected gateway-provider identifier
 	Platform string // selected provider platform spelling
 	Type     string // selected provider credential type
-	// Extra is read for FeatureKey only on an Anthropic API-key provider. Callers
-	// keep its map stable while mode is interpreted.
+	// Extra is read for FeatureKey only on API-key providers of a platform listed
+	// in modePlatforms. Callers keep its map stable while mode is interpreted.
 	Extra map[string]any // shared provider feature configuration
 }
 
@@ -45,7 +45,16 @@ type ModeSelection struct {
 	LegacyBool *bool // copied legacy feature boolean
 }
 
-// ProviderMode interprets FeatureKey for an exact Anthropic API-key provider
+// modePlatforms lists platforms whose API-key providers may choose a mode.
+// Their Messages requests can reach an upstream without a web search tool. Keep
+// it equal to webSearchEmulationPlatforms in the frontend provider form.
+var modePlatforms = map[string]bool{
+	capability.PlatformAnthropic: true, capability.PlatformOpenAI: true, capability.PlatformDeepseek: true,
+	capability.PlatformKimi: true, capability.PlatformZhipu: true, capability.PlatformMinimax: true,
+	capability.PlatformOpenCode: true,
+}
+
+// ProviderMode interprets FeatureKey for an API-key provider of a listed platform
 // and otherwise returns default. Exact enabled/disabled strings override
 // default; missing, unknown and wrong-type values retain it.
 //
@@ -56,7 +65,7 @@ type ModeSelection struct {
 // ShouldEmulate.
 func ProviderMode(value *ProviderPolicy) ModeSelection {
 	result := ModeSelection{Mode: ModeDefault}
-	if value == nil || value.Platform != capability.PlatformAnthropic || value.Type != capability.ProviderTypeAPIKey || value.Extra == nil {
+	if value == nil || !modePlatforms[value.Platform] || value.Type != capability.ProviderTypeAPIKey || value.Extra == nil {
 		return result
 	}
 	raw := value.Extra[contract.FeatureKeyWebSearchEmulation]

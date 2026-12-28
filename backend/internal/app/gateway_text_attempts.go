@@ -46,6 +46,7 @@ func provideTextAttemptBindings(
 	if choices != nil {
 		b.Selection.SelectText = choices.SelectText
 		b.Sessions.StickyProviderID = choices.StickyProviderID
+		b.Sessions.ReplaceSticky = choices.ReplaceStickySession
 		b.Selection.ObserveOpenAIProviderHealthFailure = choices.ObserveOpenAIProviderHealthFailure
 	}
 	if generic != nil {

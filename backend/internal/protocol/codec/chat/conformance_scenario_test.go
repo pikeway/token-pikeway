@@ -45,7 +45,7 @@ func allChatRequestFixtures(t *testing.T) []testkit.Fixture {
 func TestNoDirectExtraMembersIndexing(t *testing.T) {
 	sources, err := testkit.ReadGoProductionSources(".")
 	require.NoError(t, err)
-	require.Len(t, sources, 9, "expected all 9 codec/chat production Go files")
+	require.Len(t, sources, 10, "expected all 10 codec/chat production Go files")
 
 	for _, src := range sources {
 		if strings.Contains(string(src.Data), ".Members[") {

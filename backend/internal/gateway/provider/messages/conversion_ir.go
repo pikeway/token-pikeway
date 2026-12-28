@@ -549,6 +549,12 @@ func (a *convertedAttempt) Failover(status int, message string, body []byte, ret
 // WriteRejection records the source status before applying final presentation.
 func (a *convertedAttempt) WriteRejection(status int, body []byte, message string) {
 	out := errorpolicy.Response{Status: errorpolicy.GatewayStatus(status), Type: errorpolicy.ClientType(status), Message: message}
+	switch status {
+	case http.StatusMethodNotAllowed, http.StatusGone, http.StatusMisdirectedRequest:
+		// These describe the provider's address, such as a moved upstream, and not
+		// the client's request. The original stays in the logs.
+		out = errorpolicy.Response{Status: http.StatusBadGateway, Type: errorpolicy.ClientType(http.StatusBadGateway), Message: "Upstream request failed"}
+	}
 	if a.c != nil && a.provider != nil {
 		platform := a.provider.Record.Platform
 		a.c.SetError(status, message, "")

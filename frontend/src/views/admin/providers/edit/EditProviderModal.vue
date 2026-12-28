@@ -1037,17 +1037,22 @@
                 :options="anthropicAPIKeyAuthSchemeOptions"
               />
             </SettingRow>
-            <!-- Global web-search availability controls visibility of this provider override. -->
+          </SettingsSection>
+
+          <!-- Global web-search availability controls visibility of this provider override. -->
+          <SettingsSection
+            v-if="webSearchGlobalEnabled && supportsWebSearchMode(provider.platform, provider.type)"
+            :title="t('admin.providers.sections.webSearch')"
+          >
             <SettingRow
-              v-if="webSearchGlobalEnabled"
-              id="edit-anthropic-web-search"
-              label-for="edit-anthropic-web-search-select"
+              id="edit-web-search"
+              label-for="edit-web-search-select"
               :label="t('admin.providers.anthropic.webSearchEmulation')"
               :hint="t('admin.providers.anthropic.webSearchEmulationDesc')"
               field
             >
               <Select
-                id="edit-anthropic-web-search-select"
+                id="edit-web-search-select"
                 v-model="webSearchEmulationMode"
                 :options="webSearchEmulationOptions"
               />
@@ -1120,6 +1125,7 @@ import {
 import {
   applyClaudeCodeClientRestrictionExtra,
   applyProviderExtraPatch,
+  supportsWebSearchMode,
 } from '../form-model/providerFormExtra'
 import {
   CLAUDE_CODE_ALLOWED_CLIENTS_EXTRA_KEY,

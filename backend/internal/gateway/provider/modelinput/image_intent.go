@@ -30,7 +30,7 @@ func ImageIntent() gatewayimage.ImageIntentPolicy {
 // ImageIntentForPlatform resolves image intent using endpoint, model, body,
 // and the normalized platform name. Grok activates the media policy's stricter
 // interpretation, where passive image-tool declarations alone do not select
-// image generation.
+// image generation. Callers have already checked that body is valid JSON.
 func ImageIntentForPlatform(endpoint, model string, body []byte, platform string) bool {
-	return ImageIntent().IsImageGenerationIntentForPlatform(endpoint, model, body, strings.EqualFold(strings.TrimSpace(platform), capability.PlatformGrok))
+	return ImageIntent().ForValidatedBodies().IsImageGenerationIntentForPlatform(endpoint, model, body, strings.EqualFold(strings.TrimSpace(platform), capability.PlatformGrok))
 }

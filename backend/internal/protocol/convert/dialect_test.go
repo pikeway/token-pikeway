@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
@@ -803,4 +804,71 @@ func TestChatJSONSchemaStrictDefaultsToFalseOnResponses(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, string(body), `"strict":`+want)
 	}
+}
+
+// TestResponsesInstructionsLeadStrictChatUpstream sends instructions, a leading
+// developer item and a later developer notice to a Chat upstream that accepts
+// one system message at the start.
+func TestResponsesInstructionsLeadStrictChatUpstream(t *testing.T) {
+	body := []byte(`{"model":"m","instructions":"base","input":[
+		{"type":"message","role":"developer","content":"rules"},
+		{"type":"message","role":"user","content":"hi"},
+		{"type":"message","role":"assistant","content":"hello"},
+		{"type":"message","role":"developer","content":"model switched"},
+		{"type":"message","role":"user","content":"go on"}]}`)
+	encode := func(dialect ir.Dialect) string {
+		x, err := NewExchange(body, Options{Route: Route{
+			Client: protocol.ProtocolOpenAIResponses, Upstream: protocol.ProtocolOpenAIChatCompletions, Dialect: dialect,
+		}})
+		require.NoError(t, err)
+		out, err := x.UpstreamRequest()
+		require.NoError(t, err)
+		return string(out)
+	}
+	strict := encode(ir.Dialect{LeadingSystemOnly: true})
+	require.Equal(t, `["system","user","assistant","user","user"]`, gjson.Get(strict, "messages.#.role").Raw)
+	require.Equal(t, "base\n\nrules", gjson.Get(strict, "messages.0.content").String())
+	require.Equal(t, "model switched", gjson.Get(strict, "messages.3.content").String())
+	require.Equal(t, `["system","developer","user","assistant","developer","user"]`,
+		gjson.Get(encode(ir.Dialect{}), "messages.#.role").Raw)
+}
+
+// TestDeepSeekChatReasoningPlaceholder converts a history without readable
+// reasoning. DeepSeek rejects empty reasoning_content while thinking is on.
+func TestDeepSeekChatReasoningPlaceholder(t *testing.T) {
+	encode := func(extra string, dialect ir.Dialect) string {
+		x, err := NewExchange([]byte(`{"model":"m"`+extra+`,"input":[
+			{"type":"message","role":"user","content":"hi"},
+			{"type":"message","role":"assistant","content":"hello"},
+			{"type":"message","role":"user","content":"run"},
+			{"type":"function_call","call_id":"c1","name":"run","arguments":"{}"},
+			{"type":"function_call_output","call_id":"c1","output":"ok"}]}`), Options{Route: Route{
+			Client: protocol.ProtocolOpenAIResponses, Upstream: protocol.ProtocolOpenAIChatCompletions, Dialect: dialect,
+		}})
+		require.NoError(t, err)
+		out, err := x.UpstreamRequest()
+		require.NoError(t, err)
+		return string(out)
+	}
+	deepseek := ir.Dialect{ReasoningPlaceholder: true}
+	require.Equal(t, `[" "," "]`, gjson.Get(encode("", deepseek), `messages.#(role=="assistant")#.reasoning_content`).Raw)
+	for name, got := range map[string]string{
+		"thinking off":   encode(`,"reasoning":{"effort":"none"}`, deepseek),
+		"other upstream": encode("", ir.Dialect{}),
+	} {
+		require.Equal(t, `[""]`, gjson.Get(got, `messages.#(role=="assistant")#.reasoning_content`).Raw, name)
+	}
+}
+
+// TestAudioForMessagesUpstreamIsRejected checks that a clip Claude cannot hear
+// fails the request instead of vanishing from it.
+func TestAudioForMessagesUpstreamIsRejected(t *testing.T) {
+	x, err := NewExchange([]byte(`{"model":"m","messages":[{"role":"user","content":[
+		{"type":"text","text":"what is said here?"},
+		{"type":"input_audio","input_audio":{"data":"UklGRg==","format":"wav"}}]}]}`), Options{Route: Route{
+		Client: protocol.ProtocolOpenAIChatCompletions, Upstream: protocol.ProtocolAnthropicMessages,
+	}})
+	require.NoError(t, err)
+	_, err = x.UpstreamRequest()
+	require.ErrorContains(t, err, "input_audio is not supported by this model")
 }

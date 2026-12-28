@@ -150,6 +150,9 @@ type ResponsesOutput struct {
 	Name      string `json:"name,omitempty"`      // called client tool name
 	Arguments string `json:"arguments,omitempty"` // serialized tool argument text
 	Namespace string `json:"namespace,omitempty"` // called tool namespace identity
+	// EncryptedFunctionArgs names the sealed arguments of a function call. An
+	// explicit null or empty list is kept, because a missing field also has a meaning.
+	EncryptedFunctionArgs json.RawMessage `json:"encrypted_function_args,omitempty"`
 
 	Input string `json:"input,omitempty"` // freeform custom tool input
 

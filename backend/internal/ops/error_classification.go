@@ -413,8 +413,7 @@ func isOpsLocalBusinessLimitError(code string, msg string) bool {
 		strings.Contains(msg, "this provider only allows clients matched by the configured tls router") ||
 		strings.Contains(msg, "this provider only allows configured openai oauth clients") ||
 		strings.Contains(msg, "this session already belongs to another group and cannot switch to the current session-isolated group") ||
-		strings.Contains(msg, "openai wsv1 is temporarily unsupported") ||
-		strings.Contains(msg, "openai codex passthrough requires a non-empty instructions field")
+		strings.Contains(msg, "openai wsv1 is temporarily unsupported")
 }
 
 // IsNoAvailableProviderMessage reports whether case-insensitive text contains a

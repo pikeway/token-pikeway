@@ -572,16 +572,19 @@ func buildOpenAIWSHTTPBridgeFailedEvent(responseID, model string, source []byte,
 	}
 	response := map[string]any{
 		"id": responseID, "object": "response", "status": "failed",
-		"output": []any{}, "error": errorBody,
+		"created_at": upstreamopenai.FailedResponseCreatedAt(source),
+		"output":     []any{}, "error": errorBody,
 	}
 	if model = strings.TrimSpace(model); model != "" {
 		response["model"] = model
 	}
 	// A paired terminal must remain available even if encoding fails; use a
 	// fixed failed event so clients can finish the current turn's error presentation.
-	body, err := json.Marshal(map[string]any{"type": "response.failed", "response": response})
+	body, err := json.Marshal(map[string]any{
+		"type": "response.failed", "sequence_number": gjson.GetBytes(source, "sequence_number").Int(), "response": response,
+	})
 	if err != nil {
-		return []byte(`{"type":"response.failed","response":{"status":"failed","output":[],"error":{"code":"upstream_error","message":"Upstream response failed"}}}`)
+		return []byte(`{"type":"response.failed","sequence_number":0,"response":{"created_at":0,"status":"failed","output":[],"error":{"code":"upstream_error","message":"Upstream response failed"}}}`)
 	}
 	return body
 }
@@ -899,7 +902,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 		if resp.StatusCode == http.StatusBadRequest &&
 			upstream.ExtractErrorCode(respBody) == gatewayexchange.OpenAIInvalidEncryptedContentReason {
 			s.Lineage.MarkPayload(
-				c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn,
+				c, body, upstream.ExtractErrorMessage(respBody), "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn,
 			)
 		}
 		retryBody, retryReason, changed, retryErr := upstreamopenai.NormalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, body, respBody)
@@ -1201,7 +1204,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 			if eventType == "error" {
 				code, kind, detail := openai.ParseWSErrorEventFields(upstreamMessage)
 				if reason, _ := upstreamopenai.ClassifyWSErrorEventFromRaw(code, kind, message); reason == gatewayexchange.OpenAIInvalidEncryptedContentReason {
-					s.Lineage.MarkPayload(c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn)
+					s.Lineage.MarkPayload(c, body, detail, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn)
 				}
 				status = upstreamopenai.ClassifyStreamFailure(upstreamMessage, message).Status
 				message = detail

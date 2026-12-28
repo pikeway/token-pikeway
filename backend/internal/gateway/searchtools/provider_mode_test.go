@@ -117,16 +117,19 @@ func TestGetWebSearchEmulationMode_MissingField(t *testing.T) {
 	require.Equal(t, ModeDefault, ProviderMode(a).Mode)
 }
 
-// TestGetWebSearchEmulationMode_NonAnthropicPlatform places an enabled feature
-// on OpenAI provider metadata. Interpretation must retain default because this
-// helper applies the feature representation to the Anthropic platform only.
-func TestGetWebSearchEmulationMode_NonAnthropicPlatform(t *testing.T) {
-	a := &ProviderPolicy{
-		Platform: capability.PlatformOpenAI,
-		Type:     capability.ProviderTypeAPIKey,
-		Extra:    map[string]any{contract.FeatureKeyWebSearchEmulation: "enabled"},
+// TestGetWebSearchEmulationMode_OtherPlatforms requires the stored mode on
+// API-key platforms whose upstream may lack a web search tool. Grok searches by
+// itself, and OAuth credentials have no such setting.
+func TestGetWebSearchEmulationMode_OtherPlatforms(t *testing.T) {
+	mode := func(platform, kind, value string) string {
+		return ProviderMode(&ProviderPolicy{Platform: platform, Type: kind, Extra: map[string]any{contract.FeatureKeyWebSearchEmulation: value}}).Mode
 	}
-	require.Equal(t, ModeDefault, ProviderMode(a).Mode)
+	for _, platform := range []string{capability.PlatformOpenAI, capability.PlatformDeepseek, capability.PlatformZhipu, capability.PlatformMinimax, capability.PlatformOpenCode} {
+		require.Equal(t, ModeEnabled, mode(platform, capability.ProviderTypeAPIKey, "enabled"), platform)
+		require.Equal(t, ModeDisabled, mode(platform, capability.ProviderTypeAPIKey, "disabled"), platform)
+	}
+	require.Equal(t, ModeDefault, mode(capability.PlatformGrok, capability.ProviderTypeAPIKey, "enabled"))
+	require.Equal(t, ModeDefault, mode(capability.PlatformOpenAI, "oauth", "enabled"))
 }
 
 // TestGetWebSearchEmulationMode_NonAPIKeyType places an enabled feature on an

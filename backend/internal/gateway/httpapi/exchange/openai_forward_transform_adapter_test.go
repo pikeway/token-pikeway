@@ -74,6 +74,17 @@ func TestAliasOpenAIOAuthReservedToolNames_RewritesDeclarationsAndReferences(t *
 	require.Equal(t, openai.CodexPythonToolAlias, nestedFn["name"])
 }
 
+// TestAliasOpenAIOAuthReservedToolNamesCoversRevealedTools renames a reserved
+// name also where a tool search result declares it.
+func TestAliasOpenAIOAuthReservedToolNamesCoversRevealedTools(t *testing.T) {
+	revealed := map[string]any{"type": "function", "name": "python"}
+	body := map[string]any{"input": []any{map[string]any{"type": "tool_search_output", "tools": []any{revealed}}}}
+	_, changed, err := openai.AliasOpenAIOAuthReservedToolNames(body)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.NotEqual(t, "python", revealed["name"])
+}
+
 // TestAliasOpenAIOAuthReservedToolNames_CollisionDoesNotMutate supplies both a
 // reserved name and its target alias. It checks collision rejection, absent
 // reverse mapping and an unchanged serialized request.

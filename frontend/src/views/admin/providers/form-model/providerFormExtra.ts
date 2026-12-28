@@ -233,6 +233,31 @@ export const buildQoderCreateExtra = (
   return Object.keys(extra).length > 0 ? extra : undefined
 }
 
+// webSearchEmulationPlatforms lists platforms whose API Key providers can answer a pure
+// web search request in the gateway. Keep it equal to modePlatforms in the backend.
+const webSearchEmulationPlatforms: readonly string[] = [
+  'anthropic',
+  'openai',
+  'deepseek',
+  'kimi',
+  'zhipu',
+  'minimax',
+  'opencode',
+]
+
+// supportsWebSearchMode reports whether a provider can choose a web search emulation mode.
+export const supportsWebSearchMode = (platform: string, type: string) =>
+  type === 'apikey' && webSearchEmulationPlatforms.includes(platform)
+
+// applyWebSearchMode writes the emulation mode into extra; the default leaves no key.
+const applyWebSearchMode = (extra: Record<string, unknown>, mode: string) => {
+  if (mode === 'default') {
+    delete extra.web_search_emulation
+  } else {
+    extra.web_search_emulation = mode
+  }
+}
+
 // AnthropicCreateExtraDraft contains the API-key policy inputs consumed by buildAnthropicCreateExtra.
 export interface AnthropicCreateExtraDraft {
   platform: ProviderPlatform // selected provider platform
@@ -243,12 +268,16 @@ export interface AnthropicCreateExtraDraft {
 }
 
 // buildAnthropicCreateExtra merges request policy only for Anthropic API Key creation.
+// The web search mode also applies to the other platforms that support it.
 export const buildAnthropicCreateExtra = (
   draft: AnthropicCreateExtraDraft,
   base?: Record<string, unknown>,
 ): Record<string, unknown> | undefined => {
   if (draft.platform !== 'anthropic' || draft.providerCategory !== 'apikey') {
-    return base
+    if (!supportsWebSearchMode(draft.platform, draft.providerCategory)) return base
+    const other: Record<string, unknown> = { ...(base || {}) }
+    applyWebSearchMode(other, draft.webSearchEmulationMode)
+    return Object.keys(other).length > 0 ? other : undefined
   }
 
   const extra: Record<string, unknown> = { ...(base || {}) }
@@ -262,11 +291,7 @@ export const buildAnthropicCreateExtra = (
   } else {
     delete extra.anthropic_apikey_auth_scheme
   }
-  if (draft.webSearchEmulationMode === 'default') {
-    delete extra.web_search_emulation
-  } else {
-    extra.web_search_emulation = draft.webSearchEmulationMode
-  }
+  applyWebSearchMode(extra, draft.webSearchEmulationMode)
 
   return Object.keys(extra).length > 0 ? extra : undefined
 }
@@ -652,11 +677,6 @@ export function applyProviderExtraPatch(
     } else {
       delete newExtra.anthropic_apikey_auth_scheme
     }
-    if (webSearchEmulationMode.value === 'default') {
-      delete newExtra.web_search_emulation
-    } else {
-      newExtra.web_search_emulation = webSearchEmulationMode.value
-    }
     updatePayload.extra = newExtra
   }
 
@@ -773,6 +793,18 @@ export function applyProviderExtraPatch(
     }
 
     updatePayload.extra = newExtra
+  }
+  // The OpenAI step above starts again from the saved metadata, so this follows it.
+  if (supportsWebSearchMode(provider.platform, provider.type)) {
+    const newExtra: Record<string, unknown> = {
+      ...((updatePayload.extra as Record<string, unknown>) ||
+        (provider.extra as Record<string, unknown>) ||
+        {}),
+    }
+    if ('web_search_emulation' in newExtra || webSearchEmulationMode.value !== 'default') {
+      applyWebSearchMode(newExtra, webSearchEmulationMode.value)
+      updatePayload.extra = newExtra
+    }
   }
   if (supportsProviderQuota(provider.type)) {
     const currentExtra =

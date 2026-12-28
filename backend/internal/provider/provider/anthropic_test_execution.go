@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
@@ -95,6 +96,8 @@ func (s *AnthropicProviderTest) Execute(c *TestRun, value *providercore.Record, 
 
 	var authToken string
 	var apiURL string
+	// Relays may serve only the CLI-style request, so they keep that probe.
+	plain := false
 
 	if value.IsOAuth() {
 		apiURL = "https://api.anthropic.com/v1/messages?beta=true"
@@ -116,6 +119,7 @@ func (s *AnthropicProviderTest) Execute(c *TestRun, value *providercore.Record, 
 		if err != nil {
 			return (TestStreamOutput{}).Error(c, fmt.Sprintf("Invalid base URL: %s", err.Error()))
 		}
+		plain = officialAnthropicHost(normalizedBaseURL)
 		apiURL = strings.TrimSuffix(normalizedBaseURL, "/") + "/v1/messages?beta=true"
 	} else {
 		return (TestStreamOutput{}).Error(c, fmt.Sprintf("Unsupported provider type: %s", value.Type))
@@ -123,9 +127,12 @@ func (s *AnthropicProviderTest) Execute(c *TestRun, value *providercore.Record, 
 
 	c.Begin(true)
 
-	payload, err := claude.TestPayloadWithPrompt(testModelID, prompt)
-	if err != nil {
-		return (TestStreamOutput{}).Error(c, "Failed to create test payload")
+	payload := claude.PlainTestPayload(testModelID, prompt)
+	if !plain {
+		var err error
+		if payload, err = claude.TestPayloadWithPrompt(testModelID, prompt); err != nil {
+			return (TestStreamOutput{}).Error(c, "Failed to create test payload")
+		}
 	}
 	if err := s.applyModelAttributes(ctx, value, c.GroupID, testModelID, payload); err != nil {
 		return (TestStreamOutput{}).Error(c, err.Error())
@@ -145,15 +152,19 @@ func (s *AnthropicProviderTest) Execute(c *TestRun, value *providercore.Record, 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("anthropic-version", "2023-06-01")
 
-	for key, value := range claude.DefaultHeaders {
-		req.Header.Set(key, value)
+	if !plain {
+		for key, value := range claude.DefaultHeaders {
+			req.Header.Set(key, value)
+		}
 	}
 
 	if value.IsOAuth() {
 		req.Header.Set("anthropic-beta", claude.DefaultBetaHeader)
 		req.Header.Set("Authorization", "Bearer "+authToken)
 	} else {
-		req.Header.Set("anthropic-beta", claude.APIKeyBetaHeader)
+		if !plain {
+			req.Header.Set("anthropic-beta", claude.APIKeyBetaHeader)
+		}
 		claude.SetAPIKeyAuthHeader(req.Header, value.GetAnthropicAPIKeyAuthScheme() == providercore.AnthropicAPIKeyAuthSchemeAuthorizationBearer, authToken)
 	}
 	s.applyUserAgent(req)
@@ -189,6 +200,12 @@ func (s *AnthropicProviderTest) Execute(c *TestRun, value *providercore.Record, 
 	}
 
 	return (TestStreamOutput{}).Preview(c, resp.Body, protocol.ProtocolAnthropicMessages)
+}
+
+// officialAnthropicHost reports whether baseURL names Anthropic's own API.
+func officialAnthropicHost(baseURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	return err == nil && strings.EqualFold(strings.TrimSuffix(parsed.Hostname(), "."), "api.anthropic.com")
 }
 
 // executeVertex sends a streaming Anthropic probe through Vertex using

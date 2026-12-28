@@ -35,6 +35,23 @@ type StickyCache interface {
 	DeleteSessionProviderID(context.Context, int64, string) error
 }
 
+// StickyReplacement describes a late change of a session binding. Between
+// selection and completion another request of the session may have bound it
+// again, so only the values named here are touched.
+type StickyReplacement struct {
+	From   []int64 // bindings that may be replaced
+	To     int64   // new binding; zero deletes it
+	Absent bool    // a missing binding is written too
+}
+
+// StickyReplaceCache is an optional ability of a StickyCache: it compares and
+// writes a binding in one step.
+type StickyReplaceCache interface {
+	// ReplaceSessionProviderID applies change and leaves any other binding alone.
+	// A binding that already equals To only gets the new lifetime.
+	ReplaceSessionProviderID(ctx context.Context, groupID int64, sessionHash string, change StickyReplacement, ttl time.Duration) error
+}
+
 // DeriveSessionHash hashes a normalized scheduling identity.
 func DeriveSessionHash(seed string) string {
 	seed = strings.TrimSpace(seed)

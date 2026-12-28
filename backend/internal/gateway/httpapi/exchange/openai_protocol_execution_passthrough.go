@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
@@ -19,18 +18,17 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/health"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	gatewayresponses "github.com/TokenFlux/TokenRouter/internal/gateway/provider/responses"
-	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // openai_protocol_execution_passthrough.go dispatches passthrough execution
-// and records instruction and timeout-header diagnostics.
+// and records timeout-header diagnostics.
 // Passthrough execution retains request bytes for the selected provider while
 // the shared runner applies required compatibility and model policies. Its
 // HTTP adapter captures returned model observations, and local diagnostics
-// identify rejected instructions and timeout headers without choosing the
+// identify timeout headers without choosing the
 // outer provider-retry loop.
 
 // passthroughWithPreludeState runs one passthrough attempt while forwarding
@@ -58,41 +56,6 @@ func (s *OpenAITextExecutor) passthroughWithPreludeState(ctx context.Context, c 
 	out := result.DetachUsage()
 	gatewayhttp.CaptureResponseModel(c, out)
 	return out, err
-}
-
-// logOpenAIPassthroughInstructionsRejected logs an instruction rejection with
-// provider and request diagnostics. A nil context selects background logging,
-// and a missing provider supplies zero or empty identity fields; the appended
-// request fields follow their own capture rules.
-func logOpenAIPassthroughInstructionsRejected(
-	ctx context.Context,
-	c *gin.Context,
-	provider *gatewayprovider.ExecutionProvider,
-	reqModel string,
-	rejectReason string,
-	body []byte,
-) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	providerID := int64(0)
-	providerName := ""
-	providerType := ""
-	if provider != nil {
-		providerID = provider.Record.ID
-		providerName = strings.TrimSpace(provider.Record.Name)
-		providerType = strings.TrimSpace(provider.Record.Type)
-	}
-	fields := []zap.Field{
-		zap.String("component", "service.openai_gateway"),
-		zap.Int64("provider_id", providerID),
-		zap.String("provider_name", providerName),
-		zap.String("provider_type", providerType),
-		zap.String("request_model", strings.TrimSpace(reqModel)),
-		zap.String("reject_reason", strings.TrimSpace(rejectReason)),
-	}
-	fields = AppendCodexRejectedRequestFields(fields, c, body)
-	logging.FromContext(ctx).With(fields...).Warn("OpenAI passthrough rejected Codex request locally: valid instructions are missing")
 }
 
 // shouldFailoverOpenAIPassthroughResponse delegates classification using the

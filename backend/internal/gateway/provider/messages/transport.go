@@ -82,7 +82,9 @@ func (r *Runtime) transportError(ctx context.Context, output HTTPBoundary, targe
 	notice.Message = safe
 	output.Observe(notice)
 	r.scheduleActivity(target)
-	if failure := httpclient.ClassifyTransportFailure(err); failure.Persistent {
+	// An unreachable pool, such as a cluster that restarts, comes back on its own:
+	// switch for this request only. Rejected proxy credentials still pause it.
+	if failure := httpclient.ClassifyTransportFailure(err); failure.Persistent && (failure.ProxyAuth || target == nil || !target.View().IsPoolMode()) {
 		r.tempUnscheduleTransport(ctx, target, safe, failure.Cooldown)
 	}
 	return &failover.UpstreamFailoverError{

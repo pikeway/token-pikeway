@@ -57,6 +57,9 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 		return failover.Selection{}, scheduler.ErrNoAvailableProviders
 	}
 	b.selection = selectionResult
+	if id := selectionResult.Provider.Record.ID; id != b.stickyProviderID && !selectionResult.PreserveStickyBinding && !b.isCountTokens() {
+		b.tentativeProviderIDs = append(b.tentativeProviderIDs, id)
+	}
 	if b.sessionAttempts != nil && b.bindings.Sessions.Track != nil {
 		b.bindings.Sessions.Track(b.sessionAttempts, b.selection.Provider, b.sessionHash)
 	}

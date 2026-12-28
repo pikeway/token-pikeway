@@ -328,6 +328,15 @@ func (e Extra) IsZero() bool {
 	return len(e.Members) == 0
 }
 
+// Take removes the member called name and returns it. It is for a conversion that
+// gives one known client extension a meaning in another protocol; codecs keep
+// returning unknown members unread.
+func (e *Extra) Take(name string) (jsontext.Value, bool) {
+	raw, ok := e.Members[name]
+	delete(e.Members, name)
+	return raw, ok
+}
+
 // Clone returns an independent copy of e with cloned raw JSON member buffers.
 // Empty Members maps normalize to nil so omitzero continues omitting zero Extra
 // values even when Origin was populated during decoding.

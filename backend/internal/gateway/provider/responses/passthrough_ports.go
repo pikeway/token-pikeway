@@ -21,7 +21,6 @@ import (
 // PassthroughPorts binds stateful provider policy, request preparation, recovery, and output for one attempt.
 type PassthroughPorts interface {
 	ResponsesExchange
-	RejectInstructions(ctx context.Context, model, reason string, body []byte)
 	RejectImages()
 	ApplyCodexIdentity(body []byte, compact bool) ([]byte, error)
 	ImageBilling(body []byte) (gatewayimage.OpenAIResponsesImageBillingConfig, error)

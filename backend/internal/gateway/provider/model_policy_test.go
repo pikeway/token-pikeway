@@ -213,6 +213,9 @@ func TestResolveBedrockModelRoute_RegionMatrix(t *testing.T) {
 		{name: "GovCloud 不支持全局", model: "claude-sonnet-4-5", region: "us-gov-east-1", global: true, failure: bedrock.BedrockRoutingUnsupportedRegion},
 		{name: "GovCloud 精确 ID 未核实", model: "claude-opus-5", region: "us-gov-west-1", failure: bedrock.BedrockRoutingUnverifiedRegion},
 		{name: "旧模型详情缺失", model: "claude-opus-4-20250514", region: "us-east-1", failure: bedrock.BedrockRoutingUnverifiedRegion},
+		{name: "只有全局 ID 的型号不需要全局开关", model: "claude-sonnet-5-6", region: "ap-northeast-1", want: "global.anthropic.claude-sonnet-5-6"},
+		{name: "Sonnet 5.5 只有全局 ID", model: "anthropic.claude-sonnet-5-5", region: "us-east-1", want: "global.anthropic.claude-sonnet-5-5"},
+		{name: "显式地域 ID 保持原样", model: "us.anthropic.claude-opus-5-6", region: "us-east-1", want: "us.anthropic.claude-opus-5-6"},
 		{name: "未知短模型名", model: "claude-future", region: "us-east-1", failure: bedrock.BedrockRoutingInvalidModel},
 	}
 	for _, tc := range cases {

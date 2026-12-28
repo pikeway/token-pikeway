@@ -102,8 +102,10 @@ func (p *OpenAIResponseOutput) NonStreamOptions(ctx context.Context, c *gin.Cont
 		RestoreClientTools: func(body []byte) ([]byte, error) { return gatewayhttp.RestoreGrokResponsesClientToolPayload(c, body) },
 		RestoreOpenAITools: func(body []byte) ([]byte, error) { return gatewayhttp.RestoreOpenAIResponsesClientToolPayload(c, body) },
 		RestoreNamespace:   func(body []byte) ([]byte, error) { return gatewayhttp.RestoreOpenAIResponsesNamespacePayload(c, body) },
-		RestoreToolNames:   func(body []byte) []byte { return gatewayhttp.RestoreCodexToolNamesFromContext(c, body) },
-		CorrectToolCalls:   p.Corrector.CorrectResponseBody,
+		RestoreToolNames: func(body []byte) []byte {
+			return gatewayhttp.RestoreClientInstructions(c, gatewayhttp.RestoreCodexToolNamesFromContext(c, body))
+		},
+		CorrectToolCalls: p.Corrector.CorrectResponseBody,
 		ResponseHeaders: func(output, input http.Header) {
 			egressadapter.WriteFilteredHeaders(output, input, p.Headers)
 			p.Turns.Relay(c, provider, input)

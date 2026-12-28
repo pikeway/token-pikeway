@@ -660,13 +660,14 @@ func (t *openAIWSEntryTarget) Warning(_ context.Context, model string, status in
 // newly recorded or updated Gin keys are copied back onto the connection context.
 func (t *openAIWSEntryTarget) RecordMarked(ctx context.Context, model string, failed bool, body []byte, mapping routing.PricingUsageFields, hash string) bool {
 	p := t.root
+	compaction := openaiwire.HasCompactionTriggerInInput(body)
 	if ctx == nil || p.c == nil || p.c.Request == nil {
-		return p.bindings.Resources.RecordCyberPolicyIfMarked(p.c, p.key, t.provider, p.subscription, model, failed, body, mapping, hash)
+		return p.bindings.Resources.RecordCyberPolicyIfMarked(p.c, p.key, t.provider, p.subscription, model, failed, body, mapping, hash, compaction)
 	}
 	turnGin := p.c.Copy()
 	turnGin.Request = turnGin.Request.WithContext(ctx)
 	prior := maps.Clone(turnGin.Keys)
-	handled := p.bindings.Resources.RecordCyberPolicyIfMarked(turnGin, p.key, t.provider, p.subscription, model, failed, body, mapping, hash)
+	handled := p.bindings.Resources.RecordCyberPolicyIfMarked(turnGin, p.key, t.provider, p.subscription, model, failed, body, mapping, hash, compaction)
 	for k, v := range turnGin.Keys {
 		if prev, existed := prior[k]; !existed || !reflect.DeepEqual(prev, v) {
 			p.c.Set(k, v)
@@ -707,6 +708,8 @@ func (t *openAIWSEntryTarget) PrepareCompletion(ctx context.Context, result *gat
 		InboundEndpoint: gatewayhttp.GetInboundEndpoint(p.c), UpstreamEndpoint: gatewayhttp.ResolveOpenAIUpstreamEndpoint(p.c, t.provider, result), UserAgent: p.userAgent, IPAddress: p.clientIP,
 		RequestPayloadHash: billing.HashUsageRequestPayload(body), RequestBody: append([]byte(nil), body...), PricingAt: capture.StartedAt, APIKeyService: p.bindings.Resources.Quota,
 		ClientSessionID: gatewayhttp.ExtractClientSessionID(p.c), PricingUsageFields: mapping.ToUsageFields(model, result.UpstreamModel), CyberBlocked: cyber,
+		// Turns of one connection differ, so the turn's own body decides.
+		NativeCompactionV2: openaiwire.HasCompactionTriggerInInput(capture.RequestBody),
 	})
 }
 

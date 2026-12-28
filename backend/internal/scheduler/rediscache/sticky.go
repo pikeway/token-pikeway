@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
 // sticky.go stores provider bindings and session owner groups under separate
@@ -72,6 +74,38 @@ func (c *StickyCache) RefreshSessionTTL(ctx context.Context, groupID int64, sess
 func (c *StickyCache) DeleteSessionProviderID(ctx context.Context, groupID int64, sessionHash string) error {
 	key := buildSessionKey(groupID, sessionHash)
 	return c.rdb.Del(ctx, key).Err()
+}
+
+// replaceSessionProviderScript changes a binding only when it still holds a
+// value of the caller. ARGV: new provider (0 deletes), TTL in milliseconds,
+// 1 when a missing key is written, then the values that may be replaced.
+var replaceSessionProviderScript = redis.NewScript(`
+local current = redis.call('GET', KEYS[1])
+local match = current == false and ARGV[3] == '1' or current == ARGV[1]
+for i = 4, #ARGV do
+  if current == ARGV[i] then match = true end
+end
+if not match then return 0 end
+if ARGV[1] == '0' then
+  redis.call('DEL', KEYS[1])
+else
+  redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+end
+return 1
+`)
+
+// ReplaceSessionProviderID changes this group's session binding unless another
+// request has bound the session to a different provider in the meantime.
+func (c *StickyCache) ReplaceSessionProviderID(ctx context.Context, groupID int64, sessionHash string, change scheduler.StickyReplacement, ttl time.Duration) error {
+	absent := 0
+	if change.Absent {
+		absent = 1
+	}
+	args := []any{change.To, max(ttl.Milliseconds(), 1), absent}
+	for _, id := range change.From {
+		args = append(args, id)
+	}
+	return replaceSessionProviderScript.Run(ctx, c.rdb, []string{buildSessionKey(groupID, sessionHash)}, args...).Err()
 }
 
 // SetSessionOwnerGroupID claims this user/source/session key for groupID

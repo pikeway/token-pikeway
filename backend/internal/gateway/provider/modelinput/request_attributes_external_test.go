@@ -2579,3 +2579,27 @@ func TestKimiK31DropsNoneEffort(t *testing.T) {
 		require.Equal(t, kept, gjson.GetBytes(body, "reasoning.effort").Exists())
 	}
 }
+
+// TestConversionDialectChatUpstreamRules checks which Chat upstreams get one
+// leading system message and the DeepSeek reasoning placeholder.
+func TestConversionDialectChatUpstreamRules(t *testing.T) {
+	for _, tc := range []struct {
+		name, platform, baseURL, model string
+		leading, placeholder           bool
+	}{
+		{"openai", "openai", "https://api.openai.com/v1", "gpt-5", false, false},
+		{"relay", "openai", "https://relay.example.com/v1", "deepseek-chat", true, false},
+		{"deepseek", "deepseek", "", "deepseek-chat", true, true},
+		{"deepseek address", "openai", "https://api.deepseek.com/v1", "deepseek-chat", true, true},
+		{"opencode deepseek", "opencode", "", "deepseek-v4-flash", true, true},
+		{"opencode address", "openai", "https://opencode.ai/zen/v1", "opencode/deepseek-v4-flash", true, true},
+		{"opencode other model", "opencode", "", "minimax-m3", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := modelrules.Target{Platform: tc.platform, ProviderType: "apikey", BaseURL: tc.baseURL, Model: tc.model}
+			dialect := modelinput.ConversionDialect(t.Context(), nil, testkit.OfflineView().Resolve(target, modelcatalog.Attributes{}), protocol.ProtocolOpenAIChatCompletions)
+			require.Equal(t, tc.leading, dialect.LeadingSystemOnly)
+			require.Equal(t, tc.placeholder, dialect.ReasoningPlaceholder)
+		})
+	}
+}

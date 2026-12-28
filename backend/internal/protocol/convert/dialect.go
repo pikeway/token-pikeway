@@ -1,6 +1,7 @@
 package convert
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,6 +51,7 @@ func resolveEffectiveDialect(route Route) ir.Dialect {
 		if out.ReasoningHistory == "" && route.Client != route.Upstream {
 			out.ReasoningHistory = ir.HistoryToolTurns
 		}
+		out.LeadingSystemOnly = out.LeadingSystemOnly && route.Client == protocol.ProtocolOpenAIResponses
 
 	case protocol.ProtocolAnthropicMessages:
 		if out.Tools == 0 {
@@ -166,6 +168,11 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 		return losses, nil
 	}
 
+	if route.Client == protocol.ProtocolOpenAIChatCompletions && route.Upstream == protocol.ProtocolAnthropicMessages && slices.ContainsFunc(req.Messages, hasAudio) {
+		// Without this error the model would answer as if no audio had been sent.
+		// Responses histories may hold old clips, so there the loss is only recorded.
+		return nil, errors.New("input_audio is not supported by this model")
+	}
 	losses = append(losses, normalizeCrossProtocolToolStrict(req, coords, route)...)
 	if route.Client == protocol.ProtocolAnthropicMessages &&
 		(route.Upstream == protocol.ProtocolOpenAIResponses || route.Upstream == protocol.ProtocolOpenAIChatCompletions) {
@@ -256,6 +263,13 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 		}
 	}
 	return losses, nil
+}
+
+// hasAudio reports whether msg carries an audio clip.
+func hasAudio(msg ir.Message) bool {
+	return slices.ContainsFunc(msg.Parts, func(p ir.Part) bool {
+		return p.Kind == ir.PartMedia && p.Media != nil && p.Media.Type == ir.MediaAudio
+	})
 }
 
 // normalizeCrossProtocolToolStrict aligns non-strict function tool defaults

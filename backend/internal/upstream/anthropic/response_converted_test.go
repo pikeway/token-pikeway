@@ -479,8 +479,9 @@ func TestReadConvertedStreaming_ClientDisconnectThenUpstreamReadErrorPreservesRe
 				Client:   protocol.ProtocolOpenAIChatCompletions,
 				Upstream: protocol.ProtocolAnthropicMessages,
 				Dialect: ir.Dialect{
-					Name:         "anthropic",
-					ReplayScheme: ir.SchemeAnthropic,
+					// Chat clients cannot carry this issuer's signatures, so one loss is due.
+					Name:         "antigravity",
+					ReplayScheme: ir.SchemeAntigravityClaude,
 				},
 			},
 			ClientModel: "gpt-5",

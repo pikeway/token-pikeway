@@ -450,6 +450,21 @@ func TestOpenAIBuildUpstreamRequestOpenAIPassthroughPreservesExplicitAPIKeyBetaH
 	require.Equal(t, "api-key-specific-beta", req.Header.Get("OpenAI-Beta"), "OAuth-only backport must not alter API-key passthrough headers")
 }
 
+// TestOpenAIBuildUpstreamRequestKeepsAPIKeyBetaHeader forwards the beta chosen
+// by an API client, while the Codex identity keeps its own header set.
+func TestOpenAIBuildUpstreamRequestKeepsAPIKeyBetaHeader(t *testing.T) {
+	for kind, want := range map[string]string{capability.ProviderTypeAPIKey: "responses_multi_agent=v1", capability.ProviderTypeOAuth: ""} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(`{"model":"gpt-5"}`)))
+		c.Request.Header.Set("OpenAI-Beta", "responses_multi_agent=v1")
+		svc := newResponsesFixture(responsesFixtureInputs{options: &responsesFixtureOptions{Request: OpenAIRequestOptions{URLPolicy: egress.OperatorURLPolicy{Enabled: false}}}})
+		provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, Platform: capability.PlatformOpenAI, Type: kind}}
+		req, err := svc.Requests.Build(c.Request.Context(), c, provider, []byte(`{"model":"gpt-5"}`), "token", true, "", false)
+		require.NoError(t, err)
+		require.Equal(t, want, req.Header.Get("OpenAI-Beta"), kind)
+	}
+}
+
 // TestOpenAIBuildUpstreamRequestOpenAIPassthroughDoesNotPropagateInternalRequestID
 // supplies TokenRouter's internal correlation header on inbound OAuth input. It
 // checks that header is absent from the constructed upstream passthrough
@@ -926,5 +941,28 @@ func TestResponsesZstdRouteScope(t *testing.T) {
 		decoded, _, err := httpx.ReadRequestBodyWithMaxPrealloc(req, 8192)
 		require.NoError(t, err)
 		require.Equal(t, body, decoded)
+	}
+}
+
+// TestDeepSeekHistoryRulesApplyOnlyToItsOwnAPI sends the same history to
+// DeepSeek and to a relay. Only DeepSeek's own API gets the adjusted body.
+func TestDeepSeekHistoryRulesApplyOnlyToItsOwnAPI(t *testing.T) {
+	svc := newResponsesFixture(responsesFixtureInputs{options: protocolHTTPOptions()})
+	c := adaptiveProtocolTestContext("/v1/responses", nil)
+	for _, official := range []bool{true, false} {
+		host := "https://relay.example.com"
+		if official {
+			host = "https://api.deepseek.com"
+		}
+		provider := adaptiveProtocolTestProvider(capability.PlatformDeepseek, map[string]any{"responses": host + "/v1"})
+		req, err := svc.Requests.BuildPassthrough(c.Request.Context(), c, provider, []byte(`{"model":"deepseek-flash","input":[{"type":"function_call_output","call_id":"a","output":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}]}`), "token")
+		require.NoError(t, err)
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		require.Equal(t, official, gjson.GetBytes(body, "input.1.content.1.image_url").Exists(), string(body))
+
+		_, body, err = svc.Requests.BuildAnthropic(c.Request.Context(), c, provider, []byte(`{"model":"deepseek-flash","max_tokens":8,"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"run","input":{}}]}]}`), "token", host+"/anthropic/v1/messages")
+		require.NoError(t, err)
+		require.Equal(t, official, gjson.GetBytes(body, "messages.0.content.0.type").String() == "thinking", string(body))
 	}
 }

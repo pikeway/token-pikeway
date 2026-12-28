@@ -428,7 +428,7 @@ func (slot *seqSlot) mergeLateDelta(d Delta) {
 			}
 		}
 		_, _ = slot.textBuf.WriteString(d.Text)
-		slot.deltas = append(slot.deltas, Delta{Text: d.Text})
+		slot.deltas = append(slot.deltas, Delta{Text: d.Text, Segment: d.Segment})
 
 	case PartToolCall:
 		if d.Arguments == "" {

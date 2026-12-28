@@ -746,7 +746,7 @@ func TestUnauthorizedRuleWithModelScope(t *testing.T) {
 
 // TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause observes a
 // model-not-found response from a pool record. The bypass decision must leave
-// provider and model cooldown captures empty.
+// provider and model cooldown captures empty and still switch provider.
 func TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause(t *testing.T) {
 	repo := &modelNotFoundProviderRepoStub{}
 	svc := newModelHealthObserver(repo)
@@ -765,6 +765,10 @@ func TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause(t *testing
 	require.False(t, decision.StopScheduling)
 	require.Zero(t, repo.tempCalls)
 	require.Empty(t, repo.modelRateLimitCalls)
+	require.True(t, decision.ShouldFailover(provider, http.StatusNotFound, false))
+	require.True(t, decision.ShouldFailoverWithDefaults(provider, http.StatusNotFound, false, false))
+	unknownRoute := svc.ApplyUpstreamError(context.Background(), provider, healthTestObservation(context.Background(), http.StatusNotFound, http.Header{}, []byte(`{"error":{"message":"no such route"}}`), "gpt-5.4"))
+	require.False(t, unknownRoute.ShouldFailover(provider, http.StatusNotFound, false))
 }
 
 // TestRateLimitService_HandleUpstreamError_ModelNotFoundWriteFailureDoesNotTempUnschedule

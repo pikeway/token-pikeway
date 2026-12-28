@@ -13,6 +13,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/compact"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // compact_stream_bridge.go writes legacy Compact JSON results as Responses SSE
@@ -38,8 +39,9 @@ type CompactStreamErrorObserver func(*gin.Context, string, string, int)
 
 // compactFailedEvent wraps the failed response in its named Responses stream event.
 type compactFailedEvent struct {
-	Response compactFailedResponse `json:"response"` // terminal response object
-	Type     string                `json:"type"`     // response.failed event type
+	Response       compactFailedResponse `json:"response"`        // terminal response object
+	SequenceNumber int64                 `json:"sequence_number"` // always zero, this is the only event
+	Type           string                `json:"type"`            // response.failed event type
 }
 
 // compactFailedResponse is the Responses terminal object emitted after Compact stream failure.
@@ -173,7 +175,7 @@ func WriteOpenAICompactSSEFailureMessage(c *gin.Context, statusCode int, errType
 	payload, err := json.Marshal(compactFailedEvent{
 		Response: compactFailedResponse{
 			CreatedAt: time.Now().Unix(),
-			Error:     compactFailedError{Code: errType, Message: message},
+			Error:     compactFailedError{Code: openai.ClientFailureCode(errType), Message: message},
 			ID:        responseID,
 			Object:    "response",
 			Output:    []json.RawMessage{},

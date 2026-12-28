@@ -162,6 +162,9 @@ func (e *UnifiedTextExecutor) Exchange(ctx context.Context, c *gin.Context, targ
 	} else {
 		switch in.Source {
 		case protocol.ProtocolAnthropicMessages:
+			if searched, ok, err := e.Anthropic.EmulateSearch(ctx, c, target, in.Body); ok {
+				return NativeTextResult(searched, gatewayhttp.GetUpstreamEndpoint(c, target.Record.Platform)), err
+			}
 			result, failure = e.OpenAI.Text.Messages(ctx, c, target, in.Body, in.CacheKey, in.MappedModel, in.TLS...)
 		case protocol.ProtocolOpenAIChatCompletions:
 			result, failure = e.OpenAI.Text.Chat(ctx, c, target, in.Body, in.CacheKey, in.MappedModel, in.TLS...)

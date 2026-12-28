@@ -65,6 +65,7 @@ func mergeEventUsage(parsed, usageNode gjson.Result, kind string, usage *protoco
 				usage.Speed = speed
 			}
 			usage.InputTokens = int(msgUsage.Get("input_tokens").Int())
+			usage.PromptTotalTokens = 0
 			// Keep the output already reported, so a stream that ends before its
 			// message_delta is not billed as empty. Later deltas are cumulative.
 			if v := msgUsage.Get("output_tokens").Int(); v > 0 {
@@ -142,6 +143,12 @@ func mergeEventUsage(parsed, usageNode gjson.Result, kind string, usage *protoco
 	// Kimi's initial input_tokens can include cached work, unlike its later
 	// uncached count. Normalize the stable prompt total after cache aliases are resolved.
 	NormalizeAnthropicCompatiblePromptUsage(usageNode, usage)
+	hasCache := false
+	for _, path := range []string{"cache_read_input_tokens", "cached_tokens", "cache_creation_input_tokens", "cache_creation.ephemeral_5m_input_tokens", "cache_creation.ephemeral_1h_input_tokens"} {
+		hasCache = hasCache || usageNode.Get(path).Int() > 0
+	}
+	settlePromptTotal(usage, int(usageNode.Get("prompt_tokens").Int()), int(usageNode.Get("input_tokens").Int()),
+		usageNode.Get("prompt_cache_miss_tokens").Exists(), hasCache)
 	ApplyAnthropicServerToolUse(usageNode, usage)
 }
 

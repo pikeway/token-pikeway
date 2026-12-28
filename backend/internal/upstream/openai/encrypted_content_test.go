@@ -185,7 +185,7 @@ func TestStripOpenAIInvalidEncryptedContentMatchesAcrossCarrierAndBareStates(t *
 	})
 	require.NoError(t, err)
 
-	collected := CollectOpenAIEncryptedContentDigestsRaw(clientPayload)
+	collected, _ := RejectedEncryptedDigests(clientPayload, "")
 	require.Equal(t, []string{
 		OpenAIEncryptedContentDigest(staleBare),
 		OpenAIEncryptedContentDigest(freshBare),
@@ -227,27 +227,28 @@ func TestStripOpenAIInvalidEncryptedContentMatchesAcrossCarrierAndBareStates(t *
 	require.Contains(t, string(nextReplay[1]), freshBare)
 }
 
-// TestCollectOpenAIEncryptedContentDigestsRaw mixes supported encrypted items,
+// TestRejectedEncryptedDigestsCollectsSupportedItems mixes supported encrypted items,
 // plaintext input, missing ciphertext, and an unsupported message type. It
 // checks digest order and that unsupported or absent input contributes no
 // tracked ciphertext.
-func TestCollectOpenAIEncryptedContentDigestsRaw(t *testing.T) {
+func TestRejectedEncryptedDigestsCollectsSupportedItems(t *testing.T) {
 	t.Parallel()
 
-	digests := CollectOpenAIEncryptedContentDigestsRaw([]byte(`{"input":[
+	digests, _ := RejectedEncryptedDigests([]byte(`{"input":[
 		{"type":"reasoning","encrypted_content":"cipher-a"},
 		{"type":"compaction","encrypted_content":"cipher-b"},
 		{"type":"input_text","text":"hello"},
 		{"type":"reasoning"},
 		{"type":"message","encrypted_content":"cipher-alien"}
-	]}`))
+	]}`), "")
 	// Unsupported message items must not contribute digests that the sanitizer cannot remove.
 	require.Equal(t, []string{
 		OpenAIEncryptedContentDigest("cipher-a"),
 		OpenAIEncryptedContentDigest("cipher-b"),
 	}, digests)
 
-	require.Nil(t, CollectOpenAIEncryptedContentDigestsRaw([]byte(`{"model":"gpt-5"}`)))
+	none, _ := RejectedEncryptedDigests([]byte(`{"model":"gpt-5"}`), "")
+	require.Nil(t, none)
 }
 
 // TestStripOpenAIInvalidEncryptedContentItems supplies stale and fresh
@@ -394,4 +395,28 @@ func TestStripOpenAIInvalidEncryptedContentRaw(t *testing.T) {
 		require.Zero(t, count)
 		require.Same(t, &cleanPayload[0], &unchanged[0], "未命中时应原样返回，不重编码")
 	})
+}
+
+// TestRejectedEncryptedDigestsFollowErrorMessage limits the rejection to the
+// item an error names and says when the choice is a guess.
+func TestRejectedEncryptedDigestsFollowErrorMessage(t *testing.T) {
+	const two = `{"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"a"},{"type":"compaction","id":"cmp_2","encrypted_content":"b"}]}`
+	const one = `"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"a"}]}`
+	a, b := OpenAIEncryptedContentDigest("a"), OpenAIEncryptedContentDigest("b")
+	for _, tc := range []struct {
+		payload, message string
+		want             []string
+		identified       bool
+	}{
+		{two, "The encrypted content for item cmp_2 could not be verified.", []string{b}, true},
+		{two, "The encrypted content for item 'rs_1' could not be verified.", []string{a}, true},
+		{two, "The encrypted content could not be verified.", []string{a, b}, false},
+		{two, "The encrypted content for item rs_9 could not be verified.", []string{a, b}, false},
+		{"{" + one, "The encrypted content could not be verified.", []string{a}, true},
+		{`{"previous_response_id":"r",` + one, "The encrypted content could not be verified.", []string{a}, false},
+	} {
+		digests, identified := RejectedEncryptedDigests([]byte(tc.payload), tc.message)
+		require.Equal(t, tc.want, digests, tc.message)
+		require.Equal(t, tc.identified, identified, tc.message)
+	}
 }

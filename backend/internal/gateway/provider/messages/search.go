@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/tidwall/gjson"
+
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayadapter "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
@@ -29,6 +31,28 @@ func (r *Runtime) shouldEmulate(ctx context.Context, target *gatewayadapter.Exec
 		Platform: target.Record.Platform,
 		GroupID:  group,
 	})
+}
+
+// EmulateSearch answers a Messages request that only asks for web search when
+// the provider's upstream speaks another protocol and has no such tool. The
+// bool reports whether the request was taken; otherwise nothing was written.
+func (r *Runtime) EmulateSearch(ctx context.Context, output HTTPBoundary, target *gatewayadapter.ExecutionProvider, group *int64, body []byte) (*gatewayexecution.NativeResult, bool, error) {
+	if r == nil || r.dependencies.Search == nil {
+		return nil, false, nil
+	}
+	searcher, ok := r.shouldEmulate(ctx, target, group, body)
+	if !ok {
+		return nil, false, nil
+	}
+	parsed := &requeststate.ParsedRequest{
+		Body:  requeststate.NewRequestBodyRef(body),
+		Model: gjson.GetBytes(body, "model").String(), Stream: gjson.GetBytes(body, "stream").Bool(),
+	}
+	result, err := r.emulate(ctx, output, target, parsed, searcher)
+	if result != nil {
+		result.Stream = parsed.Stream
+	}
+	return result, true, err
 }
 
 // emulate executes search using the parsed request, snapshotted searcher, and

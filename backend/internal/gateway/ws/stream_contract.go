@@ -191,12 +191,12 @@ type StreamPort interface {
 	// ClassifyError selects a recovery reason from upstream code, type, and
 	// message strings.
 	ClassifyError(string, string, string) (string, bool)
-	// EncryptedDigests identifies ciphertext lineage present in the current
-	// request payload.
-	EncryptedDigests([]byte) []string
-	// MarkEncrypted retains rejected ciphertext digests for the scoped session
-	// before later-turn normalization.
-	MarkEncrypted([]string)
+	// EncryptedDigests returns the ciphertext of the payload that the error
+	// message rejects, and whether the message identifies it exactly.
+	EncryptedDigests([]byte, string) ([]string, bool)
+	// MarkEncrypted retains rejected ciphertext digests before later-turn
+	// normalization, for all sessions of the API key when they were identified.
+	MarkEncrypted([]string, bool)
 	// SummarizeError normalizes error fields for bounded ingress diagnostic
 	// labels.
 	SummarizeError(string, string, string) (string, string, string)

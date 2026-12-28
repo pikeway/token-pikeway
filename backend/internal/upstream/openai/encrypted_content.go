@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -64,25 +66,50 @@ func OpenAIEncryptedLineageItemType(itemType string) bool {
 	}
 }
 
-// CollectOpenAIEncryptedContentDigestsRaw collects nonempty string ciphertext
-// digests from supported input items. Arrays and a single object are accepted;
-// callers keep payload immutable while its zero-copy string view is parsed.
-func CollectOpenAIEncryptedContentDigestsRaw(payload []byte) []string {
+// rejectedItemID finds the item an invalid_encrypted_content error names, as in
+// "The encrypted content for item rs_123 could not be verified."
+var rejectedItemID = regexp.MustCompile(`(?i)\bfor\s+item(?:(?:_id|\s+id)\b)?(?:\s*[:=]\s*|\s+)["']?([a-z0-9][a-z0-9_-]*)`)
+
+// RejectedEncryptedDigests returns the digests of the ciphertext that an
+// invalid_encrypted_content error rejected. It reports true when the error
+// identifies them: it names their item, or the request has one ciphertext and no
+// stored history. Otherwise any ciphertext of the payload may be meant.
+func RejectedEncryptedDigests(payload []byte, message string) ([]string, bool) {
 	if len(payload) == 0 {
-		return nil
+		return nil, false
 	}
-	input := gjson.Get(OpenAIWSPayloadStringView(payload), "input")
+	root := gjson.Parse(OpenAIWSPayloadStringView(payload))
+	names := rejectedItemID.FindAllStringSubmatch(message, -1)
+	if len(names) > 0 {
+		digests := encryptedDigests(root.Get("input"), func(item gjson.Result) bool {
+			id := item.Get("id").String()
+			return slices.ContainsFunc(names, func(name []string) bool { return name[1] == id })
+		})
+		if len(digests) > 0 {
+			return digests, true
+		}
+	}
+	digests := encryptedDigests(root.Get("input"), func(gjson.Result) bool { return true })
+	return digests, len(digests) == 1 && len(names) == 0 && strings.TrimSpace(root.Get("previous_response_id").String()) == ""
+}
+
+// encryptedDigests collects nonempty string ciphertext digests from the
+// supported items of input that want accepts. Arrays and a single object are
+// accepted.
+func encryptedDigests(input gjson.Result, want func(gjson.Result) bool) []string {
 	if !input.Exists() {
 		return nil
 	}
 	var digests []string
 	appendItem := func(item gjson.Result) {
-		if !OpenAIEncryptedLineageItemType(item.Get("type").String()) {
+		if !OpenAIEncryptedLineageItemType(item.Get("type").String()) || !want(item) {
 			return
 		}
 		encrypted := item.Get("encrypted_content")
 		if encrypted.Type == gjson.String && encrypted.String() != "" {
-			digests = append(digests, OpenAIEncryptedContentDigest(encrypted.String()))
+			if digest := OpenAIEncryptedContentDigest(encrypted.String()); !slices.Contains(digests, digest) {
+				digests = append(digests, digest)
+			}
 		}
 	}
 	if input.IsArray() {

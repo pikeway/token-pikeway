@@ -248,7 +248,7 @@ func (*streamReplayTestPort) ClassifyError(code, _, _ string) (string, bool) {
 // non-empty input[*].encrypted_content string in encounter order. Recording the
 // inspected slice lets unit tests verify RelayTurn passes post-replay outbound
 // bytes rather than pre-replay ClientPayload bytes.
-func (p *streamReplayTestPort) EncryptedDigests(body []byte) []string {
+func (p *streamReplayTestPort) EncryptedDigests(body []byte, _ string) ([]string, bool) {
 	p.observedDigests = append(p.observedDigests, append([]byte(nil), body...))
 	var out []string
 	for _, item := range gjson.GetBytes(body, "input").Array() {
@@ -256,14 +256,14 @@ func (p *streamReplayTestPort) EncryptedDigests(body []byte) []string {
 			out = append(out, enc)
 		}
 	}
-	return out
+	return out, false
 }
 
 // MarkEncrypted appends rejected ciphertext digests to p.markedDigests in
 // invocation order for session lineage assertions. Tests inspect the recorded
 // slice after RelayTurn handles an invalid_encrypted_content upstream error
 // event before client output begins.
-func (p *streamReplayTestPort) MarkEncrypted(digests []string) {
+func (p *streamReplayTestPort) MarkEncrypted(digests []string, _ bool) {
 	p.markedDigests = append(p.markedDigests, digests...)
 }
 

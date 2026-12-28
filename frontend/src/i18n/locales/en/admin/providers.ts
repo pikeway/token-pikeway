@@ -43,6 +43,7 @@ export default {
       openaiClient: 'OpenAI clients',
       compaction: 'Compaction',
       anthropicCompatibility: 'Anthropic compatibility',
+      webSearch: 'Web search',
     },
     createProvider: 'Create Provider',
     addQoderProvider: 'Add Qoder',
@@ -1145,7 +1146,7 @@ export default {
       apiKeyAuthSchemeBearer: 'Authorization: Bearer',
       webSearchEmulation: 'Web Search Emulation',
       webSearchEmulationDesc:
-        'Enable web search emulation for this API Key provider. When a pure web_search request is detected, the gateway calls a third-party search API and constructs the response locally. Default follows channel config.',
+        'Enable web search emulation for this API Key provider. When a pure web_search request is detected, the gateway calls a third-party search API and constructs the response locally. Default follows the group setting on Anthropic and is off on other platforms.',
       webSearchDefault: 'Default',
       webSearchEnabled: 'Enabled',
       webSearchDisabled: 'Disabled',

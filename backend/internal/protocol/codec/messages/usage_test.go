@@ -153,11 +153,34 @@ func TestMessagesUsageWireJSONGuardNegativeCountersAndSparseDelta(t *testing.T) 
 	u4, ok, err := tracker.observe(delta1h, jsontext.Value(`{"output_tokens":35,"cache_creation_input_tokens":80,"cache_creation":{"ephemeral_1h_input_tokens":20}}`), false)
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.Equal(t, int64(20), u4.Input)
+	// The prompt total of 120 stays valid, so the larger cache write leaves no uncached input.
+	require.Zero(t, u4.Input)
 	require.Equal(t, int64(40), u4.CacheRead)
 	require.Equal(t, int64(80), u4.CacheWrite)
 	require.Equal(t, int64(60), *u4.CacheWrite5m)
 	require.Equal(t, int64(20), *u4.CacheWrite1h)
 	require.Equal(t, int64(35), u4.Output)
 	require.Equal(t, "fast", u4.Speed)
+}
+
+// TestThinkingTokensSurviveMessagesUsage decodes the thinking share of the
+// output and writes it back, but adds no details when there is none.
+func TestThinkingTokensSurviveMessagesUsage(t *testing.T) {
+	env := []byte(`{"usage":{"input_tokens":5,"output_tokens":90,"output_tokens_details":{"thinking_tokens":60}}}`)
+	var holder struct {
+		Usage jsontext.Value `json:"usage"`
+	}
+	require.NoError(t, unmarshalJSONObject(env, &holder))
+	u, err := decodeMessagesUsage(env, holder.Usage)
+	require.NoError(t, err)
+	require.Equal(t, int64(90), u.Output)
+	require.Equal(t, int64(60), u.Reasoning)
+
+	out, err := json.Marshal(encodeMessagesUsage(u))
+	require.NoError(t, err)
+	require.Contains(t, string(out), `"output_tokens_details":{"thinking_tokens":60}`)
+	u.Reasoning = 0
+	out, err = json.Marshal(encodeMessagesUsage(u))
+	require.NoError(t, err)
+	require.NotContains(t, string(out), "output_tokens_details")
 }
