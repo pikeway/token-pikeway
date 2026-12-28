@@ -210,18 +210,18 @@ func (p *wsStreamAdapter) ClassifyError(code, kind, message string) (string, boo
 	return openai.ClassifyWSErrorEventFromRaw(code, kind, message)
 }
 
-// EncryptedDigests collects raw encrypted-content digests from this rejected
-// request body.
-func (p *wsStreamAdapter) EncryptedDigests(body []byte) []string {
-	return openai.CollectOpenAIEncryptedContentDigestsRaw(body)
+// EncryptedDigests returns the encrypted-content digests of body that message
+// rejects, and whether message identifies them.
+func (p *wsStreamAdapter) EncryptedDigests(body []byte, message string) ([]string, bool) {
+	return openai.RejectedEncryptedDigests(body, message)
 }
 
 // MarkEncrypted records rejected ciphertext digests for this group and current
 // session hash. The lineage service owns optional cache writes and lifetime,
 // letting later ingress normalization strip only previously rejected session
 // content.
-func (p *wsStreamAdapter) MarkEncrypted(digests []string) {
-	p.service.Lineage.Mark(p.groupID, p.state.SessionHash, digests)
+func (p *wsStreamAdapter) MarkEncrypted(digests []string, identified bool) {
+	p.service.Lineage.Mark(p.request, p.groupID, p.state.SessionHash, p.provider.Record.ID, digests, identified)
 }
 
 // SummarizeError returns normalized code, type and message labels for WS error

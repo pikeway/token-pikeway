@@ -887,7 +887,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 		if resp.StatusCode == http.StatusBadRequest &&
 			upstream.ExtractErrorCode(respBody) == gatewayexchange.OpenAIInvalidEncryptedContentReason {
 			s.Lineage.MarkPayload(
-				c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn,
+				c, body, upstream.ExtractErrorMessage(respBody), "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn,
 			)
 		}
 		retryBody, retryReason, changed, retryErr := upstreamopenai.NormalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, body, respBody)
@@ -1189,7 +1189,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 			if eventType == "error" {
 				code, kind, detail := openai.ParseWSErrorEventFields(upstreamMessage)
 				if reason, _ := upstreamopenai.ClassifyWSErrorEventFromRaw(code, kind, message); reason == gatewayexchange.OpenAIInvalidEncryptedContentReason {
-					s.Lineage.MarkPayload(c, body, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn)
+					s.Lineage.MarkPayload(c, body, detail, "ingress_ws_http_bridge_invalid_encrypted_lineage_mark", provider.Record.ID, turn)
 				}
 				status = upstreamopenai.ClassifyStreamFailure(upstreamMessage, message).Status
 				message = detail

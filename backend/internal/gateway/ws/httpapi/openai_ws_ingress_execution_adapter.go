@@ -422,7 +422,10 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		ShouldBridgeFn: func(payload gatewayws.ClientPayload) bool {
 			return forceHTTPBridge || (responsesWSHTTPBridgeAllowed(c, provider) && s.shouldBridgeOpenAIWSHTTP(provider, payload.PayloadBytes, payload.PreviousResponseID))
 		},
-		InvalidFn: s.Lineage.Digests, StripFn: s.Lineage.Strip,
+		InvalidFn: func(groupID int64, hash string) map[string]struct{} {
+			return s.Lineage.Digests(c, groupID, hash, provider.Record.ID)
+		},
+		StripFn: s.Lineage.Strip,
 		BridgeIdentityFn: func(body []byte, model string, turn int) (string, error) {
 			turnContext := ctx
 			if hooks != nil && hooks.ContextForTurn != nil {

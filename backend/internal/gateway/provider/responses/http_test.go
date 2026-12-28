@@ -66,7 +66,7 @@ func TestRunHTTPRecoveryBoundaries(t *testing.T) {
 					recoveries++
 					return []byte(`{"model":"gpt-5","input":[]}`), true, nil
 				},
-				MarkInvalidLineage: func([]byte) { lineages++ },
+				MarkInvalidLineage: func([]byte, string) { lineages++ },
 				CompactRetry:       func([]byte, int, string, []byte, bool) ([]byte, string, bool) { return nil, "", false },
 				ShouldFailover:     func(int, string, []byte) bool { return false },
 				ErrorResponse:      func(*http.Response, []byte, string) error { return terminal },

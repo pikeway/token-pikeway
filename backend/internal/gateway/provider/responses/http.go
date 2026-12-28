@@ -98,9 +98,9 @@ type HTTPOptions struct {
 	RedactErrorBody  func(context.Context, []byte) []byte // provider-specific error-body redactor
 	ErrorDetails     func([]byte) (string, string)        // optional vendor message and code extractor override
 	RetryEncrypted   func([]byte) ([]byte, bool, error)   // ciphertext-removal repair callback
-	// MarkInvalidLineage receives LineageEntryBody after a ciphertext repair is
-	// adopted; it records the rejected history for later requests.
-	MarkInvalidLineage func([]byte)
+	// MarkInvalidLineage receives LineageEntryBody and the error message after a
+	// ciphertext repair is adopted; it records the rejected history for later requests.
+	MarkInvalidLineage func([]byte, string)
 	// CompactRetry receives the current body, rejection evidence, and spent
 	// Compact budget; a true result adopts its body and model for another
 	// exchange.
@@ -431,7 +431,7 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 				if changed && upstream.TakeRepair(ctx, upstream.RepairEncrypted) {
 					body = retryBody
 					if o.MarkInvalidLineage != nil {
-						o.MarkInvalidLineage(input.LineageEntryBody)
+						o.MarkInvalidLineage(input.LineageEntryBody, message)
 					}
 					encryptedRetried = true
 					rejected.Remember(body)

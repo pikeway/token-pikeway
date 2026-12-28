@@ -183,7 +183,7 @@ func (s *OpenAIResponsesExecutor) Forward(ctx context.Context, c *gin.Context, p
 	lineageSessionHash := ""
 	if stateStore := s.Lineage.Store; stateStore != nil && stateStore.HasAnySessionInvalidEncryptedContent() {
 		lineageSessionHash = gatewayhttp.GenerateOpenAISessionHash(c, body)
-		if invalidDigests := stateStore.GetSessionInvalidEncryptedContentDigests(lineageGroupID, lineageSessionHash); len(invalidDigests) > 0 {
+		if invalidDigests := s.Lineage.Digests(c, lineageGroupID, lineageSessionHash, provider.Record.ID); len(invalidDigests) > 0 {
 			strippedBody, strippedCount := s.Lineage.Strip(
 				body, invalidDigests, "invalid_encrypted_lineage_strip", provider.Record.ID, 0,
 			)
@@ -285,8 +285,8 @@ func (s *OpenAIResponsesExecutor) Forward(ctx context.Context, c *gin.Context, p
 				return ensureReqBody()
 			})
 		},
-		func(entry []byte) {
-			digests := openai.CollectOpenAIEncryptedContentDigestsRaw(entry)
+		func(entry []byte, message string) {
+			digests, identified := openai.RejectedEncryptedDigests(entry, message)
 			if len(digests) == 0 {
 				return
 			}
@@ -295,7 +295,7 @@ func (s *OpenAIResponsesExecutor) Forward(ctx context.Context, c *gin.Context, p
 			if lineageSessionHash == "" {
 				lineageSessionHash = gatewayhttp.GenerateOpenAISessionHash(c, entry)
 			}
-			s.Lineage.Mark(lineageGroupID, lineageSessionHash, digests)
+			s.Lineage.Mark(c, lineageGroupID, lineageSessionHash, provider.Record.ID, digests, identified)
 		},
 	)
 	// The HTTP runner clears this explicit map reference after a successful

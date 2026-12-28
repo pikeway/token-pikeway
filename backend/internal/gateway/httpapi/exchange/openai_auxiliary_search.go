@@ -158,7 +158,7 @@ func (s *InferenceExecutor) ForwardAlphaSearch(
 			return gatewayhttp.ReadUpstreamResponseBody(reader, s.Output.Options.ReadLimit, c, gatewayhttp.OpenAIResponseTooLarge)
 		},
 		HTTPError: func(resp *http.Response, body []byte) (bool, error) {
-			return s.alphaRejection(ctx, c, provider, requestedModel, resp, body, !hosted && isOpenAIAlphaSearchEndpointUnsupported(provider, resp.StatusCode))
+			return s.alphaRejection(ctx, c, provider, requestedModel, resp, body, hosted)
 		},
 		UpdateQuota: func(headers http.Header) {
 			s.CodexUsage.Headers(ctx, provider.Record.ID, headers)
@@ -325,11 +325,11 @@ func (s *InferenceExecutor) forwardDeepSeekAlphaSearch(
 
 // alphaRejection shares health and presentation between native and hosted
 // search. The executor relays original bytes only if no rule took ownership.
-func (s *InferenceExecutor) alphaRejection(ctx context.Context, c *gin.Context, provider *gatewayprovider.ExecutionProvider, model string, resp *http.Response, body []byte, unsupported bool) (bool, error) {
+func (s *InferenceExecutor) alphaRejection(ctx context.Context, c *gin.Context, provider *gatewayprovider.ExecutionProvider, model string, resp *http.Response, body []byte, hosted bool) (bool, error) {
 	status := resp.StatusCode
 	message := logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(body)))
 	gatewayhttp.SetOpsUpstreamError(c, status, message, "")
-	if health.ShouldFailoverOpenAIResponse(status, message, body) || unsupported {
+	if health.ShouldFailoverOpenAIResponse(status, message, body) || !hosted && isOpenAIAlphaSearchEndpointUnsupported(provider, status) {
 		s.observeRejection(ctx, c, provider, resp, body, message, "failover")
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		disabled := false
@@ -346,6 +346,14 @@ func (s *InferenceExecutor) alphaRejection(ctx context.Context, c *gin.Context, 
 		}
 		policy := health.OpenAIFailoverPolicy{Health: s.Output.Health}
 		return false, policy.NewProviderFailureWithClassificationHeaders(provider, status, retained, resp.Header, body, message, disabled, retry)
+	}
+	if !hosted && isOpenAIAlphaSearchEndpointRejected(provider, status, message, body) {
+		// Relays answer 400 when only this endpoint is missing. Another provider
+		// may serve it; the rejection says nothing about this provider's health.
+		s.observeRejection(ctx, c, provider, resp, body, message, "failover")
+		return false, &failover.UpstreamFailoverError{
+			Platform: provider.Record.Platform, StatusCode: status, ResponseBody: body, ResponseHeaders: resp.Header.Clone(),
+		}
 	}
 	s.observeRejection(ctx, c, provider, resp, body, message, "http_error")
 	if code, kind, msg, matched := gatewayhttp.ApplyErrorPassthroughRule(c, provider.Record.Platform, status, body, status, "upstream_error", "Upstream request failed"); matched {
@@ -462,6 +470,17 @@ func (s *InferenceExecutor) ensureOpenAIAlphaSearchAuthMetadata(ctx context.Cont
 		}
 	}
 	return oauthService.EnsureAlphaSearchMetadata(ctx, gatewayprovider.ExecutionRecord(provider), token, proxyURL, ports)
+}
+
+// isOpenAIAlphaSearchEndpointRejected reports a 400 of an API-key provider that
+// does not blame the request: no named parameter, no policy hit and no exceeded
+// context window.
+func isOpenAIAlphaSearchEndpointRejected(provider *gatewayprovider.ExecutionProvider, status int, message string, body []byte) bool {
+	if status != http.StatusBadRequest || provider == nil || provider.Record.Type != capability.ProviderTypeAPIKey {
+		return false
+	}
+	cyber, _, _ := openai.DetectOpenAICyberPolicy(body)
+	return !cyber && gjson.GetBytes(body, "error.param").String() == "" && !openai.IsOpenAIContextWindowError(message, body)
 }
 
 // isOpenAIAlphaSearchEndpointUnsupported reports API-key search endpoint

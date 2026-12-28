@@ -388,7 +388,7 @@ func TestForwardAlphaSearchAPIKeyMapsModelAndPassesThroughError(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/alpha/search", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	upstreamBody := `{"error":{"type":"invalid_request_error","message":"bad search"}}`
+	upstreamBody := `{"error":{"type":"invalid_request_error","message":"bad search","param":"commands"}}`
 	upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
 		StatusCode: http.StatusBadRequest,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -722,15 +722,24 @@ func TestForwardAlphaSearchPATResponsesFallbackUnauthorizedDoesNotMarkProviderEr
 // persistent provider-error writes, and empty client output so another target
 // can be selected.
 func TestForwardAlphaSearchAPIKeyEndpointNotFoundFailsOver(t *testing.T) {
+	for status, message := range map[int]string{http.StatusNotFound: "Not Found", http.StatusBadRequest: "unsupported path"} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) { testAlphaSearchMissingEndpoint(t, status, message) })
+	}
+}
+
+// testAlphaSearchMissingEndpoint answers a search with status and expects a
+// failover that leaves the provider's state and the client response untouched.
+func testAlphaSearchMissingEndpoint(t *testing.T, status int, message string) {
+	t.Helper()
 	body := []byte(`{"id":"search-session","model":"gpt-5.6-sol","commands":{"search_query":[{"q":"news"}]}}`)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/alpha/search", bytes.NewReader(body))
 
 	upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
-		StatusCode: http.StatusNotFound,
+		StatusCode: status,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"Not Found"}}`)),
+		Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"` + message + `"}}`)),
 	}}
 	repo := &alphaSearchProviderStateRepo{}
 
@@ -756,7 +765,7 @@ func TestForwardAlphaSearchAPIKeyEndpointNotFoundFailsOver(t *testing.T) {
 	require.Nil(t, result)
 	var failoverErr *failover.UpstreamFailoverError
 	require.ErrorAs(t, err, &failoverErr)
-	require.Equal(t, http.StatusNotFound, failoverErr.StatusCode)
+	require.Equal(t, status, failoverErr.StatusCode)
 	require.Zero(t, repo.setErrorCalls)
 	require.Empty(t, repo.lastError)
 	require.False(t, c.Writer.Written())
@@ -864,7 +873,7 @@ func TestAlphaSearchDeliveredRejection(t *testing.T) {
 			if status != 400 {
 				gatewayhttp.BindErrorPassthroughService(c, gatewaytestkit.ErrorRules([]*errorpolicy.ErrorPassthroughRule{{Enabled: true, ErrorCodes: []int{400}, MatchMode: errorpolicy.MatchModeAll, ResponseCode: &status, CustomMessage: new("mapped")}}))
 			}
-			raw := `{"error":{"message":"invalid search"}}`
+			raw := `{"error":{"message":"invalid search","param":"commands"}}`
 			transport := &auxiliaryHTTPRecorder{resp: &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(raw))}}
 			service := newAuxiliaryFixture(auxiliaryFixtureInputs{transport: transport})
 			target := gatewayprovider.NewExecutionProvider(&providercore.Record{ID: 7, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"api_key": "fixture"}})
