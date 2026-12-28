@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"net/http"
 	"strings"
 )
 
@@ -23,19 +22,19 @@ const BedrockThrottlingReason = "bedrock_throttling"
 func (s *HealthService) ApplyBedrockFailure(ctx context.Context, value *Record, status int, message, modelKey string) (handled, stop bool) {
 	normalized := strings.ToLower(strings.TrimSpace(message))
 	switch status {
-	case http.StatusBadRequest:
+	case 400:
 		if strings.TrimSuffix(normalized, ".") == "operation not allowed" {
 			s.ApplyAuthenticationFailure(ctx, value, "Bedrock account blocked (400): "+message)
 			return true, true
 		}
 		// Every other 400 is about the request.
 		return true, false
-	case http.StatusNotFound:
+	case 404:
 		if strings.HasPrefix(normalized, "model use case details have not been submitted") {
 			s.ApplyAuthenticationFailure(ctx, value, "Bedrock model use case not submitted (404): "+message)
 			return true, true
 		}
-	case http.StatusTooManyRequests:
+	case 429:
 		if modelKey = strings.TrimSpace(modelKey); modelKey == "" {
 			return false, false
 		}

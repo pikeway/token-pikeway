@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
@@ -9,7 +10,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
-	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
 
 // error_rule_binding.go binds administrator error rules to requests and
@@ -168,7 +168,10 @@ func SelectFailure(c *gin.Context, rules ErrorRuleMatcher, platform string, stat
 	if rule.PassthroughBody {
 		message = upstream.ExtractErrorMessage(body)
 		if message == "" && platform == capability.PlatformGrok {
-			message = grok.ErrorMessage(body)
+			// xAI's flat body carries its message as a plain error string.
+			if flat := gjson.GetBytes(body, "error"); flat.Type == gjson.String {
+				message = flat.String()
+			}
 		}
 	}
 	return rule.Resolve(status, message, fallback), rule

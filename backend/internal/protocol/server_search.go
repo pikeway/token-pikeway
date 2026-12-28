@@ -1,4 +1,4 @@
-package openai
+package protocol
 
 import "strings"
 

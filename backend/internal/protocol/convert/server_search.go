@@ -5,7 +5,6 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
 // server_search.go keeps searches that xAI ran itself from reaching clients of
@@ -25,7 +24,7 @@ func filtersServerSearch(route Route) bool {
 
 func isServerSearchPart(p *ir.Part) bool {
 	return p != nil && p.Kind == ir.PartToolCall && p.Call != nil &&
-		p.Call.Tool.Kind == ir.ToolCustom && openai.IsServerSearchCallID(p.Call.CallID)
+		p.Call.Tool.Kind == ir.ToolCustom && protocol.IsServerSearchCallID(p.Call.CallID)
 }
 
 // filter rewrites the search parts of events in place.
