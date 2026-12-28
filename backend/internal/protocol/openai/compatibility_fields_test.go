@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -134,4 +135,28 @@ func assertJSONTokenOrder(t *testing.T, body string, tokens ...string) {
 		require.Greaterf(t, pos, last, "token %s should appear after previous tokens in body %s", token, body)
 		last = pos
 	}
+}
+
+// TestNormalizeOAuthInputFields removes Codex-private metadata and cache
+// breakpoints, which ChatGPT refuses, from raw and decoded requests alike.
+func TestNormalizeOAuthInputFields(t *testing.T) {
+	const body = `{"model":"m","prompt_cache_breakpoint":{"mode":"explicit"},"input":[` +
+		`{"type":"message","role":"user","internal_chat_message_metadata_passthrough":{"a":1},"prompt_cache_breakpoint":{"mode":"explicit"},"content":[{"type":"input_text","text":"prompt_cache_breakpoint","prompt_cache_breakpoint":{"mode":"explicit"}}]},` +
+		`{"type":"message","role":"user","content":"plain"}]}`
+	const want = `{"model":"m","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"prompt_cache_breakpoint"}]},{"type":"message","role":"user","content":"plain"}]}`
+	raw, changed, err := NormalizeOpenAIOAuthResponsesCompatibilityBody([]byte(body))
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.JSONEq(t, want, string(raw))
+
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &decoded))
+	require.True(t, NormalizeOpenAIOAuthResponsesCompatibilityFields(decoded))
+	encoded, err := json.Marshal(decoded)
+	require.NoError(t, err)
+	require.JSONEq(t, want, string(encoded))
+
+	_, changed, err = NormalizeOpenAIOAuthResponsesCompatibilityBody(raw)
+	require.NoError(t, err)
+	require.False(t, changed)
 }

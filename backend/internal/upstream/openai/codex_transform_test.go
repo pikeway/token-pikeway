@@ -455,3 +455,46 @@ func TestDefaultCodexSynthInstructionsModelAware(t *testing.T) {
 	require.True(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5.2"), "You are GPT-5.2 running in the Codex CLI"))
 	require.True(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5.1"), "You are GPT-5.1 running in the Codex CLI"))
 }
+
+// TestCodexTransformKeepsAllowedTools keeps the client's tool restriction.
+func TestCodexTransformKeepsAllowedTools(t *testing.T) {
+	choice := map[string]any{"type": "allowed_tools", "mode": "auto", "tools": []any{map[string]any{"type": "function", "name": "f"}}}
+	body := map[string]any{"tools": []any{map[string]any{"type": "function", "name": "f"}}, "tool_choice": choice}
+	require.False(t, NormalizeCodexToolChoice(body))
+	require.Equal(t, choice, body["tool_choice"])
+}
+
+// TestCodexTransformOutputLimits keeps a usable output limit and drops null and
+// Compact ones, which the endpoint refuses.
+func TestCodexTransformOutputLimits(t *testing.T) {
+	for _, tt := range []struct {
+		limit   any
+		compact bool
+		kept    bool
+	}{{100, false, true}, {nil, false, false}, {100, true, false}} {
+		body := map[string]any{"model": "gpt-5.4", "input": []any{}, "max_output_tokens": tt.limit, "max_tool_calls": 3}
+		ApplyCodexOAuthTransformWithOptions(body, CodexOAuthTransformOptions{IsCompact: tt.compact})
+		require.Equal(t, tt.kept, body["max_output_tokens"] != nil)
+		if !tt.kept {
+			require.NotContains(t, body, "max_output_tokens")
+		}
+		require.NotContains(t, body, "max_tool_calls")
+	}
+}
+
+// TestCodexTransformKeepsCacheableDeveloperPrefix leaves system text in the
+// input for models that bill top-level instructions uncached.
+func TestCodexTransformKeepsCacheableDeveloperPrefix(t *testing.T) {
+	for model, inInput := range map[string]bool{"gpt-6.2": true, "gpt-6.3-astra": true, "gpt-5.4": false} {
+		body := map[string]any{"model": model, "input": []any{
+			map[string]any{"type": "message", "role": "system", "content": "client rules 7"},
+			map[string]any{"type": "message", "role": "user", "content": "hi"},
+		}}
+		ApplyCodexOAuthTransformWithOptions(body, CodexOAuthTransformOptions{OmitPromotedSystemMessagesFromInput: true})
+		instructions, _ := body["instructions"].(string)
+		input, _ := body["input"].([]any)
+		first, _ := input[0].(map[string]any)
+		require.Equal(t, !inInput, strings.Contains(instructions, "client rules 7"), model)
+		require.Equal(t, inInput, first["role"] == "developer", model)
+	}
+}

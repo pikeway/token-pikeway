@@ -43,6 +43,12 @@ type ResponsesCompatibilitySkipOptions struct {
 	// SkipToolSchemasPlatform names the platform whose tool schemas were already
 	// repaired; schema sanitization is skipped only when it matches provider.Platform.
 	SkipToolSchemasPlatform string // platform already sanitized in prelude
+	// SkipWebSearchHistory leaves the separate Compact wire shape without a
+	// declared search tool.
+	SkipWebSearchHistory bool
+	// SkipAdditionalToolsIDs keeps declaration ids as the client sent them, which
+	// an upstream WebSocket requires.
+	SkipAdditionalToolsIDs bool
 }
 
 // NormalizeResponsesLiteForProvider delegates Lite request cleanup for OpenAI
@@ -64,7 +70,7 @@ func NormalizeResponsesLiteForProvider(value *providercore.Record, body []byte) 
 // pre-completed stages skipped. Nil or other-platform providers return the
 // supplied body with false, and any stage error returns that original body.
 func NormalizeOpenAIResponsesWebSocketCompatibilityBody(body []byte, provider *providercore.Record, responsesLite bool) ([]byte, bool, error) {
-	return NormalizeOpenAIResponsesCompatibilityBodyWithOptions(body, provider, responsesLite, ResponsesCompatibilitySkipOptions{})
+	return NormalizeOpenAIResponsesCompatibilityBodyWithOptions(body, provider, responsesLite, ResponsesCompatibilitySkipOptions{SkipAdditionalToolsIDs: true})
 }
 
 // NormalizeOpenAIResponsesCompatibilityBodyWithOptions prepares OpenAI Responses
@@ -166,6 +172,22 @@ func NormalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, provider 
 			normalized = next
 			view = wirejson.ParseView(normalized)
 			changed = true
+		}
+		if !skip.SkipAdditionalToolsIDs {
+			idsBody, idsChanged, err := openai.CompactAdditionalToolsIDsBody(normalized)
+			if err != nil {
+				return body, false, err
+			}
+			normalized = idsBody
+			changed = changed || idsChanged
+		}
+		if !skip.SkipWebSearchHistory {
+			searchBody, searchChanged, err := openai.EnsureWebSearchToolForHistoryBody(normalized, responsesLite)
+			if err != nil {
+				return body, false, fmt.Errorf("normalize websocket search history: %w", err)
+			}
+			normalized = searchBody
+			changed = changed || searchChanged
 		}
 	}
 	// OAuth input may contain tool output whose context was removed by earlier

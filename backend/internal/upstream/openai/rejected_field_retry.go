@@ -43,10 +43,11 @@ var (
 	openAIResponsesRejectedStatusParamPattern     = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
 	openAIResponsesRejectedContentParamPattern    = regexp.MustCompile(`(?i)^input\[(\d+)\]\.content$`)
 	openAIResponsesRejectedCacheParamPattern      = regexp.MustCompile(`(?i)^input\[(\d+)\]\.prompt_cache_breakpoint$`)
-	openAIResponsesRejectedMessageParamPattern    = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|truncation|input\[\d+\]\.(?:namespace|status))(?:["']|\b)`)
+	openAIResponsesRejectedPartCacheParamPattern  = regexp.MustCompile(`(?i)^input\[\d+\]\.content\[\d+\]\.prompt_cache_breakpoint$`)
+	openAIResponsesRejectedMessageParamPattern    = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|max_tool_calls|truncation|(?:input\[\d+\]\.(?:content\[\d+\]\.)?)?prompt_cache_breakpoint|input\[\d+\]\.(?:namespace|status))(?:["']|\b)`)
 	openAIResponsesInvalidTypeMessageParamPattern = regexp.MustCompile(`(?i)invalid[ _-]+type\s+for\s+["']?(input\[\d+\]\.content)(?:["']|\b)[^\n]*\b(?:got|received)\s+null\b`)
 	openAIResponsesMaxZeroContentMessagePattern   = regexp.MustCompile(`(?i)invalid\s+["']?(input\[\d+\]\.content)["']?\s*:\s*array too long\.[^\n]*maximum length 0\b`)
-	openAIResponsesCacheModelRejectionPattern     = regexp.MustCompile(`(?i)["']?(prompt_cache_breakpoint|input\[\d+\]\.prompt_cache_breakpoint)["']?\s+is\s+not\s+supported\s+on\s+this\s+model\b`)
+	openAIResponsesCacheModelRejectionPattern     = regexp.MustCompile(`(?i)["']?((?:input\[\d+\]\.(?:content\[\d+\]\.)?)?prompt_cache_breakpoint)["']?\s+is\s+not\s+supported\s+on\s+this\s+model\b`)
 	openAIResponsesToolParametersParamPattern     = regexp.MustCompile(`(?i)^(?:tools|input)\[\d+\](?:\.tools\[\d+\])*(?:\.function)?\.parameters$`)
 	openAIResponsesMissingSchemaTypePattern       = regexp.MustCompile(`(?i)\bgot\s+["']?type\s*:\s*["']?none["']?`)
 )
@@ -184,6 +185,14 @@ func NormalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, respon
 	}
 	cacheParamMatchesMessage := cacheMessageParam == "" || cacheParam == cacheMessageParam
 	cacheModelRejection := code == "invalid_parameter" || cacheMessageParam != ""
+	if IsExplicitOpenAIResponsesFieldRejection(code, message) {
+		// OAuth endpoints reject the breakpoint as an unknown parameter.
+		messageParam := OpenAIResponsesRejectedParamFromMessage(message)
+		if cacheParam == "" {
+			cacheParam = messageParam
+		}
+		cacheModelRejection = messageParam == "" || messageParam == cacheParam
+	}
 	if cacheParam != "" && cacheParamMatchesMessage && cacheModelRejection {
 		if cacheParam == "prompt_cache_breakpoint" && gjson.GetBytes(body, cacheParam).Exists() &&
 			!hasOpenAIExplicitCacheTTL(body, cacheParam) {
@@ -192,6 +201,9 @@ func NormalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, respon
 				return nil, "", false, fmt.Errorf("delete rejected prompt_cache_breakpoint: %w", err)
 			}
 			return retryBody, "prompt_cache_breakpoint parameter rejection", true, nil
+		}
+		if cacheParam == "prompt_cache_breakpoint" || openAIResponsesRejectedPartCacheParamPattern.MatchString(cacheParam) {
+			return removeRejectedInputCacheBreakpoints(body)
 		}
 		if index, ok := OpenAIResponsesRejectedCacheIndex(cacheParam); ok {
 			return RemoveOpenAIResponsesRejectedCacheAtIndex(body, index)
@@ -223,6 +235,13 @@ func NormalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, respon
 				return nil, "", false, fmt.Errorf("delete rejected max_output_tokens: %w", err)
 			}
 			return retryBody, "max_output_tokens parameter rejection", true, nil
+		}
+		if param == "max_tool_calls" && gjson.GetBytes(body, "max_tool_calls").Exists() {
+			retryBody, err := sjson.DeleteBytes(body, "max_tool_calls")
+			if err != nil {
+				return nil, "", false, fmt.Errorf("delete rejected max_tool_calls: %w", err)
+			}
+			return retryBody, "max_tool_calls parameter rejection", true, nil
 		}
 		if param == "truncation" && gjson.GetBytes(body, "truncation").Exists() {
 			retryBody, err := sjson.DeleteBytes(body, "truncation")
@@ -439,6 +458,30 @@ func RemoveOpenAIResponsesRejectedCacheAtIndex(body []byte, index int) ([]byte, 
 		return nil, "", false, fmt.Errorf("delete rejected prompt_cache_breakpoint at input[%d]: %w", index, err)
 	}
 	return retryBody, "indexed prompt_cache_breakpoint parameter rejection", true, nil
+}
+
+// removeRejectedInputCacheBreakpoints removes every breakpoint inside input
+// after one was rejected, because the upstream names only the first of them.
+// A breakpoint with paid retention keeps the vendor rejection visible.
+func removeRejectedInputCacheBreakpoints(body []byte) ([]byte, string, bool, error) {
+	for i, item := range gjson.GetBytes(body, "input").Array() {
+		if hasOpenAIExplicitCacheTTL(body, fmt.Sprintf("input.%d.prompt_cache_breakpoint", i)) {
+			return nil, "", false, nil
+		}
+		for _, part := range item.Get("content").Array() {
+			if part.Get("prompt_cache_breakpoint.ttl").Exists() {
+				return nil, "", false, nil
+			}
+		}
+	}
+	retryBody, changed, err := wire.StripInputCacheBreakpoints(body)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("delete rejected input prompt_cache_breakpoint: %w", err)
+	}
+	if !changed {
+		return nil, "", false, nil
+	}
+	return retryBody, "input prompt_cache_breakpoint parameter rejection", true, nil
 }
 
 // hasOpenAIExplicitCacheTTL reports whether a legacy repair would alter paid

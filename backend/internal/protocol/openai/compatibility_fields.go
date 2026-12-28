@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -69,12 +70,104 @@ func NormalizeOpenAIOAuthResponsesCompatibilityFields(reqBody map[string]any) bo
 		delete(reqBody, "commands")
 		changed = true
 	}
+	if _, exists := reqBody[promptCacheBreakpointField]; exists {
+		delete(reqBody, promptCacheBreakpointField)
+		changed = true
+	}
+	// Codex can attach a private metadata field to input items, and clients set
+	// cache breakpoints on items and content parts; ChatGPT refuses both.
+	drop := func(raw any, fields ...string) map[string]any {
+		object, _ := raw.(map[string]any)
+		for _, field := range fields {
+			if _, exists := object[field]; exists {
+				delete(object, field)
+				changed = true
+			}
+		}
+		return object
+	}
+	input, _ := reqBody["input"].([]any)
+	for _, raw := range input {
+		content, _ := drop(raw, codexItemMetadataField, promptCacheBreakpointField)["content"].([]any)
+		for _, part := range content {
+			drop(part, promptCacheBreakpointField)
+		}
+	}
 	return changed
+}
+
+const (
+	codexItemMetadataField     = "internal_chat_message_metadata_passthrough"
+	promptCacheBreakpointField = "prompt_cache_breakpoint"
+)
+
+// StripInputCacheBreakpoints removes cache breakpoints from input items and
+// their content parts and reports whether any was found.
+func StripInputCacheBreakpoints(body []byte) ([]byte, bool, error) {
+	return stripInputFields(body, promptCacheBreakpointField)
+}
+
+// stripInputFields removes itemFields from input items and cache breakpoints
+// from their content parts. Changed items are edited on their own and the body
+// is rebuilt once, so a long history is not copied for every message.
+func stripInputFields(body []byte, itemFields ...string) ([]byte, bool, error) {
+	input := gjson.GetBytes(body, "input")
+	if !input.IsArray() {
+		return body, false, nil
+	}
+	changed := false
+	var stripErr error
+	strip := func(raw, field string) string {
+		if stripErr != nil || !gjson.Get(raw, field).Exists() {
+			return raw
+		}
+		next, err := sjson.Delete(raw, field)
+		if err != nil {
+			stripErr = err
+			return raw
+		}
+		changed = true
+		return next
+	}
+	var out bytes.Buffer
+	_ = out.WriteByte('[')
+	for i, item := range input.Array() {
+		raw := item.Raw
+		if item.IsObject() {
+			for _, field := range itemFields {
+				raw = strip(raw, field)
+			}
+			if content := gjson.Get(raw, "content"); content.IsArray() {
+				for n, part := range content.Array() {
+					if part.IsObject() && part.Get(promptCacheBreakpointField).Exists() {
+						raw = strip(raw, fmt.Sprintf("content.%d.%s", n, promptCacheBreakpointField))
+					}
+				}
+			}
+		}
+		if i > 0 {
+			_ = out.WriteByte(',')
+		}
+		_, _ = out.WriteString(raw)
+	}
+	_ = out.WriteByte(']')
+	if stripErr != nil {
+		return body, false, stripErr
+	}
+	if !changed {
+		return body, false, nil
+	}
+	next, err := sjson.SetRawBytes(body, "input", out.Bytes())
+	if err != nil {
+		return body, false, err
+	}
+	return next, true, nil
 }
 
 // NormalizeOpenAIOAuthResponsesCompatibilityBody moves nonnull raw prompt JSON
 // into missing or null input, then deletes prompt and commands. Empty bodies or
-// absent compatibility fields return the supplied bytes and false.
+// absent compatibility fields return the supplied bytes and false. A private
+// Codex metadata field and cache breakpoints are deleted from the input too.
 //
 // A successful edit reports true, including removal of a null prompt whose
 // value was not moved. Any field-patch error returns the supplied body and false
@@ -118,6 +211,23 @@ func NormalizeOpenAIOAuthResponsesCompatibilityBody(body []byte) ([]byte, bool, 
 		}
 		normalized = next
 		changed = true
+	}
+	hasBreakpoint := bytes.Contains(normalized, []byte(promptCacheBreakpointField))
+	if hasBreakpoint && gjson.GetBytes(normalized, promptCacheBreakpointField).Exists() {
+		next, err := sjson.DeleteBytes(normalized, promptCacheBreakpointField)
+		if err != nil {
+			return body, false, fmt.Errorf("normalize oauth responses delete cache breakpoint: %w", err)
+		}
+		normalized = next
+		changed = true
+	}
+	if hasBreakpoint || bytes.Contains(normalized, []byte(codexItemMetadataField)) {
+		next, inputChanged, err := stripInputFields(normalized, codexItemMetadataField, promptCacheBreakpointField)
+		if err != nil {
+			return body, false, fmt.Errorf("normalize oauth input fields: %w", err)
+		}
+		normalized = next
+		changed = changed || inputChanged
 	}
 	return normalized, changed, nil
 }

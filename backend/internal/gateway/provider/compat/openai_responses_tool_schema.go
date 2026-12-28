@@ -26,10 +26,10 @@ func ShouldSanitizeOpenAIResponsesToolSchemaPatterns(platform string) bool {
 // returns the original body and false, leaving partial repairs unpublished.
 func SanitizeOpenAIResponsesToolSchemasForPlatform(body []byte, platform string) ([]byte, bool, error) {
 	options := wire.ToolSchemaSanitizeOptions{
-		RepairParameterTypes:     provider.SupportsToolSchemaRepair(platform),
-		RemoveLookaroundPatterns: ShouldSanitizeOpenAIResponsesToolSchemaPatterns(platform),
+		RepairParameterTypes:      provider.SupportsToolSchemaRepair(platform),
+		RemoveUnsupportedPatterns: ShouldSanitizeOpenAIResponsesToolSchemaPatterns(platform),
 	}
-	if !options.RepairParameterTypes && !options.RemoveLookaroundPatterns {
+	if !options.RepairParameterTypes && !options.RemoveUnsupportedPatterns {
 		return body, false, nil
 	}
 	// Combine root-parameter repair and OpenAI lookaround removal in one streaming

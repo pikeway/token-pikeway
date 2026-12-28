@@ -15,6 +15,7 @@ import (
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/capture"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/compat"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
@@ -255,6 +256,10 @@ func RunConvertedRawChat(
 	})
 	if err != nil {
 		return nil, fmt.Errorf("patch converted chat completions request: %w", err)
+	}
+	chatBody, _, err = compat.SanitizeOpenAIResponsesToolSchemasForPlatform(chatBody, profile.Platform)
+	if err != nil {
+		return nil, err
 	}
 
 	// Apply selected-provider model attributes uniformly across Messages and
