@@ -86,8 +86,8 @@ func (p ProxyChanges) InvalidateSnapshots(ctx context.Context, proxyID int64) ([
 
 // Reassign moves nondeleted providers from proxyID while storing that ID as
 // their fallback origin. A nil target selects direct connections; providers
-// already carrying an origin are excluded so a later expiration cannot
-// replace their restoration target.
+// already moved by an earlier expiration move again but keep their first
+// origin, so restoration returns them to the proxy an administrator chose.
 //
 // The same SQL operation removes proxy-scoped usage snapshots (Ollama Cloud
 // and cn_usage_monitor_snapshot) and strips all retired Extra keys using the
@@ -103,11 +103,11 @@ func (p ProxyChanges) Reassign(ctx context.Context, proxyID int64, target *int64
 	// Retain the original proxy so egress can restore it later. A nil target
 	// binds SQL NULL while snapshot cleanup follows the same rules for either destination.
 	rows, err := p.exec.QueryContext(ctx, `
-		UPDATE providers SET proxy_id=$2, proxy_fallback_origin_id=$1,
+		UPDATE providers SET proxy_id=$2, proxy_fallback_origin_id=COALESCE(proxy_fallback_origin_id, $1),
 			extra=`+stripDeprecatedAndProxyScopedExtraKeysSQL("COALESCE(extra, '{}'::jsonb)")+`,
 			version=version+1,
 			updated_at=NOW()
-		WHERE proxy_id=$1 AND proxy_fallback_origin_id IS NULL AND deleted_at IS NULL
+		WHERE proxy_id=$1 AND deleted_at IS NULL
 		RETURNING id`, proxyID, targetID)
 	if err != nil {
 		return nil, err

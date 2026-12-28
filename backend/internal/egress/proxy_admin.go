@@ -111,17 +111,9 @@ type ProxyAdministrator interface {
 	// Callers keep ID and connection values stable until admitted work finishes,
 	// and the application task owner coordinates final waiting.
 	CreateProxy(ctx context.Context, input *CreateProxyInput) (*Proxy, error)
-	// UpdateProxy patches nonempty connection/status values and replaces the
-	// complete expiration/fallback group for the selected proxy. Empty fallback
-	// mode becomes none, self-backup or missing required backup fails, and warning
-	// days cannot be negative.
-	//
-	// Name, protocol, host, port, and credentials retain current values when their
-	// inputs are empty or zero. ExpiresAt, BackupProxyID, and ExpiryWarnDays are
-	// replaced even when nil or zero, so a partial connection update needs to
-	// carry desired expiration settings. Repository Update owns
-	// connection-dependent persistence and snapshot changes before the returned
-	// record is published.
+	// UpdateProxy merges supplied values into the stored proxy, validates the
+	// resulting expiration policy and returns the persisted record. Zero and nil
+	// fields retain stored values; UpdateProxyInput documents the clear forms.
 	UpdateProxy(ctx context.Context, id int64, input *UpdateProxyInput) (*Proxy, error)
 	// DeleteProxy checks the nondeleted-provider count and rejects deletion when
 	// that observation is positive. It then delegates repository deletion and
@@ -283,28 +275,20 @@ func (s *ProxyAdmin) CreateProxy(ctx context.Context, input *CreateProxyInput) (
 	return proxy, nil
 }
 
-// UpdateProxy patches nonempty connection/status values and replaces the
-// complete expiration/fallback group for the selected proxy. Empty fallback
-// mode becomes none, self-backup or missing required backup fails, and warning
-// days cannot be negative.
+// UpdateProxy merges supplied values into the selected proxy and validates the
+// result. Self-backup, proxy fallback without a backup, and negative warning
+// days are rejected.
 //
-// Name, protocol, host, port, and credentials retain current values when their
-// inputs are empty or zero. ExpiresAt, BackupProxyID, and ExpiryWarnDays are
-// replaced even when nil or zero, so a partial connection update needs to carry
-// desired expiration settings. Repository Update owns connection-dependent
-// persistence and snapshot changes before the returned record is published.
+// Empty or zero connection fields and nil pointers retain stored values. The
+// expiration, backup identity and credentials have explicit clear forms, so a
+// partial update such as a status switch cannot drop them. Repository Update
+// owns connection-dependent persistence and snapshot changes before the
+// returned record is published.
 func (s *ProxyAdmin) UpdateProxy(ctx context.Context, id int64, input *UpdateProxyInput) (*Proxy, error) {
 	if input.BackupProxyID != nil && *input.BackupProxyID == id {
 		return nil, infraerrors.BadRequest("PROXY_BACKUP_SELF", "backup proxy cannot be itself")
 	}
-	mode := input.FallbackMode
-	if mode == "" {
-		mode = FallbackModeNone
-	}
-	if mode == FallbackModeProxy && input.BackupProxyID == nil {
-		return nil, infraerrors.BadRequest("PROXY_BACKUP_REQUIRED", "backup proxy required when fallback_mode=proxy")
-	}
-	if input.ExpiryWarnDays < 0 {
+	if input.ExpiryWarnDays != nil && *input.ExpiryWarnDays < 0 {
 		return nil, infraerrors.BadRequest("PROXY_WARN_DAYS_INVALID", "expiry_warn_days must be >= 0")
 	}
 
@@ -313,6 +297,21 @@ func (s *ProxyAdmin) UpdateProxy(ctx context.Context, id int64, input *UpdatePro
 		return nil, err
 	}
 
+	if input.FallbackMode != "" {
+		proxy.FallbackMode = input.FallbackMode
+	}
+	if input.BackupProxyID != nil || input.ClearBackupID {
+		proxy.BackupProxyID = input.BackupProxyID
+	}
+	if proxy.FallbackMode == FallbackModeProxy && proxy.BackupProxyID == nil {
+		return nil, infraerrors.BadRequest("PROXY_BACKUP_REQUIRED", "backup proxy required when fallback_mode=proxy")
+	}
+	if input.ExpiresAt != nil || input.ClearExpiresAt {
+		proxy.ExpiresAt = input.ExpiresAt
+	}
+	if input.ExpiryWarnDays != nil {
+		proxy.ExpiryWarnDays = *input.ExpiryWarnDays
+	}
 	if input.Name != "" {
 		proxy.Name = input.Name
 	}
@@ -325,21 +324,15 @@ func (s *ProxyAdmin) UpdateProxy(ctx context.Context, id int64, input *UpdatePro
 	if input.Port != 0 {
 		proxy.Port = input.Port
 	}
-	if input.Username != "" {
-		proxy.Username = input.Username
+	if input.Username != nil {
+		proxy.Username = *input.Username
 	}
-	if input.Password != "" {
-		proxy.Password = input.Password
+	if input.Password != nil {
+		proxy.Password = *input.Password
 	}
 	if input.Status != "" {
 		proxy.Status = input.Status
 	}
-	// This group is a complete replacement even during a connection-field patch.
-	// Carry desired expiration policy in input so nil or zero does not clear it accidentally.
-	proxy.ExpiresAt = input.ExpiresAt
-	proxy.FallbackMode = mode
-	proxy.BackupProxyID = input.BackupProxyID
-	proxy.ExpiryWarnDays = input.ExpiryWarnDays
 
 	if err := s.proxyRepo.Update(ctx, proxy); err != nil {
 		return nil, err

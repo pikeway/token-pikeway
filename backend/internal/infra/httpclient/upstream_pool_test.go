@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/proxy"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/tlsfingerprint"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
@@ -234,17 +235,6 @@ func TestBuildUpstreamTransportSetsDialTimeout(t *testing.T) {
 	require.Equal(t, defaultUpstreamTLSHandshakeTimeout, transport.TLSHandshakeTimeout)
 }
 
-// TestNewUpstreamDialerHasBoundedTimeout inspects the default upstream
-// net.Dialer. It requires its positive configured timeout and keepalive
-// values, protecting network setup before header or body handling can begin.
-func TestNewUpstreamDialerHasBoundedTimeout(t *testing.T) {
-	dialer := newUpstreamDialer()
-
-	require.Greater(t, dialer.Timeout, time.Duration(0), "建连超时必须有上限")
-	require.Equal(t, defaultUpstreamDialTimeout, dialer.Timeout)
-	require.Equal(t, defaultUpstreamDialKeepAlive, dialer.KeepAlive)
-}
-
 // TestBuildUpstreamTransportKeepsDialTimeoutWithHTTPProxy constructs an
 // ordinary transport with HTTP proxy routing. It requires both Proxy and
 // DialContext fields to remain configured, protecting network-budget
@@ -285,7 +275,7 @@ func TestUpstreamDialerRespectsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	conn, err := newUpstreamDialer().DialContext(ctx, "tcp", addr)
+	conn, err := proxy.NewNetworkDialer().DialContext(ctx, "tcp", addr)
 	if conn != nil {
 		_ = conn.Close()
 	}
@@ -810,4 +800,35 @@ func TestUpstreamPoolFailureFinishesOwningMediaAttempt(t *testing.T) {
 		require.Equal(t, "running", saved.Attempts[1].Outcome)
 		require.Equal(t, "second", saved.Attempts[1].RequestID)
 	}
+}
+
+// TestUpstreamPoolCancelsAttemptBeforeClosingBody closes a response while its
+// body is still streaming. The attempt context ends first, a concurrent read
+// finishes, later reads fail, and the caller's context stays usable for a retry.
+func TestUpstreamPoolCancelsAttemptBeforeClosingBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "first")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	pool := NewUpstreamPool()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	require.NoError(t, err)
+	resp, err := pool.Do(req, UpstreamRequestOptions{Settings: upstreamTestSettings()})
+	require.NoError(t, err)
+	_, err = io.ReadFull(resp.Body, make([]byte, 5))
+	require.NoError(t, err)
+
+	read := make(chan error, 1)
+	go func() {
+		_, err := resp.Body.Read(make([]byte, 1))
+		read <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	require.NoError(t, resp.Body.Close())
+	require.ErrorIs(t, <-read, context.Canceled)
+	_, err = resp.Body.Read(make([]byte, 1))
+	require.ErrorIs(t, err, http.ErrBodyReadAfterClose)
+	require.NoError(t, req.Context().Err())
 }

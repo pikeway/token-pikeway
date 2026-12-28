@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"golang.org/x/net/proxy"
 )
@@ -15,19 +14,10 @@ import (
 // dialer.go configures HTTP transports to connect through HTTP, HTTPS, or
 // SOCKS proxies.
 // SOCKS proxy routing replaces an HTTP transport's DialContext, so a caller's
-// original dial budget no longer governs that route. A shared forward
-// net.Dialer supplies its own ten-second connection limit and keepalive
-// interval beneath SOCKS negotiation; HTTP and HTTPS proxy selection retains
+// original dial budget no longer governs that route. A shared
+// NewNetworkDialer supplies the connection limit and dead-peer detection
+// beneath SOCKS negotiation; HTTP and HTTPS proxy selection retains
 // the caller's configured network dialer.
-
-// SOCKS forward connection settings bound proxy TCP setup and retain periodic
-// keepalive probes after its replacement DialContext takes over transport dialing.
-const (
-	// socks5DialTimeout bounds TCP connection setup to the SOCKS5 proxy.
-	socks5DialTimeout = 10 * time.Second
-	// socks5DialKeepAlive sets the TCP keepalive interval to 30 seconds.
-	socks5DialKeepAlive = 30 * time.Second
-)
 
 // socks5ForwardDialer supplies bounded TCP dialing beneath the SOCKS5 dialer.
 //
@@ -35,10 +25,7 @@ const (
 // An unreachable proxy can therefore wait for the operating system's TCP retries.
 // SOCKS replaces Transport.DialContext, so the timeout on the caller's transport
 // must be supplied by this forward dialer for SOCKS connections.
-var socks5ForwardDialer = &net.Dialer{
-	Timeout:   socks5DialTimeout,
-	KeepAlive: socks5DialKeepAlive,
-}
+var socks5ForwardDialer = NewNetworkDialer()
 
 // ConfigureTransportProxy mutates the caller-owned transport to use proxyURL,
 // leaving nil proxy selection unchanged. Configure before concurrent

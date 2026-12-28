@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -253,16 +252,6 @@ func TestConfigureTransportProxy_SpecialCharsInPassword(t *testing.T) {
 			assert.NotNil(t, transport.DialContext, "SOCKS5 should set DialContext")
 		})
 	}
-}
-
-// TestSOCKS5ForwardDialerHasBoundedTimeout inspects the shared SOCKS forward
-// network dialer. It requires the positive configured timeout and keepalive
-// values that apply after SOCKS replaces a transport's original dial
-// callback.
-func TestSOCKS5ForwardDialerHasBoundedTimeout(t *testing.T) {
-	require.Greater(t, socks5ForwardDialer.Timeout, time.Duration(0))
-	require.Equal(t, socks5DialTimeout, socks5ForwardDialer.Timeout)
-	require.Equal(t, socks5DialKeepAlive, socks5ForwardDialer.KeepAlive)
 }
 
 // TestConfigureTransportProxySOCKS5SetsDialContext configures both SOCKS

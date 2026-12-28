@@ -409,13 +409,39 @@ func TestProxyAdminUpdateUsesRepositoryUpdate(t *testing.T) {
 		svc := NewProxyAdmin(repo, nil, nil, nil, ProxyAdminOptions{})
 
 		_, err := svc.UpdateProxy(context.Background(), 9, &UpdateProxyInput{
-			Host:           "new.example",
-			FallbackMode:   FallbackModeNone,
-			ExpiryWarnDays: 7,
+			Host: "new.example",
 		})
 
 		require.NoError(t, err)
 		require.Equal(t, 1, repo.updateCalls)
 		require.Equal(t, "new.example", repo.proxy.Host)
 	})
+}
+
+// TestProxyAdminUpdateMergesPolicyAndCredentials switches the status, clears
+// values explicitly, and submits an invalid merge. Omitted settings survive a
+// partial update, and validation sees the stored backup.
+func TestProxyAdminUpdateMergesPolicyAndCredentials(t *testing.T) {
+	expires := time.Now().Add(time.Hour)
+	stored := Proxy{ID: 9, Host: "proxy.example", Port: 8080, Username: "user", Password: "secret", Status: StatusActive, ExpiresAt: &expires, FallbackMode: FallbackModeProxy, BackupProxyID: i64(4), ExpiryWarnDays: 7}
+	update := func(input UpdateProxyInput) (Proxy, error) {
+		repo := &updatingProxyRepoStub{proxyRepoStub: &proxyRepoStub{}, proxy: new(Proxy)}
+		*repo.proxy = stored
+		_, err := NewProxyAdmin(repo, nil, nil, nil, ProxyAdminOptions{}).UpdateProxy(t.Context(), 9, &input)
+		return *repo.proxy, err
+	}
+
+	got, err := update(UpdateProxyInput{Status: "inactive"})
+	require.NoError(t, err)
+	want := stored
+	want.Status = "inactive"
+	require.Equal(t, want, got)
+
+	got, err = update(UpdateProxyInput{Username: new(string), Password: new(string), ClearExpiresAt: true, FallbackMode: FallbackModeDirect, ClearBackupID: true, ExpiryWarnDays: new(int)})
+	require.NoError(t, err)
+	require.Equal(t, Proxy{ID: 9, Host: "proxy.example", Port: 8080, Status: StatusActive, FallbackMode: FallbackModeDirect}, got)
+
+	got, err = update(UpdateProxyInput{ClearBackupID: true})
+	require.Error(t, err)
+	require.Equal(t, stored, got)
 }

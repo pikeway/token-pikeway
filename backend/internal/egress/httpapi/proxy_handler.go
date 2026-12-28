@@ -65,32 +65,33 @@ type CreateProxyRequest struct {
 	ExpiryWarnDays int    `json:"expiry_warn_days" binding:"omitempty,min=0"` // days
 }
 
-// UpdateProxyRequest carries connection-field patches and a complete
-// expiration/fallback policy replacement.
+// UpdateProxyRequest patches one proxy. Omitted fields keep their stored value.
 //
-// FallbackMode, BackupProxyID, ExpiresAt, and ExpiryWarnDays form the supplied
-// expiration policy. Empty FallbackMode becomes none in administration, and
-// proxy mode requires a backup identity. Name, Protocol, Host, Port, Username,
-// Password, and Status update existing values only when their trimmed or
-// numeric inputs remain nonzero.
+// Empty Name, Protocol, Host, Port, Status and FallbackMode also keep it. A
+// submitted empty Username or Password clears the credential, and null or
+// nonpositive ExpiresAt and null BackupProxyID clear those settings.
+// Administration validates the merged fallback policy.
 type UpdateProxyRequest struct {
 	Name string `json:"name"` // administrator proxy display name
 	// stored proxy scheme text
-	Protocol string `json:"protocol" binding:"omitempty,oneof=http https socks5 socks5h"`
-	Host     string `json:"host"`                                     // stored proxy hostname text
-	Port     int    `json:"port" binding:"omitempty,min=1,max=65535"` // proxy TCP port number
-	Username string `json:"username"`                                 // proxy authentication username text
-	Password string `json:"password"`                                 // submitted proxy authentication password
+	Protocol string  `json:"protocol" binding:"omitempty,oneof=http https socks5 socks5h"`
+	Host     string  `json:"host"`                                     // stored proxy hostname text
+	Port     int     `json:"port" binding:"omitempty,min=1,max=65535"` // proxy TCP port number
+	Username *string `json:"username"`                                 // proxy authentication username text
+	Password *string `json:"password"`                                 // submitted proxy authentication password
 	// persisted proxy availability status
-	Status string `json:"status" binding:"omitempty,oneof=active inactive"`
-	// ExpiresAt is converted only when present and positive; nil or nonpositive
-	// input becomes absent expiration. The update service treats that absent value
-	// as replacement, not patch omission.
-	ExpiresAt *int64 `json:"expires_at"` // Unix seconds
+	Status    string               `json:"status" binding:"omitempty,oneof=active inactive"`
+	ExpiresAt nullableProxySetting `json:"expires_at"` // Unix seconds
 	// expiration provider reassignment mode
-	FallbackMode   string `json:"fallback_mode" binding:"omitempty,oneof=none proxy direct"`
-	BackupProxyID  *int64 `json:"backup_proxy_id"`                            // optional destination backup identity
-	ExpiryWarnDays int    `json:"expiry_warn_days" binding:"omitempty,min=0"` // days
+	FallbackMode   string               `json:"fallback_mode" binding:"omitempty,oneof=none proxy direct"`
+	BackupProxyID  nullableProxySetting `json:"backup_proxy_id"`                            // optional destination backup identity
+	ExpiryWarnDays *int                 `json:"expiry_warn_days" binding:"omitempty,min=0"` // days
+}
+
+// nullableProxySetting distinguishes an omitted integer setting, which is
+// retained, from null, which clears it.
+type nullableProxySetting struct {
+	nullableInt64Patch
 }
 
 // BatchCreateProxyItem represents a single proxy in batch create request.
@@ -254,10 +255,18 @@ func (h *ProxyHandler) Create(c *gin.Context) {
 	})
 }
 
-// Update parses a decimal ID, validates JSON, and forwards connection patches
-// plus complete expiration replacement to administration. Strings are trimmed,
-// and only positive expiration seconds become time values; nil or nonpositive
-// expiration clears the service's optional timestamp.
+// JSONSchemaDefinition returns the nullable integer wire schema consumed by
+// management API schema generation for expiration and backup patches.
+func (nullableProxySetting) JSONSchemaDefinition() map[string]any {
+	return map[string]any{
+		"type":        []string{"integer", "null"},
+		"description": "Integer replaces the stored value, null clears it, and omission retains it.",
+	}
+}
+
+// Update parses a decimal ID, validates JSON, and forwards the supplied fields
+// as a patch to administration. Strings are trimmed, and a submitted null or
+// nonpositive expiration clears the stored one.
 func (h *ProxyHandler) Update(c *gin.Context) {
 	proxyID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -272,21 +281,28 @@ func (h *ProxyHandler) Update(c *gin.Context) {
 	}
 
 	var expiresAt *time.Time
-	if req.ExpiresAt != nil && *req.ExpiresAt > 0 {
-		t := time.Unix(*req.ExpiresAt, 0).UTC()
+	if seconds := req.ExpiresAt.Value; seconds != nil && *seconds > 0 {
+		t := time.Unix(*seconds, 0).UTC()
 		expiresAt = &t
+	}
+	for _, credential := range []*string{req.Username, req.Password} {
+		if credential != nil {
+			*credential = strings.TrimSpace(*credential)
+		}
 	}
 	proxy, err := h.adminService.UpdateProxy(c.Request.Context(), proxyID, &egress.UpdateProxyInput{
 		Name:           strings.TrimSpace(req.Name),
 		Protocol:       strings.TrimSpace(req.Protocol),
 		Host:           strings.TrimSpace(req.Host),
 		Port:           req.Port,
-		Username:       strings.TrimSpace(req.Username),
-		Password:       strings.TrimSpace(req.Password),
+		Username:       req.Username,
+		Password:       req.Password,
 		Status:         strings.TrimSpace(req.Status),
 		ExpiresAt:      expiresAt,
+		ClearExpiresAt: req.ExpiresAt.Set && expiresAt == nil,
 		FallbackMode:   strings.TrimSpace(req.FallbackMode),
-		BackupProxyID:  req.BackupProxyID,
+		BackupProxyID:  req.BackupProxyID.Value,
+		ClearBackupID:  req.BackupProxyID.Set && req.BackupProxyID.Value == nil,
 		ExpiryWarnDays: req.ExpiryWarnDays,
 	})
 	if err != nil {

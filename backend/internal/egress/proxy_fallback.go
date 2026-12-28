@@ -7,14 +7,13 @@ import (
 // proxy_fallback.go resolves expired proxies to a reachable backup or an
 // allowed direct connection.
 // Expiration can leave providers on the original proxy, switch them to direct
-// connections, or follow a chain of backup IDs. Each expired backup supplies
+// connections, or follow a chain of backup IDs. Each expired or disabled backup supplies
 // the next fallback rule, so the starting proxy's mode alone does not determine
 // the final reassignment.
 //
 // Resolution uses the caller's snapshot and clock, records visited identities,
-// and stops on a missing ID or repeated node. A candidate passes when its
-// timestamp has not expired and its status is not expired; other stored
-// statuses can pass this check. Failure returns change=false so the maintenance
+// and stops on a missing ID or repeated node. A candidate passes when it is
+// active and its timestamp has not expired. Failure returns change=false so the maintenance
 // caller can retain the binding and diagnose the unresolved chain.
 
 // ResolveProxyFallbackTarget returns the provider reassignment selected by
@@ -23,10 +22,9 @@ import (
 // selects that stored backup ID.
 //
 // The caller supplies an expiration candidate and a stable snapshot. The
-// resolver tracks visited IDs and follows each expired backup's own mode,
+// resolver tracks visited IDs and follows each unavailable backup's own mode,
 // stopping unresolved on cycles, missing targets, or disabled tails. An
-// available candidate needs an unexpired timestamp and a status other than
-// expired; active status is not additionally required here.
+// available candidate is active and has an unexpired timestamp.
 func ResolveProxyFallbackTarget(start Proxy, byID map[int64]Proxy, now time.Time) (*int64, bool) {
 	switch start.FallbackMode {
 	case FallbackModeDirect:
@@ -47,9 +45,9 @@ func ResolveProxyFallbackTarget(start Proxy, byID map[int64]Proxy, now time.Time
 			if !ok {
 				return nil, false
 			}
-			// Timestamp and stored expiration both disqualify a backup. Other status
-			// values are accepted here, matching the maintenance snapshot selection rule.
-			if !(&p).IsExpired(now) && p.Status != StatusExpired {
+			// A disabled backup may define a further fallback, but traffic is never
+			// moved onto it.
+			if p.Status == StatusActive && !(&p).IsExpired(now) {
 				id := p.ID
 				return &id, true
 			}

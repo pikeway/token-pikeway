@@ -16,6 +16,8 @@ import (
 
 	utls "github.com/refraction-networking/utls" //nolint:revive // The package is named tls; the alias distinguishes it from crypto/tls.
 	"golang.org/x/net/proxy"
+
+	httpproxy "github.com/TokenFlux/TokenRouter/internal/infra/httpclient/proxy"
 )
 
 // dialer.go establishes direct and proxied TLS connections using configured
@@ -25,7 +27,7 @@ import (
 // connection before the target uTLS handshake; HTTP proxies establish CONNECT
 // first, and HTTPS proxies add a standard verified TLS connection around that
 // CONNECT exchange. Default network dialing and the target handshake have
-// separate ten-second budgets; a supplied direct dialer owns its dial budget.
+// separate ten-second limits; a supplied direct dialer owns its dial budget.
 //
 // Profiles select raw ordered IDs and protocol lists, with empty lists
 // choosing built-in defaults. Unknown extension IDs carry empty payloads,
@@ -38,8 +40,6 @@ import (
 const (
 	// Fingerprint connectors bypass ordinary transport TLS dialing, so these
 	// phase limits apply to their network setup and separate target handshake.
-	defaultTLSFingerprintDialTimeout      = 10 * time.Second
-	defaultTLSFingerprintDialKeepAlive    = 30 * time.Second
 	defaultTLSFingerprintHandshakeTimeout = 10 * time.Second
 )
 
@@ -192,24 +192,13 @@ type SOCKS5ProxyDialer struct {
 	proxyURL *url.URL // retained proxy URL pointer
 }
 
-// newTLSFingerprintNetworkDialer supplies ten-second connection setup and
-// thirty-second TCP keepalive settings. It is used below direct and proxy
-// connections where custom TLS dialing bypasses net/http's original network
-// connector.
-func newTLSFingerprintNetworkDialer() *net.Dialer {
-	return &net.Dialer{
-		Timeout:   defaultTLSFingerprintDialTimeout,
-		KeepAlive: defaultTLSFingerprintDialKeepAlive,
-	}
-}
-
 // NewDialer retains profile and creates a target-TLS dialer using baseDialer
 // for network setup. Nil baseDialer selects the bounded direct connector; a
 // supplied callback owns its network budgets and cancellation behavior, and
 // callers retain stable profile data during use.
 func NewDialer(profile *Profile, baseDialer func(ctx context.Context, network, addr string) (net.Conn, error)) *Dialer {
 	if baseDialer == nil {
-		baseDialer = newTLSFingerprintNetworkDialer().DialContext
+		baseDialer = httpproxy.NewNetworkDialer().DialContext
 	}
 	return &Dialer{profile: profile, baseDialer: baseDialer}
 }
@@ -258,7 +247,7 @@ func (d *SOCKS5ProxyDialer) DialTLSContext(ctx context.Context, network, addr st
 		proxyAddr = net.JoinHostPort(d.proxyURL.Hostname(), "1080") // Default SOCKS5 port
 	}
 
-	socksDialer, err := proxy.SOCKS5("tcp", proxyAddr, auth, newTLSFingerprintNetworkDialer())
+	socksDialer, err := proxy.SOCKS5("tcp", proxyAddr, auth, httpproxy.NewNetworkDialer())
 	if err != nil {
 		slog.Debug("tls_fingerprint_socks5_dialer_failed", "error", err)
 		return nil, fmt.Errorf("create SOCKS5 dialer: %w", err)
@@ -312,7 +301,7 @@ func (d *HTTPProxyDialer) DialTLSContext(ctx context.Context, network, addr stri
 		}
 	}
 
-	dialer := newTLSFingerprintNetworkDialer()
+	dialer := httpproxy.NewNetworkDialer()
 	conn, err := dialer.DialContext(ctx, "tcp", proxyAddr)
 	if err != nil {
 		slog.Debug("tls_fingerprint_http_proxy_connect_failed", "error", err)
