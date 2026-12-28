@@ -5978,7 +5978,7 @@ func buildProtocolLabAntigravityExecutor(
 				return custom
 			}
 		}
-		return antigravity.ResolveAntigravityForwardBaseURL("auto", provideradapter.AntigravityPaidTier(value))
+		return antigravity.ResolveAntigravityForwardBaseURL("auto", provideradapter.AntigravityUsesDailyEndpoint(value))
 	}
 	resolveBaseURLs := func(value *providercore.Record) []string {
 		// Accept both typed string slices and JSON-decoded []any slices in base_urls

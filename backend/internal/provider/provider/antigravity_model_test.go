@@ -323,3 +323,30 @@ func TestMapAntigravityModel_WildcardTargetEqualsRequest(t *testing.T) {
 		})
 	}
 }
+
+// TestAntigravityBareGeminiNameSelectsTier checks that a Gemini name without a tier
+// becomes the tier for the requested effort, since Antigravity serves only tiered
+// names. A configured mapping, a tiered name, and models without tiers stay as is.
+func TestAntigravityBareGeminiNameSelectsTier(t *testing.T) {
+	open := &providercore.Record{Platform: capability.PlatformAntigravity, Type: capability.ProviderTypeOAuth}
+	for _, tc := range []struct{ model, effort, want string }{
+		{"gemini-3.8-flash", "", "gemini-3.8-flash-high"},
+		{"gemini-3.8-flash", "minimal", "gemini-3.8-flash-low"},
+		{"gemini-3.7-flash", "medium", "gemini-3.7-flash-medium"},
+		{"gemini-4-argon", "xhigh", "gemini-4-argon-high"},
+		{"gemini-4-neon", "xhigh", "gemini-4-neon-xhigh"},
+		{"gemini-3.8-flash-low", "high", "gemini-3.8-flash-low"},
+		{"gemini-3.1-pro-preview", "low", "gemini-3.1-pro-preview"},
+		{"claude-sonnet-4-5", "low", "claude-sonnet-4-5"},
+	} {
+		require.Equal(t, tc.want, FinalAntigravityModelForEffort(open, tc.model, tc.effort, nil), tc.model+" "+tc.effort)
+	}
+	mapped := &providercore.Record{Platform: capability.PlatformAntigravity, Credentials: map[string]any{
+		"model_mapping": map[string]any{"gemini-3.8-flash": "gemini-3.8-flash"},
+	}}
+	require.Equal(t, "gemini-3.8-flash", FinalAntigravityModelForEffort(mapped, "gemini-3.8-flash", "low", nil))
+	limited := &providercore.Record{Platform: capability.PlatformAntigravity, Credentials: map[string]any{
+		"model_whitelist": []string{"gemini-3.8-flash-medium"},
+	}}
+	require.Equal(t, "gemini-3.8-flash-medium", FinalAntigravityModelForEffort(limited, "gemini-3.8-flash", "", nil))
+}

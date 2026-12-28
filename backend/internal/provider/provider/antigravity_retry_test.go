@@ -2118,10 +2118,10 @@ func newAntigravityRetryFixture() *AntigravityRetry {
 	return &AntigravityRetry{
 		SafeURL: logredact.SafeUpstreamURL, Health: &acct.AntigravityHealth{ModelKeys: AntigravityModelLimitKeys, Logf: noop, Info: noop, Warn: noop, Error: noop},
 		BaseURL: func(v *acct.Record) string {
-			return antigravity.ResolveAntigravityForwardBaseURL("", AntigravityPaidTier(v))
+			return antigravity.ResolveAntigravityForwardBaseURL("", AntigravityUsesDailyEndpoint(v))
 		},
 		BaseURLs: func(v *acct.Record) []string {
-			return antigravity.ResolveAntigravityForwardBaseURLs("", AntigravityPaidTier(v))
+			return antigravity.ResolveAntigravityForwardBaseURLs("", AntigravityUsesDailyEndpoint(v))
 		}, BodyLimit: func() int64 { return 512 << 10 },
 	}
 }
@@ -2143,4 +2143,16 @@ func (s *antigravityRetryStoreFixture) SetModelRateLimit(_ context.Context, id i
 func (s *antigravityRetryStoreFixture) UpdateExtra(_ context.Context, _ int64, value map[string]any) error {
 	s.extraUpdateCalls = append(s.extraUpdateCalls, value)
 	return nil
+}
+
+// TestAntigravityModelLimitKeysScope checks which models share one cooldown. Image
+// models have their own quota, and Argon has one on the Pro plan.
+func TestAntigravityModelLimitKeysScope(t *testing.T) {
+	pro := &acct.Record{Credentials: map[string]any{"plan_type": "g1-pro-tier"}}
+	ultra := &acct.Record{Credentials: map[string]any{"plan_type": "Ultra"}}
+	require.Equal(t, []string{"gemini-3.1-flash-image"}, AntigravityModelLimitKeys(pro, "gemini-3.1-flash-image"))
+	require.Equal(t, []string{"gemini-4-argon-high", "antigravity:gemini:argon"}, AntigravityModelLimitKeys(pro, "gemini-4-argon-high"))
+	require.Equal(t, []string{"gemini-4-argon-high", "antigravity:gemini"}, AntigravityModelLimitKeys(ultra, "gemini-4-argon-high"))
+	require.Equal(t, []string{"gemini-3.8-flash-high", "antigravity:gemini"}, AntigravityModelLimitKeys(pro, "gemini-3.8-flash-high"))
+	require.Equal(t, []string{"claude-opus-4-6"}, AntigravityModelLimitKeys(pro, "claude-opus-4-6"))
 }

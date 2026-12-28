@@ -50,8 +50,8 @@ func TestAntigravityTokenProvider_GetAccessToken_Guards(t *testing.T) {
 }
 
 // TestAntigravityTokenCacheKey supplies populated, padded, blank, absent, and
-// nil project credentials. It checks trimmed project keys and row-ID fallback
-// keys for these configured record cases.
+// nil project credentials. Every record gets a key of its own: accounts can share
+// a project, and one account's token must never serve another.
 func TestAntigravityTokenCacheKey(t *testing.T) {
 	tests := []struct {
 		name     string  // cache identity case name
@@ -66,7 +66,7 @@ func TestAntigravityTokenCacheKey(t *testing.T) {
 					"project_id": "ag-project-456",
 				},
 			},
-			expected: "ag:ag-project-456",
+			expected: "ag:provider:200",
 		},
 		{
 			name: "project_id_with_whitespace",
@@ -76,7 +76,7 @@ func TestAntigravityTokenCacheKey(t *testing.T) {
 					"project_id": "  ag-project-spaces  ",
 				},
 			},
-			expected: "ag:ag-project-spaces",
+			expected: "ag:provider:201",
 		},
 		{
 			name: "empty_project_id_fallback_to_provider_id",

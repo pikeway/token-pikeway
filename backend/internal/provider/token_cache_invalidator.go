@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -93,10 +94,11 @@ func (c *CompositeTokenCacheInvalidator) InvalidateToken(ctx context.Context, pr
 		keysToDelete = append(keysToDelete, GeminiOAuthTokenCacheKey(provider))
 		keysToDelete = append(keysToDelete, "gemini:"+providerIDKey)
 	case capability.PlatformAntigravity:
-		// Antigravity project discovery can leave the earlier provider entry populated;
-		// clear both identities represented by the current snapshot.
+		// Tokens used to be stored under the project; clear that entry as well.
+		if projectID := strings.TrimSpace(provider.GetCredential("project_id")); projectID != "" {
+			keysToDelete = append(keysToDelete, "ag:"+projectID)
+		}
 		keysToDelete = append(keysToDelete, AntigravityTokenCacheKey(provider))
-		keysToDelete = append(keysToDelete, "ag:"+providerIDKey)
 	case capability.PlatformOpenAI:
 		keysToDelete = append(keysToDelete, OpenAITokenCacheKey(provider))
 	case capability.PlatformGrok:
