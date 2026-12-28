@@ -98,7 +98,9 @@ func TestNativeMessagesUsageReachesRecorder(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/%s/stream=%t/%s", platform, client, stream, observation.name), func(t *testing.T) {
 						result, target, output, response := forwardNativeUsageScenario(t, platform, client, stream, observation.initial, observation.delta, "")
 						require.NotNil(t, result.NativeUsage)
-						require.Equal(t, observation.want, *result.NativeUsage)
+						got := *result.NativeUsage
+						got.PromptTotalTokens = 0 // working value of the stream reader
+						require.Equal(t, observation.want, got)
 						expectedState := protocol.UsageValid
 						if observation.name == "missing" {
 							expectedState = protocol.UsageMissing

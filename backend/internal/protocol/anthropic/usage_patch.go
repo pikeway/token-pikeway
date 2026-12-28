@@ -30,6 +30,8 @@ type SseUsagePatch struct {
 	// a positive decoded input count before setting the flag.
 	InputTokens    int  // uncached input tokens
 	HasInputTokens bool // input replacement flag
+	// PromptTokens is a compatible upstream's prompt total, cached part included.
+	PromptTokens int
 	// OutputTokens replaces output when HasOutputTokens is true. Extraction
 	// sets this pair for positive output counts of either event, leaving the
 	// destination unchanged for missing or zero output observations.
@@ -96,6 +98,7 @@ func ExtractSSEUsagePatch(event map[string]any) *SseUsagePatch {
 	}
 
 	patch := &SseUsagePatch{}
+	patch.PromptTokens, _ = ParseSSEUsageInt(usageObj["prompt_tokens"])
 	if speed, ok := usageObj["speed"].(string); ok && strings.TrimSpace(speed) != "" {
 		patch.Speed = speed
 		patch.HasSpeed = true
@@ -200,6 +203,10 @@ func MergeSSEUsagePatch(usage *protocol.TokenUsage, patch *SseUsagePatch) {
 	if patch.HasCacheCreation1h {
 		usage.CacheCreation1hTokens = patch.CacheCreation1hTokens
 	}
+	if patch.PromptTokens > 0 {
+		usage.InputTokens = max(patch.PromptTokens-usage.CacheReadInputTokens-usage.CacheCreationInputTokens, 0)
+	}
+	settlePromptTotal(usage, patch.PromptTokens, patch.InputTokens, false, patch.CacheReadInputTokens > 0 || patch.CacheCreationInputTokens > 0)
 	if patch.HasServerToolUse {
 		if patch.ServerToolUse.Search > 0 {
 			usage.ServerToolUse.Search = patch.ServerToolUse.Search

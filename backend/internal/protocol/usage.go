@@ -83,6 +83,9 @@ type TokenUsage struct {
 	Speed string `json:"speed,omitempty"`
 	// ServerToolUse holds upstream server-side tool counts excluded from wire serialization.
 	ServerToolUse ServerToolUse `json:"-"`
+	// PromptTotalTokens keeps a compatible stream's prompt total until the event
+	// that says how much of it was cached. Zero means no total was reported.
+	PromptTotalTokens int `json:"-"`
 }
 
 // HasCalls reports whether any server-side tool counter is positive.

@@ -105,6 +105,8 @@ func MergeAnthropicUsage(dst *protocol.TokenUsage, src AnthropicUsage) {
 	if src.CacheCreationInputTokens > 0 {
 		dst.CacheCreationInputTokens = src.CacheCreationInputTokens
 	}
+	settlePromptTotal(dst, src.PromptTokens, src.InputTokens, src.PromptCacheMissTokens != nil,
+		src.CacheReadInputTokens > 0 || src.CachedTokens > 0 || src.CacheCreationInputTokens > 0)
 	if strings.TrimSpace(src.Speed) != "" {
 		dst.Speed = src.Speed
 	}
@@ -118,6 +120,26 @@ func MergeAnthropicUsage(dst *protocol.TokenUsage, src AnthropicUsage) {
 		if src.ServerToolUse.ToolImageSearch > 0 {
 			dst.ServerToolUse.ImageSearch = src.ServerToolUse.ToolImageSearch
 		}
+	}
+}
+
+// settlePromptTotal remembers the prompt total of one usage event, or takes the
+// cached part out of the total an earlier event reported. Without this, a stream
+// that sends the total first and the cache counts later charges cached tokens
+// twice. An input count in the same event wins when it is lower. hasMiss means
+// the upstream reported uncached input itself, which needs no total.
+func settlePromptTotal(usage *protocol.TokenUsage, total, input int, hasMiss, hasCache bool) {
+	switch {
+	case hasMiss:
+		usage.PromptTotalTokens = 0
+	case total > 0:
+		usage.PromptTotalTokens = total
+	case usage.PromptTotalTokens > 0 && hasCache:
+		rest := max(usage.PromptTotalTokens-usage.CacheReadInputTokens-usage.CacheCreationInputTokens, 0)
+		if input > 0 {
+			rest = min(rest, input)
+		}
+		usage.InputTokens = rest
 	}
 }
 
