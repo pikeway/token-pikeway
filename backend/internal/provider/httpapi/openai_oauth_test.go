@@ -240,6 +240,12 @@ func (s *openAIQuotaWorkflowStub) QueryUsage(ctx context.Context, _ int64) (*ope
 	return s.queryResult, s.queryErr
 }
 
+// RefreshUsage shares the configured query result; revocation handling belongs
+// to the quota service.
+func (s *openAIQuotaWorkflowStub) RefreshUsage(ctx context.Context, id int64) (*openai.OpenAIQuotaUsage, error) {
+	return s.QueryUsage(ctx, id)
+}
+
 // CacheResetCreditsSnapshot counts a logical credit-snapshot write and captures
 // context error at invocation. It returns the configured persistence failure,
 // allowing tests to distinguish live query results from successful snapshot

@@ -490,8 +490,7 @@ func TestForwardAsChatCompletions_PreserveClientProtocolUsesVersionedChatURL(t *
 
 // TestForwardAsChatCompletions_UnknownModelWithoutMessagesDispatchKeepsRequestedModel
 // captures an unknown OAuth model before model-not-found rejection. It checks
-// the requested model remains outgoing and the client receives the fixture
-// HTTP 400.
+// the requested model remains outgoing and another provider may be tried.
 func TestForwardAsChatCompletions_UnknownModelWithoutMessagesDispatchKeepsRequestedModel(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -525,7 +524,20 @@ func TestForwardAsChatCompletions_UnknownModelWithoutMessagesDispatchKeepsReques
 	require.Nil(t, result)
 	require.Equal(t, "gpt6", gjson.GetBytes(upstream.lastBody, "model").String())
 	require.NotEqual(t, "gpt-5.4", gjson.GetBytes(upstream.lastBody, "model").String())
-	require.Equal(t, http.StatusBadRequest, rec.Code)
+	requireModelNotFoundFailover(t, err, rec)
+}
+
+// requireModelNotFoundFailover checks that err sends the request to another
+// provider without touching rec, and that running out of providers still
+// reports HTTP 400 with the upstream's model error.
+func requireModelNotFoundFailover(t *testing.T, err error, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	failoverErr, ok := errors.AsType[*failover.UpstreamFailoverError](err)
+	require.True(t, ok)
+	require.Empty(t, rec.Body.String())
+	final := gatewayhttp.ProjectOpenAIFailoverError(failoverErr).Default
+	require.Equal(t, http.StatusBadRequest, final.Status)
+	require.Equal(t, "model not found", final.Message)
 }
 
 // TestForwardAsChatCompletions_APIKeyPropagatesPromptCacheKeyInResponsesBody

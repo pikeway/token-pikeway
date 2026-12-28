@@ -74,7 +74,7 @@ func (a *countAttempt) SendCount(ctx context.Context, passthrough bool) (*http.R
 			a.proxyURL = a.provider.Record.Proxy.URL()
 		}
 	}
-	resp, err := a.s.dependencies.Transport.DoWithTLS(a.request, a.proxyURL, a.provider.Record.ID, a.provider.Record.Concurrency, a.s.requestTLS(a.provider))
+	resp, err := a.s.send(a.request, a.proxyURL, a.provider, a.s.requestTLS(a.provider), &a.token)
 	if err != nil {
 		return nil, err
 	}

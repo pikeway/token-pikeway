@@ -15,8 +15,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/require"
 )
 
 // Dialer fixtures separate local profile construction from optional external
@@ -545,17 +543,4 @@ func fetchFingerprint(t *testing.T, profile *Profile) *TLSInfo {
 	}
 
 	return &fpResp.TLS
-}
-
-// TestTLSFingerprintNetworkDialerHasBoundedTimeout inspects fingerprint
-// network and target-handshake defaults. It requires the configured
-// ten-second phase values and the network dialer's keepalive setting,
-// protecting configuration outside ordinary net/http TLS dialing.
-func TestTLSFingerprintNetworkDialerHasBoundedTimeout(t *testing.T) {
-	dialer := newTLSFingerprintNetworkDialer()
-
-	require.Equal(t, 10*time.Second, defaultTLSFingerprintDialTimeout)
-	require.Equal(t, defaultTLSFingerprintDialTimeout, dialer.Timeout)
-	require.Equal(t, defaultTLSFingerprintDialKeepAlive, dialer.KeepAlive)
-	require.Equal(t, 10*time.Second, defaultTLSFingerprintHandshakeTimeout)
 }

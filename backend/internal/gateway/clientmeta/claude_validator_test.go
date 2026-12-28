@@ -91,8 +91,8 @@ func TestClaudeCodeValidationInputPreservesGateOrder(t *testing.T) {
 		input ClaudeCodeValidationInput // request validation evidence
 		want  bool                      // expected recognition result
 	}{
-		{"invalid UA with probe", ClaudeCodeValidationInput{Path: "/v1/messages", UserAgent: "curl/1.0.0", MaxTokensOneHaiku: true}, false},
-		{"CLI probe", ClaudeCodeValidationInput{Path: "/v1/messages", UserAgent: "claude-cli/2.1.156", MaxTokensOneHaiku: true}, true},
+		{"invalid UA with probe", ClaudeCodeValidationInput{Path: "/v1/messages", UserAgent: "curl/1.0.0", OneTokenProbe: true}, false},
+		{"CLI probe", ClaudeCodeValidationInput{Path: "/v1/messages", UserAgent: "claude-cli/2.1.156", OneTokenProbe: true}, true},
 		{"messages requires body", ClaudeCodeValidationInput{Path: "/v1/messages", UserAgent: "claude-cli/2.1.156"}, false},
 		{"count tokens bypass", ClaudeCodeValidationInput{Path: "/v1/messages/count_tokens", UserAgent: "claude-cli/2.1.156"}, true},
 		{"models bypass", ClaudeCodeValidationInput{Path: "/v1/models", UserAgent: "claude-cli/2.1.156"}, true},
@@ -975,7 +975,7 @@ func validateClaudeCodeForTest(v *ClaudeCodeValidator, input ClaudeCodeValidatio
 // ordinary Messages validation before a caller identifies a probe.
 func claudeCodeInputFixture(r *http.Request) ClaudeCodeValidationInput {
 	bypass, _ := r.Context().Value(testHaikuProbeKey{}).(bool)
-	return ClaudeCodeValidationInput{Path: r.URL.Path, UserAgent: r.Header.Get("User-Agent"), XApp: r.Header.Get("X-App"), AnthropicBeta: r.Header.Get("anthropic-beta"), AnthropicVersion: r.Header.Get("anthropic-version"), MaxTokensOneHaiku: bypass}
+	return ClaudeCodeValidationInput{Path: r.URL.Path, UserAgent: r.Header.Get("User-Agent"), XApp: r.Header.Get("X-App"), AnthropicBeta: r.Header.Get("anthropic-beta"), AnthropicVersion: r.Header.Get("anthropic-version"), OneTokenProbe: bypass}
 }
 
 // TestClaudeCodeValidator_ClassifyRequestSurfaces exercises representative
@@ -1251,5 +1251,32 @@ func TestClaudeCodeValidator_MultiParagraphOfficialPromptsWithoutBillingHeader(t
 		})
 		require.True(t, ok)
 		require.Equal(t, protocol.ClaudeCodeClientCLI, surface)
+	}
+}
+
+// TestClaudeCodeValidator_BackgroundStateClassifier accepts the prompt that
+// labels unattended sessions, which has no identity prompt or billing block,
+// and rejects it when shortened or altered.
+func TestClaudeCodeValidator_BackgroundStateClassifier(t *testing.T) {
+	prompt := strings.Join([]string{
+		"A user kicked off a Claude Code agent to do a coding task and walked away.",
+		"THE FOUR STATES",
+		strings.Repeat("Rules for labelling the state of an unattended coding session. ", 140),
+		"THE HARD BOUNDARIES",
+		"OTHER DISAMBIGUATION:",
+		`Fill "output.result" with one sentence.`,
+	}, "\n\n")
+	input := ClaudeCodeValidationInput{Path: "/v1/messages", UserAgent: "claude-cli/2.1.351 (external, cli)", XApp: "cli-bg", AnthropicBeta: "claude-code-20250219", AnthropicVersion: "2023-06-01"}
+	for text, want := range map[string]bool{
+		prompt:       true,
+		prompt[:500]: false,
+		strings.ReplaceAll(prompt, "THE FOUR STATES", "STATES"): false,
+	} {
+		_, got := NewClaudeCodeValidator().ClassifyRequest(input, map[string]any{
+			"model":    "claude-haiku-4-5",
+			"system":   []any{map[string]any{"type": "text", "text": text}, map[string]any{"type": "text", "text": "Extra rules."}},
+			"metadata": map[string]any{"user_id": claudeCodeMetadataUserIDJSON},
+		})
+		require.Equal(t, want, got)
 	}
 }

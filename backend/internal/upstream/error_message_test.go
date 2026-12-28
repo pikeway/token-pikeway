@@ -57,3 +57,34 @@ func TestIsHTMLResponse(t *testing.T) {
 		})
 	}
 }
+
+// TestIsCloudflareBlock separates Cloudflare's 1010 edge rejection from other
+// 403 bodies, including one that happens to use the number 1010.
+func TestIsCloudflareBlock(t *testing.T) {
+	for body, want := range map[string]bool{
+		"error code: 1010": true,
+		`{"cloudflare_error":true,"error_code":1010}`:                      true,
+		`{"error":{"cloudflare_error":true,"code":"1010"}}`:                true,
+		`{"errors":[{"error_name":"browser_signature_banned"}]}`:           true,
+		`{"error":{"code":1010,"message":"Forbidden"}}`:                    false,
+		`{"cloudflare_error":true,"error_code":1020}`:                      false,
+		`{"error":{"message":"account disabled, ref error code: 1010-b"}}`: false,
+		"Forbidden": false,
+	} {
+		require.Equal(t, want, IsCloudflareBlock([]byte(body)), body)
+	}
+}
+
+// TestResponseIndicatesRequestRateLimit separates request frequency from an
+// exhausted quota, which needs the longer cooldown.
+func TestResponseIndicatesRequestRateLimit(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"error":{"message":"您的账户已达到速率限制，请您控制请求频率"}}`:             true,
+		`{"error":{"message":"Too many requests"}}`:                true,
+		`{"error":{"message":"已达到 5 小时的使用上限，额度已用尽，请求频率"}}`:         false,
+		`{"error":{"message":"rate limit exceeded: usage limit"}}`: false,
+		`{"error":{"message":"bad request"}}`:                      false,
+	} {
+		require.Equal(t, want, ResponseIndicatesRequestRateLimit([]byte(body)), body)
+	}
+}

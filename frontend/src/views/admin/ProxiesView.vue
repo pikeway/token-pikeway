@@ -1533,8 +1533,7 @@ const closeEditModal = () => {
 
 // handleUpdateProxy validates and persists the current proxy draft. It converts optional expiry
 // and backup values for the API and includes password only when the user edited that field.
-// A blank edited password sends null, which the backend treats as retaining the saved
-// secret; untouched passwords are omitted. Empty usernames also retain saved values.
+// A blank username or edited password clears the saved value; untouched passwords are omitted.
 //
 // After persistence succeeds, the editor closes and the list reloads. Missing selected proxy or
 // invalid required fields prevents submission, and API failures retain editing state while
@@ -1561,9 +1560,7 @@ const handleUpdateProxy = async () => {
       protocol: editForm.protocol, // proxy transport protocol
       host: editForm.host.trim(), // trimmed endpoint host
       port: editForm.port, // proxy TCP port
-      // Blank input sends null; the update endpoint retains the saved username for
-      // that empty decoded value.
-      username: editForm.username.trim() || null, // nullable authentication username
+      username: editForm.username.trim(), // authentication username, blank clears it
       status: editForm.status, // configured activation status
       // Convert local YYYY-MM-DD input to local-midnight Unix seconds for the API;
       // blank date text sends null for expiry clearing on this request.
@@ -1575,10 +1572,9 @@ const handleUpdateProxy = async () => {
       expiry_warn_days: editForm.expiry_warn_days, // expiry warning days
     }
 
-    // Include a password only after an edit. Blank text sends null on the wire;
-    // the current backend retains its saved secret for that empty decoded value.
+    // Include a password only after an edit; blank text clears the saved secret.
     if (editPasswordDirty.value) {
-      updateData.password = editForm.password.trim() || null
+      updateData.password = editForm.password.trim()
     }
 
     // Await the update before closing the editor and refreshing rows, so failed

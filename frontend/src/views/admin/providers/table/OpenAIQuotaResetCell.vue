@@ -89,6 +89,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { OpenAIQuotaUsage, Provider } from '@/api/admin/providers.types'
 import { refreshOpenAIQuota } from '@/api/admin/providers'
+import { extractApiErrorMetadata } from '@/utils/apiError'
 import Icon from '@/components/icons/Icon.vue'
 
 /**
@@ -110,6 +111,13 @@ import Icon from '@/components/icons/Icon.vue'
  */
 const props = defineProps<{
   provider: Provider // current provider row record
+}>()
+
+/**
+ * provider-updated carries the row after the server recorded a revoked token.
+ */
+const emit = defineEmits<{
+  'provider-updated': [provider: Provider]
 }>()
 
 /**
@@ -324,8 +332,9 @@ const handleQuery = async () => {
   error.value = null
   warning.value = null
   showResetCreditDetails.value = false
+  const provider = props.provider
   try {
-    const result = await refreshOpenAIQuota(props.provider.id)
+    const result = await refreshOpenAIQuota(provider.id)
     data.value = result
     // The query produced usable live data even when saving its snapshot failed; expose that
     // persistence failure as a separate warning.
@@ -333,7 +342,17 @@ const handleQuery = async () => {
       warning.value = t('admin.providers.openaiQuotaReset.refreshCachePersistFailed')
     }
   } catch (e) {
+    if (props.provider.id !== provider.id) return
     error.value = extractErrorMessage(e)
+    // The server names the provider only after it stored the error status.
+    if (extractApiErrorMetadata(e)?.provider_error_id === String(provider.id)) {
+      emit('provider-updated', {
+        ...props.provider,
+        status: 'error',
+        error_message: error.value,
+        schedulable: false,
+      })
+    }
   } finally {
     loading.value = false
   }

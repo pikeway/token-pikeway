@@ -33,9 +33,9 @@ type grokRateLimitExtensionWriter interface {
 	SetRateLimitedIfLater(context.Context, int64, time.Time) error
 }
 
-// grokRateLimitRecoveryWriter clears deadlines conditionally against the
+// observedRateLimitClearer clears deadlines conditionally against the
 // previously observed rate-limit timestamps.
-type grokRateLimitRecoveryWriter interface {
+type observedRateLimitClearer interface {
 	// ClearRateLimitIfObserved clears a provider pause matching the
 	// supplied
 	// limited-at and reset-at timestamps. False reports a comparison miss
@@ -85,7 +85,7 @@ func ClearGrokRateLimitAfterRecovery(ctx context.Context, writer GrokRateLimitWr
 	if writer == nil || value == nil || value.RateLimitedAt == nil || value.RateLimitResetAt == nil || ctx.Err() != nil {
 		return
 	}
-	recovery, ok := writer.(grokRateLimitRecoveryWriter)
+	recovery, ok := writer.(observedRateLimitClearer)
 	if !ok {
 		return
 	}

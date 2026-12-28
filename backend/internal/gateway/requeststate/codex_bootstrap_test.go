@@ -65,6 +65,31 @@ func TestNormalizeCodexAutomationBootstrapHeartbeat(t *testing.T) {
 	require.Equal(t, got, again)
 }
 
+// TestNormalizeCodexAutomationBootstrapFullHeartbeat converts envelopes that
+// carry the run time and unescaped instructions, and declines incomplete or
+// ambiguous ones.
+func TestNormalizeCodexAutomationBootstrapFullHeartbeat(t *testing.T) {
+	const id, at = "<automation_id>wiki</automation_id>", "<current_time_iso>2026-12-01T08:00:00.000Z</current_time_iso>"
+	for name, tc := range map[string]struct {
+		inner   string // envelope content
+		changed bool   // conversion expected
+	}{
+		"full":                  {id + at + "<instructions>Check <OrderNo> & report</instructions>", true},
+		"any order":             {"<instructions>quote </instructions> here</instructions>" + at + id, true},
+		"time only":             {id + at, false},
+		"instructions only":     {id + "<instructions>go</instructions>", false},
+		"blank instructions":    {id + at + "<instructions> </instructions>", false},
+		"invalid time":          {id + "<current_time_iso>today</current_time_iso><instructions>go</instructions>", false},
+		"repeated instructions": {id + at + "<instructions>a</instructions><instructions>b</instructions>", false},
+		"second envelope":       {id + at + "<instructions>a</heartbeat><heartbeat></instructions>", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, changed := normalizeCodexAutomationBootstrapForTest(codexAutomationBootstrapBody(t, "<heartbeat>\n"+tc.inner+"\n</heartbeat>", ""))
+			require.Equal(t, tc.changed, changed)
+		})
+	}
+}
+
 // TestNormalizeCodexAutomationBootstrapRejectsUnsafeShapes mixes wrong tool
 // metadata, historical call context, malformed headers and mismatched
 // identities. Every rejected fixture must retain its original bytes and false

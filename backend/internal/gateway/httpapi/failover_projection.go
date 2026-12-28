@@ -88,6 +88,11 @@ func ProjectOpenAIFailoverError(err *failover.UpstreamFailoverError) *OpenAIFail
 		if f.Default.Status == 0 {
 			if f.Status == 400 || f.Status == 404 {
 				f.Default = OpenAIResponseRejection(f.Status, !openai.StreamRequestRejection(f.Status, f.Body, f.UpstreamMessage), f.UpstreamMessage, f.Body)
+				// When no provider serves the requested model, the caller still
+				// learns that the model name is the problem.
+				if f.Default.Status == 400 && upstream.IsCompatibleModelNotFound(f.Body) {
+					f.Default.Message = ResponseFailureMessage(f.Status, f.UpstreamMessage)
+				}
 			} else {
 				f.Default = errorpolicy.UpstreamResponse(f.Status, false)
 			}

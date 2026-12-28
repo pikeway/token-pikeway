@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/provider"
@@ -101,5 +102,9 @@ func (s *ModelHealth) ObserveForEffort(ctx context.Context, value *provider.Reco
 	if !image && s.ImageOutput != nil {
 		image = s.ImageOutput(ctx, value, key)
 	}
-	return s.Health.ApplyModelUnavailable(ctx, value, status, provider.ModelFailureObservation{NotFound: upstream.IsModelNotFoundError(status, body), CodexPlanGated: openai.IsCodexPlanGatedModelError(status, body), ModelKey: key, ImageModel: image, ImagesEndpoint: imagesEndpoint})
+	// Some relays answer 401 for a model they do not serve. The key still works,
+	// so only this model cools down instead of the whole provider.
+	notFound := upstream.IsModelNotFoundError(status, body) ||
+		(status == http.StatusUnauthorized && value != nil && value.Type == capability.ProviderTypeAPIKey && value.IsOpenAICompatible() && upstream.IsCompatibleModelNotFound(body))
+	return s.Health.ApplyModelUnavailable(ctx, value, status, provider.ModelFailureObservation{NotFound: notFound, CodexPlanGated: openai.IsCodexPlanGatedModelError(status, body), ModelKey: key, ImageModel: image, ImagesEndpoint: imagesEndpoint})
 }

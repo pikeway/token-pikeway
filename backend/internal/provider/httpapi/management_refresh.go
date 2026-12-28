@@ -29,7 +29,7 @@ type ApplyOAuthCredentialsRequest struct {
 
 // Refresh loads a provider before managed credential exchange and returns the
 // resulting runtime view. Every lookup failure returns 404; the missing-project
-// warning instead produces the dedicated message and warning response.
+// warning instead wraps the refreshed provider with a message and warning.
 // POST /api/v1/admin/providers/:id/refresh
 func (h *ManagementHandler) Refresh(c *gin.Context) {
 	providerID, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -53,8 +53,9 @@ func (h *ManagementHandler) Refresh(c *gin.Context) {
 
 	if warning == "missing_project_id_temporary" {
 		response.Success(c, gin.H{
-			"message": "Token refreshed successfully, but project_id could not be retrieved (will retry automatically)",
-			"warning": "missing_project_id_temporary",
+			"provider": h.presenter.Present(c.Request.Context(), updatedProvider),
+			"message":  "Token refreshed successfully, but project_id could not be retrieved (will retry automatically)",
+			"warning":  "missing_project_id_temporary",
 		})
 		return
 	}

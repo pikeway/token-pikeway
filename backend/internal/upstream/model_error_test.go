@@ -61,3 +61,22 @@ func TestIsUpstreamModelNotFoundError(t *testing.T) {
 		})
 	}
 }
+
+// TestIsCompatibleModelNotFound varies relay error bodies. A structured code
+// decides alone; without one, only wording about the model itself matches.
+func TestIsCompatibleModelNotFound(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"error":{"code":"model_not_found","message":"no such model"}}`: true,
+		`{"error":{"message":"unknown provider for model gpt-5.4"}}`:     true,
+		`{"error":{"message":"Unknown model: gpt-5.4"}}`:                 true,
+		`model not found`: true,
+		`{"error":{"code":"invalid_api_key","message":"model not found for this key"}}`: false,
+		`{"error":{"message":"Invalid API key"}}`:                                       false,
+		`{"error":{"message":"unknown parameter: model_options"}}`:                      false,
+		``: false,
+	} {
+		if got := IsCompatibleModelNotFound([]byte(body)); got != want {
+			t.Errorf("IsCompatibleModelNotFound(%s) = %v, want %v", body, got, want)
+		}
+	}
+}

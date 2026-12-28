@@ -536,11 +536,12 @@ export interface ProviderUsageInfo {
   // This flag is derived when forbidden_type is violation, identifying provider accounts
   // that the upstream service has banned.
   is_banned?: boolean // Provider account banned.
-  // An upstream HTTP 401 marks the provider as requiring authorization again before
-  // credentials can be used successfully.
+  // This flag is set when a token refresh cannot repair the credentials, so the provider
+  // has to be authorized again.
   needs_reauth?: boolean // Token reauthorization required.
 
-  // Machine error code: forbidden, unauthenticated, rate_limited, or network_error.
+  // Machine error code: forbidden, unauthenticated, access_token_expired,
+  // rate_limited, or network_error.
   error_code?: string // Machine-readable failure code.
 
   error?: string // Usage retrieval failure message.

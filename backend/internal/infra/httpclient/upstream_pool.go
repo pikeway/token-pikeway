@@ -45,8 +45,6 @@ import (
 // Upstream phase and HTTP/2 PING defaults bound connection setup and idle
 // health checks independently of each request's body-processing lifetime.
 const (
-	defaultUpstreamDialTimeout         = 10 * time.Second
-	defaultUpstreamDialKeepAlive       = 30 * time.Second
 	defaultUpstreamTLSHandshakeTimeout = 10 * time.Second
 	http2ReadIdleTimeout               = 15 * time.Second
 	http2PingTimeout                   = 15 * time.Second
@@ -176,6 +174,17 @@ type cancelOnCloseReadCloser struct {
 	cancel        context.CancelFunc // child request cancellation function
 }
 
+// attemptBody ends its request attempt before the underlying body and decoder
+// are closed.
+type attemptBody struct {
+	io.ReadCloser                    // decoded response body
+	cancel        context.CancelFunc // attempt cancellation function
+	closing       sync.Once          // single cleanup guard
+	closeErr      error              // retained cleanup result
+	readMu        sync.Mutex         // active read exclusion lock
+	closed        bool               // cleanup completed under readMu
+}
+
 // trackedBody runs its release callback once when the body is closed.
 type trackedBody struct {
 	io.ReadCloser           // retained decoded response body
@@ -239,7 +248,10 @@ func (s *UpstreamPool) Do(req *http.Request, opts UpstreamRequestOptions) (respo
 	if opts.PrepareClient != nil {
 		client = opts.PrepareClient(client)
 	}
-	resp, err := servertiming.Do(client, req)
+	// Cancellation belongs to this attempt alone: the caller's context can be
+	// detached for billing or shared by retries.
+	attemptCtx, cancel := context.WithCancel(req.Context())
+	resp, err := servertiming.Do(client, req.WithContext(attemptCtx))
 	// Client.Do has completed all transport replays and redirects. Release
 	// the replay source even if the response retains its request for hours.
 	// Any asynchronous upload still owns its independent read cursor.
@@ -250,10 +262,12 @@ func (s *UpstreamPool) Do(req *http.Request, opts UpstreamRequestOptions) (respo
 		opts.ObserveResult(err)
 	}
 	if err != nil {
+		cancel()
 		release()
 		return nil, err
 	}
 	decompressResponseBody(resp)
+	resp.Body = &attemptBody{ReadCloser: resp.Body, cancel: cancel}
 	resp.Body = wrapTrackedBody(resp.Body, release)
 	servertiming.ObserveResponse(req.Context(), resp)
 	return resp, nil
@@ -516,24 +530,13 @@ func buildCacheKey(isolation, proxyKey string, providerID int64, protocolMode st
 	return base
 }
 
-// newUpstreamDialer supplies the upstream network setup budget and TCP
-// keepalive interval. Its ten-second limit covers DNS and connection
-// establishment when used as DialContext; custom SOCKS routing installs its
-// own bounded forward connector.
-func newUpstreamDialer() *net.Dialer {
-	return &net.Dialer{
-		Timeout:   defaultUpstreamDialTimeout,
-		KeepAlive: defaultUpstreamDialKeepAlive,
-	}
-}
-
 // buildUpstreamTransport applies settings and proxy routing to an ordinary
 // certificate-verifying transport. HTTP2 takes precedence when both protocol
 // flags are true; otherwise DisableHTTP2 removes TLS-next-protocol
 // negotiation, and selected HTTP2 adds idle PING settings.
 func buildUpstreamTransport(settings UpstreamSettings, proxyURL *url.URL, protocol TransportProtocol) (*http.Transport, error) {
 	transport := &http.Transport{
-		DialContext:           newUpstreamDialer().DialContext,
+		DialContext:           proxy.NewNetworkDialer().DialContext,
 		TLSHandshakeTimeout:   defaultUpstreamTLSHandshakeTimeout,
 		MaxIdleConns:          settings.MaxIdleConns,
 		MaxIdleConnsPerHost:   settings.MaxIdleConnsPerHost,
@@ -766,6 +769,32 @@ func (r *cancelOnCloseReadCloser) Close() error {
 		r.cancel()
 	}
 	return err
+}
+
+// Read reports http.ErrBodyReadAfterClose once Close has taken the body.
+func (b *attemptBody) Read(p []byte) (int, error) {
+	b.readMu.Lock()
+	defer b.readMu.Unlock()
+	if b.closed {
+		return 0, http.ErrBodyReadAfterClose
+	}
+	return b.ReadCloser.Read(p)
+}
+
+// Close cancels the attempt, waits for an active read to observe that, and then
+// closes the body once. An HTTP/1 body closed early while a read is running can
+// otherwise leave a waiter on the reused connection and stall the next response
+// on it. A fully read response has already released its connection, so
+// cancellation does not cost keep-alive reuse.
+func (b *attemptBody) Close() error {
+	b.closing.Do(func() {
+		b.cancel()
+		b.readMu.Lock()
+		defer b.readMu.Unlock()
+		b.closed = true
+		b.closeErr = b.ReadCloser.Close()
+	})
+	return b.closeErr
 }
 
 // Close invokes the underlying body's cleanup and then runs the release

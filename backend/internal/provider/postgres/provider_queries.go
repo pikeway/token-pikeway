@@ -287,8 +287,8 @@ func (r *ProviderStore) ListByGroup(ctx context.Context, groupID int64) ([]acctc
 //
 // The cursor and HasMore derive from the selected IDs, including rows that
 // disappear before hydration. That keeps later pages advancing even when a
-// concurrent deletion reduces the returned provider slice. schedulable=true
-// is required, Qoder cosy joins OAuth candidates, and nullable cooldown
+// concurrent deletion reduces the returned provider slice. The
+// scheduling switch is ignored, Qoder cosy joins OAuth candidates, and nullable cooldown
 // expressions retain healthy rows rather than treating SQL NULL as a
 // rejection.
 func (r *ProviderStore) ListOAuthRefreshCandidatePage(ctx context.Context, options acctcore.OAuthRefreshPageOptions) (*acctcore.OAuthRefreshCandidatePage, error) {
@@ -308,14 +308,12 @@ func (r *ProviderStore) ListOAuthRefreshCandidatePage(ctx context.Context, optio
 	// NOT (a AND b) would exclude rows where that expression is NULL,
 	// including healthy providers with no temporary pause time; skipped token refreshes
 	// could then leave expired access tokens in use.
-	// The stored scheduling switch excludes manually disabled rows even when
-	// status filtering is omitted; the optional retry predicate addresses
-	// temporary pauses.
+	// Rows with scheduling switched off stay included. Quota probes and a later
+	// resume use their stored token, which would silently expire otherwise.
 	query := `
 		SELECT id
 		FROM providers
 		WHERE deleted_at IS NULL
-			AND schedulable = TRUE
 			AND platform = ANY($1)
 			AND id > $2`
 	if options.ActiveOnly {
@@ -649,9 +647,9 @@ func (r *ProviderStore) ListSchedulableUngroupedByPlatforms(ctx context.Context,
 // A nonnil groupID selects that group's members through QueryProvidersByGroup
 // and makes includeGrouped irrelevant. With no group, includeGrouped
 // determines whether providers with memberships remain in the platform query.
-// These are model-inspection candidates rather than execution eligibility,
-// allowing the consumer to describe configured availability while requests
-// still enforce current health windows.
+// These are model-inspection and scheduler-snapshot candidates rather than
+// execution eligibility, allowing the consumer to describe configured
+// availability while requests still enforce current health windows.
 func (r *ProviderStore) ListModelAvailabilityCandidates(
 	ctx context.Context,
 	groupID *int64,

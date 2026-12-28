@@ -43,7 +43,8 @@ func (s *SnapshotReader) GetProvider(ctx context.Context, id int64) (*provider.R
 }
 
 // ListProviders unwraps the service's bucket candidates and forwards its
-// result flag. Nil lists remain nil and nil records are skipped; copied
+// result flag. Nil lists remain nil; nil records and records that are paused at
+// this moment are skipped, since a snapshot keeps cooling providers. Copied
 // Record values retain shared nested maps and pointers.
 func (s *SnapshotReader) ListProviders(ctx context.Context, group *int64, platform string, forced bool) ([]provider.Record, bool, error) {
 	values, mixed, err := s.source.ListSchedulableProviders(ctx, group, platform, forced)
@@ -59,7 +60,7 @@ func (s *SnapshotReader) ListProviders(ctx context.Context, group *int64, platfo
 		if err != nil {
 			return nil, mixed, err
 		}
-		if record != nil {
+		if record != nil && record.IsSchedulable() {
 			out = append(out, *record)
 		}
 	}

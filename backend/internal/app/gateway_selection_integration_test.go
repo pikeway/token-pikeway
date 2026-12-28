@@ -75,8 +75,9 @@ func TestModelAvailabilityUsesPersistentProviderStore(t *testing.T) {
 		require.True(t, result.HasProvidersInPool)
 		require.True(t, result.HasModelSupport)
 	})
-	// Administratively disabled providers are excluded from diagnostic candidates.
+	// Administratively disabled providers are excluded from diagnostic candidates
+	// once the short-lived candidate read expires; a new diagnoser starts without it.
 	require.NoError(t, f.client.Provider.UpdateOneID(row.ID).SetStatus(provider.StatusDisabled).Exec(ctx))
-	result := diagnoser.Compatible.DiagnoseModelAvailabilityForPlatform(ctx, &group.ID, "public-known", capability.PlatformOpenAI)
+	result := NewModelAvailabilityForTest(store, nil).Compatible.DiagnoseModelAvailabilityForPlatform(ctx, &group.ID, "public-known", capability.PlatformOpenAI)
 	require.False(t, result.HasProvidersInPool)
 }

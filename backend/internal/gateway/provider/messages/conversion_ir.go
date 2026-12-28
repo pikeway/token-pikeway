@@ -412,13 +412,7 @@ func (a *convertedAttempt) Send(ctx context.Context) (conversation.Response, err
 	if !isBedrock {
 		tlsProfile = a.s.requestTLS(a.provider)
 	}
-	resp, err := a.s.dependencies.Transport.DoWithTLS(
-		a.request,
-		a.proxyURL,
-		a.provider.Record.ID,
-		a.provider.Record.Concurrency,
-		tlsProfile,
-	)
+	resp, err := a.s.send(a.request, a.proxyURL, a.provider, tlsProfile, &a.token)
 	if err != nil {
 		// Close any non-nil response body returned alongside a transport error before
 		// delegating failure classification so failed attempts never leak open sockets.

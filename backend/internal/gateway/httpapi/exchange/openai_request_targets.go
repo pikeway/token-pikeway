@@ -104,7 +104,7 @@ func (s *OpenAIRequests) SendChat(
 	if err != nil {
 		return nil, err
 	}
-	body, err = provider.View().PrepareChatRequestBody(body)
+	body, err = provider.View().PrepareChatRequestBody(targetURL, body)
 	if err != nil {
 		return nil, err
 	}

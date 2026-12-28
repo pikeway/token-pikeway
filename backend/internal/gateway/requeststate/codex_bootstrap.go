@@ -956,62 +956,70 @@ func ValidCodexAutomationLastRun(value string) bool {
 	return err == nil && runAt.UnixMilli() == epochMillis
 }
 
-// ValidCodexAutomationHeartbeat recognizes one unadorned heartbeat root
-// containing one automation_id with a valid unpadded identifier. Whitespace
-// outside the identifier is tolerated, while extra/nested elements, attributes,
-// namespaces and comments or directives fail.
+// ValidCodexAutomationHeartbeat recognizes one heartbeat envelope holding an
+// automation_id, optionally with both current_time_iso and instructions, in any
+// order. Other or repeated elements, attributes, comments and loose text fail.
 //
-// The parser tracks root presence, child presence and depth until EOF so a
-// fragment or additional structure cannot be treated as a complete heartbeat.
-// Identifier character data is joined across decoder tokens and checked after
-// the tree closes. This exact shape supports bootstrap classification without
-// promoting arbitrary XML tool output to user input or proving its origin.
+// The desktop client concatenates the envelope without XML escaping, so tags are
+// matched literally and instructions may contain markup and ampersands. This
+// shape supports bootstrap classification without promoting arbitrary tool
+// output to user input or proving its origin.
 func ValidCodexAutomationHeartbeat(value string) bool {
-	decoder := xml.NewDecoder(strings.NewReader(value))
-	var rootSeen, automationIDSeen bool
-	var automationID bytes.Buffer
-	depth := 0
-	for {
-		token, err := decoder.Token()
-		if err == io.EOF {
-			id := automationID.String()
-			return rootSeen && automationIDSeen && depth == 0 &&
-				strings.TrimSpace(id) == id && ValidCodexAutomationID(id)
+	inner, opened := strings.CutPrefix(strings.TrimSpace(value), "<heartbeat>")
+	inner, closed := strings.CutSuffix(inner, "</heartbeat>")
+	if !opened || !closed {
+		return false
+	}
+	fields := make(map[string]string, 3)
+	for inner = strings.TrimSpace(inner); inner != ""; inner = strings.TrimSpace(inner) {
+		name := ""
+		for _, candidate := range []string{"automation_id", "current_time_iso", "instructions"} {
+			if strings.HasPrefix(inner, "<"+candidate+">") {
+				name = candidate
+			}
 		}
-		if err != nil {
+		if _, duplicate := fields[name]; name == "" || duplicate {
 			return false
 		}
-		switch current := token.(type) {
-		case xml.StartElement:
-			depth++
-			if current.Name.Space != "" || len(current.Attr) != 0 || depth > 2 {
-				return false
-			}
-			if depth == 1 {
-				if rootSeen || current.Name.Local != "heartbeat" {
-					return false
-				}
-				rootSeen = true
-			} else if automationIDSeen || current.Name.Local != "automation_id" {
-				return false
-			}
-			automationIDSeen = depth == 2
-		case xml.EndElement:
-			if current.Name.Space != "" {
-				return false
-			}
-			depth--
-			if depth < 0 {
-				return false
-			}
-		case xml.CharData:
-			if depth == 2 {
-				_, _ = automationID.Write(current)
-			} else if len(bytes.TrimSpace(current)) != 0 {
-				return false
-			}
-		case xml.Comment, xml.ProcInst, xml.Directive:
+		inner = inner[len(name)+2:]
+		closeTag := "</" + name + ">"
+		end := strings.Index(inner, closeTag)
+		if name == "instructions" {
+			end = heartbeatInstructionsEnd(inner, closeTag)
+		}
+		if end < 0 {
 			return false
+		}
+		fields[name], inner = inner[:end], inner[end+len(closeTag):]
+	}
+
+	if id, ok := fields["automation_id"]; !ok || !ValidCodexAutomationID(id) {
+		return false
+	}
+	timestamp, hasTime := fields["current_time_iso"]
+	instructions, hasInstructions := fields["instructions"]
+	if !hasTime && !hasInstructions {
+		return true
+	}
+	_, err := time.Parse(time.RFC3339Nano, timestamp)
+	return err == nil && strings.TrimSpace(instructions) != "" && !strings.Contains(instructions, "</heartbeat>")
+}
+
+// heartbeatInstructionsEnd returns the offset of the closing tag that ends the
+// instructions: the first one followed by the end of the envelope or a sibling
+// element. A closing tag quoted inside the instructions is skipped; -1 reports a
+// missing end.
+func heartbeatInstructionsEnd(inner, closeTag string) int {
+	for offset := 0; ; {
+		next := strings.Index(inner[offset:], closeTag)
+		if next < 0 {
+			return -1
+		}
+		end := offset + next
+		offset = end + len(closeTag)
+		rest := strings.TrimSpace(inner[offset:])
+		if rest == "" || strings.HasPrefix(rest, "<automation_id>") || strings.HasPrefix(rest, "<current_time_iso>") || strings.HasPrefix(rest, "<instructions>") {
+			return end
 		}
 	}
 }

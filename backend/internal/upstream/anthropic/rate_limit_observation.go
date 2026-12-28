@@ -168,6 +168,31 @@ func SelectFableWindowLimit(headers http.Header, now time.Time) *WindowLimit {
 	}
 }
 
+// FableRecoveredUtilization returns the reported Fable weekly utilization as a
+// fraction when the response does not mark that window as exhausted. A missing
+// or malformed reading returns nil, so absence is never read as zero usage.
+func FableRecoveredUtilization(headers http.Header) *float64 {
+	if isWindowRejected(headers, "7d_oi") || isWindowExceeded(headers, "7d_oi") {
+		return nil
+	}
+	utilization, err := strconv.ParseFloat(headers.Get("anthropic-ratelimit-unified-7d_oi-utilization"), 64)
+	if err != nil {
+		return nil
+	}
+	return &utilization
+}
+
+// CreditsReset returns the aggregate reset of a missing-credits response. Such
+// a restriction can last longer than a quota window, so up to one year is
+// accepted; an unusable value returns nil.
+func CreditsReset(headers http.Header, now time.Time) *time.Time {
+	reset, ok := parseResetTimestamp(headers.Get("anthropic-ratelimit-unified-reset"), now, 366*24*time.Hour)
+	if !ok {
+		return nil
+	}
+	return &reset
+}
+
 // parseAggregateReset reads the aggregate reset with an eight-day future
 // horizon. It delegates seconds or milliseconds conversion and rejects
 // malformed, expired, and more distant values through parseResetTimestamp.

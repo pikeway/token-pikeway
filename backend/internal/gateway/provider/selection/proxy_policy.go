@@ -77,7 +77,7 @@ func (s *Compatible) isOpenAIProxyStreamQuarantined(ctx context.Context, provide
 		return false
 	}
 	circuit := s.getOpenAIProxyStreamCircuit()
-	return circuit != nil && circuit.IsBlocked(proxyID, time.Now())
+	return circuit != nil && circuit.IsBlocked(provider.Record.ID, proxyID, time.Now())
 }
 
 // logOpenAIProxyStreamQuarantineFailOpen emits a bounded warning after

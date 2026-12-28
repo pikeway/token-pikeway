@@ -238,12 +238,22 @@ export async function deleteProvider(id: number): Promise<{
 }
 
 /**
- * refreshCredentials refreshes provider credentials and returns the server
- * result.
+ * refreshCredentials refreshes provider credentials and returns the updated provider.
+ * warning names a refresh that succeeded without every expected value; the server wraps
+ * only those responses.
  */
-export async function refreshCredentials(id: number): Promise<Provider> {
-  const { data } = await apiClient.post<Provider>(`/admin/providers/${id}/refresh`)
-  return data
+export async function refreshCredentials(id: number): Promise<{
+  provider: Provider // Provider after the refresh.
+  warning?: 'missing_project_id_temporary' // Incomplete refresh reason.
+}> {
+  const { data } = await apiClient.post<
+    | Provider
+    | {
+        provider: Provider // Provider after the refresh.
+        warning: 'missing_project_id_temporary' // Incomplete refresh reason.
+      }
+  >(`/admin/providers/${id}/refresh`)
+  return 'provider' in data ? data : { provider: data }
 }
 
 /**

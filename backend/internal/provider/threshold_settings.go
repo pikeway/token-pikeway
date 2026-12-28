@@ -38,6 +38,13 @@ import (
 const (
 	AnthropicFableRateLimitKey = "claude-fable-5" // Fable model block scope
 
+	AnthropicFableWindowReason  = "anthropic_7d_oi_window_exhausted" // exhausted Fable weekly window
+	AnthropicFableCreditsReason = "anthropic_fable_credits_required" // organization has no Fable credits
+
+	// fableWindowRecoveredUtilization keeps a margin below exhaustion, so readings
+	// close to the limit do not switch the Fable pause on and off.
+	fableWindowRecoveredUtilization = 0.95
+
 	// SettingKeyProviderSchedulingThresholds stores scheduling limits separately
 	// from accumulated spending.
 	SettingKeyProviderSchedulingThresholds = "provider_scheduling_thresholds"

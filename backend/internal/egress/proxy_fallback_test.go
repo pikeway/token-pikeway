@@ -11,7 +11,7 @@ import (
 // calendar days from now. A nil offset leaves expiration absent, so test cases
 // can distinguish unbounded and expired backups.
 func mkProxy(id int64, mode string, backup *int64, expiresInDays *int, now time.Time) Proxy {
-	p := Proxy{ID: id, FallbackMode: mode, BackupProxyID: backup}
+	p := Proxy{ID: id, Status: StatusActive, FallbackMode: mode, BackupProxyID: backup}
 	if expiresInDays != nil {
 		t := now.AddDate(0, 0, *expiresInDays)
 		p.ExpiresAt = &t
@@ -62,6 +62,18 @@ func TestResolveFallbackTarget(t *testing.T) {
 		target, change := ResolveProxyFallbackTarget(a, by, now)
 		require.True(t, change)
 		require.Equal(t, int64(3), *target)
+	})
+	t.Run("disabled backup is skipped for its own fallback", func(t *testing.T) {
+		c := mkProxy(3, FallbackModeNone, nil, nil, now)
+		b := mkProxy(2, FallbackModeProxy, i64(3), nil, now)
+		b.Status = "inactive"
+		a := mkProxy(1, FallbackModeProxy, i64(2), di(-1), now)
+		target, change := ResolveProxyFallbackTarget(a, map[int64]Proxy{1: a, 2: b, 3: c}, now)
+		require.True(t, change)
+		require.Equal(t, int64(3), *target)
+		b.FallbackMode = FallbackModeNone
+		_, change = ResolveProxyFallbackTarget(a, map[int64]Proxy{1: a, 2: b, 3: c}, now)
+		require.False(t, change)
 	})
 	t.Run("cycle A->B->A keeps original", func(t *testing.T) {
 		b := mkProxy(2, FallbackModeProxy, i64(1), di(-1), now)

@@ -139,6 +139,7 @@ type oauthAPIFlightResult struct {
 	// Callers treat it as immutable while queries share or retain that failure.
 	Err      error  // shared active-query failure result
 	Identity string // observed credential cache identity
+	Fresh    bool   // fetched by this flight instead of read from cache
 }
 
 // UsageSessionWindowWriter conditionally persists the session reset after
@@ -242,8 +243,8 @@ func batchUsageErrorMessage(err error) string {
 // synchronous flight wait. Successful API data updates passive storage
 // best-effort and can use a passive Fable fallback.
 //
-// OpenAI, Gemini, and Antigravity nil-error observations request
-// credential-error recovery. Grok additionally requires a nonnil view with
+// Gemini nil-error observations request credential-error recovery, while OpenAI
+// and Antigravity ones leave a recorded refresh failure in place. Grok additionally requires a nonnil view with
 // empty Error; Qoder requires nil view or empty Error and ErrorCode. Those
 // differing display gates do not establish a universal healthy-account
 // guarantee. Setup-token fallback estimates session usage, and unsupported
@@ -269,8 +270,9 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 	if provider.Platform == capability.PlatformOpenAI && provider.Type == capability.ProviderTypeOAuth {
 		usage, err := s.GetOpenAIUsage(ctx, provider, forceProbe)
 		if err == nil {
+			// The view can come from a stored snapshot, and a working access token
+			// does not prove that a rejected refresh token works again.
 			s.options.OpenAIQuotaPause(ctx, provider, usage)
-			s.recoverProviderError(ctx, provider)
 		}
 		return usage, err
 	}
@@ -284,11 +286,8 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 	}
 
 	if provider.Platform == capability.PlatformAntigravity {
-		usage, err := s.GetAntigravityUsage(ctx, provider, forceProbe)
-		if err == nil {
-			s.recoverProviderError(ctx, provider)
-		}
-		return usage, err
+		// Quota answers cannot establish that a refresh credential recovered.
+		return s.GetAntigravityUsage(ctx, provider, forceProbe)
 	}
 
 	if provider.Platform == capability.PlatformGrok {
@@ -312,6 +311,7 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 	// platform or profile-scope check here; callers supply applicable credentials.
 	if provider.CanGetUsage() {
 		var apiResp *anthropic.ClaudeUsageResponse
+		fresh := false
 
 		// Match cached identity before applying separate success/error lifetimes so a
 		// stored failure from replaced credentials cannot become the new caller's
@@ -380,7 +380,7 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 					Response:  resp,
 					Timestamp: s.options.Now(),
 				})
-				return oauthAPIFlightResult{Response: clonePointer(resp), Identity: identity}, nil
+				return oauthAPIFlightResult{Response: clonePointer(resp), Identity: identity, Fresh: true}, nil
 			})
 			if flightErr != nil {
 				return nil, flightErr
@@ -395,7 +395,7 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 			if completed.Err != nil {
 				return nil, completed.Err
 			}
-			apiResp = completed.Response
+			apiResp, fresh = completed.Response, completed.Fresh
 		}
 
 		// Rebuild countdowns from copied API data at the current display time.
@@ -411,6 +411,10 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 		// in observed identity. Write diagnostics do not reject the active display,
 		// and partial persistence remains possible between Extra and session end.
 		s.SyncActiveToPassive(ctx, provider, usage)
+		// A cached reading can predate a stored limit, so only a new one lifts it.
+		if fresh {
+			s.recoverAnthropicLimits(ctx, provider, apiResp, usage)
+		}
 
 		// Use the independently sampled 7d_oi window when active data omits Fable.
 		// This fallback occurs after synchronization, so the new view of stored
@@ -644,6 +648,32 @@ func (s *OAuthUsageService) GetPassiveUsageForProvider(ctx context.Context, prov
 	s.stats.AddWindowStats(ctx, provider, info)
 
 	return info, nil
+}
+
+// recoverAnthropicLimits lifts stored limits that a new usage response
+// disproves, for example after Anthropic reset the quota early. The provider
+// limit needs an explicit reading below 100 percent for both shared windows and
+// is cleared only while it still equals the observed one.
+func (s *OAuthUsageService) recoverAnthropicLimits(ctx context.Context, value *Record, resp *anthropic.ClaudeUsageResponse, usage *UsageInfo) {
+	if usage.SevenDayFable != nil {
+		recoverFableWindowLimit(ctx, s.providerRepo, value, usage.SevenDayFable.Utilization/100, s.options.Warn)
+	}
+	available := func(w anthropic.ClaudeUsageWindow) bool {
+		return w.Reported && w.Utilization >= 0 && w.Utilization < 100
+	}
+	if !value.IsRateLimited() || value.RateLimitedAt == nil || !available(resp.FiveHour) || !available(resp.SevenDay) {
+		return
+	}
+	writer, ok := s.providerRepo.(observedRateLimitClearer)
+	if !ok {
+		return
+	}
+	cleared, err := writer.ClearRateLimitIfObserved(ctx, value.ID, *value.RateLimitedAt, *value.RateLimitResetAt)
+	if err != nil {
+		s.options.Warn("anthropic_rate_limit_recovery_clear_failed", "provider_id", value.ID, "error", err)
+	} else if cleared {
+		value.RateLimitedAt, value.RateLimitResetAt = nil, nil
+	}
 }
 
 // SyncActiveToPassive synchronously writes sampled fractions and session reset

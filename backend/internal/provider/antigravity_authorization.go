@@ -30,6 +30,10 @@ import (
 // and periodic cleanup removes expired entries.
 const AntigravitySessionTTL = 30 * time.Minute
 
+// AntigravityTokenExpirySkew is subtracted from the upstream deadline before
+// storage, so refresh starts while the access token still works.
+const AntigravityTokenExpirySkew = 5 * time.Minute
+
 // AntigravityAuthorizationSession retains temporary OAuth proof, optional
 // project selection, and any cached exchanged token awaiting Project ID completion.
 type AntigravityAuthorizationSession struct {
@@ -274,7 +278,7 @@ func (s *AntigravityAuthorization) exchangeCode(ctx context.Context, input *Anti
 		s.Store.Set(input.SessionID, session)
 	}
 
-	expiresAt := time.Now().Unix() + tokenResp.ExpiresIn - 300
+	expiresAt := time.Now().Unix() + tokenResp.ExpiresIn - int64(AntigravityTokenExpirySkew/time.Second)
 
 	result := &AntigravityTokenInfo{
 		AccessToken:  tokenResp.AccessToken,
@@ -378,7 +382,7 @@ func (s *AntigravityAuthorization) refreshToken(ctx context.Context, refreshToke
 		tokenResp, err := client.RefreshToken(ctx, refreshToken)
 		if err == nil {
 			now := time.Now()
-			expiresAt := now.Unix() + tokenResp.ExpiresIn - 300
+			expiresAt := now.Unix() + tokenResp.ExpiresIn - int64(AntigravityTokenExpirySkew/time.Second)
 			s.printf("[AntigravityOAuth] Token refreshed: expires_in=%d, expires_at=%d (%s)\n",
 				tokenResp.ExpiresIn, expiresAt, time.Unix(expiresAt, 0).Format("2006-01-02 15:04:05"))
 			return &AntigravityTokenInfo{

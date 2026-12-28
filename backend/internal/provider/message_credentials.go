@@ -29,6 +29,18 @@ type MessageCredentialSource struct {
 	// Resolve requires it for service accounts and uses stored OAuth credentials
 	// when this source is absent from the ordinary Anthropic OAuth branch.
 	Claude func(context.Context, *Record) (string, error)
+	// RotatedClaude optionally returns an Anthropic token stored after the
+	// supplied rejected one, or empty text when there is none.
+	RotatedClaude func(ctx context.Context, record *Record, rejected string) string
+}
+
+// Rotated returns the token to retry with after the upstream rejected token, or
+// empty text when the rejection stands.
+func (s *MessageCredentialSource) Rotated(ctx context.Context, record *Record, token string) string {
+	if s == nil || s.RotatedClaude == nil || record == nil || ctx.Err() != nil {
+		return ""
+	}
+	return s.RotatedClaude(ctx, record, token)
 }
 
 // Resolve returns the provider credential and downstream authentication label

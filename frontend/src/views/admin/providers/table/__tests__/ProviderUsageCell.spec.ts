@@ -83,6 +83,26 @@ describe('ProviderUsageCell', () => {
     })
   })
 
+  // An expired access token refreshes by itself, so only a confirmed credential failure asks the
+  // administrator to authorize again.
+  it.each([
+    ['access_token_expired', false, 'accessTokenExpired'],
+    ['unauthenticated', false, 'usageAuthenticationFailed'],
+    ['unauthenticated', true, 'needsReauth'],
+  ])('labels Antigravity usage error %s with reauth %s', async (errorCode, needsReauth, label) => {
+    getUsage.mockResolvedValue({
+      error_code: errorCode,
+      error: 'quota unavailable',
+      needs_reauth: needsReauth,
+    })
+    const wrapper = mount(ProviderUsageCell, { props: { provider: makeProvider({ id: 6403 }) } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(`admin.providers.${label}`)
+    expect(wrapper.text().includes('admin.providers.needsReauth')).toBe(needsReauth)
+    wrapper.unmount()
+  })
+
   // An enterprise account supplies an external usage destination instead of numeric
   // credits. The cell must show that destination without rendering a zero balance or
   // a quota-exhaustion warning.

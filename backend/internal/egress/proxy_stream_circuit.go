@@ -7,7 +7,7 @@ import (
 
 // proxy_stream_circuit.go counts proxy stream failures and manages timed
 // quarantine for scheduling decisions.
-// OpenAI stream failures can quarantine a proxy after enough independent
+// OpenAI stream failures can quarantine a proxy for one provider after enough independent
 // observations arrive within a window. A shared multiplexed connection may
 // report a burst of failures, so a configured collapse interval counts the
 // burst from the last retained failure as one observation.
@@ -16,11 +16,11 @@ import (
 // mutex. Quarantine uses an exclusive deadline and counts active entries for
 // the scheduler's fail-open decision. Capacity cleanup first removes stale
 // observations and expired quarantines, then evicts the least recently touched
-// remaining proxy if needed. This bound can remove an active quarantine, and
+// remaining entry if needed. This bound can remove an active quarantine, and
 // the circuit records in-memory state for this instance only.
 
 // Stream circuit defaults govern observation thresholds, quarantine duration,
-// burst collapse, and the bounded set of retained proxy identities.
+// burst collapse, and the bounded set of retained entries.
 const (
 	defaultOpenAIProxyStreamFailureThreshold  = 2
 	defaultOpenAIProxyStreamFailureWindow     = time.Minute
@@ -31,7 +31,7 @@ const (
 	defaultOpenAIProxyStreamFailureCollapse = 3 * time.Second
 )
 
-// ProxyStreamCircuitSettings configures per-proxy failure windows, quarantine, and capacity.
+// ProxyStreamCircuitSettings configures failure windows, quarantine, and capacity.
 //
 // FailureThreshold, FailureWindow, QuarantineTTL, and MaxEntries select
 // defaults when nonpositive. CollapseInterval is normalized only when
@@ -43,7 +43,14 @@ type ProxyStreamCircuitSettings struct {
 	FailureWindow    time.Duration // failure accumulation window duration
 	QuarantineTTL    time.Duration // activated proxy block duration
 	CollapseInterval time.Duration // nearby failure collapse duration
-	MaxEntries       int           // retained proxy identity limit
+	MaxEntries       int           // retained entry limit
+}
+
+// proxyStreamCircuitKey scopes observations to the provider that owned the
+// stream, so one failing provider cannot quarantine others on the same proxy.
+type proxyStreamCircuitKey struct {
+	providerID int64 // provider whose stream was observed
+	proxyID    int64 // egress proxy it used
 }
 
 // openAIProxyStreamCircuitEntry retains a proxy's counted failures, quarantine
@@ -66,9 +73,9 @@ type ProxyStreamCircuit struct {
 	// mu protects entries during failure recording, reset, block lookup, and
 	// capacity eviction. settings is normalized once during construction, then
 	// read by each operation without later mutation.
-	mu       sync.Mutex                              // observation and admission lock
-	settings ProxyStreamCircuitSettings              // normalized immutable circuit options
-	entries  map[int64]openAIProxyStreamCircuitEntry // proxy-ID observation state map
+	mu       sync.Mutex                                              // observation and admission lock
+	settings ProxyStreamCircuitSettings                              // normalized immutable circuit options
+	entries  map[proxyStreamCircuitKey]openAIProxyStreamCircuitEntry // provider and proxy observation state
 }
 
 // NewProxyStreamCircuit constructs empty circuit state using normalized
@@ -93,11 +100,11 @@ func NewProxyStreamCircuit(settings ProxyStreamCircuitSettings) *ProxyStreamCirc
 	}
 	return &ProxyStreamCircuit{
 		settings: settings,
-		entries:  make(map[int64]openAIProxyStreamCircuitEntry),
+		entries:  make(map[proxyStreamCircuitKey]openAIProxyStreamCircuitEntry),
 	}
 }
 
-// RecordFailure records a proxy observation and returns whether this call
+// RecordFailure records a provider's stream failure on a proxy and returns whether this call
 // activates quarantine plus the retained block deadline. Nil or disabled
 // circuits and nonpositive IDs return false with zero time. An already blocked
 // proxy retains its deadline and updates eviction recency.
@@ -108,19 +115,20 @@ func NewProxyStreamCircuit(settings ProxyStreamCircuitSettings) *ProxyStreamCirc
 // timestamp unchanged; later independent observations can therefore activate
 // quarantine. A new ID can evict the oldest retained entry when stale cleanup
 // does not create capacity.
-func (c *ProxyStreamCircuit) RecordFailure(proxyID int64, now time.Time) (bool, time.Time) {
-	if c == nil || c.settings.Disabled || proxyID <= 0 {
+func (c *ProxyStreamCircuit) RecordFailure(providerID, proxyID int64, now time.Time) (bool, time.Time) {
+	if c == nil || c.settings.Disabled || providerID <= 0 || proxyID <= 0 {
 		return false, time.Time{}
 	}
+	key := proxyStreamCircuitKey{providerID: providerID, proxyID: proxyID}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	entry, exists := c.entries[proxyID]
+	entry, exists := c.entries[key]
 	// Failures during quarantine retain its deadline but refresh eviction recency,
 	// so capacity cleanup measures the latest failure access to this proxy.
 	if exists && now.Before(entry.blockedUntil) {
 		entry.lastTouched = now
-		c.entries[proxyID] = entry
+		c.entries[key] = entry
 		return false, entry.blockedUntil
 	}
 	if !exists {
@@ -137,7 +145,7 @@ func (c *ProxyStreamCircuit) RecordFailure(proxyID int64, now time.Time) (bool, 
 	if c.settings.CollapseInterval > 0 && !entry.lastFailureAt.IsZero() &&
 		now.Sub(entry.lastFailureAt) >= 0 && now.Sub(entry.lastFailureAt) < c.settings.CollapseInterval {
 		entry.lastTouched = now
-		c.entries[proxyID] = entry
+		c.entries[key] = entry
 		return false, time.Time{}
 	}
 	entry.failureCount++
@@ -147,43 +155,45 @@ func (c *ProxyStreamCircuit) RecordFailure(proxyID int64, now time.Time) (bool, 
 	if tripped {
 		entry.blockedUntil = now.Add(c.settings.QuarantineTTL)
 	}
-	c.entries[proxyID] = entry
+	c.entries[key] = entry
 	return tripped, entry.blockedUntil
 }
 
-// RecordSuccess removes all retained failure and quarantine state for a
-// positive proxy ID. It reports whether an entry existed, including when
+// RecordSuccess removes all retained failure and quarantine state of a
+// provider on a proxy. It reports whether an entry existed, including when
 // recording is disabled; nil circuits and nonpositive IDs return false.
-func (c *ProxyStreamCircuit) RecordSuccess(proxyID int64) bool {
-	if c == nil || proxyID <= 0 {
+func (c *ProxyStreamCircuit) RecordSuccess(providerID, proxyID int64) bool {
+	if c == nil || providerID <= 0 || proxyID <= 0 {
 		return false
 	}
+	key := proxyStreamCircuitKey{providerID: providerID, proxyID: proxyID}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.entries[proxyID]; !ok {
+	if _, ok := c.entries[key]; !ok {
 		return false
 	}
-	delete(c.entries, proxyID)
+	delete(c.entries, key)
 	return true
 }
 
-// IsBlocked reports whether a proxy has a quarantine deadline later than now.
+// IsBlocked reports whether a provider on a proxy has a quarantine deadline later than now.
 // Reached deadlines delete their entries under the circuit lock; nil or
 // disabled circuits and invalid IDs return false without lookup.
-func (c *ProxyStreamCircuit) IsBlocked(proxyID int64, now time.Time) bool {
-	if c == nil || c.settings.Disabled || proxyID <= 0 {
+func (c *ProxyStreamCircuit) IsBlocked(providerID, proxyID int64, now time.Time) bool {
+	if c == nil || c.settings.Disabled || providerID <= 0 || proxyID <= 0 {
 		return false
 	}
+	key := proxyStreamCircuitKey{providerID: providerID, proxyID: proxyID}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	entry, ok := c.entries[proxyID]
+	entry, ok := c.entries[key]
 	if !ok || entry.blockedUntil.IsZero() {
 		return false
 	}
 	// Remove reached quarantines here so a later failure starts from an empty
 	// entry rather than retaining the count that activated the expired block.
 	if !now.Before(entry.blockedUntil) {
-		delete(c.entries, proxyID)
+		delete(c.entries, key)
 		return false
 	}
 	return true
@@ -207,12 +217,12 @@ func (c *ProxyStreamCircuit) ActiveBlockCount(now time.Time) int {
 	return count
 }
 
-// ensureCapacityLocked makes room for one new proxy entry when the retained map
+// ensureCapacityLocked makes room for one new entry when the retained map
 // reaches MaxEntries. The caller holds the circuit mutex before invoking it.
 // Stale unblocked observations and reached quarantine deadlines are deleted
 // first.
 //
-// If the map remains full, the least recently touched proxy is evicted,
+// If the map remains full, the least recently touched entry is evicted,
 // including an active quarantine. Recency is updated by failure observations
 // rather than block reads. The caller inserts its new entry before releasing
 // the same lock, so concurrent new IDs cannot independently consume the space
@@ -223,11 +233,11 @@ func (c *ProxyStreamCircuit) ensureCapacityLocked(now time.Time) {
 	}
 	// Remove observations whose last failure access has aged beyond the window,
 	// plus reached quarantine deadlines, before selecting a still-live eviction target.
-	for proxyID, entry := range c.entries {
+	for key, entry := range c.entries {
 		staleObservation := entry.blockedUntil.IsZero() && now.Sub(entry.lastTouched) > c.settings.FailureWindow
 		expiredQuarantine := !entry.blockedUntil.IsZero() && !now.Before(entry.blockedUntil)
 		if staleObservation || expiredQuarantine {
-			delete(c.entries, proxyID)
+			delete(c.entries, key)
 		}
 	}
 	if len(c.entries) < c.settings.MaxEntries {
@@ -235,16 +245,16 @@ func (c *ProxyStreamCircuit) ensureCapacityLocked(now time.Time) {
 	}
 	// A full map still needs one slot for the incoming proxy. Evict by last
 	// failure access even when that oldest entry retains an active quarantine.
-	var oldestProxyID int64
+	var oldestKey proxyStreamCircuitKey
 	var oldest time.Time
-	for proxyID, entry := range c.entries {
-		if oldestProxyID == 0 || entry.lastTouched.Before(oldest) {
-			oldestProxyID = proxyID
+	for key, entry := range c.entries {
+		if oldestKey.proxyID == 0 || entry.lastTouched.Before(oldest) {
+			oldestKey = key
 			oldest = entry.lastTouched
 		}
 	}
-	if oldestProxyID > 0 {
-		delete(c.entries, oldestProxyID)
+	if oldestKey.proxyID > 0 {
+		delete(c.entries, oldestKey)
 	}
 }
 

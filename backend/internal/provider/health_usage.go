@@ -9,7 +9,7 @@ import (
 // health_usage.go applies concurrency, balance, and Coding Plan cooldowns
 // to runtime scheduling and stored provider state. Kimi, Zhipu, and DeepSeek
 // rejection handling keeps concurrency, balance, and Coding Plan pauses
-// distinct. A concurrency response uses the shared 403 cooldown length without
+// distinct. A concurrency response uses the short 429 cooldown without
 // updating the forbidden-response counter. A balance response carries the
 // current query fingerprint in its stored reason so the monitor can recognize
 // the identity responsible for the pause.
@@ -20,39 +20,17 @@ import (
 // matching limits snapshot, even when another window resets later; the caller
 // receives a handled result once that deadline is selected.
 
-// KimiConcurrencyLimitReason labels the runtime block for Kimi concurrency
-// rejections. Its stored spelling remains compatible with existing diagnostic
-// consumers; the temporary pause receives the caller's reason separately.
+// KimiConcurrencyLimitReason labels the short pause after a Kimi concurrency
+// rejection, which ends as soon as another request finishes.
 const KimiConcurrencyLimitReason = "cn_concurrency_limit"
 
-// ApplyKimiConcurrencyLimit notifies scheduling and attempts a temporary pause
-// after a concurrency rejection. Callers provide a valid provider and store;
-// the deadline uses the shared ten-minute 403 cooldown duration, while the
-// reason supplied to persistence can contain the upstream explanation.
-//
-// The scheduling callback runs before the store write. A failed write logs a
-// warning and leaves any callback-installed block in place, so the caller can
-// switch providers immediately even when persistence fails.
-func (s *HealthService) ApplyKimiConcurrencyLimit(
-	ctx context.Context,
-	provider *Record, reason string,
-) {
-	// Interpret the shared 403 cooldown in minutes.
-	until := s.options.Now().Add(time.Duration(OpenAI403CooldownMinutesDefault) * time.Minute)
-	// Notify the request-side blocker before persistence so store failure
-	// still
-	// leaves the observed provider temporarily excluded.
-	s.notifyProviderSchedulingBlocked(provider, until, KimiConcurrencyLimitReason)
-	if err := s.providerRepo.SetTempUnschedulable(ctx, provider.ID, until, reason); err != nil {
-		s.options.Warn("cn_concurrency_limit_set_temp_unschedulable_failed", "provider_id", provider.ID, "error", err)
-		return
-	}
-	s.options.Info("cn_provider_concurrency_limited",
-		"provider_id", provider.ID,
-		"platform", provider.Platform,
-		"until", until.UTC(),
-	)
-}
+// quotaExhaustedReason labels pauses after a Coding Plan reports its quota as
+// used up with a forbidden response.
+const quotaExhaustedReason = "cn_quota_exhausted"
+
+// rateLimitQuotaGuardRatio is the used share of a quota window from which a
+// 429 is treated as quota exhaustion, whatever its message says.
+const rateLimitQuotaGuardRatio = 0.9
 
 // ApplyInsufficientBalance notifies scheduling and attempts an identity-
 // labelled pause for an insufficient-balance response. Callers provide the
@@ -149,42 +127,58 @@ func CodingPlanQuotaSnapshotReset(provider *Record, now time.Time) *time.Time {
 	return earliest
 }
 
-// ApplyCodingPlanQuotaCooldown applies a Coding Plan snapshot deadline and
-// reports whether that path handled the response. Nil or providers from other
-// platforms, pay-as-you-go records, and snapshots without a future reset
-// return false for the caller's other rate-limit handling.
-//
-// A selected deadline is sent to the scheduling callback before persistence.
-// Store failure is logged and still returns true, because this snapshot path
-// already issued its block notification. Success records the rate-limit
-// deadline and logs the selected reset.
-func (s *HealthService) ApplyCodingPlanQuotaCooldown(ctx context.Context, provider *Record) bool {
-	if provider == nil || !provider.SupportsUsageMonitoring() {
+// CodingPlanHasQuota reports whether an identity-valid snapshot shows spare
+// quota in every window. Missing or incomplete snapshots return false, because
+// they cannot rule out an exhausted window.
+func CodingPlanHasQuota(provider *Record) bool {
+	snapshot := ValidUsageMonitorSnapshot(provider)
+	if snapshot == nil || snapshot.Mode != "limits" || len(snapshot.Limits) == 0 {
 		return false
 	}
-	// For Coding Plans, pause until the earliest future reset in the
-	// snapshot.
-	// Periodic quota monitoring reevaluates whether a later window still
-	// blocks
-	// scheduling.
-	if provider.IsCodingPlan() {
-		if until := CodingPlanQuotaSnapshotReset(provider, s.options.Now()); until != nil {
-			// Issue the scheduling block first; a persistence
-			// failure still
-			// counts as handling this snapshot-derived rate-limit
-			// response.
-			s.notifyProviderSchedulingBlocked(provider, *until, "429")
-			if err := s.providerRepo.SetRateLimited(ctx, provider.ID, *until); err != nil {
-				s.options.Warn("rate_limit_set_failed", "provider_id", provider.ID, "error", err)
-				return true
-			}
-			s.options.Info("cn_coding_plan_rate_limited",
-				"provider_id", provider.ID,
-				"platform", provider.Platform,
-				"reset_at", *until,
-			)
-			return true
+	for _, limit := range snapshot.Limits {
+		if limit.Limit == nil || *limit.Limit <= 0 {
+			return false
+		}
+		var used float64
+		switch {
+		case limit.Used != nil:
+			used = *limit.Used
+		case limit.Remaining != nil:
+			used = *limit.Limit - *limit.Remaining
+		default:
+			return false
+		}
+		if used/(*limit.Limit) >= rateLimitQuotaGuardRatio {
+			return false
 		}
 	}
-	return false
+	return true
+}
+
+// ApplyCodingPlanQuotaCooldown applies a Coding Plan snapshot deadline and
+// reports whether it was stored. Nil or providers from other platforms,
+// pay-as-you-go records, snapshots without a future reset, and failed writes
+// return false for the caller's other cooldown handling.
+func (s *HealthService) ApplyCodingPlanQuotaCooldown(ctx context.Context, provider *Record) bool {
+	until := CodingPlanQuotaSnapshotReset(provider, s.options.Now())
+	return until != nil && s.ApplyObservedRateLimit(ctx, provider, *until)
+}
+
+// applyCodingPlanForbiddenQuota pauses a Coding Plan whose quota window is used
+// up. Kimi reports this state as 403; it ends with the window, so it must not
+// count toward disabling the provider. Without a usable snapshot the pause
+// uses the ordinary 403 cooldown length.
+func (s *HealthService) applyCodingPlanForbiddenQuota(ctx context.Context, provider *Record, message string) {
+	if s.ApplyCodingPlanQuotaCooldown(ctx, provider) {
+		return
+	}
+	reason := quotaExhaustedReason
+	if message = strings.TrimSpace(message); message != "" {
+		reason += ": " + message
+	}
+	until := s.options.Now().Add(OpenAI403CooldownMinutesDefault * time.Minute)
+	s.notifyProviderSchedulingBlocked(provider, until, quotaExhaustedReason)
+	if err := s.providerRepo.SetTempUnschedulable(ctx, provider.ID, until, reason); err != nil {
+		s.options.Warn("cn_quota_exhausted_set_temp_unschedulable_failed", "provider_id", provider.ID, "error", err)
+	}
 }

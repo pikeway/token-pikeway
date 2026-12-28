@@ -79,31 +79,28 @@ type CreateProxyInput struct {
 	ExpiryWarnDays int        // days
 }
 
-// UpdateProxyInput supplies administrator connection and expiration values for
-// the proxy write operation.
+// UpdateProxyInput patches one stored proxy. Zero and nil fields keep their
+// stored value, so a status or connection update leaves the expiration policy
+// alone.
 //
-// ExpiresAt, FallbackMode, BackupProxyID, and ExpiryWarnDays supply the
-// expiration policy. ProxyAdmin defaults an empty FallbackMode to none and
-// requires BackupProxyID for proxy fallback. UpdateProxy replaces this group
-// even when supplied values are zero or nil.
+// ProxyAdmin validates the merged expiration policy: proxy fallback requires a
+// backup identity after the patch, whichever side supplied it.
 type UpdateProxyInput struct {
 	Name     string // administrator proxy display name
 	Protocol string // configured proxy scheme text
 	Host     string // proxy connection hostname text
 	Port     int    // proxy TCP port number
-	// Username replaces stored authentication text when nonempty. An empty update
-	// retains the current username, so this administrative patch cannot clear that
-	// field.
-	Username string // proxy authentication username text
-	// Password replaces stored authentication text when nonempty. An empty update
-	// retains the current password, so this administrative patch cannot clear that
-	// field.
-	Password       string     // proxy authentication password text
+	// Username and Password retain the stored text when nil. A pointer to an empty
+	// string clears it, for proxies that no longer authenticate.
+	Username       *string    // proxy authentication username text
+	Password       *string    // proxy authentication password text
 	Status         string     // persisted proxy status value
 	ExpiresAt      *time.Time // optional expiration cutoff timestamp
+	ClearExpiresAt bool       // remove the stored expiration
 	FallbackMode   string     // expiration provider reassignment mode
 	BackupProxyID  *int64     // optional fallback proxy identity
-	ExpiryWarnDays int        // days
+	ClearBackupID  bool       // remove the stored backup identity
+	ExpiryWarnDays *int       // days
 }
 
 // ProxyBatchDeleteResult records successful proxy deletions and per-item

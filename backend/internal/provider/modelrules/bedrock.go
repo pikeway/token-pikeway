@@ -39,7 +39,7 @@ func BedrockExecutionRules(model string) ExecutionRules {
 	case "claude-opus-4-6", "claude-opus-4-6-v1", "claude-sonnet-4-6":
 		result.ThinkingMode = "adaptive_or_budget"
 		result.ToolSearch = new(true)
-	case "claude-opus-4-7", "claude-opus-4-7-v1", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-sonnet-5":
+	case "claude-opus-4-7", "claude-opus-4-7-v1", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5", "claude-sonnet-5-6":
 		result.ThinkingMode = "adaptive"
 		result.ToolSearch = new(true)
 	case "claude-sonnet-5-5":

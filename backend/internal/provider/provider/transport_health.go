@@ -14,7 +14,7 @@ import (
 // pauses after persistent transport failures.
 // A classified persistent transport failure can pause OpenAI and Grok
 // scheduling before its durable cooldown is written. Those platforms receive an
-// immediate ten-minute local block, and a separate five-second context permits
+// immediate local block of the same length, and a separate five-second context permits
 // durable cooldown writes after the originating request is cancelled.
 //
 // The local block survives a missing store or failed persistence attempt, with
@@ -52,7 +52,7 @@ func (s *TransportHealth) Attempt(value *provider.Record) {
 	s.Deferred.ScheduleLastUsedUpdate(value.ID)
 }
 
-// Persistent records a ten-minute cooldown for a classified transport failure.
+// Persistent records the supplied cooldown for a classified transport failure.
 // Nil receivers or records are skipped. Callers supply a nonnil context and
 // safeError already redacted for storage and logging.
 //
@@ -61,13 +61,13 @@ func (s *TransportHealth) Attempt(value *provider.Record) {
 // context detached from request cancellation; a missing store or write failure
 // is logged and leaves any installed local block in place. Persistence success
 // records the recovery time and reason for other readers.
-func (s *TransportHealth) Persistent(ctx context.Context, value *provider.Record, safeError string) {
+func (s *TransportHealth) Persistent(ctx context.Context, value *provider.Record, safeError string, cooldown time.Duration) {
 	if s == nil || value == nil {
 		return
 	}
 	// Use one recovery deadline for local and durable state, so a successful write
-	// records the same ten-minute pause installed for immediate scheduling.
-	until := time.Now().Add(10 * time.Minute)
+	// records the same pause installed for immediate scheduling.
+	until := time.Now().Add(cooldown)
 	reason := "upstream transport error (proxy/network): " + safeError
 	// Install the eligible platform's process-local block before storage. OpenAI
 	// and Grok scheduling can then see it while the durable write is delayed or

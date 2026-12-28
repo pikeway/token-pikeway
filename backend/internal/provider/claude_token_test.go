@@ -1075,3 +1075,29 @@ func TestClaudeTokenCacheKey(t *testing.T) {
 		})
 	}
 }
+
+// TestClaudeRotatedAccessToken compares a rejected token with the stored one. A
+// newer token is returned and its cache entry dropped; the same token or a
+// disabled provider leaves the rejection in place.
+func TestClaudeRotatedAccessToken(t *testing.T) {
+	record := func(token string, schedulable bool) *Record {
+		return &Record{ID: 7, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeSetupToken, Status: StatusActive, Schedulable: schedulable, Credentials: map[string]any{"access_token": token}}
+	}
+	for name, tc := range map[string]struct {
+		stored *Record // row found after the rejection
+		want   string  // token to retry with
+	}{
+		"rotated":  {record("new", true), "new"},
+		"same":     {record("old", true), ""},
+		"disabled": {record("new", false), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cache := newClaudeTokenCacheStub()
+			cache.tokens[ClaudeTokenCacheKey(tc.stored)] = "old"
+			source := &ClaudeTokenSource{Options: ClaudeTokenOptions{Repository: &claudeProviderRepoStub{provider: tc.stored}, Cache: cache}}
+
+			require.Equal(t, tc.want, source.RotatedAccessToken(context.Background(), record("old", true), "old"))
+			require.Equal(t, tc.want == "", len(cache.tokens) == 1)
+		})
+	}
+}

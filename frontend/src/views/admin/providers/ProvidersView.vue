@@ -2203,14 +2203,15 @@ const handleDuplicateProvider = async (a: Provider) => {
   }
 }
 // handleRefresh invalidates cached upstream usage before refreshing one
-// provider credential. Success patches the row and starts the silent refresh
-// window; a request failure is logged for diagnosis.
+// provider credential. Success patches the row, starts the silent refresh
+// window and reports an incomplete refresh; a request failure is logged for diagnosis.
 const handleRefresh = async (a: Provider) => {
   try {
     invalidateUpstreamUsageCache(a.id)
-    const updated = await adminAPI.providers.refreshCredentials(a.id)
-    patchProviderInList(updated)
+    const { provider, warning } = await adminAPI.providers.refreshCredentials(a.id)
+    patchProviderInList(provider)
     enterAutoRefreshSilentWindow()
+    if (warning) appStore.showWarning(t('admin.providers.refreshProjectIdMissing'))
   } catch (error) {
     console.error('Failed to refresh credentials:', error)
   }

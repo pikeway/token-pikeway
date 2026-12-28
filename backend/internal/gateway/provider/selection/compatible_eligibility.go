@@ -11,6 +11,7 @@ import (
 	protocolcore "github.com/TokenFlux/TokenRouter/internal/protocol"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
+	schedulercore "github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
 // compatible_eligibility.go evaluates provider eligibility and reports the
@@ -101,7 +102,7 @@ func CompatibleEligibilityReason(ctx context.Context, provider *gatewayprovider.
 		}
 	}
 	if !gatewayprovider.ExecutionModelPolicy(provider).SupportsCompatibleRouting(ctx, requestedModel) {
-		return "model_not_supported"
+		return schedulercore.RejectionModelUnsupported
 	}
 	if !provider.View().IsSchedulable() || provider.View().IsQuotaExceeded() {
 		return "provider_quota_exhausted"

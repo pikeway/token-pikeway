@@ -228,8 +228,8 @@ func (h *ProxyTransfer) importItems(ctx context.Context, items []TransferProxy, 
 				}
 			}
 			if canUpdate && normalizedStatus != "" && normalizedStatus != existing.Status {
-				// Status updates also apply the imported expiration and fallback settings because
-				// UpdateProxy replaces those fields even when their values are zero.
+				// A status change also applies the imported expiration and fallback settings,
+				// including their absence; network settings keep their stored values.
 				var existingExpiresAt *time.Time
 				if item.ExpiresAt != nil {
 					t := time.Unix(*item.ExpiresAt, 0).UTC()
@@ -248,16 +248,11 @@ func (h *ProxyTransfer) importItems(ctx context.Context, items []TransferProxy, 
 				updateInput := &UpdateProxyInput{
 					Status:         normalizedStatus,
 					ExpiresAt:      existingExpiresAt,
+					ClearExpiresAt: existingExpiresAt == nil,
 					FallbackMode:   existingFallbackMode,
 					BackupProxyID:  existingBackupProxyID,
-					ExpiryWarnDays: item.ExpiryWarnDays,
-					// Keep the existing proxy's network settings when applying imported status.
-					Name:     existing.Name,
-					Protocol: existing.Protocol,
-					Host:     existing.Host,
-					Port:     existing.Port,
-					Username: existing.Username,
-					Password: existing.Password,
+					ClearBackupID:  existingBackupProxyID == nil,
+					ExpiryWarnDays: &item.ExpiryWarnDays,
 				}
 				if _, err := h.adminService.UpdateProxy(ctx, originalID, updateInput); err != nil && !providerBinding {
 					result.Errors = append(result.Errors, TransferError{
@@ -333,20 +328,8 @@ func (h *ProxyTransfer) importItems(ctx context.Context, items []TransferProxy, 
 		}
 
 		if normalizedStatus != "" && normalizedStatus != created.Status {
-			// Pass the created expiration and fallback fields because UpdateProxy replaces zero values too.
-			if _, err := h.adminService.UpdateProxy(ctx, created.ID, &UpdateProxyInput{
-				Status:         normalizedStatus,
-				ExpiresAt:      expiresAt,
-				FallbackMode:   fallbackMode,
-				BackupProxyID:  backupProxyID,
-				ExpiryWarnDays: item.ExpiryWarnDays,
-				Name:           created.Name,
-				Protocol:       created.Protocol,
-				Host:           created.Host,
-				Port:           created.Port,
-				Username:       created.Username,
-				Password:       created.Password,
-			}); err != nil && !providerBinding {
+			// Creation always starts active; the update retains everything else.
+			if _, err := h.adminService.UpdateProxy(ctx, created.ID, &UpdateProxyInput{Status: normalizedStatus}); err != nil && !providerBinding {
 				result.Errors = append(result.Errors, TransferError{
 					Kind:     "proxy",
 					Name:     item.Name,

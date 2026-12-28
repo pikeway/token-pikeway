@@ -1,13 +1,11 @@
 package provider
 
 import (
-	"log/slog"
 	"net/http"
 	"testing"
 	"time"
 
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
-	openaiupstream "github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // TestCalculateOpenAI429ResetTime_7dExhausted supplies an exhausted weekly
@@ -24,7 +22,7 @@ func TestCalculateOpenAI429ResetTime_7dExhausted(t *testing.T) {
 	headers.Set("x-codex-secondary-window-minutes", "300")        // 5 hours
 
 	before := time.Now()
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 	after := time.Now()
 
 	if resetAt == nil {
@@ -53,7 +51,7 @@ func TestCalculateOpenAI429ResetTime_5hExhausted(t *testing.T) {
 	headers.Set("x-codex-secondary-window-minutes", "300")       // 5 hours
 
 	before := time.Now()
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 	after := time.Now()
 
 	if resetAt == nil {
@@ -69,11 +67,10 @@ func TestCalculateOpenAI429ResetTime_5hExhausted(t *testing.T) {
 	}
 }
 
-// TestCalculateOpenAI429ResetTime_NeitherExhausted_UsesMax supplies reset
-// intervals for two nonexhausted windows. The reset calculation must choose the
-// later supplied deadline when neither utilization reaches exhaustion.
-func TestCalculateOpenAI429ResetTime_NeitherExhausted_UsesMax(t *testing.T) {
-	// Neither window is exhausted, so use the later reset.
+// TestCalculateOpenAI429ResetTime_NeitherExhausted supplies reset intervals for
+// two nonexhausted windows. They describe a burst limit, so the result must stay
+// transient without a deadline.
+func TestCalculateOpenAI429ResetTime_NeitherExhausted(t *testing.T) {
 	headers := http.Header{}
 	headers.Set("x-codex-primary-used-percent", "80")
 	headers.Set("x-codex-primary-reset-after-seconds", "100000")
@@ -82,20 +79,9 @@ func TestCalculateOpenAI429ResetTime_NeitherExhausted_UsesMax(t *testing.T) {
 	headers.Set("x-codex-secondary-reset-after-seconds", "5000")
 	headers.Set("x-codex-secondary-window-minutes", "300")
 
-	before := time.Now()
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
-	after := time.Now()
-
-	if resetAt == nil {
-		t.Fatal("expected non-nil resetAt")
-	}
-
-	expectedDuration := 100000 * time.Second
-	minExpected := before.Add(expectedDuration)
-	maxExpected := after.Add(expectedDuration)
-
-	if resetAt.Before(minExpected) || resetAt.After(maxExpected) {
-		t.Errorf("resetAt %v not in expected range [%v, %v]", resetAt, minExpected, maxExpected)
+	disposition, resetAt := ClassifyOpenAI429(headers, nil)
+	if disposition != providercore.OpenAI429Transient || resetAt != nil {
+		t.Errorf("got disposition %v with reset %v, want transient without a reset", disposition, resetAt)
 	}
 }
 
@@ -106,7 +92,7 @@ func TestCalculateOpenAI429ResetTime_NoCodexHeaders(t *testing.T) {
 	headers := http.Header{}
 	headers.Set("content-type", "application/json")
 
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 
 	if resetAt != nil {
 		t.Errorf("expected nil resetAt when no codex headers, got %v", resetAt)
@@ -127,7 +113,7 @@ func TestCalculateOpenAI429ResetTime_ReversedWindowOrder(t *testing.T) {
 	headers.Set("x-codex-secondary-window-minutes", "10080") // 7 days
 
 	before := time.Now()
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 	after := time.Now()
 
 	if resetAt == nil {
@@ -158,7 +144,7 @@ func TestCalculateOpenAI429ResetTime_UserProvidedScenario(t *testing.T) {
 	headers.Set("x-codex-secondary-window-minutes", "300") // 5 hours = 300 minutes
 
 	before := time.Now()
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 	after := time.Now()
 
 	if resetAt == nil {
@@ -194,7 +180,7 @@ func TestCalculateOpenAI429ResetTime_5MinFallbackWhenNoReset(t *testing.T) {
 	headers := http.Header{}
 	headers.Set("x-codex-primary-used-percent", "100")
 
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, func(string, ...any) {})
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 
 	if resetAt != nil {
 		t.Errorf("expected nil when no reset_after_seconds, got %v", resetAt)
@@ -210,7 +196,7 @@ func TestHandle429_AnthropicPlatformUnaffected(t *testing.T) {
 	headers := http.Header{}
 	headers.Set("anthropic-ratelimit-unified-reset", "1737820800") // Unix seconds.
 
-	resetAt := providercore.OpenAI429ResetTime(openaiupstream.ParseCodexRateLimitHeaders(headers), time.Now, slog.Info)
+	_, resetAt := ClassifyOpenAI429(headers, nil)
 
 	if resetAt != nil {
 		t.Errorf("expected nil for Anthropic headers, got %v", resetAt)

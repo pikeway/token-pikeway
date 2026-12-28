@@ -12,7 +12,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
-// usageHealthFailureStore records a failed temporary-pause write after runtime
+// usageHealthFailureStore records a failed rate-limit write after runtime
 // notification.
 type usageHealthFailureStore struct {
 	HealthStore // unused health store operations
@@ -21,15 +21,15 @@ type usageHealthFailureStore struct {
 	order *[]string
 }
 
-// SetTempUnschedulable appends a store event and returns the fixture error. The
+// SetRateLimited appends a store event and returns the fixture error. The
 // order pointer is shared with the block callback, allowing the test to compare
 // both operations in one sequence.
-func (s usageHealthFailureStore) SetTempUnschedulable(context.Context, int64, time.Time, string) error {
+func (s usageHealthFailureStore) SetRateLimited(context.Context, int64, time.Time) error {
 	*s.order = append(*s.order, "store")
 	return errors.New("fixture persistence failed")
 }
 
-// TestKimiConcurrencyRepositoryFailureKeepsRuntimeBlock makes temporary-pause
+// TestKimiConcurrencyRepositoryFailureKeepsRuntimeBlock makes rate-limit
 // persistence fail after a Kimi concurrency response. It asserts the block
 // callback precedes storage and receives the same record with the configured
 // deadline and runtime reason.
@@ -40,11 +40,11 @@ func TestKimiConcurrencyRepositoryFailureKeepsRuntimeBlock(t *testing.T) {
 	core := NewHealthService(usageHealthFailureStore{order: &order}, HealthOptions{Now: func() time.Time { return now }, Block: func(v *Record, until time.Time, reason string) {
 		order = append(order, "block")
 		blocked = v
-		require.Equal(t, now.Add(10*time.Minute), until)
-		require.Equal(t, "cn_concurrency_limit", reason)
+		require.Equal(t, now.Add(5*time.Second), until)
+		require.Equal(t, "429_fallback", reason)
 	}})
 	original := &Record{ID: 406, Platform: capability.PlatformKimi, Type: capability.ProviderTypeAPIKey}
-	core.ApplyKimiConcurrencyLimit(context.Background(), original, "fixture concurrency")
+	core.Apply429Fallback(context.Background(), original, KimiConcurrencyLimitReason)
 	require.Equal(t, []string{"block", "store"}, order)
 	require.Same(t, original, blocked)
 }

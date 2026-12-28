@@ -24,7 +24,8 @@ import (
 // UpdateUsageSessionWindowEndIfUnchanged writes end while both the usage
 // identity and observed session-window end still match. Nullable comparisons
 // distinguish an unset window from a previously recorded end, and a missing
-// or superseded row returns false.
+// or superseded row returns false. The window start moves with the end, so
+// cost of the previous window is not charged to the new one.
 //
 // The matching state statement precedes a separate scheduler event through
 // r.sql. An event error is observed after the window update and does not fail
@@ -40,6 +41,6 @@ func (r *ProviderStore) UpdateUsageSessionWindowEndIfUnchanged(ctx context.Conte
 	args := []any{v.ID, end, observed, r.options.Now()}
 	args = append(args, values...)
 	return r.runStateUpdateWithOutbox(ctx, v.ID, stateSyncNone, func(txCtx context.Context, _ *dbent.Client, exec postgresinfra.Executor) (bool, error) {
-		return execAffectsRow(txCtx, exec, "UPDATE providers SET session_window_end=$2,version=version+1,updated_at=$4 WHERE id=$1 AND deleted_at IS NULL AND session_window_end IS NOT DISTINCT FROM $3 AND "+where, args...)
+		return execAffectsRow(txCtx, exec, "UPDATE providers SET session_window_start=$2::timestamptz - INTERVAL '5 hours',session_window_end=$2,version=version+1,updated_at=$4 WHERE id=$1 AND deleted_at IS NULL AND session_window_end IS NOT DISTINCT FROM $3 AND "+where, args...)
 	})
 }

@@ -19,6 +19,7 @@ import (
 //
 // This list is a rejection filter, not a catalogue of supported models.
 var oauthForeignModelPrefixes = []string{
+	"claude-",
 	"deepseek-",
 	"glm-",
 	"kimi-",

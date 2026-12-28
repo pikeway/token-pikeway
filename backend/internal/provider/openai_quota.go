@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +43,11 @@ const (
 	// openaiQuotaResetCreditsKey identifies the persisted reset-credit
 	// observation.
 	openaiQuotaResetCreditsKey = "codex_reset_credit_snapshot"
+	// openaiQuotaMarkRevokedTimeout bounds the error write after a revocation.
+	openaiQuotaMarkRevokedTimeout = 5 * time.Second
+	// OpenAIQuotaTokenRevokedMessage is stored on a provider whose token was
+	// revoked.
+	OpenAIQuotaTokenRevokedMessage = "Token revoked (401): OpenAI OAuth authorization is invalid. Please reauthorize this provider."
 )
 
 // ErrOpenAIQuotaStopped reports rejected work after quota service shutdown.
@@ -94,6 +101,9 @@ type OpenAIQuotaOptions struct {
 	// patch/credits. The implementation owns persistence and must finish before
 	// return.
 	SaveExtra func(context.Context, int64, map[string]any) error
+	// MarkRevoked optionally stores an error on an active provider whose
+	// credentials still equal the supplied record, and reports whether it did.
+	MarkRevoked func(context.Context, *Record, string) (bool, error)
 	// RedeemID is required by reset consumption and produces one ID per call.
 	// Failure aborts before PostJSON, with no local ID reuse or retry.
 	RedeemID func() (string, error)
@@ -169,6 +179,19 @@ func remarshalOpenAIQuotaPayload(raw map[string]any, target any) error {
 // failure does not discard that timestamp or successful main usage.
 // Pass a nonnil context when registered work or shutdown waiting is reached.
 func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, providerID int64) (*openai.OpenAIQuotaUsage, error) {
+	return s.queryUsage(ctx, providerID, false)
+}
+
+// RefreshUsage is QueryUsage for an administrator's explicit refresh. A
+// confirmed token revocation also marks the provider as errored; plain queries
+// never change provider status.
+func (s *OpenAIQuotaService) RefreshUsage(ctx context.Context, providerID int64) (*openai.OpenAIQuotaUsage, error) {
+	return s.queryUsage(ctx, providerID, true)
+}
+
+// queryUsage performs the tracked usage query and, when markRevoked is set,
+// records a confirmed token revocation.
+func (s *OpenAIQuotaService) queryUsage(ctx context.Context, providerID int64, markRevoked bool) (*openai.OpenAIQuotaUsage, error) {
 	// Register before provider/client work so shutdown rejects new requests and
 	// cancels this admitted operation until its deferred completion releases
 	// ownership of the tracked lifetime.
@@ -189,6 +212,9 @@ func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, providerID int64) (
 		"supports_rewardless_invites": codexInviteResetSupportsRewardless,
 	})
 	if err != nil {
+		if markRevoked && errors.Is(err, openai.ErrQuotaTokenRevoked) {
+			return nil, s.recordRevokedToken(ctx, providerCtx, err)
+		}
 		return nil, err
 	}
 
@@ -217,6 +243,28 @@ func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, providerID int64) (
 		}
 	}
 	return &usage, nil
+}
+
+// recordRevokedToken marks the provider when its stored token is the rejected
+// one and adds provider_error_id to cause once the write is accepted. A token
+// replaced during the request leaves the provider unchanged.
+func (s *OpenAIQuotaService) recordRevokedToken(ctx context.Context, prepared *PreparedOpenAIQuota, cause error) error {
+	record := prepared.Provider
+	failure, ok := errors.AsType[*apperror.ApplicationError](cause)
+	if !ok || s.Options.MarkRevoked == nil || record.GetOpenAIAccessToken() != prepared.Token {
+		return cause
+	}
+	// The administrator may close the page before the write finishes.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openaiQuotaMarkRevokedTimeout)
+	defer cancel()
+	applied, err := s.Options.MarkRevoked(ctx, record, OpenAIQuotaTokenRevokedMessage)
+	if err != nil {
+		s.Options.Warn("openai_quota_mark_revoked_failed", "provider_id", record.ID, "error", err)
+	}
+	if err != nil || !applied {
+		return cause
+	}
+	return failure.WithMetadata(map[string]string{"provider_error_id": strconv.FormatInt(record.ID, 10)})
 }
 
 // CacheResetCreditsSnapshot tracks a cache write using caller/shutdown

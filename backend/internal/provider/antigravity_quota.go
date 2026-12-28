@@ -41,6 +41,8 @@ const (
 	ErrorCodeForbidden = "forbidden"
 	// ErrorCodeUnauthenticated identifies authentication usage query failure.
 	ErrorCodeUnauthenticated = "unauthenticated"
+	// ErrorCodeAccessTokenExpired identifies an access token awaiting refresh.
+	ErrorCodeAccessTokenExpired = "access_token_expired"
 	// ErrorCodeRateLimited identifies rate-limited usage query failure.
 	ErrorCodeRateLimited = "rate_limited"
 	// ErrorCodeNetworkError identifies network usage query failure.

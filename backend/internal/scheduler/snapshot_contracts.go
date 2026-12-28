@@ -62,8 +62,9 @@ type SnapshotProviderSource interface {
 	// ListSchedulableUngroupedByPlatform lists eligible ungrouped records for one
 	// upstream platform.
 	ListSchedulableUngroupedByPlatform(context.Context, string) ([]SnapshotProvider, error)
-	// ListSchedulableByGroupIDAndPlatform lists eligible records in one group on
-	// one platform.
+	// ListSchedulableByGroupIDAndPlatform lists the records configured for
+	// scheduling in one group on one platform. Temporary pauses do not remove a
+	// record, because their end causes no rebuild; readers check them instead.
 	ListSchedulableByGroupIDAndPlatform(context.Context, int64, string) ([]SnapshotProvider, error)
 	// ListSchedulableByPlatforms lists eligible records across the supplied
 	// upstream platforms.
@@ -71,8 +72,8 @@ type SnapshotProviderSource interface {
 	// ListSchedulableUngroupedByPlatforms lists eligible ungrouped records across
 	// the supplied platforms.
 	ListSchedulableUngroupedByPlatforms(context.Context, []string) ([]SnapshotProvider, error)
-	// ListSchedulableByGroupIDAndPlatforms lists one group's eligible records
-	// across the supplied upstream platforms.
+	// ListSchedulableByGroupIDAndPlatforms lists one group's configured records
+	// across the supplied upstream platforms, including temporarily paused ones.
 	ListSchedulableByGroupIDAndPlatforms(context.Context, int64, []string) ([]SnapshotProvider, error)
 }
 

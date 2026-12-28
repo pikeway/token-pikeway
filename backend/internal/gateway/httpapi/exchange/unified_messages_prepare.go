@@ -113,7 +113,7 @@ func (e *UnifiedTextExecutor) prepareNativeMessages(c *gin.Context, target *gate
 	if requestedModel == "" {
 		requestedModel = parsed.Model
 	}
-	detection := gatewayhttp.DetectClaudeCodeRequest(c, body, parsed, clientmeta.IsHaikuProbe(requestedModel, parsed.MaxTokens))
+	detection := gatewayhttp.DetectClaudeCodeRequest(c, body, parsed, parsed.MaxTokens == 1)
 	ctx := c.Request.Context()
 	if detection.ClaudeCode {
 		ctx = gatewayhttp.ApplyClaudeCodeDetection(ctx, detection)

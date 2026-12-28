@@ -19,6 +19,7 @@ import (
 	catalogtestkit "github.com/TokenFlux/TokenRouter/internal/modelcatalog/testkit"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	anthropicupstream "github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
 	upstreamkimi "github.com/TokenFlux/TokenRouter/internal/upstream/kimi"
 )
 
@@ -703,22 +704,24 @@ func TestUpstreamErrorDecision_UsesSeparateEntryDefaults(t *testing.T) {
 // TestRateLimitService_HandleUpstreamError_ModelNotFoundUsesModelRateLimit
 // observes an explicit model-not-found response with a model name. Handling
 // must stop the attempt and store that model's standard cooldown without
-// provider-wide suspension.
+// provider-wide suspension. Relays send the same body with status 401.
 func TestRateLimitService_HandleUpstreamError_ModelNotFoundUsesModelRateLimit(t *testing.T) {
-	repo := &modelNotFoundProviderRepoStub{}
-	svc := newModelHealthObserver(repo)
-	provider := openAIModelNotFoundTempProvider()
+	for _, status := range []int{http.StatusNotFound, http.StatusUnauthorized} {
+		repo := &modelNotFoundProviderRepoStub{}
+		svc := newModelHealthObserver(repo)
+		provider := openAIModelNotFoundTempProvider()
 
-	handled := svc.ApplyUpstreamError(context.Background(), provider, healthTestObservation(context.Background(), http.StatusNotFound, http.Header{}, []byte(`{"error":{"code":"model_not_found","message":"model not found"}}`), "gpt-5.4")).StopScheduling
+		handled := svc.ApplyUpstreamError(context.Background(), provider, healthTestObservation(context.Background(), status, http.Header{}, []byte(`{"error":{"code":"model_not_found","message":"model not found"}}`), "gpt-5.4")).StopScheduling
 
-	require.True(t, handled)
-	require.Zero(t, repo.tempCalls)
-	require.Len(t, repo.modelRateLimitCalls, 1)
-	call := repo.modelRateLimitCalls[0]
-	require.Equal(t, provider.ID, call.providerID)
-	require.Equal(t, "gpt-5.4", call.scope)
-	require.Equal(t, providercore.ModelNotFoundReason, call.reason)
-	require.WithinDuration(t, time.Now().Add(providercore.ModelNotFoundCooldown), call.resetAt, 5*time.Second)
+		require.True(t, handled)
+		require.Zero(t, repo.tempCalls)
+		require.Len(t, repo.modelRateLimitCalls, 1)
+		call := repo.modelRateLimitCalls[0]
+		require.Equal(t, provider.ID, call.providerID)
+		require.Equal(t, "gpt-5.4", call.scope)
+		require.Equal(t, providercore.ModelNotFoundReason, call.reason)
+		require.WithinDuration(t, time.Now().Add(providercore.ModelNotFoundCooldown), call.resetAt, 5*time.Second)
+	}
 }
 
 // TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause observes a
@@ -1499,6 +1502,49 @@ func TestUpdateSessionWindow_ClearsFable7dOiOnWindowReset(t *testing.T) {
 			t.Errorf("expected %s cleared to nil on window reset, got present=%v val=%v", key, present, val)
 		}
 	}
+}
+
+// TestFableCreditsRequiredLimitsOnlyFable rejects a Fable request for missing
+// organization credits. Only the Fable scope is paused, while the same code for
+// another model keeps the provider-wide cooldown.
+func TestFableCreditsRequiredLimitsOnlyFable(t *testing.T) {
+	require.Equal(t, anthropicupstream.FableWindowReason, providercore.AnthropicFableWindowReason)
+	reset := time.Now().Add(40 * 24 * time.Hour).Truncate(time.Second)
+	headers := http.Header{"Anthropic-Ratelimit-Unified-Reset": {fmt.Sprint(reset.Unix())}}
+	for model, fable := range map[string]bool{"claude-fable-5": true, "claude-opus-4-8": false} {
+		store := &fableCreditsStore{}
+		core := providercore.NewHealthService(store, providercore.HealthOptions{SessionWindows: &sessionWindowMockRepo{}})
+		health := &UpstreamHealth{Core: core, Limits: &RateLimitObserver{Health: core}}
+		body := fmt.Sprintf(`{"error":{"type":"rate_limit_error","details":{"error_code":"credits_required","model":%q}}}`, model)
+		health.HandleDefault(context.Background(), &providercore.Record{ID: 5, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth}, HealthObservation{
+			Status: http.StatusTooManyRequests, Headers: headers, Body: []byte(body),
+		})
+		require.Equal(t, !fable, store.providerLimited)
+		if fable {
+			require.Equal(t, providercore.AnthropicFableRateLimitKey, store.scope)
+			require.True(t, reset.Equal(store.reset))
+		} else {
+			require.Empty(t, store.scope)
+		}
+	}
+}
+
+// fableCreditsStore records which limit scope a rejected request received.
+type fableCreditsStore struct {
+	providercore.HealthStore
+	providerLimited bool      // provider-wide limit written
+	scope           string    // limited model scope
+	reset           time.Time // model limit reset
+}
+
+func (s *fableCreditsStore) SetRateLimited(context.Context, int64, time.Time) error {
+	s.providerLimited = true
+	return nil
+}
+
+func (s *fableCreditsStore) SetModelRateLimit(_ context.Context, _ int64, scope string, reset time.Time, _ ...string) error {
+	s.scope, s.reset = scope, reset
+	return nil
 }
 
 // TestUpdateSessionWindow_NoStatusHeader supplies an empty header map to an

@@ -13,6 +13,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
@@ -80,11 +81,11 @@ func IsOpenAIRequestBodyTooLarge(e *failover.UpstreamFailoverError) bool {
 	return e != nil && e.Reason == "openai_request_body_too_large"
 }
 
-// ShouldFailoverUpstreamStatus recognizes authentication, payment, rate-limit,
-// overload, and server status codes.
+// ShouldFailoverUpstreamStatus recognizes authentication, payment, timeout,
+// rate-limit, overload, and server status codes.
 func ShouldFailoverUpstreamStatus(statusCode int) bool {
 	switch statusCode {
-	case 401, 402, 403, 429, 529:
+	case 401, 402, 403, http.StatusRequestTimeout, 429, 529:
 		return true
 	default:
 		return statusCode >= 500
@@ -93,8 +94,9 @@ func ShouldFailoverUpstreamStatus(statusCode int) bool {
 
 // ShouldFailoverOpenAIResponse excludes cyber warnings and context-window
 // rejection before provider-switch classification. Access-state errors and
-// oversized request bodies permit failover, followed by ordinary status rules
-// and OpenAI transient-processing evidence.
+// oversized request bodies permit failover, as does a 400 naming a model this
+// provider does not serve, followed by ordinary status rules and OpenAI
+// transient-processing evidence.
 func ShouldFailoverOpenAIResponse(statusCode int, upstreamMsg string, upstreamBody []byte) bool {
 	// A cyber_policy rejection stays a request rejection even when an intermediary wraps it in a 5xx status.
 	if IsOpenAICyberWarningPayload(upstreamBody, upstreamMsg) {
@@ -107,6 +109,9 @@ func ShouldFailoverOpenAIResponse(statusCode int, upstreamMsg string, upstreamBo
 		return true
 	}
 	if IsOpenAIRequestBodyTooLargeError(statusCode, upstreamMsg, upstreamBody) {
+		return true
+	}
+	if statusCode == http.StatusBadRequest && upstream.IsCompatibleModelNotFound(upstreamBody) {
 		return true
 	}
 	if ShouldFailoverUpstreamStatus(statusCode) {

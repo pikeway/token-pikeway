@@ -12,13 +12,21 @@ import (
 // imports select only their token fingerprint and Agent Identity imports
 // select account identity.
 //
-// Account-key matches reject two distinct nonempty user IDs but allow missing
-// identity on either side for legacy upgrade. User-key matches have no account
-// comparison, so matching must be understood per credential mode. Index
+// Account-key matches reject two distinct nonempty user IDs, and user-key
+// matches reject two distinct nonempty accounts, because one user can hold a
+// separate token in every workspace. Both allow missing identity on either side
+// for legacy upgrade. Index
 // replacement removes old keys and updates retained-key candidates in place,
 // preserving their order. Copies isolate supported Record values on insertion
 // and lookup; opaque Extra or credential objects outside CloneValues support
 // can remain shared. Callers serialize mutations and reads of the index maps.
+
+// Identity key prefixes name the evidence behind a key; conflict checks depend
+// on them.
+const (
+	codexUserKeyPrefix    = "user:"
+	codexAccountKeyPrefix = "provider:"
+)
 
 // CodexProviderIndex owns ordered stored-row candidates and per-row reverse
 // identity keys.
@@ -34,8 +42,9 @@ type CodexProviderIndex struct {
 // CodexSeenIdentity retains a batch entry index and its observed user
 // identity.
 type CodexSeenIdentity struct {
-	index  int    // prior source entry index
-	userID string // observed upstream user identity
+	index      int    // prior source entry index
+	userID     string // observed upstream user identity
+	providerID string // observed upstream account identity
 }
 
 // BuildCodexStoredIdentityKeys returns trimmed user, access fingerprint, and
@@ -44,17 +53,16 @@ type CodexSeenIdentity struct {
 //
 // A user key wins before an account key, which remains the final fallback.
 // This order allows later full OAuth entries to find access-only stored
-// records, while account-key conflict checking protects known different users
-// sharing that account. User-key matching itself does not compare account IDs,
-// and callers choose a different key policy for access-only or Agent Identity
-// imports.
+// records, while conflict checking separates known different users of one
+// account and known different accounts of one user. Callers choose a different
+// key policy for access-only or Agent Identity imports.
 func BuildCodexStoredIdentityKeys(providerID, userID, email, accessToken string) []string {
 	keys := make([]string, 0, 3)
 	providerID = strings.TrimSpace(providerID)
 	userID = strings.TrimSpace(userID)
 	accessToken = strings.TrimSpace(accessToken)
 	if userID != "" {
-		keys = append(keys, "user:"+userID)
+		keys = append(keys, codexUserKeyPrefix+userID)
 	}
 	if providerID == "" && userID == "" {
 		if email = strings.ToLower(strings.TrimSpace(email)); email != "" {
@@ -65,7 +73,7 @@ func BuildCodexStoredIdentityKeys(providerID, userID, email, accessToken string)
 		keys = append(keys, "access:"+CodexTokenFingerprint(accessToken))
 	}
 	if providerID != "" {
-		keys = append(keys, "provider:"+providerID)
+		keys = append(keys, codexAccountKeyPrefix+providerID)
 	}
 	return keys
 }
@@ -194,9 +202,9 @@ func upsertCodexProvider(providers []Record, provider Record) []Record {
 // record. Nil or unmatched index returns nil and an empty key; callers
 // synchronize map reads against Add.
 //
-// Only provider-prefixed keys reject different nonempty user IDs. Missing user
-// identity allows legacy matching, and user/access/agent keys have no such
-// account-fallback guard. Candidate order within each key remains insertion
+// Account keys reject different nonempty user IDs and user keys reject different
+// nonempty accounts, read from the supplied keys. Missing identity allows legacy
+// matching, and access/agent keys have no such guard. Candidate order within each key remains insertion
 // order with same-row replacement in place. CloneRecord copies supported
 // mutable fields for caller use while retaining any opaque values outside its
 // cloning support.
@@ -204,9 +212,14 @@ func (i *CodexProviderIndex) Find(keys []string, userID string) (*Record, string
 	if i == nil {
 		return nil, ""
 	}
+	imported := CodexSeenIdentity{userID: userID, providerID: codexAccountFromKeys(keys)}
 	for _, key := range keys {
 		for _, provider := range i.providersByKey[key] {
-			if codexIdentityConflicts(key, userID, CodexCredentialString(provider.Credentials, "chatgpt_user_id")) {
+			stored := CodexSeenIdentity{
+				userID:     CodexCredentialString(provider.Credentials, "chatgpt_user_id"),
+				providerID: CodexCredentialString(provider.Credentials, "chatgpt_account_id"),
+			}
+			if codexIdentityConflicts(key, imported, stored) {
 				continue
 			}
 			return CloneRecord(&provider), key
@@ -215,35 +228,49 @@ func (i *CodexProviderIndex) Find(keys []string, userID string) (*Record, string
 	return nil, ""
 }
 
-// codexIdentityConflicts detects two distinct trimmed nonempty user IDs under
-// a provider-prefixed key. Other key families and either missing user are
-// compatible, allowing legacy account-key upgrade while rejecting known
-// different account members.
-func codexIdentityConflicts(key, userID, storedUserID string) bool {
-	if !strings.HasPrefix(key, "provider:") {
-		return false
+// codexIdentityConflicts detects an account key shared by two known users, or a
+// user key shared by two known accounts. Other key families and either missing
+// value are compatible, allowing legacy upgrades.
+func codexIdentityConflicts(key string, imported, stored CodexSeenIdentity) bool {
+	left, right := "", ""
+	switch {
+	case strings.HasPrefix(key, codexAccountKeyPrefix):
+		left, right = imported.userID, stored.userID
+	case strings.HasPrefix(key, codexUserKeyPrefix):
+		left, right = imported.providerID, stored.providerID
 	}
-	userID = strings.TrimSpace(userID)
-	storedUserID = strings.TrimSpace(storedUserID)
-	return userID != "" && storedUserID != "" && userID != storedUserID
+	left, right = strings.TrimSpace(left), strings.TrimSpace(right)
+	return left != "" && right != "" && left != right
+}
+
+// codexAccountFromKeys returns the account named by an entry's identity keys, or
+// empty text when it has none.
+func codexAccountFromKeys(keys []string) string {
+	for _, key := range keys {
+		if id, ok := strings.CutPrefix(key, codexAccountKeyPrefix); ok {
+			return id
+		}
+	}
+	return ""
 }
 
 // FirstSeenCodexIdentity returns the first compatible prior entry under the
 // supplied key order. Absence returns zero and false; callers use the boolean
 // because supplied source indexes can themselves be zero.
 //
-// Provider-key comparison rejects different nonempty users, while missing user
-// identity allows that account fallback. Other key families select their
+// Account keys reject different nonempty users and user keys reject different
+// nonempty accounts, while missing identity allows the match. Other key families select their
 // stored observation without that guard. Key order chooses the result rather
 // than the numerically earliest index, and MarkCodexIdentitySeen can replace a
 // key with a later entry. Callers serialize access to this borrowed map.
 func FirstSeenCodexIdentity(seen map[string]CodexSeenIdentity, keys []string, userID string) (int, bool) {
+	imported := CodexSeenIdentity{userID: userID, providerID: codexAccountFromKeys(keys)}
 	for _, key := range keys {
 		entry, ok := seen[key]
 		if !ok {
 			continue
 		}
-		if codexIdentityConflicts(key, userID, entry.userID) {
+		if codexIdentityConflicts(key, imported, entry) {
 			continue
 		}
 		return entry.index, true
@@ -256,6 +283,6 @@ func FirstSeenCodexIdentity(seen map[string]CodexSeenIdentity, keys []string, us
 // before persistence, so later duplicates can skip a failed earlier item.
 func MarkCodexIdentitySeen(seen map[string]CodexSeenIdentity, keys []string, index int, userID string) {
 	for _, key := range keys {
-		seen[key] = CodexSeenIdentity{index: index, userID: userID}
+		seen[key] = CodexSeenIdentity{index: index, userID: userID, providerID: codexAccountFromKeys(keys)}
 	}
 }

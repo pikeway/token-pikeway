@@ -44,3 +44,33 @@ func TestRequiresStatelessResponses(t *testing.T) {
 	require.False(t, (ProtocolTarget{Record: &Record{Platform: capability.PlatformZhipu}}).RequiresStatelessResponses())
 	require.False(t, (ProtocolTarget{Record: &Record{Platform: capability.PlatformOpenAI}}).RequiresStatelessResponses())
 }
+
+// TestPrepareChatRequestBodyConvertsDeveloperRole selects strict upstreams by
+// platform, destination host, and OpenCode model. Other destinations keep the
+// supplied bytes.
+func TestPrepareChatRequestBodyConvertsDeveloperRole(t *testing.T) {
+	const relay = "https://relay.example/v1/chat/completions"
+	for _, tc := range []struct {
+		platform, target, model string
+		converted               bool // developer becomes system
+	}{
+		{capability.PlatformDeepseek, relay, "deepseek-v4-pro", true},
+		{capability.PlatformKimi, relay, "kimi-k3", true},
+		{capability.PlatformZhipu, relay, "glm-5", true},
+		{capability.PlatformMinimax, relay, "MiniMax-M3", false},
+		{capability.PlatformOpenAI, relay, "deepseek-v4-pro", false},
+		{capability.PlatformOpenAI, "https://api.moonshot.ai/v1/chat/completions", "kimi-k3", true},
+		{capability.PlatformOpenAI, "https://opencode.ai/inference/v1/chat/completions", "deepseek-v4-pro", true},
+		{capability.PlatformOpenCode, relay, "deepseek-v4-pro", true},
+		{capability.PlatformOpenCode, relay, "gpt-5.6", false},
+	} {
+		body := `{"model":"` + tc.model + `","messages":[{"role":"developer","content":"rules"}]}`
+		want := body
+		if tc.converted {
+			want = `{"model":"` + tc.model + `","messages":[{"role":"system","content":"rules"}]}`
+		}
+		got, err := (&Record{Platform: tc.platform, Type: capability.ProviderTypeAPIKey}).PrepareChatRequestBody(tc.target, []byte(body))
+		require.NoError(t, err)
+		require.Equal(t, want, string(got), "%s %s %s", tc.platform, tc.target, tc.model)
+	}
+}

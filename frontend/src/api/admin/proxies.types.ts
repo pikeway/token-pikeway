@@ -100,9 +100,9 @@ export interface CreateProxyRequest {
 // replacement. Callers must include policy values they intend to retain, even when
 // changing only connection details; omitted policy fields do not preserve stored values.
 export interface UpdateProxyRequest {
-  // name, protocol, host, username, password, and status retain their stored values
-  // when omitted or empty; strings are trimmed, and zero port preserves its value.
-  // Null credential values likewise leave the stored authentication strings unchanged.
+  // Omitted fields retain their stored values, as do an empty name, protocol, host, status or
+  // fallback mode and a zero port. An empty username or password clears that credential, while
+  // null retains it.
   name?: string // Record display name.
   protocol?: ProxyProtocol // Proxy transport protocol.
   host?: string // Proxy server hostname.
@@ -110,11 +110,8 @@ export interface UpdateProxyRequest {
   username?: string | null // Proxy authentication username.
   password?: string | null // Proxy authentication password.
   status?: 'active' | 'inactive' // Current lifecycle state.
-  // expires_at, fallback_mode, backup_proxy_id, and expiry_warn_days are always replaced
-  // together. Omitted, null, or nonpositive
-  // expiration clears it; omitted backup ID clears the reference, omitted mode
-  // becomes none, and omitted warning days becomes zero. Proxy fallback requires
-  // a nonnull backup ID, and a proxy cannot name itself as its backup.
+  // Null or nonpositive expiration and a null backup ID clear those settings. Proxy fallback
+  // requires a backup ID after the update, and a proxy cannot name itself as its backup.
   expires_at?: number | null // Expiration timestamp in Unix seconds.
   fallback_mode?: 'none' | 'proxy' | 'direct' // Replacement expiration fallback policy.
   backup_proxy_id?: number | null // Replacement backup proxy identifier.

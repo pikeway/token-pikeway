@@ -151,8 +151,9 @@ func isGrokUnknownSubscriptionTier(tier string) bool {
 // overrides; a recognized override then decides, and other Grok credential
 // types pass the OAuth billing gate.
 //
-// OAuth requires decoded billing without any recorded 403, no winning free
-// signal, and an authoritative quota signal. Those checks are ordered so a
+// OAuth requires decoded billing without any recorded 403 and no winning free
+// signal. A decoded observation lacking quota fields stays eligible and names
+// its reason. Those checks are ordered so a
 // paid-looking summary with forbidden access remains excluded. This function
 // interprets the supplied record only; refreshing absent billing is a separate
 // probe, and scheduling/status obligations belong to its caller.
@@ -185,7 +186,9 @@ func GrokMediaGenerationEligibility(a *Record, rules GrokTierRules) (bool, strin
 		return false, "billing_free_tier"
 	}
 	if !GrokBillingHasAuthoritativeQuota(billing) {
-		return false, "billing_inconclusive"
+		// Some paid plans answer 200 without plan or quota fields. That is no
+		// proof of a free account; the reason stays visible for diagnosis.
+		return true, "billing_inconclusive"
 	}
 	return true, "eligible"
 }

@@ -343,6 +343,19 @@ func (p *OpenAITokenSource) DisableProviderMissingRefreshToken(provider *Record,
 	)
 }
 
+// StopServing blocks scheduling of a provider whose stored error was already
+// written and drops its cached access token.
+func (p *OpenAITokenSource) StopServing(ctx context.Context, provider *Record, reason string) {
+	if p.Block != nil {
+		p.Block(provider, time.Time{}, reason)
+	}
+	if p.Cache != nil {
+		if err := p.Cache.DeleteAccessToken(ctx, OpenAITokenCacheKey(provider)); err != nil {
+			p.Warn("openai_token_provider.cache_delete_failed", "provider_id", provider.ID, "error", err)
+		}
+	}
+}
+
 // WaitForTokenAfterLockRace returns a nonblank cache token after a jittered
 // wait, or an empty string and nil when five polling attempts are exhausted.
 // Supply a nonnil context, cache and initialized Metrics; cancellation

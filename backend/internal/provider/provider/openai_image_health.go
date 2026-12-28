@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -24,7 +23,8 @@ import (
 // independently of rate-limit parsing.
 
 // openAIImageResetAt selects a future deadline from image response headers and
-// body. Retry-After wins over Codex quota resets, which win over a usage-limit
+// body. Retry-After wins over the reset of an
+// exhausted Codex window, which win over a usage-limit
 // body timestamp; past absolute deadlines are ignored.
 //
 // If those signals cannot provide a future reset, a positive image try-again
@@ -36,7 +36,7 @@ func openAIImageResetAt(headers http.Header, body []byte) time.Time {
 	if resetAt := openai.ParseRetryAfterResetTime(headers, now); resetAt != nil && resetAt.After(now) {
 		return *resetAt
 	}
-	if resetAt := provider.OpenAI429ResetTime(openai.ParseCodexRateLimitHeaders(headers), time.Now, slog.Info); resetAt != nil && resetAt.After(now) {
+	if _, resetAt := provider.OpenAIExhaustedWindow(openai.ParseCodexRateLimitHeaders(headers), time.Now); resetAt != nil && resetAt.After(now) {
 		return *resetAt
 	}
 	if resetUnix := openai.ParseUsageLimitResetTime(body, time.Now); resetUnix != nil {

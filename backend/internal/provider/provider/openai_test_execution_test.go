@@ -55,6 +55,7 @@ func TestExecuteImageAPIKeyStreamOnly(t *testing.T) {
 		require.Len(t, transport.requests, 1)
 		require.True(t, gjson.Get(transport.bodies[0], "stream").Bool())
 		require.EqualValues(t, 0, gjson.Get(transport.bodies[0], "partial_images").Int())
+		require.False(t, gjson.Get(transport.bodies[0], "response_format").Exists(), "GPT Image models reject response_format")
 		last := sink.events[len(sink.events)-1]
 		if failed {
 			require.Equal(t, "error", last.Type)

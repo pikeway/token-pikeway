@@ -340,11 +340,10 @@ func TestGrokWhitelistRunsBeforeBuiltinNormalization(t *testing.T) {
 	require.True(t, legacy.IsModelSupported("grok", ModelDefaults(), ModelRules(legacy)))
 }
 
-// TestGrokMediaCapabilityKeepsOnlyUnobservedOAuthAsProbeCandidate compares
-// missing billing evidence with a partial billing observation. Only the
-// unobserved record must remain a media-probe candidate under endpoint
-// capability rules.
-func TestGrokMediaCapabilityKeepsOnlyUnobservedOAuthAsProbeCandidate(t *testing.T) {
+// TestGrokMediaCapabilityAllowsUnprovenOAuth supplies missing billing evidence
+// and a successful billing reply without plan fields. Neither proves a free
+// plan, so both records remain usable for media requests.
+func TestGrokMediaCapabilityAllowsUnprovenOAuth(t *testing.T) {
 	unobserved := &acct.Record{Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth}
 	eligible, reason := acct.GrokMediaGenerationEligibility(unobserved, GrokTierRules())
 	require.False(t, eligible)
@@ -359,7 +358,7 @@ func TestGrokMediaCapabilityKeepsOnlyUnobservedOAuthAsProbeCandidate(t *testing.
 			Partial:    true,
 		}},
 	}
-	require.False(t, SupportsOpenAIEndpoint(inconclusive, acct.OpenAIEndpointCapabilityGrokMediaGeneration))
+	require.True(t, SupportsOpenAIEndpoint(inconclusive, acct.OpenAIEndpointCapabilityGrokMediaGeneration))
 }
 
 // TestMixedGroupProviderModelScope checks Anthropic and OpenAI records with

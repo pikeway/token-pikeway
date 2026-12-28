@@ -3,7 +3,6 @@ package health_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -219,8 +218,9 @@ func TestHandle403_OtherPlatformWithKimiConcurrencyMessageUsesNormalPolicy(t *te
 }
 
 // TestHandle403_KimiConcurrencyLimitAlwaysUsesTemporaryCooldown supplies the
-// exact concurrency-limit phrase on Kimi. Health records a temporary pause and
-// runtime block while leaving the permanent-error counter unused.
+// exact concurrency-limit phrase on Kimi. A slot frees up within seconds, so
+// health uses the short 429 fallback and leaves the permanent-error counter
+// unused.
 func TestHandle403_KimiConcurrencyLimitAlwaysUsesTemporaryCooldown(t *testing.T) {
 	repo := &gatewaytestkit.HealthStoreRecorder{}
 	counter := &gatewaytestkit.ForbiddenCounter{Counts: []int64{providercore.OpenAI403DisableThresholdDefault}}
@@ -235,42 +235,10 @@ func TestHandle403_KimiConcurrencyLimitAlwaysUsesTemporaryCooldown(t *testing.T)
 
 	require.True(t, shouldDisable, "the request must still fail over to another provider")
 	require.Equal(t, 0, repo.SetErrorCalls)
-	require.Equal(t, 1, repo.TempCalls)
-	require.Contains(t, repo.LastTempReason, providercore.KimiConcurrencyLimitReason)
+	require.Equal(t, 0, repo.TempCalls)
 	require.Equal(t, []int64{providercore.OpenAI403DisableThresholdDefault}, counter.Counts, "transient concurrency 403 must bypass the permanent-error counter")
-	require.Len(t, blocker.Providers, 1)
-	require.Equal(t, providercore.KimiConcurrencyLimitReason, blocker.Reasons[0])
-	require.True(t, blocker.Until[0].After(time.Now()))
-}
-
-// TestHandle403_KimiConcurrencyLimitRepositoryFailureKeepsRuntimeBlock makes
-// temporary pause storage fail for the Kimi concurrency rejection. The runtime
-// block and failover decision remain, with no permanent-error write or counter
-// consumption.
-func TestHandle403_KimiConcurrencyLimitRepositoryFailureKeepsRuntimeBlock(t *testing.T) {
-	repo := &gatewaytestkit.HealthStoreRecorder{TempErr: errors.New("repository unavailable")}
-	counter := &gatewaytestkit.ForbiddenCounter{Counts: []int64{providercore.OpenAI403DisableThresholdDefault}}
-	blocker := &gatewaytestkit.RuntimeBlockRecorder{}
-	service := newUpstreamHealthForTest(repo, nil, nil, providercore.HealthOptions{ForbiddenCounter: counter, Block: func(v *providercore.Record, until time.Time, reason string) {
-		blocker.BlockProviderScheduling(gatewayprovider.NewExecutionProvider(v), until, reason)
-	}}, nil)
-
-	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 406, Platform: capability.PlatformKimi, Type: capability.ProviderTypeAPIKey}}
-
-	shouldDisable := gatewayhealth.ApplyExecutionHealth(context.Background(), service, provider, gatewayhealth.FromContext(context.Background(), http.StatusForbidden, http.Header{}, []byte(`{"error":{"message":"You've reached your concurrent request limit. Please wait for your ongoing requests to finish and try again."}}`), nil)).StopScheduling
-
-	require.True(t, shouldDisable, "the current request must fail over even when persistence fails")
-	require.Equal(t, 1, repo.TempCalls, "the temporary cooldown should still be persisted when possible")
-	require.Equal(t, 0, repo.SetErrorCalls, "persistence failure must not fall back to permanent provider error")
-	require.Equal(t, []int64{providercore.OpenAI403DisableThresholdDefault}, counter.Counts, "persistence failure must not enter the permanent-error counter path")
-	require.Len(t, blocker.Providers, 1, "the in-memory runtime block must survive repository failure")
-	// Compare business fields and routes after excluding clock functions from the assertion.
-	expectedProvider, observedProvider := *provider, *blocker.Providers[0]
-	expectedProvider.Record.Now, observedProvider.Record.Now = nil, nil
-	expectedProvider.Record.LoadLocation, observedProvider.Record.LoadLocation = nil, nil
-	require.Equal(t, expectedProvider, observedProvider)
-	require.Equal(t, providercore.KimiConcurrencyLimitReason, blocker.Reasons[0])
-	require.True(t, blocker.Until[0].After(time.Now()))
+	require.Equal(t, []string{"429_fallback"}, blocker.Reasons)
+	require.WithinDuration(t, time.Now().Add(5*time.Second), blocker.Until[0], 2*time.Second)
 }
 
 // TestHandle403_KimiNearMatchRetainsNormalPermanentErrorPolicy changes
@@ -2676,4 +2644,45 @@ func TestHandleGrokProviderUpstreamError_Entitlement403Unchanged(t *testing.T) {
 	require.Equal(t, "grok access or entitlement denied", repo.lastTempUnschedReason)
 	require.Greater(t, repo.lastTempUnschedUntil, before.Add(29*time.Minute))
 	require.Less(t, repo.lastTempUnschedUntil, before.Add(31*time.Minute))
+}
+
+// TestTemporaryLimitsNeverDisableProvider supplies responses for states that
+// end without intervention. Each must select its own pause, or none, and leave
+// the permanent-error counter and error state alone.
+func TestTemporaryLimitsNeverDisableProvider(t *testing.T) {
+	stated := time.Now().Add(3 * time.Hour).Truncate(time.Second)
+	for _, tc := range []struct {
+		name        string         // case label
+		platform    string         // provider platform
+		credentials map[string]any // plan selection
+		status      int            // upstream status
+		body        string         // upstream error body
+		reasons     []string       // expected runtime block reasons
+		pause       time.Duration  // expected pause length
+	}{
+		{"cloudflare edge block", capability.PlatformZhipu, nil, http.StatusForbidden, `{"cloudflare_error":true,"error_code":1010}`, nil, 0},
+		{"kimi plan quota used up", capability.PlatformKimi, map[string]any{"provider_mode": providercore.ProviderModeCoding}, http.StatusForbidden, `{"error":{"type":"access_terminated_error","message":"You've reached your usage limit for this period"}}`, []string{"cn_quota_exhausted"}, providercore.OpenAI403CooldownMinutesDefault * time.Minute},
+		{"zhipu plan states its reset", capability.PlatformZhipu, map[string]any{"provider_mode": providercore.ProviderModeCoding}, http.StatusTooManyRequests, `{"error":{"message":"已达到 5 小时的使用上限。您的限额将在 ` + stated.In(time.FixedZone("", 8*60*60)).Format(time.DateTime) + ` 重置。"}}`, []string{"429"}, 3 * time.Hour},
+		{"zhipu request rate", capability.PlatformZhipu, map[string]any{"provider_mode": providercore.ProviderModeCoding}, http.StatusTooManyRequests, `{"error":{"message":"您的账户已达到速率限制，请您控制请求频率"}}`, []string{"429_fallback"}, 5 * time.Second},
+		{"opencode without credits", capability.PlatformOpenCode, nil, http.StatusPaymentRequired, `{"error":{"message":"Insufficient balance"}}`, []string{"cn_insufficient_balance"}, providercore.BalanceCooldownDuration(0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &gatewaytestkit.HealthStoreRecorder{}
+			counter := &gatewaytestkit.ForbiddenCounter{Counts: []int64{providercore.OpenAI403DisableThresholdDefault}}
+			blocker := &gatewaytestkit.RuntimeBlockRecorder{}
+			service := newUpstreamHealthForTest(repo, nil, nil, providercore.HealthOptions{ForbiddenCounter: counter, Block: func(v *providercore.Record, until time.Time, reason string) {
+				blocker.BlockProviderScheduling(gatewayprovider.NewExecutionProvider(v), until, reason)
+			}}, nil)
+			provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 407, Platform: tc.platform, Type: capability.ProviderTypeAPIKey, Credentials: tc.credentials}}
+
+			gatewayhealth.ApplyExecutionHealth(context.Background(), service, provider, gatewayhealth.FromContext(context.Background(), tc.status, http.Header{}, []byte(tc.body), nil))
+
+			require.Zero(t, repo.SetErrorCalls)
+			require.Len(t, counter.Counts, 1)
+			require.Equal(t, tc.reasons, blocker.Reasons)
+			if tc.pause != 0 {
+				require.WithinDuration(t, time.Now().Add(tc.pause), blocker.Until[0], 5*time.Second)
+			}
+		})
+	}
 }

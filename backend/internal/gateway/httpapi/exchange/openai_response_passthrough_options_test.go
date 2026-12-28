@@ -602,7 +602,7 @@ func TestOpenAIStreamingPassthroughPostOutputDisconnectQuarantinesSharedProxy(t 
 		require.Contains(t, rec.Body.String(), "partial")
 	}
 
-	require.True(t, svc.Output.ProxyCircuit.IsBlocked(*provider.Record.ProxyID, time.Now()))
+	require.True(t, svc.Output.ProxyCircuit.IsBlocked(provider.Record.ID, *provider.Record.ProxyID, time.Now()))
 }
 
 // TestOpenAIStreamingPassthroughResponseFailedBeforeOutputReturnsFailover

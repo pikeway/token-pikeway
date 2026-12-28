@@ -263,10 +263,10 @@ func TestShouldFailoverGrokUpstreamError405IsGrokOnly(t *testing.T) {
 // success, and client failures. Grok policy matches the tested switch-eligible
 // and rejected status sets.
 func TestShouldFailoverGrokUpstreamErrorExistingCodesStillWork(t *testing.T) {
-	for _, code := range []int{401, 402, 403, 405, 429, 500, 502, 503, 504, 529} {
+	for _, code := range []int{401, 402, 403, 405, 408, 429, 500, 502, 503, 504, 529} {
 		require.True(t, ShouldFailoverGrokResponse(code, nil), "状态码 %d 应触发 Grok 切号", code)
 	}
-	for _, code := range []int{200, 201, 400, 404, 408, 422} {
+	for _, code := range []int{200, 201, 400, 404, 422} {
 		require.False(t, ShouldFailoverGrokResponse(code, nil), "状态码 %d 不应触发 Grok 切号", code)
 	}
 }

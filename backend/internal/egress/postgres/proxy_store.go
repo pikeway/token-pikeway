@@ -741,7 +741,8 @@ func (r *ProxyStore) ListAllForFallback(ctx context.Context) ([]egress.Proxy, er
 // any later reported failure.
 //
 // Expiration eligibility and backup-chain selection use the initial snapshot,
-// with no renewed eligibility check before the status UPDATE. Retained bindings
+// and the status UPDATE rechecks both, so a proxy renewed or reconfigured in
+// between is left for the next sweep. Retained bindings
 // invalidate eligible snapshots and enqueue changes inside their proxy
 // transaction. Reassignment IDs are accumulated and published after the entire
 // loop succeeds, using sql outside those ordinary transactions. Enqueue failure
@@ -776,7 +777,7 @@ func (r *ProxyStore) SweepExpiredProxies(ctx context.Context, now time.Time) (in
 			logger.LegacyPrintf("repository.proxy", "[ProxyExpiry] proxy %d expired but fallback chain unresolved (cycle/all-expired); providers kept", p.ID)
 		}
 
-		changedProviderIDs, sweepErr := r.sweepOneExpiredProxy(ctx, p.ID, target, change)
+		changedProviderIDs, sweepErr := r.sweepOneExpiredProxy(ctx, p, now, target, change)
 		if sweepErr != nil {
 			return totalChanged, sweepErr
 		}
@@ -828,7 +829,7 @@ func SortedUniqueProviderIDs(providerIDs []int64) []int64 {
 // resulting provider IDs identify reassignment for later aggregate publication;
 // retained-binding snapshot events have already been enqueued inside the same
 // executor phase, so its transaction owner determines their durability.
-func (r *ProxyStore) sweepOneExpiredProxy(ctx context.Context, proxyID int64, target *int64, change bool) ([]int64, error) {
+func (r *ProxyStore) sweepOneExpiredProxy(ctx context.Context, snapshot egress.Proxy, now time.Time, target *int64, change bool) ([]int64, error) {
 	// A bound Ent client cannot open another transaction. Use the matching sql
 	// executor supplied by the caller so this phase stays inside its outer
 	// completion.
@@ -840,7 +841,7 @@ func (r *ProxyStore) sweepOneExpiredProxy(ctx context.Context, proxyID int64, ta
 		// The outer caller owns both expiration and provider write durability,
 		// including whether their returned IDs are published after that transaction
 		// commits.
-		return r.sweepOneExpiredProxyOnExec(ctx, r.sql, proxyID, target, change)
+		return r.sweepOneExpiredProxyOnExec(ctx, r.sql, snapshot, now, target, change)
 	}
 
 	// Own this transaction until both expiration and provider work succeed. Attempt
@@ -849,7 +850,7 @@ func (r *ProxyStore) sweepOneExpiredProxy(ctx context.Context, proxyID int64, ta
 	// work.
 	var providerIDs []int64
 	var err error
-	providerIDs, err = r.sweepOneExpiredProxyOnExec(ctx, tx, proxyID, target, change)
+	providerIDs, err = r.sweepOneExpiredProxyOnExec(ctx, tx, snapshot, now, target, change)
 	if err != nil {
 		_ = tx.Rollback()
 		return nil, err
@@ -861,7 +862,8 @@ func (r *ProxyStore) sweepOneExpiredProxy(ctx context.Context, proxyID int64, ta
 }
 
 // sweepOneExpiredProxyOnExec marks a proxy expired and then uses the same
-// executor for its provider phase. With change=false it invalidates eligible
+// executor for its provider phase. A proxy whose status, expiration or fallback
+// settings changed since snapshot is left alone together with its providers. With change=false it invalidates eligible
 // stored snapshots, enqueues those IDs transactionally when exec is
 // transactional, and returns no reassignment IDs.
 //
@@ -870,10 +872,18 @@ func (r *ProxyStore) sweepOneExpiredProxy(ctx context.Context, proxyID int64, ta
 // the participant. This helper owns neither transaction creation nor
 // completion; operation failure is returned so the owner can decide rollback,
 // while the two paths retain different event publication timing.
-func (r *ProxyStore) sweepOneExpiredProxyOnExec(ctx context.Context, exec postgresinfra.Executor, proxyID int64, target *int64, change bool) ([]int64, error) {
-	if _, err := exec.ExecContext(ctx,
-		`UPDATE proxies SET status=$1, updated_at=NOW() WHERE id=$2 AND deleted_at IS NULL`,
-		egress.StatusExpired, proxyID); err != nil {
+func (r *ProxyStore) sweepOneExpiredProxyOnExec(ctx context.Context, exec postgresinfra.Executor, snapshot egress.Proxy, now time.Time, target *int64, change bool) ([]int64, error) {
+	proxyID := snapshot.ID
+	result, err := exec.ExecContext(ctx, `
+		UPDATE proxies SET status=$1, updated_at=NOW()
+		WHERE id=$2 AND deleted_at IS NULL AND status=$3
+			AND expires_at <= $4 AND expires_at = $5
+			AND fallback_mode = $6 AND backup_proxy_id IS NOT DISTINCT FROM $7`,
+		egress.StatusExpired, proxyID, egress.StatusActive, now, snapshot.ExpiresAt, snapshot.FallbackMode, snapshot.BackupProxyID)
+	if err != nil {
+		return nil, err
+	}
+	if updated, err := result.RowsAffected(); err != nil || updated == 0 {
 		return nil, err
 	}
 	if !change {

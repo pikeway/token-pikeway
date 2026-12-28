@@ -66,8 +66,8 @@ func (p *UpstreamTransportFailure) Handle(ctx context.Context, c *gin.Context, t
 	gatewayhttp.AppendOpsUpstreamError(c, ops.OpsUpstreamErrorEvent{Platform: platform, ProviderID: id, ProviderName: name, UpstreamStatusCode: 0, Passthrough: passthrough, Kind: "request_error", Message: safe})
 	if p != nil {
 		p.Health.Attempt(gatewayadapter.ExecutionRecord(target))
-		if httpclient.ClassifyTransportFailure(err).Persistent {
-			p.Health.Persistent(ctx, gatewayadapter.ExecutionRecord(target), safe)
+		if failure := httpclient.ClassifyTransportFailure(err); failure.Persistent {
+			p.Health.Persistent(ctx, gatewayadapter.ExecutionRecord(target), safe, failure.Cooldown)
 		}
 	}
 	// Replace diagnostic transport text with fixed safe failure evidence for

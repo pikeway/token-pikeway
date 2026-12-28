@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // oauth_usage_antigravity.go fetches and caches Antigravity usage while
@@ -75,7 +77,41 @@ type antigravityFamilyStats struct {
 	claudeGPT WindowStats // aggregated totals for Claude and GPT models
 }
 
-// GetAntigravityUsage returns an independently mutable quota display for a
+// GetAntigravityUsage returns the quota view with the account's current
+// authorization state. A token past its real deadline is reported as expired
+// without sending it upstream; the background refresh replaces it.
+func (s *OAuthUsageService) GetAntigravityUsage(ctx context.Context, provider *Record, force ...bool) (*UsageInfo, error) {
+	now := s.options.Now()
+	if provider != nil && provider.Type == capability.ProviderTypeOAuth {
+		// Stored deadlines are early by the refresh margin.
+		if expiresAt := provider.GetCredentialAsTime("expires_at"); expiresAt != nil && !now.Before(expiresAt.Add(AntigravityTokenExpirySkew)) {
+			return s.antigravityUsageWithAuthorization(&UsageInfo{UpdatedAt: &now, ErrorCode: ErrorCodeAccessTokenExpired, Error: "OAuth access token expired"}, provider), nil
+		}
+	}
+	usage, err := s.queryAntigravityUsage(ctx, provider, force...)
+	if err != nil {
+		return nil, err
+	}
+	return s.antigravityUsageWithAuthorization(usage, provider), nil
+}
+
+// antigravityUsageWithAuthorization asks for reauthorization only when an
+// authentication failure cannot be repaired by a refresh: the refresh token is
+// missing or was rejected. Known bans and verification demands take precedence.
+func (s *OAuthUsageService) antigravityUsageWithAuthorization(usage *UsageInfo, provider *Record) *UsageInfo {
+	if provider.Type == capability.ProviderTypeOAuth && (usage.ErrorCode == ErrorCodeUnauthenticated || usage.ErrorCode == ErrorCodeAccessTokenExpired) {
+		message := strings.ToLower(strings.TrimSpace(provider.ErrorMessage))
+		rejected := provider.Status == StatusError && strings.HasPrefix(message, "token refresh failed (non-retryable):") &&
+			(strings.Contains(message, "invalid_grant") || strings.Contains(message, "invalid_refresh_token"))
+		usage.NeedsReauth = rejected || strings.TrimSpace(provider.GetCredential("refresh_token")) == ""
+	}
+	if s.options.Antigravity.Enrich != nil {
+		s.options.Antigravity.Enrich(usage, provider)
+	}
+	return usage
+}
+
+// queryAntigravityUsage returns an independently mutable quota display for a
 // stable provider record. Missing or false CanFetch yields an
 // observation-time-only result; a qualifying input must be nonnil and requires
 // the service cache and reached callbacks. Passing a true force flag bypasses
@@ -89,7 +125,7 @@ type antigravityFamilyStats struct {
 // flight-cache countdowns clamp at zero. Wrong or nil flight values become an
 // observation-time-only view. Supply a nonnil context when a cache miss reaches
 // detached activity registration.
-func (s *OAuthUsageService) GetAntigravityUsage(ctx context.Context, provider *Record, force ...bool) (*UsageInfo, error) {
+func (s *OAuthUsageService) queryAntigravityUsage(ctx context.Context, provider *Record, force ...bool) (*UsageInfo, error) {
 	if s.options.Antigravity.CanFetch == nil || !s.options.Antigravity.CanFetch(provider) {
 		now := s.options.Now()
 		return &UsageInfo{UpdatedAt: &now}, nil
