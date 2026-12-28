@@ -87,7 +87,7 @@ func TestFilterThinkingBlocksInternal_SignedHistoryZeroAllocAndUnsignedFiltered(
 		`{"role":"assistant","content":[{"type":"thinking","thinking":"step 1","signature":"sig_valid_123"},{"type":"text","text":"answer"}]}` +
 		`]}`)
 	allocs := testing.AllocsPerRun(20, func() {
-		out := FilterThinkingBlocksInternal(signed, "")
+		out := FilterThinkingBlocksInternal(signed, "", false)
 		if len(out) != len(signed) {
 			t.Fatal("unexpected rewrite of signed assistant thinking history")
 		}
@@ -97,7 +97,7 @@ func TestFilterThinkingBlocksInternal_SignedHistoryZeroAllocAndUnsignedFiltered(
 	unsigned := []byte(`{"model":"claude-opus-4-6","thinking":{"type":"enabled","budget_tokens":4096},"messages":[` +
 		`{"role":"assistant","content":[{"type":"thinking","thinking":"missing sig"},{"type":"text","text":"answer"}]}` +
 		`]}`)
-	repaired := FilterThinkingBlocksInternal(unsigned, "")
+	repaired := FilterThinkingBlocksInternal(unsigned, "", false)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(repaired, &decoded))
 	msgs, ok := decoded["messages"].([]any)
@@ -124,18 +124,18 @@ func TestFilterThinkingBlocksInternal_RedactedThinkingPreservedZeroAlloc(t *test
 		`{"role":"user","content":[{"type":"text","text":"next"}]}` +
 		`]}`)
 	allocs := testing.AllocsPerRun(20, func() {
-		out := FilterThinkingBlocksInternal(validRedacted, "")
+		out := FilterThinkingBlocksInternal(validRedacted, "", false)
 		if len(out) != len(validRedacted) {
 			t.Fatal("unexpected rewrite of valid redacted_thinking block")
 		}
 	})
 	require.Zero(t, allocs)
-	require.Equal(t, validRedacted, FilterThinkingBlocksInternal(validRedacted, ""))
+	require.Equal(t, validRedacted, FilterThinkingBlocksInternal(validRedacted, "", false))
 
 	emptyRedacted := []byte(`{"model":"claude-opus-5-5","thinking":{"type":"adaptive"},"messages":[` +
 		`{"role":"assistant","content":[{"type":"redacted_thinking","data":""},{"type":"text","text":"hello"}]}` +
 		`]}`)
-	repaired := FilterThinkingBlocksInternal(emptyRedacted, "")
+	repaired := FilterThinkingBlocksInternal(emptyRedacted, "", false)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(repaired, &decoded))
 	msgs := testassert.MustType[[]any](decoded["messages"])
@@ -213,7 +213,7 @@ func BenchmarkFilterThinkingBlocksInternal_SignedConversation(b *testing.B) {
 			b.SetBytes(int64(len(payload)))
 			b.ResetTimer()
 			for range b.N {
-				_ = FilterThinkingBlocksInternal(payload, "")
+				_ = FilterThinkingBlocksInternal(payload, "", false)
 			}
 		})
 	}
@@ -241,4 +241,37 @@ func buildSignedAnthropicConversation(targetBytes int) []byte {
 	}
 	out = append(out, `]}`...)
 	return out
+}
+
+// TestThinkingRepairsKeepLargeIntegers runs both map-based history repairs over
+// a request whose tool input holds an integer beyond float64 precision.
+func TestThinkingRepairsKeepLargeIntegers(t *testing.T) {
+	body := []byte(`{"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"x"},` +
+		`{"type":"tool_use","id":"t1","name":"n","input":{"id":9007199254740993}}]}],"seed":9007199254740993}`)
+	filtered := string(FilterThinkingBlocksInternal(body, "", false))
+	require.NotContains(t, filtered, `"thinking"`)
+	require.Contains(t, filtered, `"input":{"id":9007199254740993}`)
+	require.Contains(t, filtered, `"seed":9007199254740993`)
+
+	downgraded := string(FilterSignatureSensitiveBlocksForRetry(body))
+	require.Contains(t, downgraded, `input={\"id\":9007199254740993}`)
+	require.Contains(t, downgraded, `"seed":9007199254740993`)
+}
+
+// TestFilterThinkingBlocksInternal_ThinkingByDefault verifies that signed
+// history survives an omitted thinking field only on models that then think,
+// while an explicit disabled mode still removes it.
+func TestFilterThinkingBlocksInternal_ThinkingByDefault(t *testing.T) {
+	history := `"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"sig"},` +
+		`{"type":"redacted_thinking","data":"enc"},{"type":"text","text":"a"}]}]}`
+	omitted := []byte(`{` + history)
+	require.Equal(t, omitted, FilterThinkingBlocksInternal(omitted, "", true))
+	require.NotContains(t, string(FilterThinkingBlocksInternal(omitted, "", false)), "sig")
+	disabled := []byte(`{"thinking":{"type":"disabled"},` + history)
+	require.NotContains(t, string(FilterThinkingBlocksInternal(disabled, "", true)), "sig")
+
+	mixed := []byte(`{"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"u"},{"type":"thinking","thinking":"","signature":"sig"}]}]}`)
+	kept := string(FilterThinkingBlocksInternal(mixed, "", true))
+	require.Contains(t, kept, `"signature":"sig"`)
+	require.NotContains(t, kept, `"thinking":"u"`)
 }

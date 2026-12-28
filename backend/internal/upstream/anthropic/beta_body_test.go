@@ -249,3 +249,40 @@ func TestSanitizeAnthropicBodyForBetaTokens_EmptyBodyUnchanged(t *testing.T) {
 	require.False(t, changed)
 	require.Empty(t, out)
 }
+
+// TestSanitizeAnthropicBodyForBetaTokens_MessageOutputConfig supplies message
+// output_config values with and without their betas. Either beta keeps the body;
+// without one the field goes, together with system messages that held only it,
+// while the top-level output_config and all other bytes stay.
+func TestSanitizeAnthropicBodyForBetaTokens_MessageOutputConfig(t *testing.T) {
+	body := `{"output_config":{"effort":"high"},"messages":[` +
+		`{"role":"user","content":"a","id":12345678901234567890},` +
+		`{"role":"system","content":[],"output_config":{"effort":"low"}},` +
+		`{"role":"system","content":"keep","output_config":{"effort":"low"}},` +
+		`{"role":"user","content":[{"type":"text","text":""}],"output_config":{"effort":"low"}}]}`
+
+	for _, header := range []string{"mid-conversation-output-config-2026-07-01", "x,per-turn-control-2026-07-01"} {
+		out, changed := SanitizeAnthropicBodyForBetaTokens([]byte(body), header)
+		require.False(t, changed)
+		require.Equal(t, body, string(out))
+	}
+
+	out, changed := SanitizeAnthropicBodyForBetaTokens([]byte(body), "oauth-2025-04-20")
+	require.True(t, changed)
+	require.Equal(t, `{"output_config":{"effort":"high"},"messages":[`+
+		`{"role":"user","content":"a","id":12345678901234567890},`+
+		`{"role":"system","content":"keep"},`+
+		`{"role":"user","content":[{"type":"text","text":""}]}]}`, string(out))
+}
+
+// TestSanitizeAnthropicBodyForBetaTokens_BlockBinding checks that
+// thinking.block_binding follows its beta and leaves the thinking mode alone.
+func TestSanitizeAnthropicBodyForBetaTokens_BlockBinding(t *testing.T) {
+	body := `{"thinking":{"type":"adaptive","block_binding":{"mode":"strict"}}}`
+	out, changed := SanitizeAnthropicBodyForBetaTokens([]byte(body), "thinking-binding-controls-2026-08-01")
+	require.False(t, changed)
+	require.Equal(t, body, string(out))
+	out, changed = SanitizeAnthropicBodyForBetaTokens([]byte(body), "")
+	require.True(t, changed)
+	require.Equal(t, `{"thinking":{"type":"adaptive"}}`, string(out))
+}

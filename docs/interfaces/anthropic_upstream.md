@@ -109,6 +109,7 @@ Responses、Chat 或 Gemini GenerateContent 转换为 Anthropic Messages 以及�
 - 显式断点布局：`explicit` 模式依次在 `tools`、`system` 与末尾可缓存 `messages` 块放置断点，跳过 `thinking`、`redacted_thinking` 与空白文本块，遵守 4 断点上限与混合 1h/5m 前缀排序规则。
 - 顶层自动断点：`top_level` 模式在根对象写入 `cache_control`，同样计入 4 槽断点上限。
 - OAuth 伪装协同：Anthropic OAuth 伪装在策略执行前注入系统与工具断点；策略层按伪装前客户端是否自带 `cache_control` 判定 `inject_if_missing` 与 `rewrite`。
+- 断点约束：OAuth 伪装保留客户端写在 `system` 上的断点；出站前先把断点数压到 4 个以内，再把位于 `1h` 断点之前的 `ephemeral` 断点提升为 `1h`（上游按 `tools`、`system`、`messages` 顺序处理，拒绝 `5m` 之后出现 `1h`）。
 - 模型与平台资格：按最终映射后的上游模型与原厂归属（含 `reference_model` 继承的签名规则与家族身份）判断资格；配置了 Claude `reference_model` 的自定义中继别名同样命中分组缓存断点与 TTL 策略。
 - 非 Claude 家族与旧型号兼容：GLM、Kimi、DeepSeek、MiniMax、Qwen Thinking 等原样回传家族及 Kimi、Zhipu、DeepSeek 等非 Claude 平台保留原 `cache_control`；Bedrock 与分组兼容预处理在策略之后按型号能力剥离旧型号不支持的 `ttl` 字段。
 - 认证快照下发：分组缓存策略与 Key 级 `force_claude_1h_cache` 随认证快照下发（见[提供商调度与缓存一致性](../architecture/provider_scheduling_and_cache.md#认证快照)）。

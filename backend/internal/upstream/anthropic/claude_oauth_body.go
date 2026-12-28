@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -61,17 +62,13 @@ type AnthropicMetadataPayload struct {
 	UserID string `json:"user_id"` // encoded client identity
 }
 
-// ClaudeOAuthNormalizeOptions selects optional identity insertion and system
-// cache-marker removal.
+// ClaudeOAuthNormalizeOptions selects optional identity insertion.
 type ClaudeOAuthNormalizeOptions struct {
 	// InjectMetadata and MetadataUserID jointly enable absent-identity insertion
 	// in NormalizeClaudeOAuthRequestBody. Existing nonempty string identity takes
 	// precedence over the supplied candidate.
 	InjectMetadata bool   // identity insertion flag
 	MetadataUserID string // candidate identity text
-	// StripSystemCacheControl removes markers from system-array elements during
-	// system normalization, including elements whose text is left unchanged.
-	StripSystemCacheControl bool // system marker removal
 }
 
 // ClaudeOAuthSystemPromptBlockConfig describes one configurable text template
@@ -210,10 +207,10 @@ func DeleteJSONPathBytes(body []byte, path string) ([]byte, bool) {
 }
 
 // NormalizeClaudeOAuthSystemBody rewrites recognized identity text in string or
-// array system content. The strip option additionally deletes array cache
-// markers, with successful edits accumulated and failed edits retaining their
-// corresponding fields.
-func NormalizeClaudeOAuthSystemBody(body []byte, opts ClaudeOAuthNormalizeOptions) ([]byte, bool) {
+// array system content, with failed edits retaining their text. Cache markers
+// stay: they are either the client's own breakpoints or part of the injected
+// prompt, and EnforceCacheControlLimit bounds their number afterwards.
+func NormalizeClaudeOAuthSystemBody(body []byte) ([]byte, bool) {
 	sys := gjson.GetBytes(body, "system")
 	if !sys.Exists() {
 		return body, false
@@ -223,8 +220,6 @@ func NormalizeClaudeOAuthSystemBody(body []byte, opts ClaudeOAuthNormalizeOption
 	modified := false
 
 	// Normalize a scalar prompt or each array text field at its existing path.
-	// Optional marker stripping traverses array elements independently of whether
-	// their banner text changes.
 	switch {
 	case sys.Type == gjson.String:
 		sanitized := SanitizeSystemText(sys.String())
@@ -248,13 +243,6 @@ func NormalizeClaudeOAuthSystemBody(body []byte, opts ClaudeOAuthNormalizeOption
 							modified = true
 						}
 					}
-				}
-			}
-
-			if opts.StripSystemCacheControl && item.Get("cache_control").Exists() {
-				if next, ok := DeleteJSONPathBytes(out, fmt.Sprintf("system.%d.cache_control", index)); ok {
-					out = next
-					modified = true
 				}
 			}
 
@@ -326,7 +314,7 @@ func NormalizeClaudeOAuthRequestBody(body []byte, opts ClaudeOAuthNormalizeOptio
 	out := body
 	modified := false
 
-	if next, changed := NormalizeClaudeOAuthSystemBody(out, opts); changed {
+	if next, changed := NormalizeClaudeOAuthSystemBody(out); changed {
 		out = next
 		modified = true
 	}
@@ -835,7 +823,47 @@ func CollectCacheControlPaths(body []byte) (invalidThinking []CacheControlPath, 
 	return invalidThinking, messagePaths, toolPaths, systemPaths
 }
 
-// EnforceCacheControlLimit removes collected thinking markers and reduces other
+// EnforceCacheControlLimit makes outbound cache markers acceptable upstream: it
+// applies the block limit and then the TTL order.
+func EnforceCacheControlLimit(body []byte) []byte {
+	return raiseCacheControlTTLOrder(limitCacheControlBlocks(body))
+}
+
+// raiseCacheControlTTLOrder sets ephemeral markers to 1h when a later marker
+// uses 1h. Upstream reads tools, system, then messages, and rejects a 1h marker
+// after a 5m one; an omitted ttl means 5m. Markers added by the OAuth
+// preparation are 5m, so one client marker with 1h in messages would otherwise
+// fail the request. Bodies whose order is already valid are returned unchanged.
+func raiseCacheControlTTLOrder(body []byte) []byte {
+	if !bytes.Contains(body, []byte(CacheTTLTarget1h)) {
+		return body
+	}
+	_, messagePaths, toolPaths, systemPaths := CollectCacheControlPaths(body)
+	paths := slices.Concat(toolPaths, systemPaths, messagePaths)
+	// Automatic top-level caching marks the last cacheable block.
+	if gjson.GetBytes(body, "cache_control").Exists() {
+		paths = append(paths, "cache_control")
+	}
+	last := -1
+	for i, path := range paths {
+		if gjson.GetBytes(body, path+".ttl").String() == CacheTTLTarget1h {
+			last = i
+		}
+	}
+	out := body
+	for _, path := range paths[:last+1] {
+		marker := gjson.GetBytes(out, path)
+		if marker.Get("type").String() != "ephemeral" || marker.Get("ttl").String() == CacheTTLTarget1h {
+			continue
+		}
+		if next, ok := SetJSONValueBytes(out, path+".ttl", CacheTTLTarget1h); ok {
+			out = next
+		}
+	}
+	return out
+}
+
+// limitCacheControlBlocks removes collected thinking markers and reduces other
 // collected block markers toward MaxCacheControlBlocks. It counts message,
 // tool, and system paths alongside any present top-level cache_control marker,
 // because Anthropic counts automatic top-level caching as one of the four
@@ -846,7 +874,7 @@ func CollectCacheControlPaths(body []byte) (invalidThinking []CacheControlPath, 
 // tool markers and delays system removal until needed. Failed deletions keep
 // their fields and do not decrement excess, so the returned body can still
 // exceed the intended limit when edits fail.
-func EnforceCacheControlLimit(body []byte) []byte {
+func limitCacheControlBlocks(body []byte) []byte {
 	if len(body) == 0 {
 		return body
 	}

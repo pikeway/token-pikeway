@@ -31,6 +31,15 @@ const (
 	BetaContextManagement  = "context-management-2025-06-27"   // conversation context editing
 	BetaExtendedCacheTTL   = "extended-cache-ttl-2025-04-11"   // extended cache lifetime
 
+	// These gate request fields that only some clients send. They are forwarded
+	// when the client asks for them and are never added on its behalf.
+	BetaStructuredOutputs           = "structured-outputs-2025-11-13"             // legacy structured output
+	BetaMidConversationToolChanges  = "mid-conversation-tool-changes-2026-07-01"  // tool changes between turns
+	BetaInlineTools                 = "inline-tools-2026-09-15"                   // tools declared in messages
+	BetaMidConversationOutputConfig = "mid-conversation-output-config-2026-07-01" // per-message output_config
+	BetaPerTurnControl              = "per-turn-control-2026-07-01"               // per-message output_config, later name
+	BetaThinkingBindingControls     = "thinking-binding-controls-2026-08-01"      // thinking.block_binding
+
 	// These tokens control request-body cleanup after the final beta list is
 	// selected. Anthropic and Bedrock preparation retain fallbacks for the
 	// server-side token; fallback_credit_token also accepts either credit token.

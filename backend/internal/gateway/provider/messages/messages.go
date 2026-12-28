@@ -125,22 +125,16 @@ func (p *attempt) forwardMessages(ctx context.Context, parsed *requeststate.Pars
 	shouldMimicClaudeCode := in.OAuth && !isClaudeCode
 
 	if shouldMimicClaudeCode {
-		systemRewritten := false
 		systemPromptInjectionEnabled, systemPrompt, systemPromptBlocks := p.SystemSettings(ctx)
-		// The enabled branch records an invoked rewrite even when the callback
-		// returns unchanged bytes. This phase flag determines whether OAuth
-		// normalization strips system markers in the subsequent cache handling.
 		if systemPromptInjectionEnabled {
 			if err := replaceBody(p.RewriteSystem(body, parsed, systemPrompt, systemPromptBlocks)); err != nil {
 				return nil, err
 			}
-			systemRewritten = true
 		}
 
-		// Retain system markers after the enabled rewrite path; otherwise remove
-		// incoming system markers during OAuth normalization. CachePolicy later
-		// constrains the combined markers independently of this phase flag.
-		normalizeOpts := claude.ClaudeOAuthNormalizeOptions{StripSystemCacheControl: !systemRewritten}
+		// System markers survive normalization whether they came from the injected
+		// prompt or the client. CachePolicy later constrains the combined markers.
+		normalizeOpts := claude.ClaudeOAuthNormalizeOptions{}
 		if metadata := p.Metadata(ctx, parsed); metadata != "" {
 			normalizeOpts.InjectMetadata = true
 			normalizeOpts.MetadataUserID = metadata

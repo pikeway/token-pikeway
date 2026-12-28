@@ -171,8 +171,8 @@ func MergeAnthropicBetaDropping(required []string, incoming string, drop map[str
 }
 
 // ComputeFinalAnthropicBeta selects the Messages beta value and whether the
-// caller should set it. OAuth mimic uses the full built-in set, OAuth
-// passthrough uses client tokens or model defaults, and each of those paths
+// caller should set it. OAuth mimic uses the full built-in set plus the
+// client's bodyFieldBetas, OAuth passthrough uses client tokens or model defaults, and each of those paths
 // applies effectiveDropSet.
 //
 // API Key client headers also pass through the drop set. With no client value,
@@ -197,7 +197,9 @@ func ComputeFinalAnthropicBeta(
 		if mimicClaudeCode {
 			// Messages mimic takes its configured identity capabilities from the full set,
 			// so unrelated incoming experiments do not enter this branch's selected Header.
-			return MergeAnthropicBetaDropping(FullClaudeCodeMimicryBetas(), "", effectiveDropSet), true
+			// Tokens the forwarded body relies on stay when the client asked for them.
+			requested := requestedBodyBetas(clientBeta)
+			return MergeAnthropicBetaDropping(FullClaudeCodeMimicryBetas(), requested, effectiveDropSet), true
 		}
 		return StripBetaTokensWithSet(GetBetaHeader(modelID, clientBeta), effectiveDropSet), true
 	}
@@ -216,6 +218,30 @@ func ComputeFinalAnthropicBeta(
 		}
 	}
 	return "", false
+}
+
+// bodyFieldBetas lists the capabilities whose request fields reach upstream
+// unchanged on the OAuth mimic path. Dropping the client's token for one of them
+// makes upstream reject the field.
+var bodyFieldBetas = []string{
+	wire.BetaStructuredOutputs,
+	wire.BetaMidConversationToolChanges,
+	wire.BetaInlineTools,
+	wire.BetaMidConversationOutputConfig,
+	wire.BetaPerTurnControl,
+	wire.BetaThinkingBindingControls,
+}
+
+// requestedBodyBetas returns the bodyFieldBetas present in the client header.
+// Tokens the client did not send are never inferred.
+func requestedBodyBetas(clientBeta string) string {
+	var requested []string
+	for _, token := range bodyFieldBetas {
+		if ContainsBetaToken(clientBeta, token) {
+			requested = append(requested, token)
+		}
+	}
+	return strings.Join(requested, ",")
 }
 
 // ComputeFinalCountTokensAnthropicBeta selects the counting beta header and its

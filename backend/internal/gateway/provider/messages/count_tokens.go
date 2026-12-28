@@ -132,11 +132,10 @@ func (p *countAttempt) countTokens(ctx context.Context, parsed *requeststate.Par
 	shouldMimicClaudeCode := in.OAuth && !isClaudeCodeCT
 
 	// Recognized Claude Code count input retains its existing client
-	// preparation. Other OAuth input applies system-cache stripping and cache
-	// policy before selecting rewritten tools or the tools-last breakpoint.
+	// preparation. Other OAuth input is normalized before selecting rewritten
+	// tools or the tools-last breakpoint; CachePolicy below limits the markers.
 	if shouldMimicClaudeCode {
-		normalizeOpts := claude.ClaudeOAuthNormalizeOptions{StripSystemCacheControl: true}
-		normalizedBody := p.NormalizeOAuth(body, normalizeOpts)
+		normalizedBody := p.NormalizeOAuth(body, claude.ClaudeOAuthNormalizeOptions{})
 		if err := replaceBody(normalizedBody); err != nil {
 			return err
 		}

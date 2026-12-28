@@ -94,6 +94,7 @@ func thinkingRequestOptionsForResolution(res *modelrules.Resolution, models ...s
 	options.RetryFilters = protocol == modelidentity.ThinkingProtocolAnthropicStrict
 	options.PassbackRequired = protocol == modelidentity.ThinkingProtocolPassbackRequired
 	normalized := modelidentity.EffectiveThinkingModel(res, models...)
+	options.ThinkingByDefault = modelrules.ClaudeThinksByDefault(normalized)
 	options.NativeReasoningEffort = strings.HasPrefix(normalized, "deepseek-")
 	options.GLM = strings.HasPrefix(normalized, "glm-") || (res != nil && res.Rules.ThinkingMode == "glm53")
 	options.GLM53 = normalized == "glm-5.3" || (res != nil && res.Rules.ThinkingMode == "glm53")
