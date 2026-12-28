@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -330,6 +331,27 @@ func inferStreamFailure(payload []byte, message string) int {
 // Native lifecycle events can carry a protocol reason without an HTTP code.
 func ExplicitEventStatus(payload []byte) int {
 	return protocol.ExplicitFailureStatus(payload)
+}
+
+// ClientFailureCode returns the code to write into a generated response.failed.
+// Codex ends the session on the two capacity codes of the upstream, while it
+// retries the replacement.
+func ClientFailureCode(code string) string {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "server_is_overloaded", "slow_down":
+		return OpenAICapacityShedRetryableClientCode
+	}
+	return code
+}
+
+// FailedResponseCreatedAt returns the creation time for a failed Response built
+// from source, or the current time when source names none. Strict clients cannot
+// decode a Response without it.
+func FailedResponseCreatedAt(source []byte) int64 {
+	if created := gjson.GetBytes(source, "response.created_at"); created.Type == gjson.Number && created.Int() > 0 {
+		return created.Int()
+	}
+	return time.Now().Unix()
 }
 
 // isPayloadLimit distinguishes an explicit size label from context limits

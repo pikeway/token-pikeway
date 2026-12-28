@@ -341,13 +341,6 @@ func (p *openAIPassthroughExecutionAdapter) resolveClientToolDialect(ctx context
 	return modelinput.ConversionDialect(reqCtx, p.provider, res, protocol.ProtocolOpenAIResponses)
 }
 
-// RejectInstructions records the local rejection before writing the public error.
-func (p *openAIPassthroughExecutionAdapter) RejectInstructions(ctx context.Context, model, reason string, body []byte) {
-	gatewayhttp.MarkOpsClientBusinessLimited(p.c, gatewayhttp.OpsClientBusinessLimitedReasonLocalPolicyDenied)
-	logOpenAIPassthroughInstructionsRejected(ctx, p.c, p.provider, model, reason, body)
-	gatewayhttp.WriteOpenAIForwardRejection(p.c, 403, "forbidden_error", "OpenAI codex passthrough requires a non-empty instructions field", "")
-}
-
 // RejectImages keeps a denied tool outside the upstream error metrics.
 func (p *openAIPassthroughExecutionAdapter) RejectImages() {
 	gatewayhttp.MarkOpsClientBusinessLimited(p.c, gatewayhttp.OpsClientBusinessLimitedReasonLocalFeatureGate)

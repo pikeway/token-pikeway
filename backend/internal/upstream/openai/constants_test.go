@@ -141,10 +141,6 @@ func TestIsOpenAICodexModelIncludesGPT6MinorVariants(t *testing.T) {
 		if !IsOpenAICodexModel(model) {
 			t.Fatalf("expected IsOpenAICodexModel(%q) to be true", model)
 		}
-		reason := DetectOpenAIPassthroughInstructionsRejectReason(model, []byte(`{"instructions":" "}`))
-		if reason != "instructions_empty" {
-			t.Fatalf("model %q: expected blank instruction rejection, got %q", model, reason)
-		}
 	}
 	for _, model := range []string{
 		"gpt-60", "gpt-6.", "gpt-6.x-astra", "gpt-6-astral",

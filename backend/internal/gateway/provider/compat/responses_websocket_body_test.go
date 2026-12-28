@@ -446,26 +446,6 @@ func TestNormalizeOpenAIPassthroughOAuthBody_ArrayInputUnchanged(t *testing.T) {
 	require.Equal(t, "message", input.Array()[0].Get("type").String())
 }
 
-// TestDetectOpenAIPassthroughInstructionsRejectReason compares omitted,
-// nonstring, blank, and populated instructions. Omission is accepted while
-// malformed/blank supplied values receive their specific rejection token.
-func TestDetectOpenAIPassthroughInstructionsRejectReason(t *testing.T) {
-	for _, tt := range []struct {
-		name string // instruction validation case label
-		body string // instruction request JSON fixture
-		want string // expected instruction rejection token
-	}{
-		{name: "missing is optional", body: `{"model":"gpt-5.1-codex"}`, want: ""},
-		{name: "non string remains rejected", body: `{"instructions":{"text":"invalid"}}`, want: "instructions_not_string"},
-		{name: "empty remains rejected", body: `{"instructions":"  "}`, want: "instructions_empty"},
-		{name: "non empty remains accepted", body: `{"instructions":"client guidance"}`, want: ""},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, openai.DetectOpenAIPassthroughInstructionsRejectReason("gpt-5.1-codex", []byte(tt.body)))
-		})
-	}
-}
-
 // TestOpenAIResponsesInputTextIsNeverSilentlyTruncated uses ten-million-byte
 // and larger tool outputs plus user text under API Key preparation. The
 // wrapper reports no change and every asserted output/text value survives

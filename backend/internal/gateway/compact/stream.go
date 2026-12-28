@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -68,6 +69,15 @@ func StreamPayload(finalResponse []byte, newID func() string) ([]byte, bool) {
 		response = next
 	}
 
+	// Strict clients require a creation time and a number on every event.
+	if created := gjson.GetBytes(response, "created_at"); created.Type != gjson.Number {
+		next, err := sjson.SetBytes(response, "created_at", time.Now().Unix())
+		if err != nil {
+			return nil, false
+		}
+		response = next
+	}
+
 	var buf bytes.Buffer
 	outputIndex := 0
 	appendEvent := func(eventType string, data []byte) {
@@ -87,6 +97,10 @@ func StreamPayload(finalResponse []byte, newID func() string) ([]byte, bool) {
 		if err != nil {
 			return nil, false
 		}
+		event, err = sjson.SetBytes(event, "sequence_number", outputIndex)
+		if err != nil {
+			return nil, false
+		}
 		event, err = sjson.SetRawBytes(event, "item", []byte(item.Raw))
 		if err != nil {
 			return nil, false
@@ -95,7 +109,11 @@ func StreamPayload(finalResponse []byte, newID func() string) ([]byte, bool) {
 		outputIndex++
 	}
 
-	completed, err := sjson.SetRawBytes([]byte(`{"type":"response.completed"}`), "response", response)
+	completed, err := sjson.SetBytes([]byte(`{"type":"response.completed"}`), "sequence_number", outputIndex)
+	if err != nil {
+		return nil, false
+	}
+	completed, err = sjson.SetRawBytes(completed, "response", response)
 	if err != nil {
 		return nil, false
 	}

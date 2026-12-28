@@ -450,6 +450,21 @@ func TestOpenAIBuildUpstreamRequestOpenAIPassthroughPreservesExplicitAPIKeyBetaH
 	require.Equal(t, "api-key-specific-beta", req.Header.Get("OpenAI-Beta"), "OAuth-only backport must not alter API-key passthrough headers")
 }
 
+// TestOpenAIBuildUpstreamRequestKeepsAPIKeyBetaHeader forwards the beta chosen
+// by an API client, while the Codex identity keeps its own header set.
+func TestOpenAIBuildUpstreamRequestKeepsAPIKeyBetaHeader(t *testing.T) {
+	for kind, want := range map[string]string{capability.ProviderTypeAPIKey: "responses_multi_agent=v1", capability.ProviderTypeOAuth: ""} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(`{"model":"gpt-5"}`)))
+		c.Request.Header.Set("OpenAI-Beta", "responses_multi_agent=v1")
+		svc := newResponsesFixture(responsesFixtureInputs{options: &responsesFixtureOptions{Request: OpenAIRequestOptions{URLPolicy: egress.OperatorURLPolicy{Enabled: false}}}})
+		provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, Platform: capability.PlatformOpenAI, Type: kind}}
+		req, err := svc.Requests.Build(c.Request.Context(), c, provider, []byte(`{"model":"gpt-5"}`), "token", true, "", false)
+		require.NoError(t, err)
+		require.Equal(t, want, req.Header.Get("OpenAI-Beta"), kind)
+	}
+}
+
 // TestOpenAIBuildUpstreamRequestOpenAIPassthroughDoesNotPropagateInternalRequestID
 // supplies TokenRouter's internal correlation header on inbound OAuth input. It
 // checks that header is absent from the constructed upstream passthrough

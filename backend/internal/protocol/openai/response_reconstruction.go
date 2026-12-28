@@ -35,6 +35,9 @@ type bufferedFuncCall struct {
 	Type   string // added item kind ("function_call" or "custom_tool_call")
 	CallID string // added call correlation identifier
 	Name   string // added tool name
+	// Namespace and EncryptedFunctionArgs come with the added item as well.
+	Namespace             string          // added tool namespace
+	EncryptedFunctionArgs json.RawMessage // raw list of sealed arguments
 	// Args accumulates raw function argument or custom tool input fragments in
 	// arrival order. Elements are held by pointer in funcCalls so slice growth
 	// never relocates a nonzero strings.Builder.
@@ -106,6 +109,9 @@ func (a *BufferedResponseAccumulator) ProcessEvent(event *ResponsesStreamEvent) 
 				Type:   event.Item.Type,
 				CallID: event.Item.CallID,
 				Name:   event.Item.Name,
+
+				Namespace:             event.Item.Namespace,
+				EncryptedFunctionArgs: event.Item.EncryptedFunctionArgs,
 			})
 		}
 	case "response.function_call_arguments.delta", "response.custom_tool_call_input.delta":
@@ -173,6 +179,9 @@ func (a *BufferedResponseAccumulator) BuildOutput() []ResponsesOutput {
 			Type:   call.Type,
 			CallID: call.CallID,
 			Name:   call.Name,
+
+			Namespace:             call.Namespace,
+			EncryptedFunctionArgs: call.EncryptedFunctionArgs,
 		}
 		if call.Type == "custom_tool_call" {
 			item.Input = call.Args.String()

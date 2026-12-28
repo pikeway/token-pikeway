@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -72,7 +73,14 @@ func (h *TextHandler) prepareResponses(c *gin.Context, in *textIngress) {
 	recordIngressValidate := func() {
 		timing.ObserveSubstage(c.Request.Context(), "ingress_validate_ms", time.Since(ingressValidateStart)-bootstrapElapsed)
 	}
+	if !utf8.Valid(body) {
+		// Upstreams answer invalid bytes with errors that look retryable.
+		recordIngressValidate()
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Request body must be valid UTF-8 JSON")
+		return
+	}
 	rawClientBody := body
+	gatewayhttp.RememberClientInstructions(c, body)
 	body, ok = h.normalizeOpenAIResponsesCompactRequest(c, reqLog, body)
 	if !ok {
 		recordIngressValidate()
@@ -222,7 +230,7 @@ func (h *TextHandler) prepareResponses(c *gin.Context, in *textIngress) {
 	}
 	// Client-declared image intent controls permissions, concurrency, and provider capability; broader intent
 	// guides tools and billing.
-	imageIntent := modelinput.ImageIntent().IsExplicitImageGenerationIntent("/v1/responses", routingModel, forwardBody)
+	imageIntent := modelinput.ImageIntent().ForValidatedBodies().IsExplicitImageGenerationIntent("/v1/responses", routingModel, forwardBody)
 	if imageIntent && !routing.GroupAllowsResponsesImages(apikey.CopyAPIKey(apiKey).Group) {
 		gatewayhttp.MarkOpsClientBusinessLimited(c, gatewayhttp.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		h.errorResponse(c, http.StatusForbidden, "permission_error", gatewayimage.ImageGenerationPermissionMessage)

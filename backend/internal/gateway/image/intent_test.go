@@ -77,3 +77,23 @@ func TestImagePolicyDelegatesMapToolQualification(t *testing.T) {
 	require.True(t, p.IsImageGenerationIntentMap("/v1/responses", "text", map[string]any{}))
 	require.False(t, p.IsExplicitImageGenerationIntentMap("/v1/responses", "text", map[string]any{}))
 }
+
+// TestImagePolicyPrecheckKeepsEveryDeclaration skips the scan only when no
+// declaration is possible, also when the name is written with JSON escapes.
+func TestImagePolicyPrecheckKeepsEveryDeclaration(t *testing.T) {
+	p := imagePolicyFixture()
+	for body, want := range map[string]bool{
+		`{"tools":[{"type":"function","name":"draw"}],"input":"an image"}`:                          false,
+		`{"tools":[{"type":"image_generation"}]}`:                                                   true,
+		`{"tools":[{"type":"\u0069mage_generation"}]}`:                                              true,
+		`{"input":[{"type":"additional_tools","tools":[{"type":"namespace","name":"image_gen"}]}]}`: true,
+		`{"tool_choice":{"type":"image_generation"}}`:                                               true,
+	} {
+		require.Equal(t, want, p.mayDeclareImages([]byte(body)), body)
+		require.Equal(t, want, p.IsImageGenerationIntent("/v1/responses", "text", []byte(body)), body)
+		require.Equal(t, want, p.ForValidatedBodies().OpenAIRequestBodyHasImageGenerationDeclaration([]byte(body)), body)
+	}
+	broken := []byte(`{"tools":[{"type":"image_generation"}],`)
+	require.False(t, p.IsImageGenerationIntent("/v1/responses", "text", broken))
+	require.True(t, p.ForValidatedBodies().IsImageGenerationIntent("/v1/responses", "text", broken))
+}

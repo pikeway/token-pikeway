@@ -193,7 +193,7 @@ func (p *OpenAIResponseOutput) sharedStreamOptions(ctx context.Context, c *gin.C
 		ForwardKeepalive: func(data []byte) { gatewayhttp.ForwardSSEKeepalive(c, data) },
 		RestoreNamespace: func(body []byte) ([]byte, error) { return gatewayhttp.RestoreOpenAIResponsesNamespacePayload(c, body) },
 		RestoreToolNames: func(body []byte, eventType string) []byte {
-			return gatewayhttp.RestoreCodexToolNamesFromSSEContext(c, body, eventType)
+			return gatewayhttp.RestoreClientInstructions(c, gatewayhttp.RestoreCodexToolNamesFromSSEContext(c, body, eventType))
 		},
 		EmptyCompleted: func(requestID string) error {
 			return gatewayhttp.NewOpenAIResponsesEmptyCompletedFailoverError(c, ExecutionErrorProvider(provider), requestID)

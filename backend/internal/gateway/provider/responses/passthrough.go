@@ -115,10 +115,6 @@ func RunPassthrough(ctx context.Context, in PassthroughInput, p PassthroughPorts
 			}
 			return updated, nil
 		}
-		if rejectReason := openai.DetectOpenAIPassthroughInstructionsRejectReason(model, body); rejectReason != "" {
-			p.RejectInstructions(ctx, reqModel, rejectReason, body)
-			return nil, fmt.Errorf("openai passthrough rejected before upstream: %s", rejectReason)
-		}
 		// Lite clients can send their instructions as developer input. Synthesize
 		// only when both that input and the top-level field are absent, and retain
 		// the generated text for possible Compact recovery.

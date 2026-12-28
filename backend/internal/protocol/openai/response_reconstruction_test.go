@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -395,4 +396,29 @@ func TestReconstructResponseOutputFromSSE_RawDoneCompactionAndDeltaFallback(t *t
 	items = gjson.ParseBytes(outJSON).Array()
 	require.Len(t, items, 1)
 	require.Equal(t, "from-delta", items[0].Get("content.0.text").String())
+}
+
+// TestDeltaRebuildKeepsSealedCallFields rebuilds a function call from its added
+// event and deltas. The namespace and the list of sealed arguments must survive,
+// with null and an empty list different from a missing field.
+func TestDeltaRebuildKeepsSealedCallFields(t *testing.T) {
+	for _, marker := range []string{`["message"]`, `[]`, `null`, ``} {
+		acc := NewBufferedResponseAccumulator()
+		field := ""
+		if marker != "" {
+			field = `,"encrypted_function_args":` + marker
+		}
+		for _, raw := range []string{
+			`{"type":"response.output_item.added","item":{"type":"function_call","call_id":"c","name":"send","namespace":"team"` + field + `}}`,
+			`{"type":"response.function_call_arguments.delta","delta":"{}"}`,
+		} {
+			var event ResponsesStreamEvent
+			require.NoError(t, json.Unmarshal([]byte(raw), &event))
+			acc.ProcessEvent(&event)
+		}
+		out, err := json.Marshal(acc.BuildOutput())
+		require.NoError(t, err)
+		require.Equal(t, "team", gjson.GetBytes(out, "0.namespace").String())
+		require.Equal(t, marker, gjson.GetBytes(out, "0.encrypted_function_args").Raw)
+	}
 }

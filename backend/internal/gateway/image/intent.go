@@ -85,6 +85,24 @@ type ImageIntentPolicy struct {
 	// value. NewImageIntentPolicy performs no callback validation, so callers
 	// configure the paths they invoke.
 	rules ImageToolRules // retained platform image tool rules
+	// validated skips the JSON check for bodies the caller has already checked.
+	validated bool // caller supplies valid JSON only
+}
+
+// ForValidatedBodies returns a policy for bodies that are known to be valid
+// JSON, so classifying a request does not read the whole body once more.
+func (p ImageIntentPolicy) ForValidatedBodies() ImageIntentPolicy {
+	p.validated = true
+	return p
+}
+
+// mayDeclareImages rules out most bodies with a byte search. Every declaration
+// contains the text image_gen, plainly or written with JSON escapes.
+func (p ImageIntentPolicy) mayDeclareImages(body []byte) bool {
+	if !bytes.Contains(body, []byte("image_gen")) && !bytes.Contains(body, []byte(`\u`)) {
+		return false
+	}
+	return p.validated || gjson.ValidBytes(body)
 }
 
 // OpenAIResponsesImageBillingConfig carries selected image model and
@@ -176,7 +194,7 @@ func (p ImageIntentPolicy) IsImageGenerationIntent(endpoint string, requestedMod
 	if p.IsImageGenerationEndpoint(endpoint) {
 		return true
 	}
-	if len(body) == 0 || !gjson.ValidBytes(body) {
+	if !p.mayDeclareImages(body) {
 		return false
 	}
 
@@ -220,7 +238,7 @@ func (p ImageIntentPolicy) IsExplicitImageGenerationIntent(endpoint string, requ
 	if p.IsImageGenerationEndpoint(endpoint) {
 		return true
 	}
-	if len(body) == 0 || !gjson.ValidBytes(body) {
+	if !p.mayDeclareImages(body) {
 		return false
 	}
 	// Track explicit-mode root members independently, so a later duplicate
@@ -422,7 +440,7 @@ func (p ImageIntentPolicy) OpenAIJSONInputContainsImageGenTool(input gjson.Resul
 // bytes return false; endpoint and model evidence are handled by other
 // intent entry points.
 func (p ImageIntentPolicy) OpenAIRequestBodyHasImageGenerationDeclaration(body []byte) bool {
-	if len(body) == 0 || !gjson.ValidBytes(body) {
+	if !p.mayDeclareImages(body) {
 		return false
 	}
 	root := wirejson.ParseView(body)
@@ -436,10 +454,7 @@ func (p ImageIntentPolicy) OpenAIRequestBodyHasImageGenerationDeclaration(body [
 // members. Empty, invalid or nonarray tools input returns false; member
 // existence qualifies even when its value is null.
 func (p ImageIntentPolicy) OpenAIRequestBodyImageGenerationToolNeedsNormalization(body []byte) bool {
-	if len(body) == 0 || (!bytes.Contains(body, []byte("image_generation")) && !bytes.Contains(body, []byte(`\u`))) {
-		return false
-	}
-	if !gjson.ValidBytes(body) {
+	if !p.mayDeclareImages(body) {
 		return false
 	}
 	tools := wirejson.ParseView(body).Get("tools")

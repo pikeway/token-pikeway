@@ -89,10 +89,13 @@ func (s *OpenAIRequests) responseOptions(ctx context.Context, c *gin.Context, pr
 			provideradapter.SetChatGPTAccountHeaders(headers, provider.View())
 			return nil
 		},
-		UsesCodex:      provider.View().UsesOpenAICodexProtocol,
-		IsCompact:      func() bool { return gatewayhttp.IsOpenAIResponsesCompactPath(c) },
-		ForceCodexCLI:  func() bool { return s.Options.ForceCLI },
-		AllowHeader:    func(name string) bool { return openaiAllowedHeaders[name] },
+		UsesCodex:     provider.View().UsesOpenAICodexProtocol,
+		IsCompact:     func() bool { return gatewayhttp.IsOpenAIResponsesCompactPath(c) },
+		ForceCodexCLI: func() bool { return s.Options.ForceCLI },
+		AllowHeader: func(name string) bool {
+			// API clients choose their own betas, such as Responses multi-agent.
+			return openaiAllowedHeaders[name] || name == "openai-beta" && provider.Record.Type == capability.ProviderTypeAPIKey
+		},
 		GuardTurnState: func(headers http.Header) { s.Turns.Guard(c, provider, headers) },
 		MessagesBridge: func(body []byte) bool {
 			return IsOpenAICompatMessagesBridgeContext(c) || compat.IsOpenAICompatMessagesBridgeBody(body)
@@ -135,10 +138,10 @@ func (s *OpenAIRequests) Build(ctx context.Context, c *gin.Context, provider *ga
 	if !gatewayhttp.IsOpenAIResponsesCompactPath(c) {
 		body = applyDeepSeekOutboundUserID(ctx, c, provider, body, protocol.ProtocolOpenAIResponses)
 	}
+	body = s.adjustDeepSeekHistory(c, provider, body)
 	wireModel, _ := readOpenAIRoutingBodyFields(body)
 	return gatewayresponses.BuildResponsesRequest(ctx, body, promptCacheKey, s.Target(c, provider, false), func(path string) { gatewayhttp.SetActualOpenAIUpstreamEndpoint(c, path) }, func(b []byte) []byte {
 		return gatewayresponses.NormalizeStatelessResponsesBody(provider != nil && gatewayprovider.ExecutionProtocolTarget(provider).UsesStatelessResponses(), b)
-	body = s.adjustDeepSeekHistory(c, provider, body)
 	}, func(target string) openai.ResponsesRequestOptions {
 		return s.responseOptions(ctx, c, provider, token, target, wireModel, isCodexCLI, "http", routerMatch...)
 	})
@@ -167,10 +170,10 @@ func (s *OpenAIRequests) BuildPassthrough(
 	if !gatewayhttp.IsOpenAIResponsesCompactPath(c) {
 		body = applyDeepSeekOutboundUserID(ctx, c, provider, body, protocol.ProtocolOpenAIResponses)
 	}
+	body = s.adjustDeepSeekHistory(c, provider, body)
 	wireModel, _ := readOpenAIRoutingBodyFields(body)
 	return gatewayresponses.BuildPassthroughRequest(ctx, body, s.Target(c, provider, true), func(b []byte) []byte {
 		return gatewayresponses.NormalizeStatelessResponsesBody(provider != nil && gatewayprovider.ExecutionProtocolTarget(provider).UsesStatelessResponses(), b)
-	body = s.adjustDeepSeekHistory(c, provider, body)
 	}, func(target string) openai.PassthroughRequestOptions {
 		options := s.responseOptions(ctx, c, provider, token, target, wireModel, false, "http_passthrough", routerMatch...)
 		// Passthrough can be built without inbound headers; a nil

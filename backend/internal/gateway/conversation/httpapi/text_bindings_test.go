@@ -62,6 +62,12 @@ func TestOpenAITextHTTPPreludeErrorOrder(t *testing.T) {
 		require.Zero(t, r.reads)
 		require.Empty(t, p.events)
 	})
+	t.Run("responses rejects invalid UTF-8", func(t *testing.T) {
+		_, h, c, w, _ := newOpenAITextEntryProbe(t, "{\"model\":\"m\",\"input\":\"\xff\"}")
+		h.Responses(c)
+		require.Equal(t, 400, w.Code)
+		require.Contains(t, w.Body.String(), "valid UTF-8")
+	})
 	t.Run("responses keepalive begins before JSON validation", func(t *testing.T) {
 		p, h, c, w, _ := newOpenAITextEntryProbe(t, `broken`)
 		originalWriter := c.Writer

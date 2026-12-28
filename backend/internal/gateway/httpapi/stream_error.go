@@ -13,6 +13,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // stream_error.go writes terminal SSE failure events, extracts safe error
@@ -54,12 +55,13 @@ type ResponsesFailedBody struct {
 	Error  ResponsesFailedError `json:"error"` // terminal client error details
 }
 
-// ResponsesFailedEvent is the top-level JSON object on an SSE data line. It
-// omits sequence_number because this writer does not know the last emitted
-// sequence.
+// ResponsesFailedEvent is the top-level JSON object on an SSE data line. This
+// writer does not know the last emitted sequence and writes zero, because strict
+// clients cannot decode an event without sequence_number.
 type ResponsesFailedEvent struct {
-	Type     string              `json:"type"`     // terminal failure event type
-	Response ResponsesFailedBody `json:"response"` // failed response metadata object
+	Type           string              `json:"type"`            // terminal failure event type
+	SequenceNumber int64               `json:"sequence_number"` // always zero, required by strict clients
+	Response       ResponsesFailedBody `json:"response"`        // failed response metadata object
 }
 
 // WriteResponsesFailedSSE handles a terminal response.failed event for an
@@ -178,7 +180,7 @@ func InboundIsResponses(c *gin.Context) bool {
 // server_error.
 func MapResponsesErrorCode(errType string, code ...string) string {
 	if len(code) > 0 && code[0] != "" {
-		return code[0]
+		return openai.ClientFailureCode(code[0])
 	}
 	switch errType {
 	case "rate_limit_error":
@@ -194,7 +196,7 @@ func MapResponsesErrorCode(errType string, code ...string) string {
 	case "server_error", "api_error", "":
 		return "server_error"
 	default:
-		return errType
+		return openai.ClientFailureCode(errType)
 	}
 }
 

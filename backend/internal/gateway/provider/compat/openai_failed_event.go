@@ -52,7 +52,7 @@ func BuildOpenAIResponseFailedSSE(responseID, model string, source []byte, fallb
 	if code == "" {
 		code = "upstream_error"
 	}
-	errorBody := map[string]any{"code": code, "message": message}
+	errorBody := map[string]any{"code": openai.ClientFailureCode(code), "message": message}
 	if errorType := strings.TrimSpace(gjson.GetBytes(source, "error.type").String()); errorType != "" {
 		errorBody["type"] = errorType
 	}
@@ -65,13 +65,17 @@ func BuildOpenAIResponseFailedSSE(responseID, model string, source []byte, fallb
 		errorBody["param"] = param.Str
 	}
 	response := map[string]any{
-		"id":     responseID,
-		"object": "response",
-		"model":  strings.TrimSpace(model),
-		"status": "failed",
-		"error":  errorBody,
+		"id":         responseID,
+		"object":     "response",
+		"created_at": openai.FailedResponseCreatedAt(source),
+		"model":      strings.TrimSpace(model),
+		"status":     "failed",
+		"output":     []any{},
+		"error":      errorBody,
 	}
-	// The event contains only strings, integers and maps built above.
-	body, _ := json.Marshal(map[string]any{"type": "response.failed", "response": response})
+	// The event contains only strings, integers, maps and an empty list built above.
+	body, _ := json.Marshal(map[string]any{
+		"type": "response.failed", "sequence_number": gjson.GetBytes(source, "sequence_number").Int(), "response": response,
+	})
 	return "data: " + string(body) + "\n\n"
 }

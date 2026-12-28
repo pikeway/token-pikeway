@@ -751,28 +751,6 @@ func NormalizeOpenAIPassthroughOAuthBody(body []byte, compact bool) ([]byte, boo
 	return normalized, changed, nil
 }
 
-// DetectOpenAIPassthroughInstructionsRejectReason returns a diagnostic for
-// present non-string or blank instructions on models subject to the Codex
-// passthrough instruction rule. It accepts omitted instructions so the caller
-// can fill them, and it returns an empty reason for models outside the rule.
-func DetectOpenAIPassthroughInstructionsRejectReason(reqModel string, body []byte) string {
-	if !IsOpenAICodexModel(reqModel) {
-		return ""
-	}
-
-	instructions := wirejson.ParseView(body).Get("instructions")
-	if !instructions.Exists() {
-		return ""
-	}
-	if instructions.Type != gjson.String {
-		return "instructions_not_string"
-	}
-	if strings.TrimSpace(instructions.String()) == "" {
-		return "instructions_empty"
-	}
-	return ""
-}
-
 // IsOpenAICodexModel reports whether OAuth passthrough applies the Codex
 // instruction rule. It shares alias handling with prompt selection so an
 // unknown GPT-6 minor release still receives validation and fallback guidance.
