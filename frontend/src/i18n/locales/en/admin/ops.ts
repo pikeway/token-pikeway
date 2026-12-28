@@ -490,6 +490,7 @@ export default {
         model: 'Model',
         provider: 'Provider',
         duration: 'Duration',
+        ttft: 'TTFT',
         status: 'Client Status',
         requestId: 'Request ID',
         actions: 'Actions',

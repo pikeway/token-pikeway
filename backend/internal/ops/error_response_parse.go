@@ -544,6 +544,9 @@ func inferResponsesFailedOpsErrorType(code string) string {
 	case "authentication_failed":
 		return "authentication_error"
 	default:
+		if isUpstreamStreamErrorCode(code) {
+			return "upstream_error"
+		}
 		return ""
 	}
 }

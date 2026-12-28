@@ -153,10 +153,10 @@ export type OpsRequestKind = 'success' | 'error'
 export type OpsRequestDetailsKind = OpsRequestKind | 'all'
 
 /**
- * OpsRequestDetailsSort selects descending creation-time or duration ordering
- * for operations request details.
+ * OpsRequestDetailsSort selects descending creation-time, duration or first-token
+ * delay ordering for operations request details.
  */
-export type OpsRequestDetailsSort = 'created_at_desc' | 'duration_desc'
+export type OpsRequestDetailsSort = 'created_at_desc' | 'duration_desc' | 'ttft_desc'
 
 /**
  * OpsRequestDetail joins request identity and timing with the optional actor,
@@ -170,6 +170,7 @@ export interface OpsRequestDetail {
   platform?: string // Provider platform identifier.
   model?: string // Model identifier value.
   duration_ms?: number | null // Duration in milliseconds.
+  ttft_ms?: number | null // First-token delay in milliseconds.
   status_code?: number | null // HTTP status code.
 
   error_id?: number | null // Requested error id.

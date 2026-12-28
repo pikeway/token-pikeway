@@ -150,7 +150,23 @@ func NormalizeErrorType(errType string, code string, message ...string) string {
 	case opsCodeUsageLimitExceeded, opsCodeSubscriptionNotFound, opsCodeSubscriptionInvalid:
 		return "subscription_error"
 	default:
+		// Messages streams carry the code in the type field.
+		if isUpstreamStreamErrorCode(code) || isUpstreamStreamErrorCode(errType) {
+			return "upstream_error"
+		}
 		return "api_error"
+	}
+}
+
+// isUpstreamStreamErrorCode reports the codes our stream readers and protocol
+// encoders send when the upstream connection breaks or ends early.
+func isUpstreamStreamErrorCode(code string) bool {
+	switch strings.TrimSpace(code) {
+	case "stream_read_error", "stream_truncated",
+		"upstream_stream_read_error", "upstream_http2_stream_error", "upstream_stream_truncated":
+		return true
+	default:
+		return false
 	}
 }
 

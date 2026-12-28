@@ -57,6 +57,10 @@ func TestNormalizeOpsErrorType(t *testing.T) {
 		{"empty type with subscription code", "", "SUBSCRIPTION_NOT_FOUND", "subscription_error"},
 		{"empty type no code", "", "", "api_error"},
 
+		{"stream read failure", "", "stream_read_error", "upstream_error"},
+		{"stream read failure as type", "stream_read_error", "", "upstream_error"},
+		{"stream truncated", "", "stream_truncated", "upstream_error"},
+		{"Responses stream truncated", "", "upstream_stream_truncated", "upstream_error"},
 		{"known type overrides conflicting code", "rate_limit_error", "INSUFFICIENT_BALANCE", "rate_limit_error"},
 	}
 	for _, tt := range tests {

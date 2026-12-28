@@ -199,6 +199,36 @@ func TestTestingValidatesBeforeLoadAndPreservesMissingProvider(t *testing.T) {
 	require.Equal(t, "Provider not found", sink.emitted[1].Error)
 }
 
+// TestTestingReportsEachFailureOnce checks that a failed test is reported with
+// its provider, platform and model whether loading or the target failed, and
+// that a completed test is not reported.
+func TestTestingReportsEachFailureOnce(t *testing.T) {
+	var failures []TestFailure
+	loader := &testLoaderStub{err: errors.New("private database error")}
+	svc := NewTestService(loader, TestOptions{Failed: func(_ context.Context, failure TestFailure) { failures = append(failures, failure) }})
+	request := TestRequest{ProviderID: 7, Model: "chosen", Automatic: true}
+	require.Error(t, svc.Test(t.Context(), request, &testSinkStub{}))
+	require.Len(t, failures, 1)
+	require.EqualError(t, failures[0].Err, "Provider not found")
+
+	event := TestEvent{Type: "error", Error: "upstream refused"}
+	info := TestTargetInfo{}
+	info.Platform, info.Type = "anthropic", "oauth"
+	loader.err = nil
+	loader.target = testTargetStub{info: info, run: func(ctx context.Context, _ PreparedTestRequest, sink TestEventSink) error {
+		return sink.Emit(ctx, event)
+	}}
+	require.Error(t, svc.Test(t.Context(), request, &testSinkStub{}))
+	require.Len(t, failures, 2)
+	require.EqualError(t, failures[1].Err, "upstream refused")
+	failures[1].Err = nil
+	require.Equal(t, TestFailure{ProviderID: 7, Platform: "anthropic", Type: "oauth", Model: "chosen", Automatic: true}, failures[1])
+
+	event = TestEvent{Type: "test_complete", Success: true}
+	require.NoError(t, svc.Test(t.Context(), request, &testSinkStub{}))
+	require.Len(t, failures, 2)
+}
+
 // TestTestingDispatchesExplicitImageWithoutDuplicateLoad requests an image with
 // compact mode from Gemini metadata. It verifies one load, Gemini routing,
 // default prepared mode, and the explicit-kind flag.

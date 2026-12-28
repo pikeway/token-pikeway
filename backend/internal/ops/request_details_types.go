@@ -42,6 +42,7 @@ type OpsRequestDetail struct {
 	Model    string `json:"model,omitempty"`    // stored observation model dimension
 
 	DurationMs *int `json:"duration_ms,omitempty"` // milliseconds
+	TTFTMs     *int `json:"ttft_ms,omitempty"`     // first-token delay of a streamed usage row
 	StatusCode *int `json:"status_code,omitempty"` // optional final client status
 
 	ErrorID *int64 `json:"error_id,omitempty"` // optional stored error identity
@@ -106,8 +107,8 @@ type OpsRequestDetailFilter struct {
 	MaxDurationMs *int // milliseconds
 
 	// Sort defaults to created_at_desc when empty after trimming and lowercasing.
-	// duration_desc places missing durations last and then orders by creation
-	// time; other values fail validation after the count query.
+	// duration_desc and ttft_desc place missing values last and then order by
+	// creation time; other values fail validation after the count query.
 	Sort string
 
 	// Page and PageSize become the combined query OFFSET and LIMIT after

@@ -354,6 +354,9 @@ const kindBadgeClass = (kind: string) => {
                     <span>{{
                       typeof row.duration_ms === 'number' ? `${row.duration_ms} ms` : '-'
                     }}</span>
+                    <span v-if="typeof row.ttft_ms === 'number'"
+                      >{{ t('admin.ops.requestDetails.table.ttft') }} {{ row.ttft_ms }} ms</span
+                    >
                     <span>{{ row.status_code ?? '-' }}</span>
                   </div>
                   <RequestIdLink v-if="row.request_id" :value="row.request_id" />
@@ -406,6 +409,11 @@ const kindBadgeClass = (kind: string) => {
                     <th
                       class="px-4 py-3 text-left text-xs font-bold tracking-wider text-gray-500 dark:text-gray-400"
                     >
+                      {{ t('admin.ops.requestDetails.table.ttft') }}
+                    </th>
+                    <th
+                      class="px-4 py-3 text-left text-xs font-bold tracking-wider text-gray-500 dark:text-gray-400"
+                    >
                       {{ t('admin.ops.requestDetails.table.status') }}
                     </th>
                     <th
@@ -420,7 +428,7 @@ const kindBadgeClass = (kind: string) => {
                     </th>
                   </tr>
                 </thead>
-                <TableSkeletonBody v-if="loading" :columns="8" />
+                <TableSkeletonBody v-if="loading" :columns="10" />
                 <tbody v-else class="divide-y divide-black/6 bg-surface dark:divide-dark-700">
                   <tr v-for="(row, idx) in items" :key="idx" class="hover:bg-surface-hover">
                     <td
@@ -461,6 +469,11 @@ const kindBadgeClass = (kind: string) => {
                       class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300"
                     >
                       {{ typeof row.duration_ms === 'number' ? `${row.duration_ms} ms` : '-' }}
+                    </td>
+                    <td
+                      class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300"
+                    >
+                      {{ typeof row.ttft_ms === 'number' ? `${row.ttft_ms} ms` : '-' }}
                     </td>
                     <td
                       class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300"

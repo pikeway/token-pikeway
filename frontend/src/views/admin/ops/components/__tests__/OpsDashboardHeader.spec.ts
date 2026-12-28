@@ -111,7 +111,7 @@ describe('OpsDashboardHeader', () => {
     await timings[2].get('button').trigger('click')
     expect(wrapper.emitted('openRequestDetails')).toEqual([
       [{ title: zh.admin.ops.latencyDuration, sort: 'duration_desc' }],
-      [{ title: zh.admin.ops.ttftLabel, sort: 'duration_desc' }],
+      [{ title: zh.admin.ops.ttftLabel, sort: 'ttft_desc' }],
     ])
     wrapper.unmount()
   })
