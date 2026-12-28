@@ -20,6 +20,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/deepseek"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
@@ -54,6 +55,15 @@ func (s *OpenAIRequests) Target(c *gin.Context, a *gatewayprovider.ExecutionProv
 			return openai.AppendResponsesPathSuffix(base, gatewayhttp.OpenAIResponsesRequestPathSuffix(c))
 		},
 	}
+}
+
+// adjustDeepSeekHistory moves images out of tool outputs when body goes to
+// DeepSeek's own API, which rejects them there.
+func (s *OpenAIRequests) adjustDeepSeekHistory(c *gin.Context, provider *gatewayprovider.ExecutionProvider, body []byte) []byte {
+	if provider == nil || provider.Record.Type != capability.ProviderTypeAPIKey || !deepseek.IsOfficialURL(s.Target(c, provider, false).BaseURL()) {
+		return body
+	}
+	return deepseek.LiftToolOutputImages(body)
 }
 
 // responseOptions binds synchronous header-building callbacks for transport on
@@ -128,6 +138,7 @@ func (s *OpenAIRequests) Build(ctx context.Context, c *gin.Context, provider *ga
 	wireModel, _ := readOpenAIRoutingBodyFields(body)
 	return gatewayresponses.BuildResponsesRequest(ctx, body, promptCacheKey, s.Target(c, provider, false), func(path string) { gatewayhttp.SetActualOpenAIUpstreamEndpoint(c, path) }, func(b []byte) []byte {
 		return gatewayresponses.NormalizeStatelessResponsesBody(provider != nil && gatewayprovider.ExecutionProtocolTarget(provider).UsesStatelessResponses(), b)
+	body = s.adjustDeepSeekHistory(c, provider, body)
 	}, func(target string) openai.ResponsesRequestOptions {
 		return s.responseOptions(ctx, c, provider, token, target, wireModel, isCodexCLI, "http", routerMatch...)
 	})
@@ -159,6 +170,7 @@ func (s *OpenAIRequests) BuildPassthrough(
 	wireModel, _ := readOpenAIRoutingBodyFields(body)
 	return gatewayresponses.BuildPassthroughRequest(ctx, body, s.Target(c, provider, true), func(b []byte) []byte {
 		return gatewayresponses.NormalizeStatelessResponsesBody(provider != nil && gatewayprovider.ExecutionProtocolTarget(provider).UsesStatelessResponses(), b)
+	body = s.adjustDeepSeekHistory(c, provider, body)
 	}, func(target string) openai.PassthroughRequestOptions {
 		options := s.responseOptions(ctx, c, provider, token, target, wireModel, false, "http_passthrough", routerMatch...)
 		// Passthrough can be built without inbound headers; a nil
