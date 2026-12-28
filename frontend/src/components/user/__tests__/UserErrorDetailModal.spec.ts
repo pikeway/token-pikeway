@@ -43,4 +43,29 @@ describe('UserErrorDetailModal', () => {
     expect(wrapper.text()).not.toContain(explanation)
     wrapper.unmount()
   })
+
+  // A second row is opened while the first detail is still loading. The late first reply
+  // must not replace the record that is now selected.
+  it('ignores the detail of a previously selected error', async () => {
+    const pending: Array<(row: unknown) => void> = []
+    getMyErrorDetail
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
+    const wrapper = shallowMount(UserErrorDetailModal, {
+      props: { show: false, errorId: 1 },
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })],
+        stubs: { BaseDialog: { template: '<div><slot /></div>' } },
+      },
+    })
+    await wrapper.setProps({ show: true })
+    await wrapper.setProps({ errorId: 2 })
+    const row = { category: 'upstream', created_at: '2026-11-20T00:00:00Z' }
+    pending[1]({ ...row, status_code: 502 })
+    pending[0]({ ...row, status_code: 429 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('502')
+    expect(wrapper.text()).not.toContain('429')
+    wrapper.unmount()
+  })
 })

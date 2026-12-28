@@ -496,6 +496,7 @@ const { activeExportCount, handleDialogTasksChanged, handleDialogActiveIdsChange
 // tabs does not reuse usage pagination.
 const errorRows = ref<UserErrorRequest[]>([])
 const errorLoading = ref(false)
+let errorReqSeq = 0 // identifies the newest error-page request
 const errorPage = ref(1)
 const errorPageSize = ref(20)
 const errorSortBy = ref('created_at')
@@ -1398,6 +1399,18 @@ const loadTeamFilterData = async (
   return { context, keys: keysOutcome.value, members: membersOutcome.value }
 }
 
+// loadPersonalKeys reads every page of personal keys, so the filter offers all of them.
+const loadPersonalKeys = async () => {
+  const first = await keysAPI.list(1, 100, { scope: 'personal' })
+  const keys = [...first.items]
+  for (let page = 2; page <= first.pages; page++) {
+    const { items } = await keysAPI.list(page, 100, { scope: 'personal' })
+    if (items.length === 0) break
+    keys.push(...items)
+  }
+  return keys
+}
+
 // loadFilterOptions combines personal keys and groups with available team data. Personal
 // lookups and team identity discovery start in parallel; team keys and owner membership
 // records wait for team identity resolution, and missing team membership publishes personal
@@ -1410,7 +1423,7 @@ const loadFilterOptions = async () => {
   const seq = ++filterOptionsReqSeq
   try {
     const [personalKeys, availableGroups, teamData] = await Promise.all([
-      keysAPI.list(1, 100, { scope: 'personal' }),
+      loadPersonalKeys(),
       userGroupsAPI.getAvailable('personal', undefined, false),
       loadTeamFilterData(seq),
     ])
@@ -1418,7 +1431,7 @@ const loadFilterOptions = async () => {
     teamContext.value = teamData.context
     teamMembers.value = teamData.members
     const uniqueKeys = new Map<number, UsageKeyOption>()
-    for (const key of [...personalKeys.items, ...teamData.keys])
+    for (const key of [...personalKeys, ...teamData.keys])
       uniqueKeys.set(key.id, { id: key.id, name: key.name })
     apiKeys.value = [...uniqueKeys.values()]
     const uniqueGroups = new Map<number, UsageGroupOption>()
@@ -1510,6 +1523,8 @@ const resetErrorRows = () => {
 // values, and failures keep earlier rows visible.
 const loadErrors = async () => {
   if (!errorViewEnabled.value) return
+  // Only the newest request publishes rows, so a slow reply for old filters is ignored.
+  const seq = ++errorReqSeq
   errorLoading.value = true
   try {
     const resp = await usageAPI.listMyErrorRequests({
@@ -1525,15 +1540,17 @@ const loadErrors = async () => {
       sort_by: errorSortBy.value,
       sort_order: errorSortOrder.value,
     })
+    if (seq !== errorReqSeq) return
     errorRows.value = resp.items
     errorTotal.value = resp.total
   } catch (error) {
+    if (seq !== errorReqSeq) return
     // Keep the previous error records after retrieval fails and notify the user;
     // visibility permission was checked before starting this request.
     console.error('[UsageView] loadErrors failed:', error)
     appStore.showError(t('usage.errors.failedToLoad'))
   } finally {
-    errorLoading.value = false
+    if (seq === errorReqSeq) errorLoading.value = false
   }
 }
 

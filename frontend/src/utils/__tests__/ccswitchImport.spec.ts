@@ -132,4 +132,22 @@ describe('ccswitchImport utils', () => {
     expect(params.get('endpoint')).toBe('https://api.example.com')
     expect(decodeBase64Utf8(params.get('usageScript') || '')).toBe(usageScript)
   })
+
+  /**
+   * CC Switch has no transport parameter. A WebSocket import therefore carries the complete
+   * Codex configuration, while the ordinary import stays unchanged.
+   */
+  it('embeds the Codex configuration only for WebSocket imports', () => {
+    const http = paramsFromDeeplink(
+      buildCcSwitchImportDeeplink({ ...baseInput, clientType: 'codex' }),
+    )
+    expect(http.has('config')).toBe(false)
+    const websocket = paramsFromDeeplink(
+      buildCcSwitchImportDeeplink({ ...baseInput, clientType: 'codex', websocket: true }),
+    )
+    const embedded = JSON.parse(decodeBase64Utf8(websocket.get('config') || ''))
+    expect(embedded.auth.OPENAI_API_KEY).toBe(baseInput.apiKey)
+    expect(embedded.config).toContain('supports_websockets = true')
+    expect(embedded.config).toContain('model = "configured-model"')
+  })
 })

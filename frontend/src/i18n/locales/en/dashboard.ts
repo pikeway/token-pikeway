@@ -595,6 +595,7 @@ export default {
     rate: 'Rate',
     original: 'Original',
     billed: 'Billed',
+    statsUnavailable: 'Usage statistics unavailable',
     noRecords: 'No usage records found. Try adjusting your filters.',
     failedToLoad: 'Failed to load usage logs',
     exportPanel: {

@@ -240,6 +240,16 @@
                 <Skeleton :width="96" :height="12" />
                 <Skeleton :width="112" :height="12" />
               </div>
+              <!-- A failed usage request shows a dash; zero would claim that nothing was spent. -->
+              <span
+                v-else-if="!usageStatsLoaded"
+                class="text-gray-400 dark:text-dark-500"
+                :title="t('usage.statsUnavailable')"
+                :aria-label="t('usage.statsUnavailable')"
+                role="img"
+                data-usage-unavailable
+                >—</span
+              >
               <div v-else class="space-y-0.5">
                 <div class="flex items-center justify-end gap-1.5 lg:justify-start">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('keys.today') }}:</span>
@@ -1640,6 +1650,8 @@ const submitting = ref(false)
 const now = ref(new Date())
 let resetTimer: ReturnType<typeof setInterval> | null = null
 const usageStats = ref<Record<string, BatchApiKeyUsageStats>>({})
+// usageStatsLoaded separates keys without usage from a usage request that failed.
+const usageStatsLoaded = ref(false)
 const userGroupRates = ref<Record<number, number>>({})
 
 // pagination stores the selected page and configured page size alongside server totals;
@@ -2163,6 +2175,7 @@ const loadApiKeys = async () => {
   // Clear prior-page usage immediately when replacing a list request so a cancellation race cannot attach old amounts to newly displayed keys.
   usageLoading.value = false
   usageStats.value = {}
+  usageStatsLoaded.value = false
   try {
     // Build the request from selected list filters and ordering.
     const filters: {
@@ -2222,6 +2235,7 @@ const loadApiKeys = async () => {
 // usage from another page cannot remain attached to newly listed keys.
 const loadUsageStats = async (items: ApiKey[], controller: AbortController) => {
   usageStats.value = {}
+  usageStatsLoaded.value = false
   if (items.length === 0) {
     usageLoading.value = false
     return
@@ -2236,6 +2250,7 @@ const loadUsageStats = async (items: ApiKey[], controller: AbortController) => {
     // cancelled or superseded batches before attaching amounts to current rows.
     if (controller.signal.aborted || abortController !== controller) return
     usageStats.value = usageResponse.stats
+    usageStatsLoaded.value = true
   } catch (error) {
     // Cancellation is expected during list replacement. Other failures remain
     // logged while the cleared usage map prevents old amounts from reappearing.
@@ -2939,17 +2954,23 @@ const setExpirationDays = (days: number) => {
 }
 
 // resetQuotaUsed clears used quota for the selected key and closes its confirmation before
-// requesting. Success updates the local selected record to zero, while API failure reports
+// requesting. Success copies usage and status from the response, while API failure reports
 // the server detail or default message.
 const resetQuotaUsed = async () => {
-  if (!selectedKey.value) return
+  const key = selectedKey.value
+  if (!key) return
   showResetQuotaDialog.value = false
   try {
-    await keysAPI.update(selectedKey.value.id, { reset_quota: true })
+    const updatedKey = await keysAPI.update(key.id, { reset_quota: true })
     appStore.showSuccess(t('keys.quotaResetSuccess'))
-    // Update selected quota usage after persistence succeeds so the edit dialog reflects the reset immediately, before another list refresh is required.
-    if (selectedKey.value) {
-      selectedKey.value.quota_used = 0
+    // The server also re-activates a key that had exhausted its quota, so the row and the
+    // open edit form take both values from the response.
+    key.quota_used = updatedKey.quota_used
+    if (key.status !== updatedKey.status) {
+      key.status = updatedKey.status
+      if (selectedKey.value?.id === key.id) {
+        formData.value.status = updatedKey.status === 'active' ? 'active' : 'inactive'
+      }
     }
   } catch (error: any) {
     const errorMsg = extractApiErrorMessage(error, t('keys.failedToResetQuota'))

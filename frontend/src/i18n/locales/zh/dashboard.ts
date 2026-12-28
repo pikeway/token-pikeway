@@ -573,6 +573,7 @@ export default {
     rate: '倍率',
     original: '原始',
     billed: '计费',
+    statsUnavailable: '用量统计暂不可用',
     noRecords: '未找到使用记录，请尝试调整筛选条件。',
     failedToLoad: '加载使用记录失败',
     exportPanel: {

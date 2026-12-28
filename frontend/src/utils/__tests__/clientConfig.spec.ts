@@ -259,4 +259,10 @@ describe('客户端配置', () => {
       }),
     ).toEqual({ name: 'gpt-6-sol', temperature: false, tool_call: false, reasoning: true })
   })
+
+  // Current Codex versions report this key as unknown.
+  it('omits the retired disable_response_storage key from the Codex export', () => {
+    const [file] = buildClientConfig({ ...base, client: 'codex', protocol: 'openai_responses' })
+    expect(file.content).not.toContain('disable_response_storage')
+  })
 })
