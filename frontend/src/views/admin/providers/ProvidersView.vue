@@ -786,6 +786,7 @@ import type {
 import type { Proxy as ProviderProxy } from '@/api/admin/proxies.types'
 import type { AdminGroup } from '@/api/groups.types'
 import type { ClaudeModel } from '@/api/models.types'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // ProvidersView.vue assembles the administrator provider table, its dialogs,
 // and the actions that change displayed provider state. List loading, checked
@@ -2288,7 +2289,7 @@ const handleSetPrivacy = async (a: Provider) => {
     }
   } catch (error: any) {
     console.error('Failed to set privacy:', error)
-    appStore.showError(error?.response?.data?.message || t('admin.providers.privacyFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.providers.privacyFailed')))
   }
 }
 // onRevertFallback restores the provider proxy choice through the API and
@@ -2301,7 +2302,7 @@ const onRevertFallback = async (a: Provider) => {
     reload()
   } catch (error: any) {
     console.error('Failed to revert proxy fallback:', error)
-    appStore.showError(error?.response?.data?.message || t('admin.providers.revertProxyFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.providers.revertProxyFailed')))
   }
 }
 // handleDelete selects a provider and opens its deletion confirmation dialog.

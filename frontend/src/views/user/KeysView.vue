@@ -1497,6 +1497,7 @@ import {
   resolveKeyGroupWithModels,
   visibleCompositeGroups,
 } from './keys/keysPresentation'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // KeysView.vue manages API-key listings and the forms used to create, update,
 // rotate, and remove keys for the selected ownership scope. The page coordinates
@@ -2951,7 +2952,7 @@ const resetQuotaUsed = async () => {
       selectedKey.value.quota_used = 0
     }
   } catch (error: any) {
-    const errorMsg = error.response?.data?.detail || t('keys.failedToResetQuota')
+    const errorMsg = extractApiErrorMessage(error, t('keys.failedToResetQuota'))
     appStore.showError(errorMsg)
   }
 }
@@ -2986,7 +2987,7 @@ const resetRateLimitUsage = async () => {
       selectedKey.value = refreshedKey
     }
   } catch (error: any) {
-    const errorMsg = error.response?.data?.detail || t('keys.failedToResetRateLimit')
+    const errorMsg = extractApiErrorMessage(error, t('keys.failedToResetRateLimit'))
     appStore.showError(errorMsg)
   }
 }

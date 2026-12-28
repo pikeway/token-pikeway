@@ -827,6 +827,7 @@ import UserAllowedGroupsModal from '@/components/admin/user/UserAllowedGroupsMod
 import UserBalanceModal from '@/components/admin/user/UserBalanceModal.vue'
 import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryModal.vue'
 import GroupReplaceModal from '@/components/admin/user/GroupReplaceModal.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // UsersView.vue manages administrator user listing, configurable columns and filters,
 // row actions, and bulk selection. The server orders and paginates user rows, while an
@@ -1864,7 +1865,7 @@ const handleToggleStatus = async (user: AdminUser) => {
     )
     loadUsers()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.users.failedToToggle'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.users.failedToToggle')))
     console.error('Error toggling user status:', error)
   }
 }
@@ -1933,7 +1934,7 @@ const confirmDelete = async () => {
     deletingUser.value = null
     loadUsers()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.users.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.users.failedToDelete')))
     console.error('Error deleting user:', error)
   }
 }

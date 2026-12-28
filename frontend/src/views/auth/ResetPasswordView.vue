@@ -188,6 +188,7 @@ import { AuthLayout } from '@/components/layout'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { resetPassword } from '@/api/auth'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // ResetPasswordView.vue changes a password using the email and reset token from
 // the route query. The page validates the replacement and confirmation locally,
@@ -304,26 +305,9 @@ async function handleSubmit(): Promise<void> {
     isSuccess.value = true
     appStore.showSuccess(t('auth.passwordResetSuccess'))
   } catch (error: unknown) {
-    const err = error as {
-      message?: string // reported failure message
-
-      response?: {
-        data?: {
-          detail?: string // server detailed failure message
-          code?: string // server failure code
-        } // HTTP response payload
-      } // optional HTTP error response
-    }
-
-    if (err.response?.data?.code === 'INVALID_RESET_TOKEN') {
-      errorMessage.value = t('auth.invalidOrExpiredToken')
-    } else if (err.response?.data?.detail) {
-      errorMessage.value = err.response.data.detail
-    } else if (err.message) {
-      errorMessage.value = err.message
-    } else {
-      errorMessage.value = t('auth.resetPasswordFailed')
-    }
+    errorMessage.value = extractApiErrorMessage(error, t('auth.resetPasswordFailed'), {
+      INVALID_RESET_TOKEN: t('auth.invalidOrExpiredToken'),
+    })
 
     appStore.showError(errorMessage.value)
   } finally {

@@ -303,6 +303,43 @@ it('auto-fills 5m/1h cache-write rates from model catalog defaults', async () =>
   }
 })
 
+// Blank prices let every model use its own default. Appending a model, or adding several at
+// once, must not write one model's price over the whole card.
+it.each([
+  [['claude-opus-4-7'], ['claude-opus-4-7', 'claude-opus-4-8']],
+  [[], ['claude-opus-4-7', 'claude-opus-4-8']],
+])('keeps blank prices when the models change from %j to %j', async (before, after) => {
+  const spy = vi.spyOn(pricingAPI, 'getModelDefaultPricing').mockResolvedValue({
+    found: true,
+    input_price: 0.000003,
+    output_price: 0.000015,
+  })
+  try {
+    const wrapper = mount(PricingEntryCard, {
+      props: { entry: makeEntry({ models: before, input_price: null, output_price: null }) },
+      global: {
+        stubs: {
+          Icon: true,
+          IntervalRow: true,
+          Select: true,
+          ModelTagInput: { name: 'ModelTagInput', template: '<i data-testid="tags" />' },
+        },
+      },
+    })
+    wrapper.getComponent({ name: 'ModelTagInput' }).vm.$emit('update:models', after)
+    await flushPromises()
+    expect(spy).toHaveBeenCalled()
+    expect(wrapper.emitted('update')).toHaveLength(1)
+    expect(wrapper.emitted('update')?.[0]?.[0]).toMatchObject({
+      models: after,
+      input_price: null,
+      output_price: null,
+    })
+  } finally {
+    spy.mockRestore()
+  }
+})
+
 // Expanding a card with an existing model tag loads catalog defaults lazily, driving both the
 // cache-write tier tab on cross-vendor OpenAI relays and the max-reasoning multiplier placeholder
 // (including newly released Fable 5.2) without hardcoded frontend model regexes.

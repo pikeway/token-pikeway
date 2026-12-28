@@ -165,6 +165,7 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import Icon from '@/components/icons/Icon.vue'
 import type { Proxy } from '@/api/admin/proxies.types'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // ProxySelector.vue presents an administrator proxy picker with individual and
 // batch connectivity tests. The caller owns the selected proxy ID and candidate
@@ -286,7 +287,7 @@ const handleTestProxy = async (proxy: Proxy) => {
     // not prevent other probe results.
     testResults[proxy.id] = {
       success: false, // connection probe failure
-      message: error.response?.data?.detail || 'Test failed', // stored probe failure reason
+      message: extractApiErrorMessage(error, 'Test failed'), // stored probe failure reason
     }
   } finally {
     testingProxyIds.delete(proxy.id)
@@ -313,7 +314,7 @@ const handleBatchTest = async () => {
       // not prevent other probe results.
       testResults[proxy.id] = {
         success: false, // connection probe failure
-        message: error.response?.data?.detail || 'Test failed', // stored probe failure reason
+        message: extractApiErrorMessage(error, 'Test failed'), // stored probe failure reason
       }
     } finally {
       testingProxyIds.delete(proxy.id)

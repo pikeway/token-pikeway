@@ -1972,6 +1972,7 @@ import {
   supportsUpstreamBalanceAlert,
 } from '@/utils/upstreamBalanceAlert'
 import OAuthAuthorizationFlow from '../../../../components/provider/OAuthAuthorizationFlow.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // CreateProviderModal.vue collects administrator input and creates providers with
 // platform-specific credentials, protocols, and routing settings. API Key forms
@@ -4225,7 +4226,7 @@ const handleGeminiExchange = async (authCode: string) => {
     const extra = geminiOAuth.buildExtraInfo(tokenInfo)
     await createProviderAndFinish('gemini', 'oauth', credentials, extra)
   } catch (error: any) {
-    geminiOAuth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    geminiOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
     appStore.showError(geminiOAuth.error.value)
   } finally {
     geminiOAuth.loading.value = false
@@ -4268,8 +4269,10 @@ const handleAntigravityExchange = async (authCode: string) => {
     }
     await createProviderAndFinish('antigravity', 'oauth', credentials, extra)
   } catch (error: any) {
-    antigravityOAuth.error.value =
-      error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    antigravityOAuth.error.value = extractApiErrorMessage(
+      error,
+      t('admin.providers.oauth.authFailed'),
+    )
     appStore.showError(antigravityOAuth.error.value)
   } finally {
     antigravityOAuth.loading.value = false
@@ -4313,7 +4316,7 @@ const handleGrokExchange = async (authCode: string) => {
     )
     await createProviderAndFinish('grok', 'oauth', credentials, extra)
   } catch (error: any) {
-    grokOAuth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    grokOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
     appStore.showError(grokOAuth.error.value)
   } finally {
     grokOAuth.loading.value = false
@@ -4356,7 +4359,7 @@ const handleAnthropicExchange = async (authCode: string) => {
       extra,
     )
   } catch (error: any) {
-    oauth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    oauth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
     appStore.showError(oauth.error.value)
   } finally {
     oauth.loading.value = false
@@ -4464,7 +4467,7 @@ const handleCookieAuth = async (sessionKey: string) => {
         errors.push(
           t('admin.providers.oauth.keyAuthFailed', {
             index: i + 1,
-            error: error.response?.data?.detail || t('admin.providers.oauth.authFailed'),
+            error: extractApiErrorMessage(error, t('admin.providers.oauth.authFailed')),
           }),
         )
       }
@@ -4484,7 +4487,7 @@ const handleCookieAuth = async (sessionKey: string) => {
       oauth.error.value = errors.join('\n')
     }
   } catch (error: any) {
-    oauth.error.value = error.response?.data?.detail || t('admin.providers.oauth.cookieAuthFailed')
+    oauth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.cookieAuthFailed'))
   } finally {
     oauth.loading.value = false
   }

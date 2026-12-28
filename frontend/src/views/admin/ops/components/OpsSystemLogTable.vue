@@ -270,7 +270,7 @@ async function fetchLogs() {
   } catch (err: any) {
     if (current !== generation) return
     console.error('[OpsSystemLogTable] Failed to fetch logs', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.systemLogs.loadFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.systemLogs.loadFailed')))
   } finally {
     if (current === generation) loading.value = false
   }

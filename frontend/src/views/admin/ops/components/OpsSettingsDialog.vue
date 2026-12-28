@@ -17,6 +17,7 @@ import type {
   OpsAdvancedSettings,
   OpsMetricThresholds,
 } from '@/api/admin/ops.types'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // OpsSettingsDialog.vue edits alert evaluation, email delivery, retention,
 // dashboard display, and metric threshold settings. Each settings family has its
@@ -165,7 +166,7 @@ async function loadAllSettings() {
     }
   } catch (err: any) {
     console.error('[OpsSettingsDialog] Failed to load settings', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.settings.loadFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.settings.loadFailed')))
   } finally {
     loading.value = false
   }
@@ -381,11 +382,7 @@ async function saveAllSettings() {
     emit('close')
   } catch (err: any) {
     console.error('[OpsSettingsDialog] Failed to save settings', err)
-    appStore.showError(
-      err?.response?.data?.message ||
-        err?.response?.data?.detail ||
-        t('admin.ops.settings.saveFailed'),
-    )
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.settings.saveFailed')))
   } finally {
     saving.value = false
   }

@@ -663,6 +663,7 @@ import Icon from '@/components/icons/Icon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { downloadBlob } from '@/utils/download'
 import { formatYamlString, parseTlsProfileYaml } from './tlsFingerprintYaml'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 /**
  * TLSFingerprintProfilesModal.vue manages TLS fingerprint profiles and collector sessions used
@@ -915,8 +916,7 @@ const toggleCollector = async () => {
   } catch (error: any) {
     const message =
       error?.message ||
-      error?.response?.data?.detail ||
-      t('admin.tlsFingerprintProfiles.collector.actionFailed')
+      extractApiErrorMessage(error, t('admin.tlsFingerprintProfiles.collector.actionFailed'))
     appStore.showError(message)
     console.error('Error toggling TLS fingerprint collector:', error)
   } finally {
@@ -939,8 +939,7 @@ const createCollectorSession = async () => {
   } catch (error: any) {
     const message =
       error?.message ||
-      error?.response?.data?.detail ||
-      t('admin.tlsFingerprintProfiles.collector.sessionFailed')
+      extractApiErrorMessage(error, t('admin.tlsFingerprintProfiles.collector.sessionFailed'))
     appStore.showError(message)
     console.error('Error creating TLS fingerprint collector session:', error)
   } finally {
@@ -1292,7 +1291,7 @@ const handleSubmit = async () => {
     closeFormModal()
     loadProfiles()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.tlsFingerprintProfiles.saveFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.tlsFingerprintProfiles.saveFailed')))
     console.error('Error saving TLS fingerprint profile:', error)
   } finally {
     submitting.value = false
@@ -1315,7 +1314,7 @@ const confirmDelete = async () => {
     loadProfiles()
   } catch (error: any) {
     appStore.showError(
-      error.response?.data?.detail || t('admin.tlsFingerprintProfiles.deleteFailed'),
+      extractApiErrorMessage(error, t('admin.tlsFingerprintProfiles.deleteFailed')),
     )
     console.error('Error deleting TLS fingerprint profile:', error)
   }

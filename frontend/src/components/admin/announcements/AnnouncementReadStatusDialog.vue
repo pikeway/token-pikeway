@@ -97,6 +97,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import DataTable from '@/components/common/table/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // AnnouncementReadStatusDialog.vue lists users, eligibility, and read timestamps for
 // one announcement. Search, sorting, and pagination share a cancellable request, so
@@ -277,7 +278,7 @@ async function load() {
     }
     console.error('Failed to load read status:', error)
     appStore.showError(
-      error.response?.data?.detail || t('admin.announcements.failedToLoadReadStatus'),
+      extractApiErrorMessage(error, t('admin.announcements.failedToLoadReadStatus')),
     )
   } finally {
     // Only the current request clears pending feedback, because an earlier request can

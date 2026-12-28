@@ -1028,8 +1028,8 @@ async function onModelsUpdate(newModels: string[]) {
   const oldModels = props.entry.models
   emit('update', { ...props.entry, models: newModels })
 
-  // A newly added model can supply initial prices when the card has no configured values in the
-  // inspected token fields.
+  // Blank prices mean that every model on the card falls back to its own default price. Only the
+  // first and single model of an empty card may therefore fill the shared price fields.
   const addedModels = newModels.filter((m) => !oldModels.includes(m))
   if (addedModels.length === 0) return
 
@@ -1048,7 +1048,8 @@ async function onModelsUpdate(newModels: string[]) {
   // Use the first newly added model as the catalog reference for both default hints and initial
   // token price values when none of the eight token fields has been populated yet.
   const result = await fetchCatalogDefaults(addedModels[0])
-  if (result && !hasPrice && !props.entry.reference_mode) {
+  const isOnlyModel = oldModels.length === 0 && addedModels.length === 1
+  if (result && isOnlyModel && !hasPrice && !props.entry.reference_mode) {
     const has30m12h = result.cache_write_30m_price != null || result.cache_write_12h_price != null
     const has5m1h =
       !has30m12h && (result.cache_write_5m_price != null || result.cache_write_1h_price != null)

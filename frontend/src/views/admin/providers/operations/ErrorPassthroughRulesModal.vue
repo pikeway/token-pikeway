@@ -496,6 +496,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Toggle from '@/components/common/Toggle.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 /**
  * ErrorPassthroughRulesModal.vue manages upstream-error passthrough rules through list, create,
@@ -813,7 +814,7 @@ const handleSubmit = async () => {
     closeFormModal()
     loadRules()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.errorPassthrough.failedToSave'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToSave')))
     console.error('Error saving rule:', error)
   } finally {
     submitting.value = false
@@ -832,7 +833,7 @@ const toggleEnabled = async (rule: ErrorPassthroughRule) => {
     // showing its previous saved state.
     rule.enabled = !rule.enabled
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.errorPassthrough.failedToToggle'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToToggle')))
     console.error('Error toggling rule:', error)
   }
 }
@@ -852,7 +853,7 @@ const confirmDelete = async () => {
     deletingRule.value = null
     loadRules()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.errorPassthrough.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToDelete')))
     console.error('Error deleting rule:', error)
   }
 }

@@ -867,7 +867,7 @@ const confirmDelete = async () => {
     loadGroups()
     loadUnavailableFallbackGroups()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.groups.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.groups.failedToDelete')))
     console.error('Error deleting group:', error)
   }
 }
@@ -912,7 +912,7 @@ const saveSortOrder = async () => {
     loadGroups()
     loadUnavailableFallbackGroups()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.groups.failedToUpdateSortOrder'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.groups.failedToUpdateSortOrder')))
     console.error('Error updating sort order:', error)
   } finally {
     sortSubmitting.value = false
