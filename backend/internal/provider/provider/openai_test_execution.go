@@ -744,7 +744,7 @@ func (s *OpenAIProviderTest) reconcileOpenAI429State(ctx context.Context, value 
 	providercore.PersistOpenAIObservedPlan(ctx, s.Store, value, openai.ParseUsageLimitPlanType(body), slog.Info, slog.Warn)
 
 	var resetAt *time.Time
-	if calculated := providercore.OpenAI429ResetTime(openai.ParseCodexRateLimitHeaders(headers), time.Now, slog.Info); calculated != nil {
+	if _, calculated := providercore.OpenAIExhaustedWindow(openai.ParseCodexRateLimitHeaders(headers), time.Now); calculated != nil {
 		resetAt = calculated
 	} else if unixTs := openai.ParseUsageLimitResetTime(body, time.Now); unixTs != nil {
 		t := time.Unix(*unixTs, 0)
@@ -808,12 +808,8 @@ func (s *OpenAIProviderTest) ExecuteImageAPIKey(c *TestRun, ctx context.Context,
 
 	(TestStreamOutput{}).SendEvent(c, providercore.TestEvent{Type: "test_start", Model: modelID})
 
-	payload := map[string]any{
-		"model":           modelID,
-		"prompt":          prompt,
-		"n":               1,
-		"response_format": "b64_json",
-	}
+	// GPT Image models return base64 by default and reject response_format.
+	payload := map[string]any{"model": modelID, "prompt": prompt, "n": 1}
 	// Platform probe payloads contain JSON-compatible strings, numbers, and
 	// collections. Their fixed shape allows direct encoding before the request
 	// body is constructed.

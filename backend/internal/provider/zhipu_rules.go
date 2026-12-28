@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
@@ -49,5 +50,6 @@ func zhipuRules() platformRules {
 		apiKeyTLSFingerprint:     true,
 		repairToolSchema:         true,
 		apiKeyHeaderOverrides:    true,
+		prepareChatBody:          openai.NormalizeChatDeveloperMessages,
 	}
 }

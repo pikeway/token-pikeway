@@ -1,10 +1,12 @@
 package provider
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 
 	protocolcore "github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
@@ -124,16 +126,35 @@ func (r *Record) HasProtocolEndpointDefaults() bool {
 	return r.rules().text != nil
 }
 
-// PrepareChatRequestBody applies the platform's wire policy to a Chat
-// Completions payload after that upstream operation has been selected. A nil
-// record or an unconfigured policy returns the supplied bytes. Preparation
-// errors stop request construction in the caller.
-func (r *Record) PrepareChatRequestBody(body []byte) ([]byte, error) {
+// PrepareChatRequestBody applies the wire policy of the selected destination to
+// a Chat Completions payload. targetURL is the upstream address of this attempt
+// and the payload already names the mapped upstream model. A record without a
+// matching policy returns the supplied bytes. Preparation errors stop request
+// construction in the caller.
+func (r *Record) PrepareChatRequestBody(targetURL string, body []byte) ([]byte, error) {
 	prepare := r.rules().prepareChatBody
+	if prepare == nil && r != nil && r.Type == capability.ProviderTypeAPIKey && requiresSystemChatRole(r, targetURL, body) {
+		prepare = openai.NormalizeChatDeveloperMessages
+	}
 	if prepare == nil {
 		return body, nil
 	}
 	return prepare(body)
+}
+
+// requiresSystemChatRole reports whether another platform's credentials reach
+// an upstream that rejects developer messages: an OpenAI-compatible provider
+// pointed at a strict vendor, or a DeepSeek model behind OpenCode.
+func requiresSystemChatRole(r *Record, targetURL string, body []byte) bool {
+	host := ""
+	if target, err := url.Parse(targetURL); err == nil {
+		host = strings.ToLower(target.Hostname())
+	}
+	switch host {
+	case "api.deepseek.com", "api.kimi.com", "api.moonshot.cn", "api.moonshot.ai", "open.bigmodel.cn", "api.z.ai":
+		return true
+	}
+	return (r.IsOpenCode() || host == "opencode.ai") && strings.Contains(strings.ToLower(openai.RequestModel(body)), "deepseek")
 }
 
 // RequiresStatelessResponses reports whether the platform forbids stored Responses continuation.

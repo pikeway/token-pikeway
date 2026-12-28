@@ -67,7 +67,7 @@ func ApplyClaudeCodeDetection(ctx context.Context, result ClientDetection) conte
 //
 // Existing parsed fields supply the Messages body map when available. Otherwise
 // JSON decoding contributes any usable map and its error is left for protocol
-// validation. The probe flag permits the validator's single-token Haiku exception.
+// validation. The probe flag permits the validator's one-token exception.
 // Version extraction follows successful recognition so a CLI-looking header
 // that fails Messages validation cannot publish a positive identity with a version.
 func DetectClaudeCodeRequest(c *gin.Context, body []byte, parsedReq *requeststate.ParsedRequest, probe bool) ClientDetection {
@@ -90,12 +90,12 @@ func DetectClaudeCodeRequest(c *gin.Context, body []byte, parsedReq *requeststat
 		}
 	}
 	clientType, isClaudeCode := claudeCodeValidator.ClassifyRequest(clientmeta.ClaudeCodeValidationInput{
-		Path:              c.Request.URL.Path,
-		UserAgent:         ua,
-		XApp:              c.GetHeader("X-App"),
-		AnthropicBeta:     c.GetHeader("anthropic-beta"),
-		AnthropicVersion:  c.GetHeader("anthropic-version"),
-		MaxTokensOneHaiku: probe,
+		Path:             c.Request.URL.Path,
+		UserAgent:        ua,
+		XApp:             c.GetHeader("X-App"),
+		AnthropicBeta:    c.GetHeader("anthropic-beta"),
+		AnthropicVersion: c.GetHeader("anthropic-version"),
+		OneTokenProbe:    probe,
 	}, bodyMap)
 
 	result := ClientDetection{ClaudeCode: isClaudeCode, ClientType: clientType}
@@ -160,7 +160,7 @@ func PrepareMessageClientContext(c *gin.Context, body []byte, bounds func(contex
 	if err != nil {
 		return err
 	}
-	probe := clientmeta.IsHaikuProbe(parsed.Model, parsed.MaxTokens)
+	probe := parsed.MaxTokens == 1
 	ctx := c.Request.Context()
 	detected := DetectClaudeCodeRequest(c, body, parsed, probe)
 	if detected.ClaudeCode {

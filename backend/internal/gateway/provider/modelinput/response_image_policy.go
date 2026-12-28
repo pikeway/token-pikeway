@@ -86,8 +86,12 @@ func APIKeyGroup(apiKey *apikey.APIKey) *routing.Group {
 // Enabled resolves automatic image bridging from the relevant group, provider
 // override, and global default in that order. Enabled groups permit injection;
 // disabled or blocked groups reject it, and an absent policy receiver defaults
-// to false.
+// to false. Only OpenAI providers accept the hosted image tool, so every other
+// platform stays without it.
 func (s *ResponseImagePolicy) Enabled(ctx context.Context, provider *gatewayprovider.ExecutionProvider, apiKey *apikey.APIKey) bool {
+	if provider == nil || provider.Record.Platform != capability.PlatformOpenAI {
+		return false
+	}
 	if group := ResponsesPolicyGroup(ctx, APIKeyGroup(apiKey)); group != nil {
 		switch group.ResponsesImagePolicy {
 		case capability.ResponsesImagePolicyEnabled:

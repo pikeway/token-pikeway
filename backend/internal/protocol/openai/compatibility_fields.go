@@ -180,6 +180,12 @@ func ReplaceModelInBody(body []byte, newModel string) []byte {
 	return newBody
 }
 
+// RequestModel returns the model named in a JSON request body, or an empty
+// string when the body names none.
+func RequestModel(body []byte) string {
+	return wirejson.ParseView(body).Get("model").String()
+}
+
 // NormalizeChatDeveloperMessages converts developer instructions into system
 // messages for Chat destinations that accept system instructions as strings.
 // String content retains its original encoding, while text parts become one

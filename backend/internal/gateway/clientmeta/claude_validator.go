@@ -37,6 +37,11 @@ const (
 	// prefixes need the complete prompt body before monitor recognition can pass.
 	claudeCodeSecurityMonitorPromptMinLen = 10_000
 
+	// The background state classifier labels unattended sessions. Its request
+	// carries neither an identity prompt nor a billing block.
+	claudeCodeBackgroundStatePromptPrefix = "A user kicked off a Claude Code agent to do a coding task and walked away."
+	claudeCodeBackgroundStatePromptMinLen = 8_000
+
 	// ClaudeCodeSystemPromptThreshold is the minimum Dice similarity accepted
 	// for identity templates.
 	ClaudeCodeSystemPromptThreshold = 0.5
@@ -114,6 +119,15 @@ var (
 		"<block>no</block>",
 	}
 
+	// claudeCodeBackgroundStateMarkers are the fixed parts of the background
+	// state classifier prompt.
+	claudeCodeBackgroundStateMarkers = []string{
+		"THE FOUR STATES",
+		"THE HARD BOUNDARIES",
+		"OTHER DISAMBIGUATION:",
+		`"output.result"`,
+	}
+
 	// claudeCodeSecurityMonitorLegacyMarkers identify pre-2.1.333 monitor prompts
 	// that structure rules under level-two block headings without category tags.
 	claudeCodeSecurityMonitorLegacyMarkers = []string{
@@ -156,9 +170,10 @@ type ClaudeCodeValidationInput struct {
 	XApp             string // client X-App value
 	AnthropicBeta    string // requested Anthropic beta markers
 	AnthropicVersion string // requested Anthropic protocol version
-	// MaxTokensOneHaiku marks a probe identified by the caller's model and token
-	// checks. ClassifyRequest still requires a matching CLI User-Agent before accepting it.
-	MaxTokensOneHaiku bool
+	// OneTokenProbe marks a request for a single output token. The CLI sends
+	// such probes without a system prompt to the current model, for example after
+	// a model switch. ClassifyRequest still requires a matching CLI User-Agent.
+	OneTokenProbe bool
 }
 
 // IsClaudeCodeClient checks the CLI User-Agent and metadata identity format for
@@ -176,7 +191,7 @@ func NewClaudeCodeValidator() *ClaudeCodeValidator {
 
 // ClassifyRequest validates Claude Code request features and returns the
 // classified client surface (`cli`, `desktop`, `vscode`, `sdk`, or `other`).
-// Non-Messages paths, count_tokens, and marked Haiku probes classify directly
+// Non-Messages paths, count_tokens, and marked one-token probes classify directly
 // from the validated CLI User-Agent because they can omit ordinary Messages
 // prompts and metadata.
 //
@@ -199,7 +214,7 @@ func (v *ClaudeCodeValidator) ClassifyRequest(input ClaudeCodeValidationInput, b
 	// Auxiliary paths lack the ordinary Messages payload. The validated CLI
 	// header identifies their client format and surface without body checks.
 	path := input.Path
-	if !strings.Contains(path, "messages") || isMessagesCountTokensPath(path) || input.MaxTokensOneHaiku {
+	if !strings.Contains(path, "messages") || isMessagesCountTokensPath(path) || input.OneTokenProbe {
 		return uaSurface, true
 	}
 
@@ -252,7 +267,8 @@ func isMessagesCountTokensPath(path string) bool {
 	return strings.HasSuffix(path, "/messages/count_tokens")
 }
 
-// matchClaudeCodeSystemPrompt recognizes security-monitor markers, billing
+// matchClaudeCodeSystemPrompt recognizes the security-monitor and background
+// state classifier prompts, billing
 // attribution blocks, official multi-paragraph prompt prefixes, or identity
 // templates meeting the Dice threshold, and extracts any cc_entrypoint value.
 //
@@ -273,7 +289,7 @@ func (v *ClaudeCodeValidator) matchClaudeCodeSystemPrompt(body map[string]any) (
 		return false, ""
 	}
 
-	matched := isClaudeCodeSecurityMonitorPrompt(systemEntries)
+	matched := isClaudeCodeSecurityMonitorPrompt(systemEntries) || isClaudeCodeBackgroundStatePrompt(systemEntries)
 	var billingEntrypoint string
 
 	for _, entry := range systemEntries {
@@ -464,6 +480,21 @@ func isClaudeCodeSecurityMonitorPrompt(systemEntries []any) bool {
 		}
 	}
 
+	return false
+}
+
+// isClaudeCodeBackgroundStatePrompt checks individual system blocks for the
+// background state classifier, which can be followed by a block of extra rules.
+func isClaudeCodeBackgroundStatePrompt(systemEntries []any) bool {
+	for _, raw := range systemEntries {
+		entry, _ := raw.(map[string]any)
+		text, _ := entry["text"].(string)
+		if entry["type"] == "text" && len(text) >= claudeCodeBackgroundStatePromptMinLen &&
+			strings.HasPrefix(text, claudeCodeBackgroundStatePromptPrefix) &&
+			containsAllSubstrings(text, claudeCodeBackgroundStateMarkers) {
+			return true
+		}
+	}
 	return false
 }
 

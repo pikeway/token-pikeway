@@ -145,6 +145,13 @@ func TestPrepareMessageClientContext_PublishesParsedRequest(t *testing.T) {
 		require.False(t, ok)
 	})
 
+	t.Run("one_token_probe_without_system_prompt", func(t *testing.T) {
+		c, _ := newClientContextFixture(http.MethodPost, "/v1/messages")
+		c.Request.Header.Set("User-Agent", "claude-cli/2.1.351 (external, cli)")
+		require.NoError(t, PrepareMessageClientContext(c, []byte(`{"model":"claude-opus-4-8","max_tokens":1,"messages":[{"role":"user","content":"count"}]}`), nil))
+		require.True(t, requeststate.IsClaudeCodeClient(c.Request.Context()))
+	})
+
 	t.Run("skips_publish_on_version_rejection", func(t *testing.T) {
 		c, _ := newClientContextFixture(http.MethodPost, "/v1/messages")
 		c.Request.Header.Set("User-Agent", "claude-cli/1.0.1")
