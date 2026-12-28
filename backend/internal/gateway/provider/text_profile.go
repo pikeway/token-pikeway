@@ -22,6 +22,8 @@ type Profile struct {
 	// OAuthLike includes compatible credential types; APIKey identifies API Key
 	// credentials.
 	OpenAI, OAuth, OAuthLike, APIKey bool
+	// RejectsReasoningContent marks destinations that refuse reasoning.content.
+	RejectsReasoningContent bool
 	// Upstream is resolved before protocol-specific preparation. Unplanned
 	// compatibility calls may still need the legacy provider preference.
 	Upstream                                                          protocol.ProtocolID

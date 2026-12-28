@@ -259,7 +259,7 @@ func hasOpenAIContentSessionUserAnchor(body []byte) bool {
 		return false
 	}
 
-	if messages := gjson.GetBytes(body, "messages"); messages.Exists() && messages.IsArray() {
+	if messages := wirejson.ParseView(body).Get("messages"); messages.Exists() && messages.IsArray() {
 		anchored := false
 		messages.ForEach(func(_, message gjson.Result) bool {
 			if strings.TrimSpace(message.Get("role").String()) != "user" {
@@ -273,7 +273,7 @@ func hasOpenAIContentSessionUserAnchor(body []byte) bool {
 		return anchored
 	}
 
-	input := gjson.GetBytes(body, "input")
+	input := wirejson.ParseView(body).Get("input")
 	if !input.Exists() {
 		return false
 	}
@@ -389,9 +389,9 @@ func OpenAIStablePrefixSeed(body []byte) string {
 		})
 	}
 
-	if messages := gjson.GetBytes(body, "messages"); messages.Exists() && messages.IsArray() {
+	if messages := wirejson.ParseView(body).Get("messages"); messages.Exists() && messages.IsArray() {
 		appendSystemMessages(messages)
-	} else if input := gjson.GetBytes(body, "input"); input.Exists() && input.IsArray() {
+	} else if input := wirejson.ParseView(body).Get("input"); input.Exists() && input.IsArray() {
 		appendSystemMessages(input)
 	}
 

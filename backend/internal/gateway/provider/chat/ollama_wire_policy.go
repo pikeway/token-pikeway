@@ -60,34 +60,50 @@ func ProviderHasOllamaCloudUsageExtra(provider *gatewayprovider.ExecutionProvide
 	return false
 }
 
+// OpenAIChatReasoningContentExtraKey is the provider extra switch that mirrors
+// reasoning and reasoning_content on native Chat. Servers such as vLLM and
+// SGLang return reasoning, while many clients read only reasoning_content.
+const OpenAIChatReasoningContentExtraKey = "openai_chat_reasoning_content"
+
+// mirrorsReasoningContent selects Ollama Cloud Chat targets and the OpenAI API
+// key providers that turned the mirroring on.
+func mirrorsReasoningContent(provider *gatewayprovider.ExecutionProvider) bool {
+	if IsOllamaCloudRawChatCompletionsProvider(provider) {
+		return true
+	}
+	return provider != nil && provider.Record.Platform == capability.PlatformOpenAI &&
+		provider.Record.Type == capability.ProviderTypeAPIKey &&
+		provider.Record.GetExtraBool(OpenAIChatReasoningContentExtraKey)
+}
+
 // ApplyOllamaCloudRawChatCompletionsRequest delegates request normalization
-// for recognized Ollama Cloud Chat targets. Other targets and empty bodies
+// for targets that mirror reasoning fields. Other targets and empty bodies
 // pass through unchanged; the upstream normalizer controls malformed-body and
 // update-error handling.
 func ApplyOllamaCloudRawChatCompletionsRequest(provider *gatewayprovider.ExecutionProvider, body []byte) []byte {
-	if !IsOllamaCloudRawChatCompletionsProvider(provider) || len(body) == 0 {
+	if !mirrorsReasoningContent(provider) || len(body) == 0 {
 		return body
 	}
 	return ollama.NormalizeOllamaCloudChatCompletionsRequest(body)
 }
 
 // ApplyOllamaCloudRawChatCompletionsResponse delegates JSON-response
-// normalization for recognized Ollama Cloud Chat targets. Other targets and
+// normalization for targets that mirror reasoning fields. Other targets and
 // empty bodies pass through unchanged, retaining their existing response
 // representation.
 func ApplyOllamaCloudRawChatCompletionsResponse(provider *gatewayprovider.ExecutionProvider, body []byte) []byte {
-	if !IsOllamaCloudRawChatCompletionsProvider(provider) || len(body) == 0 {
+	if !mirrorsReasoningContent(provider) || len(body) == 0 {
 		return body
 	}
 	return ollama.NormalizeOllamaCloudChatCompletionsResponseJSON(body)
 }
 
 // ApplyOllamaCloudRawChatCompletionsSSELine delegates stream-line
-// normalization for recognized Ollama Cloud Chat targets. Other targets and
+// normalization for targets that mirror reasoning fields. Other targets and
 // empty lines pass through unchanged, allowing the output reader to retain
 // non-Ollama framing.
 func ApplyOllamaCloudRawChatCompletionsSSELine(provider *gatewayprovider.ExecutionProvider, line string) string {
-	if !IsOllamaCloudRawChatCompletionsProvider(provider) || line == "" {
+	if !mirrorsReasoningContent(provider) || line == "" {
 		return line
 	}
 	return ollama.NormalizeOllamaCloudChatCompletionsSSELine(line)

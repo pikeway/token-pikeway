@@ -3,6 +3,7 @@ package exchange
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
@@ -11,6 +12,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	gatewayresponses "github.com/TokenFlux/TokenRouter/internal/gateway/provider/responses"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/tierpolicy"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
@@ -162,6 +164,21 @@ func (p openAIForwardTransformAdapter) ToolNameReverse(mapping map[string]string
 // whether it changed request metadata.
 func (p openAIForwardTransformAdapter) ClientMetadata(body map[string]any) bool {
 	return compat.ApplyCodexClientMetadata(body, p.provider)
+}
+
+// SessionCacheKey derives a stable key per API key and explicit session header.
+// Content and request IDs never supply it, since they change between turns. A
+// WebSocket session continues on its own connection and needs no key.
+func (p openAIForwardTransformAdapter) SessionCacheKey() string {
+	keyID := gatewayhttp.APIKeyIDFromContext(p.c)
+	if keyID <= 0 || gatewayhttp.GetOpenAIClientTransport(p.c) != gatewayhttp.OpenAIClientTransportHTTP || p.c.Request == nil {
+		return ""
+	}
+	sessionID := session.SanitizeClientSessionID(gatewayhttp.ExplicitOpenAIHeaderSessionID(p.c))
+	if sessionID == "" {
+		return ""
+	}
+	return openai.DeriveStableUUIDv4(fmt.Sprintf("tokenrouter:responses-cache:v1:%d:%s", keyID, sessionID))
 }
 
 // ProviderIdentity applies the selected Codex identity namespace and API-key

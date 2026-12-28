@@ -599,3 +599,16 @@ func TestNormalizeOpenAIResponsesLitePayloadForProvider_RejectsNullAPIKeyBody(t 
 	require.False(t, changed)
 	require.Equal(t, body, updated)
 }
+
+// TestCustomEndpointKeepsReasoningContent covers a relay that needs its own
+// reasoning text, and an unsupported placeholder tool.
+func TestCustomEndpointKeepsReasoningContent(t *testing.T) {
+	body := []byte(`{"store":true,"tools":[null,{"type":"function","name":"f"}],"input":[{"type":"reasoning","content":[{"type":"reasoning_text","text":"keep"}]}]}`)
+	for baseURL, kept := range map[string]bool{"": false, "https://api.openai.com/v1": false, "https://relay.example/v1": true} {
+		provider := &providercore.Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": baseURL}}
+		got, _, err := NormalizeOpenAIResponsesWebSocketCompatibilityBody(body, provider, false)
+		require.NoError(t, err)
+		require.Equal(t, kept, gjson.GetBytes(got, "input.0.content").Exists(), baseURL)
+		require.Equal(t, "f", gjson.GetBytes(got, "tools.0.name").String())
+	}
+}

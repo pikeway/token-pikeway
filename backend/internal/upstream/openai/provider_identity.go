@@ -176,7 +176,7 @@ func ApplyCodexProviderIdentityEmbeddedMetadata(values map[string]any, namespace
 	if !ApplyCodexProviderIdentityFields(metadata, namespace, apiKeyID) {
 		return false
 	}
-	rebuilt, err := json.Marshal(metadata)
+	rebuilt, err := MarshalTurnMetadata(metadata)
 	// Publish a complete encoded metadata string after all scoped fields succeed;
 	// an encoding failure leaves the existing value for the owning request builder.
 	if err != nil {
@@ -326,7 +326,7 @@ func ApplyCodexProviderIdentityHeaders(headers http.Header, namespace string, ap
 	if raw := strings.TrimSpace(headers.Get(clientmeta.CodexTurnMetadataHeader)); raw != "" {
 		metadata := map[string]any{}
 		if err := json.Unmarshal([]byte(raw), &metadata); err == nil && metadata != nil && ApplyCodexProviderIdentityFields(metadata, namespace, apiKeyID) {
-			if rebuilt, err := json.Marshal(metadata); err == nil {
+			if rebuilt, err := MarshalTurnMetadata(metadata); err == nil {
 				headers.Set(clientmeta.CodexTurnMetadataHeader, string(rebuilt))
 			}
 		}

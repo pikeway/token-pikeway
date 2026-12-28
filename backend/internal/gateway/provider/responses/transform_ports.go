@@ -60,6 +60,9 @@ type TransformPorts interface {
 	// rules, and its boolean tells the runner whether object serialization is
 	// needed.
 	ClientMetadata(body map[string]any) bool
+	// SessionCacheKey returns a prompt cache key derived from the client's
+	// explicit session header, or an empty string when there is none.
+	SessionCacheKey() string
 	// ProviderIdentity rewrites writable metadata using the selected Codex
 	// namespace and key. The runner saves the caller cache seed first, and a
 	// changed result marks the object for serialization.

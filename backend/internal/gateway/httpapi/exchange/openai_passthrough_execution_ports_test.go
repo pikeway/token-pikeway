@@ -288,7 +288,7 @@ func TestNormalizeOpenAIResponsesRejectedFieldRetryBodyNormalizesExactNullConten
 // repair reason, removed reasoning content and retained neighboring message
 // text.
 func TestNormalizeOpenAIResponsesRejectedFieldRetryBodyRemovesExactReasoningContentAboveMaximumZero(t *testing.T) {
-	body := []byte(`{"input":[{"type":"reasoning","content":[{"type":"reasoning_text","text":"remove"}],"summary":[]},{"type":"message","content":[{"type":"input_text","text":"keep"}]}]}`)
+	body := []byte(`{"input":[{"type":"reasoning","content":[{"type":"reasoning_text","text":"remove"}],"summary":[]},{"type":"message","content":[{"type":"input_text","text":"keep"}]},{"type":"reasoning","content":[{"type":"reasoning_text","text":"later"}],"summary":[]}]}`)
 	responseBody := []byte(`{"error":{"code":"array_above_max_length","message":"Invalid 'input[0].content': array too long. Expected an array with maximum length 0, but got an array with length 1 instead.","param":"input[0].content","type":"invalid_request_error"}}`)
 
 	retryBody, reason, changed, err := openai.NormalizeOpenAIResponsesRejectedFieldRetryBody(http.StatusBadRequest, body, responseBody)
@@ -297,6 +297,7 @@ func TestNormalizeOpenAIResponsesRejectedFieldRetryBodyRemovesExactReasoningCont
 	require.True(t, changed)
 	require.Equal(t, "indexed reasoning content maximum-length rejection", reason)
 	require.False(t, gjson.GetBytes(retryBody, "input.0.content").Exists())
+	require.False(t, gjson.GetBytes(retryBody, "input.2.content").Exists(), "one repair covers every reasoning item")
 	require.Equal(t, "keep", gjson.GetBytes(retryBody, "input.1.content.0.text").String())
 }
 

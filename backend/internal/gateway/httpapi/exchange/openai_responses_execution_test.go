@@ -7037,10 +7037,12 @@ func TestOpenAIGatewayServiceProactivelyStripsCrossProviderReasoningContent(t *t
 		newOpenAIRejectedFieldTestResponse(http.StatusOK, `{"output":[],"usage":{"input_tokens":1,"output_tokens":1,"input_tokens_details":{"cached_tokens":0}}}`),
 	}}
 
+	provider := newOpenAIRejectedFieldTestProvider()
+	provider.Record.Credentials["base_url"] = "https://api.openai.com"
 	result, err := newOpenAIRejectedFieldTestService(upstream).Forward(
 		context.Background(),
 		newOpenAIRejectedFieldTestContext(body),
-		newOpenAIRejectedFieldTestProvider(),
+		provider,
 		body,
 	)
 
@@ -7935,4 +7937,39 @@ func TestOpenAIResponsesConnectionResetReplaysOnce(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestForwardDerivesCacheKeyFromSessionHeader sends OAuth requests without a
+// prompt cache key. The key must be stable for one session, differ between API
+// keys, and stay absent without an explicit session header.
+func TestForwardDerivesCacheKeyFromSessionHeader(t *testing.T) {
+	send := func(keyID int64, session, extra string, transport gatewayhttp.OpenAIClientTransport) string {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+		if session != "" {
+			c.Request.Header.Set("session_id", session)
+		}
+		c.Set("api_key", &apikey.APIKey{ID: keyID})
+		gatewayhttp.SetOpenAIClientTransport(c, transport)
+		upstream := &auxiliaryHTTPRecorder{resp: &http.Response{StatusCode: http.StatusBadRequest, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"stop"}}`))}}
+		svc := newResponsesFixture(responsesFixtureInputs{options: &responsesFixtureOptions{}, transport: upstream})
+		provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+			LoadLocation: time.LoadLocation, ID: 1001, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Concurrency: 1,
+			Credentials: map[string]any{"access_token": "token", "chatgpt_account_id": "account"}, Status: billingcore.StatusActive, Schedulable: true,
+		}}
+		_, err := svc.Forward(context.Background(), c, provider, []byte(`{"model":"gpt-5.4","input":[{"role":"user","content":"hi"}]`+extra+`}`))
+		require.Error(t, err)
+		require.NotEmpty(t, upstream.lastBody)
+		return gjson.GetBytes(upstream.lastBody, "prompt_cache_key").String()
+	}
+	const httpTransport, wsTransport = gatewayhttp.OpenAIClientTransportHTTP, gatewayhttp.OpenAIClientTransportWS
+	key := send(1, "session-a", "", httpTransport)
+	require.NotEmpty(t, key)
+	require.NotContains(t, key, "session-a")
+	require.Equal(t, key, send(1, "session-a", "", httpTransport))
+	require.NotEqual(t, key, send(2, "session-a", "", httpTransport))
+	require.NotEqual(t, key, send(1, "session-b", "", httpTransport))
+	require.NotEqual(t, key, send(1, "session-a", `,"prompt_cache_key":"mine"`, httpTransport))
+	require.Empty(t, send(1, "", "", httpTransport))
+	require.Empty(t, send(1, "session-a", "", wsTransport))
 }
