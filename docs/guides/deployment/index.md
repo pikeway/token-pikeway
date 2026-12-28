@@ -136,9 +136,9 @@ JWT_SECRET=your_jwt_secret_here
 # TOTP 加密密钥（建议设置，重启后保留双因素认证）
 TOTP_ENCRYPTION_KEY=your_totp_key_here
 
-# 可选：管理员账号
-ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=your_admin_password
+# 可选：管理员账号（留空时随机生成，见第一次启动的日志）
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 
 # 可选：自定义端口
 SERVER_PORT=8080
@@ -284,7 +284,7 @@ go build -tags embed -o tokenrouter ./cmd/server
 
 ### 创建管理员
 
-初始管理员只能通过 setup 向导创建（第一次启动时访问 `http://<host>:8080`）。v4 配置不包含初始管理员字段；自动安装使用 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD`。
+初始管理员只能通过 setup 向导创建（第一次启动时访问 `http://<host>:8080`）。v4 配置不包含初始管理员字段；自动安装使用 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD`；留空时随机生成，并写入第一次启动的日志。密码长度为 8 到 72 字节。
 
 如果在第一次启动前就创建了 `config.yaml`，服务会认为已经配置完成，跳过 setup 向导、直接进入正常模式；这时 `users` 表是空的，第一次登录会返回 `invalid email or password`。所以建议直接运行程序，让向导生成配置：
 

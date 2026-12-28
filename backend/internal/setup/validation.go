@@ -13,14 +13,16 @@ import (
 // Setup connection fields are later interpolated into PostgreSQL DSNs and a
 // target database creation statement. These validators restrict host and
 // identifier characters plus byte lengths before CLI or HTTP probes run, while
-// email validation accepts mail.ParseAddress forms including display names.
+// email validation accepts the addresses that can log in.
 
 // These patterns limit setup hosts and PostgreSQL identifiers before their values
 // reach connection probes. Host validation is character-based rather than DNS or IP resolution.
 var (
 	hostnamePattern = regexp.MustCompile(`^[a-zA-Z0-9.\-:]+$`)
 	dbNamePattern   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*$`)
-	usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
+	// emailDomainPattern requires a dotted name, as the login form does.
+	emailDomainPattern = regexp.MustCompile(`^([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}([\p{L}\p{N}-]*\p{L})?$`)
+	usernamePattern    = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 )
 
 // setupValidationError carries a user-facing validation message returned by
@@ -52,13 +54,15 @@ func validateUsername(name string) bool {
 	return usernamePattern.MatchString(name) && len(name) <= 63
 }
 
-// validateEmail reports whether mail.ParseAddress accepts email and its byte
-// length is at most 254. Display names and quoted local parts can be accepted,
-// and the original submitted string remains available to setup.
+// validateEmail reports whether email is an address of at most 254 bytes that the
+// login form also accepts. Forms such as "a@b" or "Name <a@b.com>" would create an
+// administrator who can never log in.
 func validateEmail(email string) bool {
-	_, err := mail.ParseAddress(email)
-	// Count full address text bytes, including any display name, for this limit.
-	return err == nil && len(email) <= 254
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email || len(email) > 254 {
+		return false
+	}
+	return emailDomainPattern.MatchString(email[strings.LastIndexByte(email, '@')+1:])
 }
 
 // validatePort reports whether port is a positive TCP port through 65535.

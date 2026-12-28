@@ -100,10 +100,8 @@ func TestValidateUsername(t *testing.T) {
 	}
 }
 
-// TestValidateEmail supplies plain, display-name, quoted-local-part, and
-// Unicode display-name address forms. Valid syntax within the complete text
-// byte limit must pass, while overflow, missing domains, and address lists must
-// fail.
+// TestValidateEmail accepts only what the login form accepts: plain addresses within
+// the byte limit, without display names, address lists or domains without a dot.
 func TestValidateEmail(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -113,13 +111,10 @@ func TestValidateEmail(t *testing.T) {
 	}{
 		{"empty", "", false},
 		{"plain address", "admin@example.com", true},
-		{"display name", "Admin <admin@example.com>", true},
-		{"unicode display name", "管理员 <admin@example.com>", true},
-		{"quoted local part", `"admin name"@example.com`, true},
-		{"maximum bytes", strings.Repeat("a", 240) + " <a@b.example>", true},
-		{"over maximum bytes", strings.Repeat("a", 241) + " <a@b.example>", false},
-		{"unicode maximum bytes", strings.Repeat("名", 80) + " <a@b.example>", true},
-		{"unicode over maximum bytes", strings.Repeat("名", 80) + "a <a@b.example>", false},
+		{"display name", "Admin <admin@example.com>", false},
+		{"domain without a dot", "admin@localhost", false},
+		{"generated domain", "admin-0123456789ab@tokenrouter.local", true},
+		{"over maximum bytes", "a@" + strings.Repeat("b.", 125) + "com", false},
 		{"missing domain", "admin@", false},
 		{"address list", "a@example.com,b@example.com", false},
 	}

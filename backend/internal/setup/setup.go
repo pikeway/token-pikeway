@@ -245,7 +245,7 @@ func Install(cfg *SetupConfig) error {
 		return fmt.Errorf("admin user creation failed: %w", err)
 	}
 	if created {
-		logging.LegacyPrintf("setup", "Admin user created: %s", cfg.Admin.Email)
+		logging.LegacyPrintf("setup", "Admin user created, login email: %s", cfg.Admin.Email)
 	} else {
 		switch reason {
 		case adminBootstrapReasonAdminExists:
@@ -455,6 +455,16 @@ func generateSecret(length int) (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
+// generateAdminEmail returns a random administrator login name, because scanners try
+// a well-known default first.
+func generateAdminEmail() (string, error) {
+	suffix, err := generateSecret(6)
+	if err != nil {
+		return "", fmt.Errorf("generate admin email: %w", err)
+	}
+	return "admin-" + suffix + "@tokenrouter.local", nil
+}
+
 // AutoSetupEnabled reports whether trimmed, case-insensitive AUTO_SETUP text
 // selects true, one, or yes.
 func AutoSetupEnabled() bool {
@@ -493,7 +503,8 @@ func getEnvIntOrDefault(key string, defaultValue int) int {
 // TZ selects the installation timezone, while missing or malformed integer
 // variables use their field defaults. Supplied text and accepted integers are
 // passed to bootstrap as given, so the deployment owner provides valid
-// connection fields. JWT generation precedes probes; migration and
+// connection fields. An empty ADMIN_EMAIL becomes a random login name, which is
+// logged when the administrator is created. JWT generation precedes probes; migration and
 // empty-database administrator creation precede configuration and marker
 // writes. Failure retains completed database or filesystem effects, and
 // creation skip reasons determine the operator log messages.
@@ -502,6 +513,13 @@ func AutoSetupFromEnv() error {
 	logging.LegacyPrintf("setup", "Data directory: %s", config.DataDir())
 
 	tz := getEnvOrDefault("TZ", "Asia/Shanghai")
+	adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	if adminEmail == "" {
+		var err error
+		if adminEmail, err = generateAdminEmail(); err != nil {
+			return err
+		}
+	}
 
 	cfg := &SetupConfig{
 		environmentReferences: true,
@@ -523,7 +541,7 @@ func AutoSetupFromEnv() error {
 			EnableTLS: parseBoolEnv("REDIS_ENABLE_TLS"),
 		},
 		Admin: AdminConfig{
-			Email:    getEnvOrDefault("ADMIN_EMAIL", "admin@tokenrouter.local"),
+			Email:    adminEmail,
 			Password: getEnvOrDefault("ADMIN_PASSWORD", ""),
 		},
 		Server: ServerConfig{

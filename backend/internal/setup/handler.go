@@ -131,16 +131,17 @@ func setupGuard() gin.HandlerFunc {
 	}
 }
 
+// maxPasswordBytes is the longest input bcrypt hashes; longer passwords fail.
+const maxPasswordBytes = 72
+
 // validatePassword accepts initial administrator passwords from eight through
-// 128 bytes. Error text uses character wording, but len measures UTF-8 bytes,
-// and accepted text is retained unchanged for administrator creation.
+// maxPasswordBytes bytes for every installer.
 func validatePassword(password string) error {
-	// Use the same byte-count bounds as the interactive installer's password prompts.
 	if len(password) < 8 {
 		return fmt.Errorf("password must be at least 8 characters")
 	}
-	if len(password) > 128 {
-		return fmt.Errorf("password must be at most 128 characters")
+	if len(password) > maxPasswordBytes {
+		return fmt.Errorf("password must be at most %d bytes", maxPasswordBytes)
 	}
 	return nil
 }

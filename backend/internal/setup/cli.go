@@ -149,8 +149,12 @@ func RunCLI() error {
 
 	// Keep prompting until an address form accepted by the Web installer is supplied.
 	// The identity bootstrap input receives that accepted text when installation proceeds.
+	defaultEmail, err := generateAdminEmail()
+	if err != nil {
+		return err
+	}
 	for {
-		cfg.Admin.Email = promptString(reader, "Admin Email", "admin@example.com")
+		cfg.Admin.Email = promptString(reader, "Admin Email (login name)", defaultEmail)
 		if validateEmail(cfg.Admin.Email) {
 			break
 		}
@@ -161,12 +165,8 @@ func RunCLI() error {
 		cfg.Admin.Password = promptPassword("Admin Password")
 		// Match the Web installer's byte range before confirming this password.
 		// Repeating the prompt keeps an invalid credential out of the Install input.
-		if len(cfg.Admin.Password) < 8 {
-			fmt.Println("  Password must be at least 8 characters")
-			continue
-		}
-		if len(cfg.Admin.Password) > 128 {
-			fmt.Println("  Password must be at most 128 characters")
+		if err := validatePassword(cfg.Admin.Password); err != nil {
+			fmt.Printf("  Invalid password: %v\n", err)
 			continue
 		}
 		confirm := promptPassword("Confirm Password")

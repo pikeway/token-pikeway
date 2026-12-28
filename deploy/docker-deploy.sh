@@ -162,8 +162,8 @@ main() {
     echo "  4. Access Web UI:"
     echo "     http://localhost:8080"
     echo ""
-    print_info "If admin password is not set in .env, it will be auto-generated."
-    print_info "Check logs for the generated admin password on first startup."
+    print_info "If ADMIN_EMAIL or ADMIN_PASSWORD is not set in .env, it will be auto-generated."
+    print_info "Check logs for the generated admin login on first startup."
     echo ""
 }
 
