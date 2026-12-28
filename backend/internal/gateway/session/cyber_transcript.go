@@ -19,26 +19,17 @@ import (
 // changed when earlier items carry model-generated labels. Those labels are a
 // heuristic supplied in the request.
 //
-// Lookup keeps the newest 256 cumulative prefixes and records whether older
-// ones were dropped. The ring is reordered chronologically before returning it,
-// while the full key remains the final prefix. CyberBlocks rejects this
-// truncation when the source scope is active, preventing appended history from
-// hiding a previously blocked prefix. Messages take precedence over Responses
-// input when the messages field exists.
+// Lookup covers every cumulative prefix, so appended history cannot hide a
+// blocked one and history length alone never decides a block. The full key is
+// the final prefix. Messages take precedence over Responses input when the
+// messages field exists.
 
-// maxOpenAICyberTranscriptLookupKeys caps stored lookup prefixes; CyberBlocks rejects
-// truncation under active scope so discarded history cannot establish an unblocked request.
-const maxOpenAICyberTranscriptLookupKeys = 256
-
-// openAICyberTranscriptBlockKeys carries retained transcript prefixes and edited-turn evidence.
+// openAICyberTranscriptBlockKeys carries transcript prefixes and edited-turn evidence.
 type openAICyberTranscriptBlockKeys struct {
-	// lookupKeys retains chronological prefixes and lookupKeysTruncated reports
-	// discarded older prefixes; CyberBlocks uses the flag before trusting this bounded candidate list.
-	lookupKeys []string // retained cumulative transcript hashes
+	lookupKeys []string // cumulative transcript hashes in history order
 	// preLatestUserKey holds context before the latest qualifying user turn;
 	// prior model-labelled history is required before this edited-input candidate is set.
-	preLatestUserKey    string
-	lookupKeysTruncated bool // older prefixes were discarded
+	preLatestUserKey string
 }
 
 // deriveOpenAICyberTranscriptBlockKeys hashes cumulative visible history with API Key
@@ -52,9 +43,7 @@ type openAICyberTranscriptBlockKeys struct {
 // model-labelled history, the preceding prefix is remembered for edited-input
 // matching; the labels are heuristic rather than authenticated generation evidence.
 //
-// At most 256 newest prefixes remain in chronological order. Dropping an older
-// prefix sets the truncation flag so CyberBlocks can reject an incomplete lookup
-// under active scope. A nonblank string input instead yields one cumulative key;
+// Prefixes are returned in chronological order. A nonblank string input instead yields one cumulative key;
 // no recognized usable sequence or string yields an empty result.
 func deriveOpenAICyberTranscriptBlockKeys(apiKeyID int64, body []byte) openAICyberTranscriptBlockKeys {
 	if len(body) == 0 {
@@ -90,11 +79,7 @@ func deriveOpenAICyberTranscriptBlockKeys(apiKeyID int64, body []byte) openAICyb
 		if !sequence.Exists() || !sequence.IsArray() {
 			return openAICyberTranscriptBlockKeys{}
 		}
-		result := openAICyberTranscriptBlockKeys{
-			lookupKeys: make([]string, 0, maxOpenAICyberTranscriptLookupKeys),
-		}
-		nextLookupKey := 0
-		lookupKeysRotated := false
+		var result openAICyberTranscriptBlockKeys
 		lastLookupKey := ""
 		// Model-labelled history enables a pre-user context candidate; request
 		// labels are heuristic, so fixed assistant examples can also satisfy this condition.
@@ -121,29 +106,12 @@ func deriveOpenAICyberTranscriptBlockKeys(apiKeyID int64, body []byte) openAICyb
 			_, _ = h.Write([]byte("|item="))
 			_, _ = h.Write([]byte(canonical))
 			lastLookupKey = hex.EncodeToString(h.Sum(nil))
-			if len(result.lookupKeys) < maxOpenAICyberTranscriptLookupKeys {
-				result.lookupKeys = append(result.lookupKeys, lastLookupKey)
-			} else {
-				// Retain the newest prefixes while marking discarded evidence; active
-				// scopes reject this flag before an incomplete candidate list reaches Redis.
-				result.lookupKeys[nextLookupKey] = lastLookupKey
-				nextLookupKey = (nextLookupKey + 1) % maxOpenAICyberTranscriptLookupKeys
-				lookupKeysRotated = true
-				result.lookupKeysTruncated = true
-			}
+			result.lookupKeys = append(result.lookupKeys, lastLookupKey)
 			if openAICyberTranscriptItemIsModelGenerated(item) {
 				hasModelGeneratedItem = true
 			}
 			return true
 		})
-		// Restore chronological order after ring replacement so callers find the
-		// full transcript at the end and probe retained prefixes in history order.
-		if lookupKeysRotated {
-			ordered := make([]string, 0, len(result.lookupKeys))
-			ordered = append(ordered, result.lookupKeys[nextLookupKey:]...)
-			ordered = append(ordered, result.lookupKeys[:nextLookupKey]...)
-			result.lookupKeys = ordered
-		}
 		return result
 	}
 

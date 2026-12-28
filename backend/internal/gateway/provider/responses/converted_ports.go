@@ -30,6 +30,7 @@ type ConversionPlan struct {
 	BillingModel, UpstreamModel string
 	APIKeyID                    int64
 	IdentityNamespace           string
+	ClientSessionID             string // client session header before any rewrite
 	ForcedTemplate              string
 	BetaFast, HasConversationID bool
 }

@@ -169,7 +169,7 @@ func (p openAIForwardTransformAdapter) ClientMetadata(body map[string]any) bool 
 // current request identity state while the upstream helper updates that
 // representation.
 func (p openAIForwardTransformAdapter) ProviderIdentity(body map[string]any) bool {
-	return openai.ApplyCodexProviderIdentityClientMetadataMap(body, provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(p.c, p.provider.View())), gatewayhttp.APIKeyIDFromContext(p.c))
+	return openai.ApplyCodexProviderIdentityClientMetadataMap(body, provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(p.c, p.provider.View())), gatewayhttp.APIKeyIDFromContext(p.c), gatewayhttp.CodexClientSessionID(p.c))
 }
 
 // ClearFingerprint replaces request-local staged fingerprint IDs with an

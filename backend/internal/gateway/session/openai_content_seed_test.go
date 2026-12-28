@@ -812,3 +812,13 @@ func referenceDeriveOpenAIContentSessionSeed(body []byte) string {
 	}
 	return contentSessionSeedPrefix + b.String()
 }
+
+// TestDeriveOpenAIContentSessionSeed_ResponsesAPI_IgnoresLaterInstructions
+// appends reminders to a conversation, which must keep its session.
+func TestDeriveOpenAIContentSessionSeed_ResponsesAPI_IgnoresLaterInstructions(t *testing.T) {
+	seed := func(items string) string {
+		return OpenAIContentSeed([]byte(`{"model":"m","input":[{"role":"developer","content":"rules"},{"role":"user","content":"hi"}` + items + `]}`))
+	}
+	require.Equal(t, seed(""), seed(`,{"type":"function_call_output","call_id":"c","output":"x"},{"role":"developer","content":"reminder"}`))
+	require.NotEqual(t, seed(""), OpenAIContentSeed([]byte(`{"model":"m","input":[{"role":"developer","content":"other"},{"role":"user","content":"hi"}]}`)))
+}

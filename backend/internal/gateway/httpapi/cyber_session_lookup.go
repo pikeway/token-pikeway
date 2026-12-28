@@ -26,7 +26,7 @@ func CyberSessionExplicitBlockKey(id int64, c *gin.Context, body []byte) string 
 }
 
 // FindCyberSessionForRequest delegates scoped lookup with lazy explicit-session resolution.
-// The core owns runtime checks, storage failures, and bounded transcript behavior.
+// The core owns runtime checks, storage failures, and transcript behavior.
 // Nil or disabled cores return an empty result before invoking explicit identity,
 // and callers treat a nonempty key as the block decision.
 func FindCyberSessionForRequest(ctx context.Context, core *session.CyberBlocks, id int64, c *gin.Context, body []byte, ip, agent string) string {

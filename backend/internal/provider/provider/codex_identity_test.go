@@ -22,13 +22,13 @@ func TestCodexRequestBodyIdentityNamespaceIsStablePerOAuthProvider(t *testing.T)
 	provider11 := &providercore.Record{LoadLocation: time.LoadLocation, ID: 11, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"chatgpt_account_id": "chatgpt-provider-11"}}
 	provider19 := &providercore.Record{LoadLocation: time.LoadLocation, ID: 19, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"chatgpt_account_id": "chatgpt-provider-19"}}
 
-	first, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, CodexIdentityNamespace(provider11), 77)
+	first, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, CodexIdentityNamespace(provider11), 77, "")
 	require.NoError(t, err)
 	require.True(t, changed)
-	firstAgain, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, CodexIdentityNamespace(provider11), 77)
+	firstAgain, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, CodexIdentityNamespace(provider11), 77, "")
 	require.NoError(t, err)
 	require.True(t, changed)
-	second, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, CodexIdentityNamespace(provider19), 77)
+	second, changed, err := openai.ApplyCodexProviderIdentityClientMetadataRaw(body, CodexIdentityNamespace(provider19), 77, "")
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.JSONEq(t, string(first), string(firstAgain))

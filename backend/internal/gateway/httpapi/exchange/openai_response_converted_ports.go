@@ -246,6 +246,7 @@ func (p *openAIConvertedResponsesAdapter) ConversionPlan(model, fallback string)
 		BillingModel: billing, UpstreamModel: p.UpstreamModel(billing),
 		APIKeyID:          gatewayhttp.APIKeyIDFromContext(p.c),
 		IdentityNamespace: provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(p.c, p.provider.View())),
+		ClientSessionID:   gatewayhttp.CodexClientSessionID(p.c),
 		ForcedTemplate:    p.s.ForcedTemplate,
 		BetaFast:          claude.ContainsBetaToken(headers.Get("anthropic-beta"), anthropic.BetaFastMode),
 		HasConversationID: strings.TrimSpace(headers.Get("conversation_id")) != "",

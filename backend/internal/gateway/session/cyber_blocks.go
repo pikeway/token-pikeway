@@ -11,14 +11,9 @@ import (
 // cause extra payload parsing. Storage failures are logged and return no block
 // to the gateway caller.
 //
-// Transcript lookup is bounded, but an active scope with more candidates than
-// the limit returns an overflow block marker. Accepting a truncated candidate
-// list could lose a previously blocked prefix when the caller appends more
-// history. Scope activation therefore precedes transcript derivation, and the
-// overflow result bypasses the bounded store lookup.
-
-// An active scope with too many candidate keys cannot safely prove a miss.
-const cyberSessionTranscriptLookupOverflowBlockKey = "transcript_lookup_limit_exceeded"
+// Transcript lookup tests every prefix of the request history, so it runs only
+// for a source whose scope is active after a recent hit. The store reads the
+// candidates in bounded batches.
 
 // CyberLookup carries borrowed request data for synchronous Cyber block lookup.
 type CyberLookup struct {
@@ -101,8 +96,7 @@ func (s *CyberBlocks) MarkCyberSessionBlocked(ctx context.Context, scopeKey stri
 // an explicit read error ends lookup before any scope or transcript work.
 //
 // Without an explicit hit, an active API Key/IP/User-Agent scope enables cumulative
-// transcript checks. Truncated candidates return the overflow marker immediately,
-// while an inactive scope or empty candidate list returns empty. Store errors are
+// transcript checks, while an inactive scope or empty candidate list returns empty. Store errors are
 // logged and allow the request, including context-related errors returned by the
 // store. Callers provide stable borrowed bytes until this synchronous lookup ends.
 func (s *CyberBlocks) Find(ctx context.Context, input CyberLookup) string {
@@ -144,14 +138,7 @@ func (s *CyberBlocks) Find(ctx context.Context, input CyberLookup) string {
 	if !active {
 		return ""
 	}
-	transcript := deriveOpenAICyberTranscriptBlockKeys(apiKeyID, body)
-	if transcript.lookupKeysTruncated {
-		// An active scope enables conservative overflow rejection. Appended items
-		// can evict an earlier blocked prefix from the bounded candidate set, so
-		// reject before lookup instead of treating the truncated set as permission.
-		return cyberSessionTranscriptLookupOverflowBlockKey
-	}
-	keys := transcript.lookupKeys
+	keys := deriveOpenAICyberTranscriptBlockKeys(apiKeyID, body).lookupKeys
 	if len(keys) == 0 {
 		return ""
 	}
