@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
@@ -129,25 +131,25 @@ func TestOpenAIWSSessionPreemptContextEligibilityAndLocalCancellation(t *testing
 	apiKey := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 2, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey}}
 	grok := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 3, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth}}
 
-	_, cleanup, armed, _ := svc.beginOpenAIWSSessionPreemptContext(context.Background(), apiKey, 7, 11, "sess", false)
+	_, cleanup, armed, _ := svc.beginOpenAIWSSessionPreemptContext(context.Background(), apiKey, 7, 11, "sess", false, nil)
 	cleanup()
 	require.False(t, armed)
-	_, cleanup, armed, _ = svc.beginOpenAIWSSessionPreemptContext(context.Background(), grok, 7, 11, "sess", false)
+	_, cleanup, armed, _ = svc.beginOpenAIWSSessionPreemptContext(context.Background(), grok, 7, 11, "sess", false, nil)
 	cleanup()
 	require.False(t, armed)
-	_, cleanup, armed, _ = svc.beginOpenAIWSSessionPreemptContext(context.Background(), oauth, 7, 11, "sess", true)
+	_, cleanup, armed, _ = svc.beginOpenAIWSSessionPreemptContext(context.Background(), oauth, 7, 11, "sess", true, nil)
 	cleanup()
 	require.False(t, armed, "HTTP-ingress one-shot must not participate")
 
-	firstCtx, firstCleanup, armed, replaced := svc.beginOpenAIWSSessionPreemptContext(context.Background(), oauth, 7, 11, "sess", false)
+	firstCtx, firstCleanup, armed, replaced := svc.beginOpenAIWSSessionPreemptContext(context.Background(), oauth, 7, 11, "sess", false, nil)
 	require.True(t, armed)
 	require.False(t, replaced)
 	stateStore.BindSessionTurnState(7, "sess", "turn-state", time.Hour)
 	stateStore.BindSessionConn(7, "sess", "conn-1", time.Hour)
-	_, secondCleanup, armed, replaced := svc.beginOpenAIWSSessionPreemptContext(context.Background(), oauth, 7, 11, "sess", false)
+	_, secondCleanup, armed, replaced := svc.beginOpenAIWSSessionPreemptContext(context.Background(), oauth, 7, 11, "sess", false, nil)
 	require.True(t, armed)
 	require.True(t, replaced)
-	require.True(t, isOpenAIWSSessionPreempted(firstCtx))
+	require.True(t, ws.SessionPreempted(firstCtx))
 	require.True(t, ws.IsSessionPreemptedError(context.Cause(firstCtx)))
 	_, turnStateExists := stateStore.GetSessionTurnState(7, "sess")
 	_, sessionConnExists := stateStore.GetSessionConn(7, "sess")
@@ -175,7 +177,7 @@ func TestOpenAIWSIngressSessionPreemptionSurvivesNestedForwardCleanup(t *testing
 	firstMessage := []byte(`{"type":"response.create","prompt_cache_key":"session-1","input":"hello"}`)
 
 	firstCtx, firstCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		context.Background(), newContext(), provider, firstMessage,
+		context.Background(), newContext(), provider, firstMessage, nil,
 	)
 	require.True(t, armed)
 	defer firstCleanup()
@@ -183,7 +185,7 @@ func TestOpenAIWSIngressSessionPreemptionSurvivesNestedForwardCleanup(t *testing
 	// ProxyResponsesWebSocketFromClient enters the same helper for each upstream
 	// attempt. Its cleanup must not release the handler-owned registration.
 	nestedCtx, nestedCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		firstCtx, newContext(), provider, firstMessage,
+		firstCtx, newContext(), provider, firstMessage, nil,
 	)
 	require.True(t, armed)
 	require.Equal(t, firstCtx, nestedCtx)
@@ -191,7 +193,7 @@ func TestOpenAIWSIngressSessionPreemptionSurvivesNestedForwardCleanup(t *testing
 	require.NoError(t, firstCtx.Err())
 
 	_, secondCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		context.Background(), newContext(), provider, firstMessage,
+		context.Background(), newContext(), provider, firstMessage, nil,
 	)
 	require.True(t, armed)
 	defer secondCleanup()
@@ -229,12 +231,12 @@ func TestOpenAIWSIngressSessionPreemptionRespectsResolvedMode(t *testing.T) {
 
 	passthrough := newProvider("per_session")
 	firstCtx, firstCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		context.Background(), newContext(), passthrough, firstMessage,
+		context.Background(), newContext(), passthrough, firstMessage, nil,
 	)
 	require.False(t, armed)
 	defer firstCleanup()
 	secondCtx, secondCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		context.Background(), newContext(), passthrough, firstMessage,
+		context.Background(), newContext(), passthrough, firstMessage, nil,
 	)
 	require.False(t, armed)
 	defer secondCleanup()
@@ -243,12 +245,12 @@ func TestOpenAIWSIngressSessionPreemptionRespectsResolvedMode(t *testing.T) {
 
 	ctxPool := newProvider("pooled")
 	sharedCtx, sharedCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		context.Background(), newContext(), ctxPool, firstMessage,
+		context.Background(), newContext(), ctxPool, firstMessage, nil,
 	)
 	require.True(t, armed)
 	defer sharedCleanup()
 	_, replacementCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
-		context.Background(), newContext(), ctxPool, firstMessage,
+		context.Background(), newContext(), ctxPool, firstMessage, nil,
 	)
 	require.True(t, armed)
 	defer replacementCleanup()
@@ -291,4 +293,47 @@ func TestNewOpenAIWSSessionPreemptKeyRequiresFullIsolationScope(t *testing.T) {
 	key, ok := newOpenAIWSSessionPreemptKey(7, 11, " sess ")
 	require.True(t, ok)
 	require.Equal(t, "sess", key.sessionHash)
+}
+
+// TestPreemptedClientReceivesCloseFrame takes over a session held by a real
+// client connection. The old client must read a close status before its session
+// context is cancelled.
+func TestPreemptedClientReceivesCloseFrame(t *testing.T) {
+	preemption := &ws.Preemption{Registry: &ws.PreemptRegistry{}}
+	key := ws.PreemptKey{GroupID: 1, APIKeyID: 1, SessionHash: "s"}
+	cancelled := make(chan error, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := coderws.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		ctx, cleanup, _, _ := preemption.Begin(context.Background(), key, func() {
+			CloseResponsesWS(conn, coderws.StatusTryAgainLater, ws.SessionPreemptedReason)
+		})
+		defer cleanup()
+		_ = conn.Write(ctx, coderws.MessageText, []byte("ready"))
+		_, _, _ = conn.Read(ctx)
+		if !ws.SessionPreempted(ctx) {
+			cancelled <- errors.New("read ended without preemption")
+			return
+		}
+		<-ctx.Done()
+		cancelled <- context.Cause(ctx)
+	}))
+	defer server.Close()
+	client, response, err := coderws.Dial(t.Context(), server.URL, nil)
+	require.NoError(t, err)
+	if response.Body != nil {
+		defer func() { _ = response.Body.Close() }()
+	}
+	defer func() { _ = client.CloseNow() }()
+	_, _, err = client.Read(t.Context())
+	require.NoError(t, err)
+
+	_, cleanup, _, replaced := preemption.Begin(context.Background(), key, nil)
+	defer cleanup()
+	require.True(t, replaced)
+	_, _, err = client.Read(t.Context())
+	require.Equal(t, coderws.StatusTryAgainLater, coderws.CloseStatus(err))
+	require.ErrorIs(t, <-cancelled, ws.ErrSessionPreempted)
 }

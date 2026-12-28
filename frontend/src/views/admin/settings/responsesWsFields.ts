@@ -76,7 +76,7 @@ export const responsesWsGroups: ResponsesWSGroup[] = [
       {
         key: 'http_bridge_threshold_bytes',
         scale: 1048576,
-        min: 1,
+        min: 0,
         step: 'any',
         unit: 'mib',
       },

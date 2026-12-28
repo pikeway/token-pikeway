@@ -809,7 +809,7 @@ func runClientToUpstream(
 // dropped, and a settled terminal stops the worker. A bare error remains
 // pending across auxiliary frames so a following response.failed can provide
 // the turn's final usage. Read termination settles any pending bare error; a
-// graceful transport close with an identified active turn becomes a failure.
+// graceful transport close with a sent or active turn becomes a failure.
 // WroteDownstream records successful whole-frame writes, including preambles
 // and binary frames.
 func runUpstreamToClient(
@@ -843,9 +843,9 @@ func runUpstreamToClient(
 			emitTurnComplete(onTurnComplete, state, finalizePendingBareError(state, nowFn()))
 			graceful := isDisconnectError(err)
 			// A normal WebSocket close completes the transport handshake, not an active Responses turn.
-			// A turn with an observed response ID needs a terminal event; otherwise report the
+			// A sent or started turn needs a terminal event; otherwise report the
 			// disconnect as a relay failure so the adapter can report the unfinished turn.
-			if graceful && openAIWSRelayActiveTurnID(state) != "" {
+			if graceful && state.unfinishedTurn() {
 				graceful = false
 				err = errors.New("upstream websocket closed before terminal event: " + err.Error())
 			}
@@ -902,9 +902,13 @@ func runUpstreamToClient(
 			}
 			observedEvent = observeUpstreamMessage(state, payload, startAt, nowFn, onUsageParseFailure, onUpstreamEvent)
 		case coderws.MessageBinary:
-			// The message type controls observation: binary frames keep their raw transport
-			// representation even when their bytes resemble JSON, so response identity and
-			// usage remain untouched.
+			// Binary frames stay unobserved for response identity and usage even when
+			// their bytes resemble JSON. A terminal still ends the turn, so a normal
+			// close after it is not reported as an unfinished turn.
+			if isTerminalEvent(strings.TrimSpace(gjson.GetBytes(payload, "type").String())) {
+				state.consumePendingTurnStartedAt()
+				openAIWSRelayDiscardActiveTurnTiming(state)
+			}
 		}
 		// Keep drain accounting and terminal callbacks even when client delivery is
 		// suppressed; a settled terminal ends draining without waiting for another
@@ -1479,6 +1483,12 @@ func (s *relayState) consumePendingTurnStartedAt() time.Time {
 	}
 	s.consumedStart = startedAt
 	return startedAt.at
+}
+
+// unfinishedTurn reports whether a request was sent without a response event
+// yet, or a started turn has no terminal event.
+func (s *relayState) unfinishedTurn() bool {
+	return s != nil && (s.pendingTurnStart.Load() != nil || s.activeTurn != nil)
 }
 
 // openAIWSRelayDeleteTurnTiming removes responseID and returns its timing value

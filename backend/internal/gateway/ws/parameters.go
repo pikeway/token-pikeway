@@ -63,7 +63,7 @@ type Parameters struct {
 	ClientReadLimitBytes           int64 `json:"client_read_limit_bytes"`             // bytes
 	// HTTPBridgeThresholdBytes participates in first-payload bridge selection.
 	// Forwarding through HTTP additionally requires the selected provider and
-	// group to permit that transport.
+	// group to permit that transport. Zero follows the upstream message limit.
 	HTTPBridgeThresholdBytes int64 `json:"http_bridge_threshold_bytes"` // bytes
 	DialTimeoutSeconds       int   `json:"dial_timeout_seconds"`        // seconds
 	ReadTimeoutSeconds       int   `json:"read_timeout_seconds"`        // seconds
@@ -83,7 +83,7 @@ type Parameters struct {
 // DefaultParameters returns the complete built-in deployment defaults for
 // WebSocket runtime settings.
 func DefaultParameters() Parameters {
-	return Parameters{MaxConnsPerProvider: 128, MinIdlePerProvider: 4, MaxIdlePerProvider: 12, DynamicMaxConnsByProviderConcurrencyEnabled: true, OAuthMaxConnsFactor: 1, APIKeyMaxConnsFactor: 1, QueueLimitPerConn: 64, PoolTargetUtilization: 0.7, PrewarmCooldownMS: 300, ClientFirstMessageTimeoutSeconds: 30, IngressInterTurnIdleTimeoutSeconds: 300, MaxIngressConnectionsPerAPIKey: 64, ClientReadLimitBytes: 64 * 1024 * 1024, HTTPBridgeThresholdBytes: 15 * 1024 * 1024, DialTimeoutSeconds: 10, ReadTimeoutSeconds: 900, WriteTimeoutSeconds: 120, IngressPreviousResponseRecoveryEnabled: true, StickySessionTTLSeconds: 3600, StickyResponseIDTTLSeconds: 3600}
+	return Parameters{MaxConnsPerProvider: 128, MinIdlePerProvider: 4, MaxIdlePerProvider: 12, DynamicMaxConnsByProviderConcurrencyEnabled: true, OAuthMaxConnsFactor: 1, APIKeyMaxConnsFactor: 1, QueueLimitPerConn: 64, PoolTargetUtilization: 0.7, PrewarmCooldownMS: 300, ClientFirstMessageTimeoutSeconds: 30, IngressInterTurnIdleTimeoutSeconds: 300, MaxIngressConnectionsPerAPIKey: 64, ClientReadLimitBytes: 64 * 1024 * 1024, DialTimeoutSeconds: 10, ReadTimeoutSeconds: 900, WriteTimeoutSeconds: 120, IngressPreviousResponseRecoveryEnabled: true, StickySessionTTLSeconds: 3600, StickyResponseIDTTLSeconds: 3600}
 }
 
 // Validate checks a complete effective parameter value and returns its first
@@ -124,8 +124,8 @@ func (v Parameters) Validate() error {
 	if v.ClientReadLimitBytes <= 0 {
 		return fmt.Errorf("client_read_limit_bytes must be positive")
 	}
-	if v.HTTPBridgeThresholdBytes <= 0 {
-		return fmt.Errorf("http_bridge_threshold_bytes must be positive")
+	if v.HTTPBridgeThresholdBytes < 0 {
+		return fmt.Errorf("http_bridge_threshold_bytes must be non-negative")
 	}
 	if v.DialTimeoutSeconds <= 0 {
 		return fmt.Errorf("dial_timeout_seconds must be positive")
