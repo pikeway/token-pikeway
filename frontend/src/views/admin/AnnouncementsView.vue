@@ -306,6 +306,7 @@ import Icon from '@/components/icons/Icon.vue'
 import AnnouncementTargetingEditor from '@/components/admin/announcements/AnnouncementTargetingEditor.vue'
 import AnnouncementReadStatusDialog from '@/components/admin/announcements/AnnouncementReadStatusDialog.vue'
 import AnnouncementPopup from '@/components/announcements/AnnouncementPopup.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // AnnouncementsView.vue manages announcement listing, localized drafts, targeting, and
 // publication schedules. The editor compares existing values with draft values so an
@@ -469,7 +470,7 @@ async function loadAnnouncements() {
       return
     }
     console.error('Error loading announcements:', error)
-    appStore.showError(error.response?.data?.detail || t('admin.announcements.failedToLoad'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.announcements.failedToLoad')))
   } finally {
     // Release loading only for the controller that still owns the list, leaving a
     // replacement request visibly pending.
@@ -738,10 +739,12 @@ async function handleSave() {
   } catch (error: any) {
     console.error('Failed to save announcement:', error)
     appStore.showError(
-      error.response?.data?.detail ||
-        (editingAnnouncement.value
+      extractApiErrorMessage(
+        error,
+        editingAnnouncement.value
           ? t('admin.announcements.failedToUpdate')
-          : t('admin.announcements.failedToCreate')),
+          : t('admin.announcements.failedToCreate'),
+      ),
     )
   } finally {
     saving.value = false
@@ -773,7 +776,7 @@ async function confirmDelete() {
     await loadAnnouncements()
   } catch (error: any) {
     console.error('Failed to delete announcement:', error)
-    appStore.showError(error.response?.data?.detail || t('admin.announcements.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.announcements.failedToDelete')))
   }
 }
 

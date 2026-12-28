@@ -17,14 +17,14 @@
                 <FilterOptions
                   v-model="filters.protocol"
                   :options="protocolOptions"
-                  @change="loadProxies"
+                  @change="handleSearch"
                 />
               </FilterField>
               <FilterField :label="t('admin.proxies.columns.status')" icon="checkCircle">
                 <FilterOptions
                   v-model="filters.status"
                   :options="statusOptions"
-                  @change="loadProxies"
+                  @change="handleSearch"
                 />
               </FilterField>
             </FilterDropdown>
@@ -911,6 +911,7 @@ import {
   formatStoredTimestampToLocalDate,
   parseLocalExpiryDateToUnixSeconds,
 } from './proxies/proxyExpiry'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // ProxiesView.vue manages proxy records, imports, exports, connection checks, and provider
 // associations. Create and edit drafts include authentication and expiry settings, while table
@@ -1444,7 +1445,7 @@ const handleBatchCreate = async () => {
     closeCreateModal()
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToImport'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.failedToImport')))
     console.error('Error batch creating proxies:', error)
   } finally {
     submitting.value = false
@@ -1495,7 +1496,7 @@ const handleCreateProxy = async () => {
     closeCreateModal()
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToCreate'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.failedToCreate')))
     console.error('Error creating proxy:', error)
   } finally {
     submitting.value = false
@@ -1584,7 +1585,7 @@ const handleUpdateProxy = async () => {
     closeEditModal()
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToUpdate'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.failedToUpdate')))
     console.error('Error updating proxy:', error)
   } finally {
     submitting.value = false
@@ -1703,7 +1704,7 @@ const runProxyTest = async (proxyId: number, notify: boolean) => {
     }
     return result
   } catch (error: any) {
-    const message = error.response?.data?.detail || t('admin.proxies.failedToTest')
+    const message = extractApiErrorMessage(error, t('admin.proxies.failedToTest'))
     // A transport exception supplies no check result, so publish failure to clear measurements
     // from an earlier successful check before returning the batch caller's null result.
     applyLatencyResult(proxyId, { success: false, message })
@@ -1751,7 +1752,7 @@ const handleQualityCheck = async (proxy: Proxy) => {
       t('admin.proxies.qualityCheckDone', { score: result.score, grade: result.grade }),
     )
   } catch (error: any) {
-    const message = error.response?.data?.detail || t('admin.proxies.qualityCheckFailed')
+    const message = extractApiErrorMessage(error, t('admin.proxies.qualityCheckFailed'))
     appStore.showError(message)
     console.error('Error checking proxy quality:', error)
   } finally {
@@ -1980,7 +1981,7 @@ const handleBatchTest = async () => {
     appStore.showSuccess(t('admin.proxies.batchTestDone', { count: ids.length }))
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.batchTestFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.batchTestFailed')))
     console.error('Error batch testing proxies:', error)
   } finally {
     batchTesting.value = false
@@ -2020,7 +2021,7 @@ const handleBatchQualityCheck = async () => {
     )
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.batchQualityFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.batchQualityFailed')))
     console.error('Error batch checking quality:', error)
   } finally {
     batchQualityChecking.value = false
@@ -2099,7 +2100,7 @@ const confirmDelete = async () => {
     deletingProxy.value = null
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.failedToDelete')))
     console.error('Error deleting proxy:', error)
   }
 }
@@ -2131,7 +2132,7 @@ const confirmBatchDelete = async () => {
     showBatchDeleteDialog.value = false
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.batchDeleteFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.batchDeleteFailed')))
     console.error('Error batch deleting proxies:', error)
   }
 }
@@ -2148,7 +2149,7 @@ const openProvidersModal = async (proxy: Proxy) => {
   try {
     proxyProviders.value = await adminAPI.proxies.getProxyProviders(proxy.id)
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.providersFailed'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.proxies.providersFailed')))
     console.error('Error loading proxy providers:', error)
   } finally {
     providersLoading.value = false

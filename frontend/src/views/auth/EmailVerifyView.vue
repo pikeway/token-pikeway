@@ -238,6 +238,7 @@ const countdown = ref<number>(0) // remaining resend wait seconds
 // replaces its scheduled work, and component unmount releases the remaining
 // interval.
 let countdownTimer: ReturnType<typeof setInterval> | null = null // owned resend interval handle
+let disposed = false // set on unmount so a late response starts no countdown
 
 // PendingAuthSessionSummary describes saved provider continuation metadata
 // restored by email verification.
@@ -469,6 +470,7 @@ onMounted(async () => {
 // Release the component-owned timer or rendered resource when this view leaves, so
 // detached UI does not retain its scheduled work.
 onUnmounted(() => {
+  disposed = true
   // Release the existing resend interval before replacement or cleanup, preventing
   // an old timer from continuing to decrement this component countdown.
   if (countdownTimer) {
@@ -738,6 +740,7 @@ async function sendCode(): Promise<void> {
       return
     }
 
+    if (disposed) return
     codeSent.value = true
     startCountdown(response.countdown)
 

@@ -2,6 +2,7 @@ import { ref, onUnmounted, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
+import { buildProviderUsageRefreshKey } from '@/utils/providerUsageRefresh'
 import { useDesktopTableViewport } from '@/composables/useDesktopTableViewport'
 import { enqueueUsageRequest } from '@/utils/usageLoadQueue'
 import type { Provider, ProviderUsageInfo, WindowStats } from '@/api/admin/providers.types'
@@ -76,14 +77,15 @@ export function useProviderUsage(
       // The accepted data object is also shared with the displayed usage map.
       data: ProviderUsageInfo // Accepted usage observation.
       ts: number // Epoch milliseconds for TTL.
+      refreshKey: string // Provider revision behind this observation.
     }
   >()
   const USAGE_BATCH_CACHE_TTL = 5 * 60 * 1000
 
-  // pendingUsageBatchIds combines same-turn admissions, usageBatchFlushTimer
+  // pendingUsageBatch maps same-turn admissions to their refresh keys, usageBatchFlushTimer
   // schedules one flush, and queuedUsageBatchForce records whether any admitted
   // provider requires a forced query.
-  const pendingUsageBatchIds = new Set<number>()
+  const pendingUsageBatch = new Map<number, string>()
   let usageBatchFlushTimer: ReturnType<typeof setTimeout> | null = null
   let queuedUsageBatchForce = false
 
@@ -166,9 +168,10 @@ export function useProviderUsage(
     // Release the queued batch before transport starts so cell requests
     // arriving during this await can schedule their own flush.
     usageBatchFlushTimer = null
-    const providerIDs = Array.from(pendingUsageBatchIds)
+    const refreshKeys = new Map(pendingUsageBatch)
+    const providerIDs = Array.from(refreshKeys.keys())
     const force = queuedUsageBatchForce
-    pendingUsageBatchIds.clear()
+    pendingUsageBatch.clear()
     queuedUsageBatchForce = false
 
     if (providerIDs.length === 0) return
@@ -203,7 +206,11 @@ export function useProviderUsage(
         nextErrors[key] = errorMap[key] ?? null
         nextLoading[key] = false
         if (usage) {
-          usageBatchCache.set(providerID, { data: usage, ts: now })
+          usageBatchCache.set(providerID, {
+            data: usage,
+            ts: now,
+            refreshKey: refreshKeys.get(providerID) ?? '',
+          })
         } else {
           usageBatchCache.delete(providerID)
         }
@@ -231,11 +238,11 @@ export function useProviderUsage(
 
   // queueBatchedUsage admits eligible desktop provider cells to a shared
   // next-turn usage batch. A forced request removes its cache entry; otherwise a
-  // fresh cached observation is published immediately. Admitted requests assign a
+  // fresh cached observation of the same provider revision is published immediately. Admitted requests assign a
   // new provider token and mark the cell loading before adding its ID to the
   // queue.
   //
-  // A set combines duplicate provider IDs, and any forced admission makes the
+  // A map combines duplicate provider IDs, and any forced admission makes the
   // batch forced. One timer flushes the accumulated IDs, while token comparisons
   // protect providers that receive newer requests before an earlier batch
   // finishes.
@@ -253,6 +260,7 @@ export function useProviderUsage(
     const force = options?.force === true
     const cacheKey = provider.id
     const key = String(cacheKey)
+    const refreshKey = buildProviderUsageRefreshKey(provider)
 
     if (force) {
       // A forced admission invalidates the cached observation before scheduling
@@ -260,7 +268,11 @@ export function useProviderUsage(
       usageBatchCache.delete(cacheKey)
     } else {
       const cached = usageBatchCache.get(cacheKey)
-      if (cached && Date.now() - cached.ts < USAGE_BATCH_CACHE_TTL) {
+      if (
+        cached &&
+        cached.refreshKey === refreshKey &&
+        Date.now() - cached.ts < USAGE_BATCH_CACHE_TTL
+      ) {
         setUsageBatchState(cacheKey, cached.data, null)
         setUsageBatchLoading(cacheKey, false)
         return
@@ -276,7 +288,7 @@ export function useProviderUsage(
       [key]: ++usageBatchRequestToken,
     }
     setUsageBatchLoading(cacheKey, true)
-    pendingUsageBatchIds.add(cacheKey)
+    pendingUsageBatch.set(cacheKey, refreshKey)
     queuedUsageBatchForce = queuedUsageBatchForce || force
 
     // Coalesce same-turn cell admissions into one batch; the scheduled callback
@@ -429,7 +441,7 @@ export function useProviderUsage(
       clearTimeout(usageBatchFlushTimer)
       usageBatchFlushTimer = null
     }
-    pendingUsageBatchIds.clear()
+    pendingUsageBatch.clear()
   })
   return {
     todayStatsByProviderId,

@@ -18,6 +18,7 @@ import { opsAPI } from '@/api/admin/ops'
 import type { AlertEvent, AlertEventsQuery } from '@/api/admin/ops.types'
 import { historyOptions, priorityOptions } from '../utils/opsFilterOptions'
 import { formatDateTime } from '@/components/ops/opsErrorFormatting'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // OpsAlertEventsCard.vue lists alert events and opens their detail, history,
 // silence, and resolution actions. The first page follows the selected filters;
@@ -153,7 +154,7 @@ async function loadFirstPage() {
     // Clear the failed initial page and its continuation flag so scrolling
     // cannot reuse a cursor from an earlier filter selection.
     console.error('[OpsAlertEventsCard] Failed to load alert events', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.alertEvents.loadFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.alertEvents.loadFailed')))
     events.value = []
     hasMore.value = false
   } finally {
@@ -313,7 +314,7 @@ async function openDetail(row: AlertEvent) {
     // Keep the clicked row available when detail retrieval fails so the dialog
     // still identifies the event being investigated.
     console.error('[OpsAlertEventsCard] Failed to load alert detail', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.alertEvents.detail.loadFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.alertEvents.detail.loadFailed')))
   } finally {
     if (request === detailRequest) detailLoading.value = false
   }
@@ -416,9 +417,7 @@ async function silenceAlert() {
     appStore.showSuccess(t('admin.ops.alertEvents.detail.silenceSuccess'))
   } catch (err: any) {
     console.error('[OpsAlertEventsCard] Failed to silence alert', err)
-    appStore.showError(
-      err?.response?.data?.detail || t('admin.ops.alertEvents.detail.silenceFailed'),
-    )
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.alertEvents.detail.silenceFailed')))
   } finally {
     detailActionLoading.value = false
   }
@@ -444,7 +443,7 @@ async function manualResolve() {
   } catch (err: any) {
     console.error('[OpsAlertEventsCard] Failed to resolve alert', err)
     appStore.showError(
-      err?.response?.data?.detail || t('admin.ops.alertEvents.detail.manualResolvedFailed'),
+      extractApiErrorMessage(err, t('admin.ops.alertEvents.detail.manualResolvedFailed')),
     )
   } finally {
     detailActionLoading.value = false

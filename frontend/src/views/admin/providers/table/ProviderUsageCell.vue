@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" v-if="showUsageWindows">
+  <div ref="rootRef" v-if="showUsageWindows" :aria-busy="loading">
     <!-- Anthropic OAuth and setup-token rows show observed provider usage. -->
     <template
       v-if="
@@ -8,7 +8,7 @@
       "
     >
       <!-- Loading state -->
-      <div v-if="loading" class="space-y-1.5">
+      <div v-if="loading && !usageInfo" class="space-y-1.5">
         <!-- OAuth: 3 rows, Setup Token: 1 row -->
         <div class="flex items-center gap-1">
           <div class="skeleton h-3 w-[32px]"></div>
@@ -143,7 +143,7 @@
           </span>
         </OpenAIQuotaResetCell>
       </div>
-      <div v-else-if="loading" class="space-y-1.5">
+      <div v-else-if="loading && !usageInfo" class="space-y-1.5">
         <div class="flex items-center gap-1">
           <div class="skeleton h-3 w-[32px]"></div>
           <div class="skeleton h-1.5 w-8 rounded-full"></div>
@@ -232,7 +232,7 @@
       </div>
 
       <!-- Loading state -->
-      <div v-else-if="loading" class="space-y-1.5">
+      <div v-else-if="loading && !usageInfo" class="space-y-1.5">
         <div class="flex items-center gap-1">
           <div class="skeleton h-3 w-[32px]"></div>
           <div class="skeleton h-1.5 w-8 rounded-full"></div>
@@ -288,14 +288,17 @@
       </div>
       <div v-else class="text-xs text-gray-400">-</div>
 
-      <div v-if="!loading" class="mt-0.5 flex items-center justify-end gap-1.5 lg:justify-start">
+      <div
+        v-if="!loading || usageInfo"
+        class="mt-0.5 flex items-center justify-end gap-1.5 lg:justify-start"
+      >
         <ProviderUsageQueryButton :loading="activeQueryLoading" @click="loadActiveUsage" />
       </div>
     </template>
 
     <!-- Grok OAuth rows combine xAI quota observations with local request accounting. -->
     <template v-else-if="provider.platform === 'grok' && provider.type === 'oauth'">
-      <div v-if="loading" class="space-y-1.5">
+      <div v-if="loading && !usageInfo" class="space-y-1.5">
         <div class="flex items-center gap-1">
           <div class="skeleton h-3 w-[32px]"></div>
           <div class="skeleton h-1.5 w-8 rounded-full"></div>
@@ -401,7 +404,7 @@
 
     <!-- Qoder Cosy rows display upstream credit-pool observations. -->
     <template v-else-if="provider.platform === 'qoder'">
-      <div v-if="loading" class="space-y-1.5">
+      <div v-if="loading && !usageInfo" class="space-y-1.5">
         <div class="flex items-center gap-1">
           <div class="skeleton h-3 w-[48px]"></div>
           <div class="skeleton h-1.5 w-8 rounded-full"></div>
@@ -557,7 +560,7 @@
           <div class="skeleton h-3 w-8"></div>
           <div class="skeleton h-3 w-12"></div>
         </div>
-        <div v-if="loading" class="space-y-1">
+        <div v-if="loading && !usageInfo" class="space-y-1">
           <div class="flex items-center gap-1">
             <div class="skeleton h-3 w-[32px]"></div>
             <div class="skeleton h-1.5 w-8 rounded-full"></div>
@@ -735,7 +738,7 @@ import type {
   UpstreamUsageQueryError,
   UpstreamUsageQueryResult,
 } from '@/api/admin/providers.types'
-import { buildOpenAIUsageRefreshKey } from '@/utils/providerUsageRefresh'
+import { buildProviderUsageRefreshKey } from '@/utils/providerUsageRefresh'
 import { isUpstreamUsageQueryEnabled } from '@/utils/upstreamUsage'
 import { enqueueUsageRequest } from '@/utils/usageLoadQueue'
 import { formatCompactNumber } from '@/utils/format'
@@ -787,6 +790,7 @@ const _usageCache = new Map<
   {
     data: ProviderUsageInfo // cached provider usage observation
     ts: number // cache publication epoch milliseconds
+    refreshKey: string // provider revision behind this observation
   }
 >()
 const USAGE_CACHE_TTL = 5 * 60 * 1000 // five minutes in milliseconds
@@ -1019,10 +1023,10 @@ const openAIQuotaAutoPaused = computed(() => {
 })
 
 /**
- * The OpenAI refresh key and viewport predicates decide when stored provider metadata
+ * The refresh key and viewport predicates decide when stored provider metadata
  * invalidates cached usage and when mobile loading waits for row visibility.
  */
-const openAIUsageRefreshKey = computed(() => buildOpenAIUsageRefreshKey(props.provider))
+const usageRefreshKey = computed(() => buildProviderUsageRefreshKey(props.provider))
 
 const shouldAutoLoadUsageOnMount = computed(() => {
   return shouldFetchUsage.value
@@ -1214,7 +1218,11 @@ const loadUsage = async (options?: {
   // advance localUsageRequestSeq so any earlier in-flight request cannot overwrite it.
   if (!options?.bypassCache) {
     const cached = _usageCache.get(requestProviderId)
-    if (cached && Date.now() - cached.ts < USAGE_CACHE_TTL) {
+    if (
+      cached &&
+      cached.refreshKey === usageRefreshKey.value &&
+      Date.now() - cached.ts < USAGE_CACHE_TTL
+    ) {
       localUsageRequestSeq++
       usageInfo.value = cached.data
       error.value = null
@@ -1225,6 +1233,7 @@ const loadUsage = async (options?: {
   }
 
   const requestSeq = ++localUsageRequestSeq
+  const refreshKey = usageRefreshKey.value
   loading.value = true
   error.value = null
 
@@ -1238,7 +1247,7 @@ const loadUsage = async (options?: {
         : adminAPI.providers.getUsage(requestProviderId)
     const result = await enqueueUsageRequest(requestProvider, fetchFn)
     if (!unmounted.value) {
-      _usageCache.set(requestProviderId, { data: result, ts: Date.now() })
+      _usageCache.set(requestProviderId, { data: result, ts: Date.now(), refreshKey })
       if (requestSeq === localUsageRequestSeq && props.provider.id === requestProviderId) {
         usageInfo.value = result
         emit('usage-loaded', result)
@@ -1356,12 +1365,13 @@ const attachVisibilityObserver = () => {
 const loadActiveUsage = async () => {
   const requestProviderId = props.provider.id
   const requestSeq = ++localUsageRequestSeq
+  const refreshKey = usageRefreshKey.value
   activeQueryLoading.value = true
   error.value = null
   try {
     const result = await adminAPI.providers.getUsage(requestProviderId, 'active', true)
     if (!unmounted.value) {
-      _usageCache.set(requestProviderId, { data: result, ts: Date.now() })
+      _usageCache.set(requestProviderId, { data: result, ts: Date.now(), refreshKey })
       if (requestSeq === localUsageRequestSeq && props.provider.id === requestProviderId) {
         usageInfo.value = result
         emit('usage-loaded', result)
@@ -1528,15 +1538,13 @@ watch(
   { flush: 'post' },
 )
 
-watch(openAIUsageRefreshKey, (nextKey, prevKey) => {
-  if (!prevKey || nextKey === prevKey) return
-  if (props.provider.platform !== 'openai' || props.provider.type !== 'oauth') return
+watch([() => props.provider.id, usageRefreshKey], ([id, nextKey], [previousID, previousKey]) => {
+  // A rebound cell loads through the provider identity watcher above.
+  if (id !== previousID || !previousKey || nextKey === previousKey) return
 
-  // Changed OpenAI quota metadata invalidates the prior local observation before requesting
-  // usage for the updated saved provider state.
-  _usageCache.delete(props.provider.id)
-  usageInfo.value = null
-  requestAutoLoad()
+  // Changed quota metadata makes the cached observation stale, because caches compare this key.
+  // The displayed bars stay until the reload finishes.
+  requestAutoLoad(isAnthropicOAuthOrSetupToken.value ? 'passive' : undefined)
 })
 
 watch(

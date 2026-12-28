@@ -226,7 +226,8 @@ SELECT
   api_key_id,
   provider_id,
   group_id,
-  stream
+  stream,
+  (SELECT p.name FROM providers p WHERE p.id = combined.provider_id) AS provider_name
 FROM combined
 %s
 %s
@@ -282,6 +283,8 @@ LIMIT $%d OFFSET $%d
 			groupID    sql.NullInt64
 
 			stream bool
+
+			providerName sql.NullString
 		)
 
 		if err := rows.Scan(
@@ -301,6 +304,7 @@ LIMIT $%d OFFSET $%d
 			&providerID,
 			&groupID,
 			&stream,
+			&providerName,
 		); err != nil {
 			return nil, 0, err
 		}
@@ -325,6 +329,8 @@ LIMIT $%d OFFSET $%d
 			GroupID:    toInt64Ptr(groupID),
 
 			Stream: stream,
+
+			ProviderName: providerName.String,
 		}
 
 		// Normalize blank or absent platform after scanning to unknown, including

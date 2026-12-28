@@ -70,7 +70,7 @@
           <button
             type="button"
             class="btn btn-primary shrink-0"
-            :disabled="!selectedUser || !newRate"
+            :disabled="!selectedUser || !isValidRate(newRate)"
             @click="handleAddLocal"
           >
             {{ t('common.add') }}
@@ -277,7 +277,7 @@
             v-if="isDirty"
             type="button"
             class="btn btn-primary btn-sm px-4 py-1.5"
-            :disabled="saving"
+            :disabled="saving || !loaded"
             @click="handleSave"
           >
             <Icon
@@ -298,7 +298,7 @@
 <script setup lang="ts">
 import TableSkeletonBody from '@/components/common/TableSkeletonBody.vue'
 import MotionTransition from '@/components/common/MotionTransition.vue'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
@@ -339,6 +339,11 @@ const appStore = useAppStore()
 // loading tracks the current list request so the table can present pending data to
 // administrators.
 const loading = ref(false)
+// loaded is true only while the draft holds the current group's rows. Saving replaces the whole
+// list, so a draft without them would delete other users' overrides.
+const loaded = ref(false)
+// loadVersion identifies the newest list request, so a slow response for another group is dropped.
+let loadVersion = 0
 // saving records the batch persistence attempt so the modal can disable its save control while
 // awaiting the API.
 const saving = ref(false)
@@ -352,8 +357,8 @@ const searchQuery = ref('')
 const searchResults = ref<AdminUser[]>([])
 const showDropdown = ref(false)
 const selectedUser = ref<AdminUser | null>(null)
-// newRate holds the selected user multiplier before insertion, and the add handler rejects a
-// falsy draft value.
+// newRate holds the selected user multiplier before insertion, and the add handler rejects
+// values that are not positive.
 const newRate = ref<number | null>(null)
 // currentPage and pageSize describe the local draft window displayed by the override table and
 // pagination controls.
@@ -408,23 +413,28 @@ const cloneEntries = (entries: GroupRateMultiplierEntry[]): LocalEntry[] => {
 }
 
 // loadEntries fetches the selected group's rate multipliers and replaces the local snapshot.
-// Missing groups skip the request; failures display a notification and retain the previous
-// rows.
+// Missing groups skip the request; failures display a notification and leave the list empty.
 const loadEntries = async () => {
   if (!props.group) return
+  const version = loadVersion
   loading.value = true
+  serverEntries.value = []
+  localEntries.value = []
   try {
     const raw = await adminAPI.groups.getGroupRateMultipliers(props.group.id)
+    if (version !== loadVersion) return
     // Rows lacking a rate multiplier belong to the RPM editor, so filtering them keeps this
     // draft limited to multiplier overrides.
     serverEntries.value = raw.filter((e) => e.rate_multiplier != null)
     localEntries.value = cloneEntries(serverEntries.value)
     adjustPage()
+    loaded.value = true
   } catch (error) {
+    if (version !== loadVersion) return
     appStore.showError(t('admin.groups.failedToLoad'))
     console.error('Error loading group rate multipliers:', error)
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -437,22 +447,21 @@ const adjustPage = () => {
   }
 }
 
-// Opening the modal resets user selection and pagination before reloading overrides so the
+// Opening the modal or changing its group resets user selection and pagination before reloading overrides so the
 // next edit starts from the selected group snapshot.
-watch(
-  () => props.show,
-  (val) => {
-    if (val && props.group) {
-      currentPage.value = 1
-      batchFactor.value = null
-      searchQuery.value = ''
-      searchResults.value = []
-      selectedUser.value = null
-      newRate.value = null
-      loadEntries()
-    }
-  },
-)
+watch([() => props.show, () => props.group?.id], ([show]) => {
+  loadVersion++
+  loaded.value = false
+  if (show && props.group) {
+    currentPage.value = 1
+    batchFactor.value = null
+    searchQuery.value = ''
+    searchResults.value = []
+    selectedUser.value = null
+    newRate.value = null
+    loadEntries()
+  }
+})
 
 // handlePageSizeChange updates the draft page size and returns to page one.
 const handlePageSizeChange = (newSize: number) => {
@@ -494,11 +503,15 @@ const selectUser = (user: AdminUser) => {
   searchResults.value = []
 }
 
-// handleAddLocal adds or replaces the selected user's multiplier draft. Missing users and falsy
-// rates are ignored; successful additions reset the user search and leave persistence to the
+// isValidRate accepts the values that the server stores: finite numbers above zero.
+const isValidRate = (rate: unknown): rate is number =>
+  typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+
+// handleAddLocal adds or replaces the selected user's multiplier draft. Missing users and
+// invalid rates are ignored; successful additions reset the user search and leave persistence to the
 // save action.
 const handleAddLocal = () => {
-  if (!selectedUser.value || !newRate.value) return
+  if (!selectedUser.value || !isValidRate(newRate.value)) return
   const user = selectedUser.value
   const idx = localEntries.value.findIndex((e) => e.user_id === user.id)
   const entry: LocalEntry = {
@@ -522,8 +535,8 @@ const handleAddLocal = () => {
 }
 
 // updateLocalRate updates a matching user's draft from the numeric input. Blank text clears the
-// override to null, invalid numeric text retains its previous value, and parsed numbers replace
-// it.
+// override to null, text that is no positive number retains its previous value, and valid numbers
+// replace it.
 const updateLocalRate = (userId: number, value: string) => {
   const entry = localEntries.value.find((e) => e.user_id === userId)
   if (!entry) return
@@ -532,7 +545,7 @@ const updateLocalRate = (userId: number, value: string) => {
     return
   }
   const num = parseFloat(value)
-  if (isNaN(num)) return
+  if (!isValidRate(num)) return
   entry.rate_multiplier = num
 }
 
@@ -573,7 +586,7 @@ const handleCancel = () => {
 // persistence emits success and close events; failures retain the dialog draft and display an
 // error notification.
 const handleSave = async () => {
-  if (!props.group) return
+  if (!props.group || !loaded.value) return
   saving.value = true
   try {
     const entries = localEntries.value
@@ -610,11 +623,16 @@ const handleClickOutside = () => {
   showDropdown.value = false
 }
 
-// The document click handler dismisses user suggestions from outside the input. This
-// registration remains active because this component has no corresponding unmount removal.
+// The document click handler dismisses user suggestions from outside the input. It
+// is removed on unmount together with the pending search.
 if (typeof document !== 'undefined') {
   document.addEventListener('click', handleClickOutside)
 }
+onUnmounted(() => {
+  loadVersion++
+  clearTimeout(searchTimeout)
+  document.removeEventListener('click', handleClickOutside)
+})
 </script>
 
 <style scoped>

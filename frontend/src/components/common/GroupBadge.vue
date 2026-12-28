@@ -3,7 +3,7 @@
     <ProviderIcon v-if="brandName" :brand="brandName" size="14px" />
 
     <!-- The group name establishes the badge baseline. Matching the padded right label to that baseline keeps neighboring mobile card labels aligned. -->
-    <span class="self-baseline truncate">{{ name }}</span>
+    <span class="self-baseline" :class="wrap ? 'min-w-0 break-words' : 'truncate'">{{ name }}</span>
     <span v-if="showLabel" :class="labelClass">
       <template v-if="hasCustomRate">
         <span class="line-through opacity-50 mr-0.5">{{ rateMultiplier }}x</span>
@@ -55,6 +55,7 @@ interface Props {
   peakEnd?: string /* peak end time */
   peakRateMultiplier?: number /* peak billing multiplier */
   showRate?: boolean /* rate label visibility */
+  wrap?: boolean /* show the full name on several lines instead of truncating it */
   /**
    * daysRemaining overrides the ordinary rate label when supplied; nonpositive values
    * display expiration and smaller positive values receive warning colors.

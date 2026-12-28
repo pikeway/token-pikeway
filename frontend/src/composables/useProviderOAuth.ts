@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // useProviderOAuth.ts handles provider OAuth and setup-token authorization
 // URL generation, session-key parsing, and account metadata extraction for
@@ -86,7 +87,7 @@ export function useProviderOAuth() {
       // The server detail supplies generation feedback when present. A fixed
       // message covers transport failures that arrive without a structured
       // response body.
-      error.value = err.response?.data?.detail || 'Failed to generate auth URL'
+      error.value = extractApiErrorMessage(err, 'Failed to generate auth URL')
       appStore.showError(error.value)
       return false
     } finally {

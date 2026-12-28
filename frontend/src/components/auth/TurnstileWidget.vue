@@ -1,11 +1,19 @@
 <template>
-  <div v-if="siteKey" class="turnstile-wrapper">
+  <div v-if="siteKey" class="turnstile-wrapper relative">
+    <div
+      v-if="loading"
+      role="status"
+      class="absolute inset-0 flex items-center justify-center rounded-control border border-gray-200 bg-gray-50 text-sm text-gray-500 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400"
+    >
+      {{ t('auth.captchaLoading') }}
+    </div>
     <div ref="containerRef" class="turnstile-container"></div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 // TurnstileWidget.vue loads the Turnstile browser SDK and renders its challenge
 // inside the authentication form. Public site key, theme, and size configure the
@@ -75,6 +83,10 @@ const emit = defineEmits<{
   (e: 'expire'): void /* Current proof expiration notification. */
   (e: 'error'): void /* Verification failure notification event. */
 }>()
+
+const { t } = useI18n()
+// loading keeps a placeholder over the empty container until the SDK rendered or failed.
+const loading = ref(true)
 
 // Widget references and script readiness connect SDK lifecycle operations to the
 // container created by this component template.
@@ -184,6 +196,8 @@ onMounted(async () => {
   } catch (error) {
     console.error('Failed to initialize Turnstile:', error)
     emit('error')
+  } finally {
+    loading.value = false
   }
 })
 

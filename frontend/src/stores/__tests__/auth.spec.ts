@@ -543,6 +543,26 @@ describe('useAuthStore', () => {
       expect(store.isAuthenticated).toBe(false)
     })
 
+    // Two profile reads of one session finish in reverse order. The older reply carries the
+    // former balance and must not replace the newer one.
+    it('keeps the newest profile when refreshes finish out of order', async () => {
+      mockLogin.mockResolvedValueOnce(fakeAuthResponse)
+      const store = useAuthStore()
+      await store.login({ email: 'test@example.com', password: '123456' })
+      const pending: Array<(value: { data: typeof fakeUser }) => void> = []
+      const deferredReply = () =>
+        new Promise<{ data: typeof fakeUser }>((resolve) => pending.push(resolve))
+      mockGetCurrentUser.mockImplementationOnce(deferredReply).mockImplementationOnce(deferredReply)
+
+      const refreshes = [store.refreshUser(), store.refreshUser()]
+      pending[1]({ data: { ...fakeUser, balance: 5 } })
+      await refreshes[1]
+      pending[0]({ data: { ...fakeUser, balance: 9 } })
+      await refreshes[0]
+
+      expect(store.user?.balance).toBe(5)
+    })
+
     // An in-flight refreshUser from user A must not overwrite logout or a later
     // login as user B.
     it('ignores stale refreshUser responses after logout or account switch', async () => {

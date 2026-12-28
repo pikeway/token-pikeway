@@ -150,6 +150,10 @@ export const useAuthStore = defineStore('auth', () => {
   // sessionGeneration advances on every login, callback token adoption, account
   // switch, or logout so late profile/refresh responses cannot mutate newer state.
   let sessionGeneration = 0
+  // userRequested numbers profile reads and userApplied is the newest one shown, so a slow
+  // older read cannot bring back an outdated balance.
+  let userRequested = 0
+  let userApplied = 0
   // lastSyncedAccessToken records the most recent access token accepted through
   // token rotation so in-flight refreshUser calls remain valid across same-session
   // 401 refresh while still rejecting direct token replacement.
@@ -534,6 +538,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     const startGeneration = sessionGeneration
     const startUserId = user.value?.id ?? null
+    const request = ++userRequested
 
     try {
       const response = await authAPI.getCurrentUser()
@@ -546,6 +551,9 @@ export const useAuthStore = defineStore('auth', () => {
       if (startGeneration !== sessionGeneration || !token.value || !tokenMatches || !userMatches) {
         return userData
       }
+      // Two reads of one session can finish out of order; the older balance is ignored.
+      if (request < userApplied) return userData
+      userApplied = request
       // Publish the returned profile before applying its account locale and persisting
       // it, preserving the order observed by reactive consumers.
       user.value = userData

@@ -47,7 +47,7 @@
 import { vendorLocale } from '@/i18n/catalog'
 import Skeleton from '@/components/common/Skeleton.vue'
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -79,6 +79,11 @@ const router = useRouter()
 // supplies the SDK intent and browser destination.
 const loading = ref(true)
 const errorMessage = ref('')
+// Set on unmount so that a slow SDK load cannot redirect a user who already left the page.
+let disposed = false
+onUnmounted(() => {
+  disposed = true
+})
 
 /**
  * queryString reads the first string value of a route query field. Missing or non-string
@@ -160,11 +165,13 @@ onMounted(async () => {
 
   try {
     const airwallex = await import('@airwallex/components-sdk')
+    if (disposed) return
     const result = await airwallex.init({
       env: snapshot.paymentEnv === 'prod' ? 'prod' : 'demo',
       enabledElements: ['payments'],
       locale: checkoutLocale,
     })
+    if (disposed) return
 
     loading.value = false
     const checkoutOptions = {

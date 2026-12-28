@@ -62,4 +62,18 @@ describe('pagination result boundaries', () => {
     expect(wrapper.get('[aria-label="pagination.previous"]').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
+
+  // The jump box is a number input, so its model becomes a number once text is typed.
+  it('jumps to the typed page', async () => {
+    const wrapper = mount(Pagination, {
+      props: { total: 50, page: 1, pageSize: 10, showPageSizeSelector: false, showJump: true },
+      global: { stubs: { Icon: true, Select: true } },
+    })
+    const input = wrapper.get('input[type="number"]')
+    await input.setValue('4')
+    await input.trigger('keyup.enter')
+    await input.trigger('keydown.enter')
+    expect(wrapper.emitted('update:page')).toEqual([[4]])
+    wrapper.unmount()
+  })
 })

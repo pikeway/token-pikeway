@@ -9,6 +9,7 @@ import type {
   WeChatConnectMode,
 } from '@/api/admin/settings.types'
 import type { UserAuthProvider } from '@/api/identity.types'
+import { SCHEDULING_THRESHOLD_PLATFORMS } from '@/constants/schedulingThresholds'
 
 /**
  * settingsFormHelpers.ts converts between flat administrator settings DTOs and
@@ -30,21 +31,6 @@ import type { UserAuthProvider } from '@/api/identity.types'
 type DefaultSubscriptionInput = Partial<DefaultSubscriptionSetting> & {
   group_id?: number | null // Group record identifier.
 }
-
-/**
- * These platforms define the scheduling-threshold controls shared with the
- * server's AllowedSchedulingThresholdPlatforms allowlist and the settings form.
- * DeepSeek uses balance observations for scheduling eligibility and is excluded
- * from this quota-percentage threshold platform list.
- */
-export const SCHEDULING_THRESHOLD_PLATFORMS: SchedulingThresholdPlatformType[] = [
-  'openai',
-  'anthropic',
-  'grok',
-  'kimi',
-  'zhipu',
-  'minimax',
-]
 
 /**
  * AUTH_SOURCE_TYPES fixes the authentication-source keys traversed when building

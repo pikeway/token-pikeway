@@ -212,7 +212,7 @@
         <button @click="$emit('close')" class="btn btn-secondary px-5">
           {{ t('common.cancel') }}
         </button>
-        <button @click="handleSave" :disabled="submitting" class="btn btn-primary px-6">
+        <button @click="handleSave" :disabled="submitting || !loaded" class="btn btn-primary px-6">
           <Icon
             name="loader"
             size="sm"
@@ -288,6 +288,9 @@ const originalGroupRates = ref<Record<number, number>>({})
 // loading and submitting drive separate catalog-load and save feedback, leaving the
 // current draft available when either operation reports an error.
 const loading = ref(false)
+// loaded is true only while the draft holds the current user's settings. Saving an empty or
+// foreign draft would remove the customer's groups.
+const loaded = ref(false)
 const submitting = ref(false)
 
 // exclusiveGroups and publicGroups partition catalog entries by access model for the
@@ -321,6 +324,7 @@ watch(
 // in the finally block.
 const load = async () => {
   loading.value = true
+  loaded.value = false
   try {
     const res = await adminAPI.groups.list(1, 1000)
     groups.value = res.items.filter((g) => g.status === 'active')
@@ -346,6 +350,7 @@ const load = async () => {
         ? userAllowedGroups.includes(g.id)
         : !userDisabledPublicGroups.includes(g.id), // Draft group access selection.
     }))
+    loaded.value = true
   } catch (error) {
     // A failed catalog request retains the previous draft and logs the error, so no
     // partially rebuilt set of group rows replaces it.
@@ -399,7 +404,7 @@ const updateCustomRate = (groupId: number, value: string) => {
 // close events are emitted. Errors are logged and leave the dialog available, while the
 // pending flag is cleared after either outcome.
 const handleSave = async () => {
-  if (!props.user) return
+  if (!props.user || !loaded.value) return
   submitting.value = true
 
   try {

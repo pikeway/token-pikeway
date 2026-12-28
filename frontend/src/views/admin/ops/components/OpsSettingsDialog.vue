@@ -17,6 +17,7 @@ import type {
   OpsAdvancedSettings,
   OpsMetricThresholds,
 } from '@/api/admin/ops.types'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // OpsSettingsDialog.vue edits alert evaluation, email delivery, retention,
 // dashboard display, and metric threshold settings. Each settings family has its
@@ -53,6 +54,9 @@ const emit = defineEmits<{
 // ignored-code input retains editable text until validation.
 const loading = ref(false)
 const saving = ref(false)
+// settingsLoaded blocks saving until the stored values are in the drafts; the defaults
+// shown after a failed load would overwrite them.
+const settingsLoaded = ref(false)
 const ignoredStatusCodesInput = ref('401, 403')
 
 // runtimeSettings holds the loaded alert evaluator settings; null means that
@@ -134,6 +138,7 @@ function formatIgnoredStatusCodes(codes: number[] | null | undefined): string {
 // fields receive defaults, while a failed request reports an error and leaves
 // previous drafts available.
 async function loadAllSettings() {
+  settingsLoaded.value = false
   loading.value = true
   try {
     const [runtime, email, advanced, thresholds] = await Promise.all([
@@ -163,9 +168,10 @@ async function loadAllSettings() {
         upstream_error_rate_percent_max: thresholds.upstream_error_rate_percent_max ?? 5,
       }
     }
+    settingsLoaded.value = true
   } catch (err: any) {
     console.error('[OpsSettingsDialog] Failed to load settings', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.settings.loadFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.settings.loadFailed')))
   } finally {
     loading.value = false
   }
@@ -339,6 +345,7 @@ const validation = computed(() => {
 // Saved and close events follow complete success, and the saving flag resets on
 // either path.
 async function saveAllSettings() {
+  if (loading.value || !settingsLoaded.value || saving.value) return
   if (!validation.value.valid) {
     appStore.showError(validation.value.errors[0])
     return
@@ -381,11 +388,7 @@ async function saveAllSettings() {
     emit('close')
   } catch (err: any) {
     console.error('[OpsSettingsDialog] Failed to save settings', err)
-    appStore.showError(
-      err?.response?.data?.message ||
-        err?.response?.data?.detail ||
-        t('admin.ops.settings.saveFailed'),
-    )
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.settings.saveFailed')))
   } finally {
     saving.value = false
   }
@@ -1010,7 +1013,7 @@ async function saveAllSettings() {
         <button class="btn btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button>
         <button
           class="btn btn-primary"
-          :disabled="saving || !validation.valid"
+          :disabled="loading || !settingsLoaded || saving || !validation.valid"
           @click="saveAllSettings"
         >
           {{ saving ? t('common.saving') : t('common.save') }}

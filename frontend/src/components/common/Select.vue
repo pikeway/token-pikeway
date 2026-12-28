@@ -402,6 +402,17 @@ const findPrevEnabledIndex = (startIndex: number): number => {
   return -1
 }
 
+// A changed result list moves the highlight to its first usable row, so Enter never picks
+// the option that happens to sit at the previous index. A list refreshed with the same
+// option in place keeps the highlight.
+watch(filteredOptions, (opts, previous) => {
+  if (!isOpen.value) return
+  const index = focusedIndex.value
+  if (index >= 0 && getOptionValue(opts[index]) === getOptionValue(previous[index])) return
+  focusedIndex.value = opts.findIndex((opt) => !isOptionDisabled(opt) && !isGroupHeaderOption(opt))
+  if (focusedIndex.value >= 0) scrollToFocused()
+})
+
 // handleOptionMouseEnter syncs the starting index for subsequent keyboard navigation
 // while turning off the keyboard focus highlight so native hover remains authoritative.
 // Disabled options and group headers are skipped, leaving the current index intact.
@@ -474,6 +485,14 @@ const toggle = () => {
   }
   isOpen.value = !isOpen.value
 }
+
+// A control that becomes disabled must not keep offering an open list.
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) isOpen.value = false
+  },
+)
 
 // Tie scroll and resize subscriptions to visible menu lifetime, and reset the query
 // and focus index on closing before the next opening starts.
@@ -556,6 +575,8 @@ const onTriggerKeyDown = (e: KeyboardEvent) => {
 // Home, and End keys activate keyboard highlighting across enabled options, Enter
 // selects the focused row, Escape restores trigger focus, and Tab closes cleanly.
 const onDropdownKeyDown = (e: KeyboardEvent) => {
+  // Keys pressed during IME composition belong to the input method.
+  if (e.isComposing) return
   switch (e.key) {
     case 'ArrowDown':
       e.preventDefault()

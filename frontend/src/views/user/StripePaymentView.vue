@@ -226,6 +226,8 @@ const wechatQrUrl = ref('')
 const redirecting = ref(false)
 const showPaymentElement = ref(false)
 
+// Set on unmount so that SDK and polling promises finishing later start nothing.
+let disposed = false
 // Stripe and Elements instances remain available for later confirmation and theme updates
 // after initialization completes for this page.
 let stripeInstance: Stripe | null = null
@@ -250,10 +252,16 @@ let redirectTimer: ReturnType<typeof setTimeout> | null = null
 
 onMounted(async () => {
   const orderId = Number(route.query.order_id)
-  const clientSecret = String(route.query.client_secret || '')
   const method = String(route.query.method || '')
   const resumeToken =
     typeof route.query.resume_token === 'string' ? route.query.resume_token : undefined
+  // The client secret comes only from the snapshot this browser wrote for the routed order. A
+  // secret in the URL would reach history and logs, and could pay for another order.
+  const restored = readPaymentRecoverySnapshot(
+    window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
+    { resumeToken },
+  )
+  const clientSecret = restored?.orderId === orderId ? restored.clientSecret : ''
 
   if (!orderId || !clientSecret) {
     loading.value = false
@@ -262,15 +270,7 @@ onMounted(async () => {
   }
 
   try {
-    if (typeof window !== 'undefined') {
-      const restored = readPaymentRecoverySnapshot(
-        window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
-        { resumeToken },
-      )
-      if (restored?.orderId === orderId) {
-        currency.value = normalizePaymentCurrency(restored.currency)
-      }
-    }
+    currency.value = normalizePaymentCurrency(restored?.currency)
     const res = await paymentAPI.getOrder(orderId)
     order.value = res.data
     if (res.data.currency) {
@@ -286,6 +286,7 @@ onMounted(async () => {
 
     const { loadStripe } = await import('@stripe/stripe-js/pure')
     const stripe = await loadStripe(publishableKey)
+    if (disposed) return
     if (!stripe) {
       initError.value = t('payment.stripeLoadFailed')
       return
@@ -305,6 +306,7 @@ onMounted(async () => {
       // not preselect a wallet.
       showPaymentElement.value = true
       await nextTick()
+      if (disposed) return
       mountPaymentElement(stripe, clientSecret)
     }
   } catch (err: unknown) {
@@ -544,7 +546,7 @@ async function pollOrderStatus() {
  * on settlement or unmount.
  */
 function startPolling(intervalMs = PENDING_POLL_INTERVAL_MS) {
-  if (pollTimer && pollIntervalMs === intervalMs) return
+  if (disposed || (pollTimer && pollIntervalMs === intervalMs)) return
   if (pollTimer) clearInterval(pollTimer)
   pollIntervalMs = intervalMs
   pollTimer = setInterval(pollOrderStatus, intervalMs)
@@ -556,6 +558,7 @@ function startPolling(intervalMs = PENDING_POLL_INTERVAL_MS) {
  * stored timeout handle.
  */
 function scheduleClose() {
+  if (disposed) return
   if (window.opener) {
     redirectTimer = setTimeout(() => {
       window.close()
@@ -570,9 +573,10 @@ function scheduleClose() {
   }
 }
 
-// Leaving the SDK page cancels its pending close-or-result timeout and polling interval;
-// already-started SDK or network promises finish independently.
+// Leaving the SDK page cancels its pending close-or-result timeout and polling interval.
+// Already-started SDK or network promises finish, but start no further payment step.
 onUnmounted(() => {
+  disposed = true
   if (redirectTimer) clearTimeout(redirectTimer)
   stopPolling()
 })

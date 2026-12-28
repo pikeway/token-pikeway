@@ -149,4 +149,22 @@ describe('请求明细时间窗口', () => {
     )
     wrapper.unmount()
   })
+
+  // Rows name the provider that served them. A deleted provider has no name and keeps its
+  // ID, and a request without a provider shows a dash.
+  it('shows the provider of each request', async () => {
+    const row = { kind: 'success', created_at: now, request_id: '', model: 'm' }
+    listRequestDetails.mockResolvedValue({
+      items: [
+        { ...row, provider_id: 7, provider_name: 'Primary' },
+        { ...row, provider_id: 8 },
+        row,
+      ],
+      total: 3,
+    })
+    const wrapper = await openModal()
+    expect(wrapper.text()).toContain('Primary')
+    expect(wrapper.text()).toContain('#8')
+    wrapper.unmount()
+  })
 })

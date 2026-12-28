@@ -793,30 +793,38 @@ const handleDelete = async () => {
 
 /**
  * toggleExpand opens one plan result list or collapses the currently expanded plan. Expansion
- * clears result-detail selection and fetches at most twenty results; a failed fetch clears the
- * displayed result array.
+ * clears earlier results and fetches at most twenty. resultsRequestId rises whenever the
+ * expanded plan changes, so a slow reply cannot appear under another plan.
  */
+let resultsRequestId = 0
+watch(
+  expandedPlanId,
+  () => {
+    resultsRequestId++
+    results.value = []
+    expandedResultIds.clear()
+    loadingResults.value = false
+  },
+  { flush: 'sync' },
+)
 const toggleExpand = async (planId: number) => {
   if (expandedPlanId.value === planId) {
     expandedPlanId.value = null
-    results.value = []
-    expandedResultIds.clear()
     return
   }
 
   expandedPlanId.value = planId
-  expandedResultIds.clear()
+  const requestId = resultsRequestId
   loadingResults.value = true
   try {
     // Limit the expanded history to twenty retained results.
-    results.value = await adminAPI.scheduledTests.listResults(planId, 20)
+    const loaded = await adminAPI.scheduledTests.listResults(planId, 20)
+    if (requestId === resultsRequestId) results.value = loaded
   } catch (error: any) {
+    if (requestId !== resultsRequestId) return
     appStore.showError(error?.message || 'Failed to load results')
-    // Clear failed history data so the newly expanded plan does not display results left from a
-    // previous selection.
-    results.value = []
   } finally {
-    loadingResults.value = false
+    if (requestId === resultsRequestId) loadingResults.value = false
   }
 }
 

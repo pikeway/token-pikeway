@@ -158,6 +158,8 @@ watch(
     if (show && id != null) {
       fetchDetail(id)
     } else if (!show) {
+      fetchSequence++
+      loading.value = false
       detail.value = null
       loadError.value = false
     }
@@ -165,21 +167,25 @@ watch(
 )
 
 // fetchDetail clears the previous record and retrieves the selected user error. Failures
-// log diagnostic context and show the error state; overlapping calls can still finish in
-// any order.
+// log diagnostic context and show the error state. Only the newest request publishes, so a
+// slow reply for an earlier record cannot replace the selected one.
+let fetchSequence = 0
 async function fetchDetail(id: number) {
+  const sequence = ++fetchSequence
   loading.value = true
   loadError.value = false
   detail.value = null
   try {
-    detail.value = await getMyErrorDetail(id)
+    const loaded = await getMyErrorDetail(id)
+    if (sequence === fetchSequence) detail.value = loaded
   } catch (e) {
+    if (sequence !== fetchSequence) return
     // The previous detail was cleared before retrieval, so failure displays the error
     // panel rather than showing another selected record's content.
     console.error('[UserErrorDetailModal] Failed to load error detail:', e)
     loadError.value = true
   } finally {
-    loading.value = false
+    if (sequence === fetchSequence) loading.value = false
   }
 }
 

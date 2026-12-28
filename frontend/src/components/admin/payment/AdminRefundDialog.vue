@@ -294,11 +294,11 @@ const maxRefundable = computed(() => {
   return props.order.amount - actuallyRefunded.value
 })
 
-// balanceInsufficient compares known user balance with the whole order amount; absent
+// balanceInsufficient compares known user balance with the requested refund; absent
 // balance data leaves this advisory warning hidden.
 const balanceInsufficient = computed(() => {
   if (props.userBalance == null || !props.order) return false
-  return props.userBalance < props.order.amount
+  return props.userBalance < form.amount
 })
 
 // Opening the dialog resets the draft and force consent for this order; requested refunds

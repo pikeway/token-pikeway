@@ -31,10 +31,23 @@ describe('UsageProgressBar', () => {
     vi.useRealTimers()
   })
 
-  // An idle window has a future reset timestamp and showNowWhenIdle enabled.
-  // Its label reports reset-now instead of displaying the remaining
-  // two-hour-thirty-minute countdown.
-  it('showNowWhenIdle=true 且利用率为 0 时显示“现在”', () => {
+  // An idle window without a reset time can start at once and reports reset-now.
+  it('showNowWhenIdle=true 且没有重置时间时显示“现在”', () => {
+    const wrapper = mount(UsageProgressBar, {
+      props: {
+        label: '5h',
+        utilization: 0,
+        resetsAt: null,
+        showNowWhenIdle: true,
+        color: 'indigo',
+      },
+    })
+
+    expect(wrapper.text()).toContain('usage.resetNow')
+  })
+
+  // A window that already runs has a reset time, even while its usage still rounds to zero.
+  it('showNowWhenIdle=true 且利用率为 0 但有重置时间时显示倒计时', () => {
     const wrapper = mount(UsageProgressBar, {
       props: {
         label: '5h',
@@ -45,8 +58,8 @@ describe('UsageProgressBar', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('usage.resetNow')
-    expect(wrapper.text()).not.toContain('2h 30m')
+    expect(wrapper.text()).toContain('2h 30m')
+    expect(wrapper.text()).not.toContain('usage.resetNow')
   })
 
   // A nonzero utilization window enables showNowWhenIdle with a future reset.

@@ -198,13 +198,15 @@
               />
 
               <!-- The 32-pixel line matches the avatar height while the text baseline remains available for mobile-card label alignment. -->
-              <span class="self-baseline font-medium leading-8 text-gray-900 dark:text-white">
+              <RouterLink
+                :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
+                class="self-baseline font-medium leading-8 text-gray-900 hover:text-primary-600 hover:underline dark:text-white dark:hover:text-primary-400"
+              >
                 {{
-                  userColumnMode === 'email'
-                    ? row.user?.email || t('admin.redeem.userPrefix', { id: row.user_id })
-                    : row.user?.username || '-'
+                  (userColumnMode === 'email' ? row.user?.email : row.user?.username) ||
+                  t('admin.redeem.userPrefix', { id: row.user_id })
                 }}
-              </span>
+              </RouterLink>
             </div>
           </template>
 
@@ -752,6 +754,7 @@ import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import type { UserSubscription } from '@/api/subscriptions.types'
 import type { SubscriptionPlan } from '@/api/payment.types'
 import type { SimpleUser } from '@/api/admin/usage'
+import type { AdminUser } from '@/api/admin/users.types'
 import type { Column } from '@/components/common/table/types'
 import { formatDateTimeToMinute } from '@/utils/format'
 import { normalizeTablePageSize } from '@/utils/tablePreferences'
@@ -775,6 +778,7 @@ import {
   isOneTimeDailyQuota,
   type RemainingDurationParts,
 } from '@/utils/subscriptionQuota'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // SubscriptionsView.vue lists user subscriptions and supports assignment, validity
 // changes, quota reset, revocation, and restoration. User selection belongs either to
@@ -1025,10 +1029,10 @@ let filterUserSearchTimeout: ReturnType<typeof setTimeout> | null = null
 // Assignment user-search drafts and suggestions populate assignForm.user_id after
 // selection, with a dedicated debounce timer for input changes.
 const userSearchKeyword = ref('')
-const userSearchResults = ref<SimpleUser[]>([])
+const userSearchResults = ref<AdminUser[]>([])
 const userSearchLoading = ref(false)
 const showUserDropdown = ref(false)
-const selectedUser = ref<SimpleUser | null>(null)
+const selectedUser = ref<AdminUser | null>(null)
 let userSearchTimeout: ReturnType<typeof setTimeout> | null = null
 
 // List conditions default to active status; empty plan/status and a null user
@@ -1247,28 +1251,27 @@ const clearFilterUser = () => {
   applyFilters()
 }
 
-// debounceSearchUsers replaces the assignment-user lookup timer with a delayed search.
+// debounceSearchUsers replaces the assignment-user lookup timer with a delayed search. An
+// edited email clears the assigned user at once, so a quick submit cannot use an identity
+// that the search text no longer shows.
 // The timer is separate from toolbar filtering and is cleared during unmount to prevent
 // queued dialog searches after teardown.
 const debounceSearchUsers = () => {
+  if (selectedUser.value && userSearchKeyword.value.trim() !== selectedUser.value.email) {
+    selectedUser.value = null
+    assignForm.user_id = null
+  }
   if (userSearchTimeout) {
     clearTimeout(userSearchTimeout)
   }
   userSearchTimeout = setTimeout(searchUsers, 300)
 }
 
-// searchUsers resolves the assignment keyword into selectable user suggestions. Editing
-// a selected email clears the assigned user identifier; empty keywords or request
-// failures clear results while leaving the draft available.
+// searchUsers resolves the assignment keyword into selectable user suggestions. It uses the
+// user list, which leaves out deleted users, unlike the usage search of the toolbar filter.
+// Empty keywords or request failures clear results while leaving the draft available.
 const searchUsers = async () => {
   const keyword = userSearchKeyword.value.trim()
-
-  // Clear the assigned user identifier after the selected email changes so the form
-  // cannot submit an identity hidden by edited search text.
-  if (selectedUser.value && keyword !== selectedUser.value.email) {
-    selectedUser.value = null
-    assignForm.user_id = null
-  }
 
   if (!keyword) {
     userSearchResults.value = []
@@ -1277,7 +1280,12 @@ const searchUsers = async () => {
 
   userSearchLoading.value = true
   try {
-    userSearchResults.value = await adminAPI.usage.searchUsers(keyword)
+    const result = await adminAPI.users.list(1, 30, {
+      search: keyword,
+      sort_by: 'email',
+      sort_order: 'asc',
+    })
+    userSearchResults.value = result.items
   } catch (error) {
     // Failed user searches clear suggestions so stale results cannot be presented as
     // matches for the newly entered search keyword.
@@ -1291,7 +1299,7 @@ const searchUsers = async () => {
 // selectUser copies a suggested identifier and email into the assignment draft and
 // closes its suggestion dropdown. This supplies the user_id that assignment
 // validation requires before a request can be submitted.
-const selectUser = (user: SimpleUser) => {
+const selectUser = (user: AdminUser) => {
   selectedUser.value = user
   userSearchKeyword.value = user.email
   showUserDropdown.value = false
@@ -1374,7 +1382,7 @@ const handleAssignSubscription = async () => {
     closeAssignModal()
     loadSubscriptions()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.subscriptions.failedToAssign'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.subscriptions.failedToAssign')))
     console.error('Error assigning subscription:', error)
   } finally {
     submitting.value = false
@@ -1416,7 +1424,7 @@ const handleExtendSubscription = async () => {
     closeExtendModal()
     loadSubscriptions()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.subscriptions.failedToAdjust'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.subscriptions.failedToAdjust')))
     console.error('Error adjusting subscription:', error)
   } finally {
     submitting.value = false
@@ -1448,7 +1456,7 @@ const confirmRevoke = async () => {
     revokingSubscription.value = null
     loadSubscriptions()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.subscriptions.failedToRevoke'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.subscriptions.failedToRevoke')))
     console.error('Error revoking subscription:', error)
   }
 }
@@ -1473,7 +1481,7 @@ const confirmRestore = async () => {
     restoringSubscription.value = null
     loadSubscriptions()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.subscriptions.failedToRestore'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.subscriptions.failedToRestore')))
     console.error('Error restoring subscription:', error)
   }
 }
@@ -1503,7 +1511,7 @@ const confirmResetQuota = async () => {
     resettingSubscription.value = null
     await loadSubscriptions()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.subscriptions.failedToResetQuota'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.subscriptions.failedToResetQuota')))
     console.error('Error resetting quota:', error)
   } finally {
     resettingQuota.value = false

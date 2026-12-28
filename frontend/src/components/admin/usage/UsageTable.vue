@@ -629,7 +629,7 @@
                   {{ t('usage.cacheTtlOverriddenLabel') }}
                   <span
                     class="inline-flex items-center rounded-compact px-1 py-px text-xs font-medium leading-tight bg-rose-500/20 text-rose-400 ring-1 ring-inset ring-rose-500/30"
-                    >R-{{ tokenTooltipData.cache_creation_1h_tokens > 0 ? '5m' : '1H' }}</span
+                    >R-{{ tokenTooltipData.cache_creation_1h_tokens > 0 ? '1H' : '5m' }}</span
                   >
                 </span>
                 <span class="font-medium text-rose-400">{{

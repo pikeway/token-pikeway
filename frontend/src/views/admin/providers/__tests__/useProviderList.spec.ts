@@ -520,4 +520,20 @@ describe('useProviderList', () => {
     await controller.load()
     expect(listProviders.mock.calls[0]?.[2]).not.toHaveProperty('lite')
   })
+
+  // Platform and status filters return on the next visit. Values that the filter controls
+  // no longer offer are dropped so the list cannot stay empty without a visible reason.
+  it('remembers platform and status filters', () => {
+    const first = createController()
+    first.params.platform = 'openai'
+    first.params.status = 'error'
+    first.debouncedReload()
+    expect(createController().params).toMatchObject({ platform: 'openai', status: 'error' })
+
+    localStorage.setItem(
+      'provider-table-filters',
+      JSON.stringify({ platform: 'retired', status: 'unknown' }),
+    )
+    expect(createController().params).toMatchObject({ platform: '', status: '' })
+  })
 })

@@ -82,6 +82,7 @@
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { extractApiErrorMessage } from '@/utils/apiError'
 import { adminAPI } from '@/api/admin'
 import type { AdminUser } from '@/api/admin/users.types'
 import type { AdminGroup } from '@/api/groups.types'
@@ -143,7 +144,7 @@ watch(
 
 // handleReplace submits the selected user, source group, and destination to the
 // replacement endpoint. Missing inputs stop the operation; success reports migrated
-// keys and emits success before close, while failures are logged.
+// keys and emits success before close, while failures show the API error.
 const handleReplace = async () => {
   if (!props.user || !props.oldGroup || !selectedGroupId.value) return
   submitting.value = true
@@ -165,8 +166,9 @@ const handleReplace = async () => {
     emit('close')
   } catch (error) {
     // A rejected replacement leaves the dialog and destination available for another
-    // attempt; this handler records the failure in the console.
+    // attempt.
     console.error('Failed to replace group:', error)
+    appStore.showError(extractApiErrorMessage(error, t('common.error')))
   } finally {
     submitting.value = false
   }

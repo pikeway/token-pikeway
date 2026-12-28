@@ -16,6 +16,15 @@
         searchable
         :placeholder="t('keys.useKeyModal.selectModel')"
       />
+      <div v-if="websocketAllowed" class="flex items-center justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium">Responses WebSocket</p>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('keys.useKeyModal.websocketDescription') }}
+          </p>
+        </div>
+        <Toggle v-model="ccWebsocket" aria-label="Responses WebSocket" />
+      </div>
       <p v-if="!ccModelOptions.length" class="input-hint">{{ t('keys.useKeyModal.noModels') }}</p>
       <button type="button" class="btn btn-primary" :disabled="!ccModel" @click="handleConfirm">
         {{ t('common.confirm') }}
@@ -36,6 +45,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import Toggle from '@/components/common/Toggle.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { useAppStore } from '@/stores/app'
 import type { Group } from '@/api/groups.types'
@@ -76,6 +86,7 @@ const { balanceUnitName } = useBalanceDisplay()
 
 const ccClient = ref<CcSwitchClientType>('claude')
 const ccModel = ref('')
+const ccWebsocket = ref(false)
 let focusProbeTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
@@ -103,6 +114,26 @@ const ccModelOptions = computed(() => {
     ? modelsForProtocol(ccGroup.value, protocol).map((model) => ({ value: model, label: model }))
     : []
 })
+
+// websocketAllowed offers the transport choice only for Codex, when the group and the
+// selected model both accept Responses over WebSocket.
+const websocketAllowed = computed(() => {
+  const group = ccGroup.value
+  return (
+    ccClient.value === 'codex' &&
+    !!group?.allowed_protocols?.includes('openai_responses_websocket') &&
+    (!group.model_protocols ||
+      !!group.model_protocols[ccModel.value]?.includes('openai_responses_websocket'))
+  )
+})
+
+// Every opened key starts with HTTP, which works with any Codex version.
+watch(
+  () => props.keyRow,
+  () => {
+    ccWebsocket.value = false
+  },
+)
 
 watch(
   ccClientOptions,
@@ -139,6 +170,7 @@ const executeCcsImport = (row: ApiKey, clientType: CcSwitchClientType) => {
     providerName,
     apiKey: row.key,
     usageScript,
+    websocket: websocketAllowed.value && ccWebsocket.value,
   })
 
   try {

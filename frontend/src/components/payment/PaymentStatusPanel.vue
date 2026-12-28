@@ -853,11 +853,12 @@ function startCountdown(seconds: number) {
     clearInterval(countdownTimer)
     countdownTimer = null
   }
+  // Background tabs throttle intervals, so each tick reads the remaining time from the clock.
+  const deadline = Date.now() + remainingSeconds.value * 1000
   countdownTimer = setInterval(() => {
     if (isProcessing.value) return
-    remainingSeconds.value--
+    remainingSeconds.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
     if (remainingSeconds.value <= 0) {
-      remainingSeconds.value = 0
       if (countdownTimer) clearInterval(countdownTimer)
       countdownTimer = null
       void pollStatus()

@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ProfileEditForm from '@/components/user/profile/ProfileEditForm.vue'
 import type { User } from '@/api/identity.types'
@@ -105,5 +105,15 @@ describe('ProfileEditForm', () => {
     expect(authStoreState.user).toEqual(updatedUser)
     expect(showSuccessMock).toHaveBeenCalledWith('Profile updated')
     expect(showErrorMock).not.toHaveBeenCalled()
+  })
+
+  // The API client rejects with a flat error whose message explains the failure.
+  it('shows the message of a rejected update', async () => {
+    updateProfileMock.mockRejectedValue({ status: 409, message: 'Username is taken' })
+    const wrapper = mount(ProfileEditForm, { props: { initialUsername: 'alice' } })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(showErrorMock).toHaveBeenCalledWith('Username is taken')
   })
 })

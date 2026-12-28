@@ -102,21 +102,20 @@ interface Props {
   show: boolean // dialog visibility flag
 }
 
-// Emits reports dialog closure and imports completed without failed proxy records.
+// Emits reports dialog closure and imports that changed the proxy list.
 interface Emits {
-  // The close event requests dialog dismissal when importing is idle. The imported event
-  // reports a completed response with no failed proxies so the page can reload its list.
+  // The close event requests dialog dismissal when importing is idle.
   (e: 'close'): void
-  // The close event requests dialog dismissal when importing is idle. The imported event
-  // reports a completed response with no failed proxies so the page can reload its list.
+  // The imported event asks the page to reload its list: at once after a complete import,
+  // on dismissal after a partial one so its errors stay readable.
   (e: 'imported'): void
 }
 
 // props supplies the parent visibility flag; reopening resets the locally owned file
 // selection and completed import result.
 const props = defineProps<Props>()
-// emit requests dismissal or reports an import with no failed records so the parent
-// can reload its proxy list and close the completed dialog.
+// emit requests dismissal or reports imported proxies so the parent can reload its list
+// and close the dialog.
 const emit = defineEmits<Emits>()
 
 // t resolves the current locale messages used by labels, validation, and action notifications.
@@ -128,6 +127,8 @@ const appStore = useAppStore()
 // importing controls the pending import state, while file and result retain the selected input
 // and completed per-record outcome.
 const importing = ref(false)
+// hasUnreportedImport remembers a partial import whose proxies the list does not show yet.
+const hasUnreportedImport = ref(false)
 const file = ref<File | null>(null)
 const result = ref<AdminDataImportResult | null>(null)
 
@@ -148,6 +149,7 @@ watch(
     if (open) {
       file.value = null
       result.value = null
+      hasUnreportedImport.value = false
       if (fileInput.value) {
         fileInput.value.value = ''
       }
@@ -170,6 +172,10 @@ const handleFileChange = (event: Event) => {
 // visibility to the pending operation so the current result can be presented in the dialog.
 const handleClose = () => {
   if (importing.value) return
+  if (hasUnreportedImport.value) {
+    hasUnreportedImport.value = false
+    emit('imported')
+  }
   emit('close')
 }
 
@@ -202,8 +208,8 @@ const readFileAsText = async (sourceFile: File): Promise<string> => {
 // reports an error immediately, while parse and API failures produce their corresponding
 // notification. The result remains visible with per-record errors when some proxies fail.
 //
-// Only a response with no failed proxies emits imported, allowing the page to refresh and close
-// the modal. The importing flag brackets reading and submission, and is released in finally for
+// A response with no failed proxies emits imported at once, allowing the page to refresh and
+// close the modal; a partial import reports its proxies when the dialog is dismissed. The importing flag brackets reading and submission, and is released in finally for
 // every completion path.
 const handleImport = async () => {
   if (!file.value) {
@@ -227,9 +233,11 @@ const handleImport = async () => {
     }
 
     if (res.proxy_failed > 0) {
+      if (res.proxy_created > 0 || res.proxy_reused > 0) hasUnreportedImport.value = true
       appStore.showError(t('admin.proxies.dataImportCompletedWithErrors', msgParams))
     } else {
       appStore.showSuccess(t('admin.proxies.dataImportSuccess', msgParams))
+      hasUnreportedImport.value = false
       emit('imported')
     }
   } catch (error: any) {

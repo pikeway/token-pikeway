@@ -62,6 +62,22 @@
                   type="datetime-local"
                   class="input"
                 />
+                <div class="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    @click="form.expires_at = getProviderExpiryTimestamp(1)"
+                  >
+                    {{ t('payment.oneMonth') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    @click="form.expires_at = getProviderExpiryTimestamp(12)"
+                  >
+                    {{ t('payment.oneYear') }}
+                  </button>
+                </div>
                 <p class="input-hint">{{ t('admin.providers.expiresAtHint') }}</p>
               </div>
             </div>
@@ -1110,6 +1126,7 @@ import {
 import OpenAICompactionToggle from '../../../../components/provider/OpenAICompactionToggle.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getProviderExpiryTimestamp } from '../providerExpiry'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'

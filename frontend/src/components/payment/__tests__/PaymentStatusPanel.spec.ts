@@ -747,4 +747,26 @@ describe('PaymentStatusPanel', () => {
     expect(wrapper.emitted('success')).toHaveLength(1)
     wrapper.unmount()
   })
+
+  // Background tabs run timers late. After ten real minutes with a single tick, the
+  // countdown must show the clock's remaining time instead of one second less.
+  it('derives the countdown from the clock', async () => {
+    vi.setSystemTime(new Date('2099-01-01T12:00:00Z'))
+    pollOrderStatus.mockResolvedValue(orderFactory('PENDING'))
+    const wrapper = mount(PaymentStatusPanel, {
+      props: {
+        orderId: 42,
+        qrCode: 'https://pay.example.com/qr/42',
+        expiresAt: '2099-01-01T12:30:00Z',
+        paymentType: 'alipay',
+        orderType: 'balance',
+      },
+      global: { stubs: { Icon: true } },
+    })
+    await flushPromises()
+    vi.setSystemTime(new Date('2099-01-01T12:10:00Z'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.text()).toContain('19:59')
+    wrapper.unmount()
+  })
 })

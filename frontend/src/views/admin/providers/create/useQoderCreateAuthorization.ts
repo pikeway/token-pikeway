@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useQoderOAuth } from '@/composables/useQoderOAuth'
 import type { QoderSite, QoderTokenInfo } from '@/api/admin/qoder'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // useQoderCreateAuthorization.ts owns the device authorization lifecycle for
 // provider creation, including browser popup leases, polling, callback exchange,
@@ -351,7 +352,7 @@ export function useQoderCreateAuthorization(options: QoderCreateAuthorizationOpt
       await createQoderOAuthProvider(tokenInfo, flowContext)
     } catch (error: any) {
       if (!isCurrentQoderFlow(flowContext)) return
-      qoderOAuth.error.value = error.response?.data?.detail || options.authFailed()
+      qoderOAuth.error.value = extractApiErrorMessage(error, options.authFailed())
       options.showError(qoderOAuth.error.value)
       if (!exchanged) {
         resumePollingIfNeeded()

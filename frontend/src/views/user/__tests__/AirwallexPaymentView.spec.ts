@@ -139,6 +139,21 @@ describe('AirwallexPaymentView', () => {
     expect(successUrl.searchParams.get('resume_token')).toBe('resume-awx')
   })
 
+  // The user leaves while the SDK initializes. A late result must not redirect the browser.
+  it('离开页面后不再跳转到收银台', async () => {
+    window.localStorage.setItem(PAYMENT_RECOVERY_STORAGE_KEY, JSON.stringify(airwallexSnapshot()))
+    let finish!: (value: unknown) => void
+    airwallexInit.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+
+    const wrapper = mountView()
+    await vi.waitFor(() => expect(airwallexInit).toHaveBeenCalledOnce())
+    wrapper.unmount()
+    finish({ payments: { redirectToCheckout } })
+    await flushPromises()
+
+    expect(redirectToCheckout).not.toHaveBeenCalled()
+  })
+
   // The route contains an Airwallex secret but there is no valid recovery snapshot. The page
   // must reject those query-only credentials before initializing the checkout SDK.
   it('拒绝只从 URL query 读取 Airwallex 支付密钥', async () => {

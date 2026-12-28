@@ -4,7 +4,8 @@ import type { Provider } from '@/api/admin/providers.types'
  * providerUsageRefresh.ts builds comparison strings for provider usage widgets
  * from the fields that affect their displayed snapshots. OpenAI OAuth keys
  * include provider identity, timestamps, pause state, and selected Codex
- * counters. Other OpenAI credential types return an empty key.
+ * counters. Claude and Gemini keys cover the inputs of their stored usage, and
+ * other OpenAI or Claude credential types return an empty key.
  *
  * Grok snapshots require structural normalization because equivalent objects
  * can arrive with different property order. Recursive sorting omits undefined
@@ -119,6 +120,48 @@ export const buildOpenAIUsageRefreshKey = (
     extra.codex_7d_reset_after_seconds,
     extra.codex_7d_window_minutes,
   ]
+    .map(normalizeUsageRefreshValue)
+    .join('|')
+}
+
+/**
+ * buildProviderUsageRefreshKey selects the comparison key of the usage cell. For Claude it covers
+ * the session window and the sampled header values, for Gemini the credentials that decide the
+ * quota tier. Both include last_used_at because local usage logs feed their windows. Reading
+ * this usage sends nothing upstream. Other platforms return an empty string.
+ */
+export const buildProviderUsageRefreshKey = (provider: Provider): string => {
+  if (provider.platform === 'openai') return buildOpenAIUsageRefreshKey(provider)
+
+  const extra = provider.extra ?? {}
+  const credentials = provider.credentials ?? {}
+  let inputs: unknown[]
+  if (
+    provider.platform === 'anthropic' &&
+    (provider.type === 'oauth' || provider.type === 'setup-token')
+  ) {
+    inputs = [
+      provider.session_window_start,
+      provider.session_window_end,
+      provider.session_window_status,
+      extra.session_window_utilization,
+      extra.passive_usage_sampled_at,
+      extra.passive_usage_7d_utilization,
+      extra.passive_usage_7d_reset,
+      extra.passive_usage_7d_oi_utilization,
+      extra.passive_usage_7d_oi_reset,
+    ]
+  } else if (provider.platform === 'gemini') {
+    inputs = [
+      credentials.oauth_type,
+      credentials.project_id,
+      credentials.tier_id,
+      credentials.provider_type,
+    ]
+  } else {
+    return ''
+  }
+  return [provider.id, provider.type, provider.last_used_at, ...inputs]
     .map(normalizeUsageRefreshValue)
     .join('|')
 }

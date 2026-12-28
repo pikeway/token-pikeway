@@ -709,22 +709,12 @@ function switchToCreateAccountMode() {
 }
 
 function isCreateAccountRecoveryError(error: unknown): boolean {
-  const data = (
-    error as {
-      response?: {
-        data?: {
-          reason?: string
-          error?: string
-          code?: string
-          step?: string
-          intent?: string
-        }
-      }
-    } | null
-  )?.response?.data
-  const states = [data?.reason, data?.error, data?.code, data?.step, data?.intent]
-    .map((value) => value?.trim().toLowerCase())
-    .filter((value): value is string => Boolean(value))
+  // The API client rejects with a flat error; a nested response body is accepted as well.
+  const flat = (error ?? {}) as Record<string, any>
+  const data = flat.response?.data ?? flat
+  const states = [data.reason, data.error, data.code, data.step, data.intent]
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.trim().toLowerCase())
 
   return (
     states.includes('email_exists') ||

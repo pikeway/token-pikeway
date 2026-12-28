@@ -568,17 +568,19 @@ describe('plan_type helpers', () => {
     // label.
     it('maps canonical + alias values to friendly labels', () => {
       expect(planTypeDisplayLabel('plus')).toBe('Plus')
-      expect(planTypeDisplayLabel('pro')).toBe('Pro')
-      expect(planTypeDisplayLabel('chatgptpro')).toBe('Pro')
+      expect(planTypeDisplayLabel('pro')).toBe('Pro 200')
+      expect(planTypeDisplayLabel('chatgptpro')).toBe('Pro 200')
+      expect(planTypeDisplayLabel('prolite')).toBe('Pro 100')
+      expect(planTypeDisplayLabel('self_serve_business_prolite')).toBe('Business Premium')
       expect(planTypeDisplayLabel('free')).toBe('Free')
-      expect(planTypeDisplayLabel('team')).toBe('Team')
-      expect(planTypeDisplayLabel('CHATGPTPRO')).toBe('Pro')
+      expect(planTypeDisplayLabel('team')).toBe('Business')
+      expect(planTypeDisplayLabel('CHATGPTPRO')).toBe('Pro 200')
     })
     // A plan value is unknown to the friendly-label mapping used by provider forms.
     // Display formatting must return the exact stored value so custom plans remain
     // identifiable.
     it('returns unknown values verbatim', () => {
-      expect(planTypeDisplayLabel('self_serve_business')).toBe('self_serve_business')
+      expect(planTypeDisplayLabel('custom_plan')).toBe('custom_plan')
     })
   })
 
@@ -609,27 +611,33 @@ describe('plan_type helpers', () => {
     it('returns clear + presets when current is empty', () => {
       expect(buildPlanTypeOptions('', clear)).toEqual([
         { value: '', label: clear },
-        { value: 'plus', label: 'Plus' },
-        { value: 'pro', label: 'Pro' },
         { value: 'free', label: 'Free' },
+        { value: 'go', label: 'Go' },
+        { value: 'plus', label: 'Plus' },
+        { value: 'prolite', label: 'Pro 100' },
+        { value: 'pro', label: 'Pro 200' },
+        { value: 'promax', label: 'Pro 500' },
+        { value: 'team', label: 'Business' },
+        { value: 'self_serve_business_prolite', label: 'Business Premium' },
+        { value: 'enterprise', label: 'Enterprise' },
+        { value: 'edu', label: 'Edu' },
       ])
     })
-    // The stored chatgptpro alias shares the Pro label with a preset. Option construction
-    // must keep one Pro option whose wire value exactly matches the stored alias.
-    it('keeps canonical chatgptpro under a single friendly "Pro" option (no duplicate)', () => {
+    // The stored chatgptpro alias shares the Pro 200 label with a preset. Option construction
+    // must keep one Pro 200 option whose wire value exactly matches the stored alias.
+    it('keeps canonical chatgptpro under a single friendly "Pro 200" option (no duplicate)', () => {
       const opts = buildPlanTypeOptions('chatgptpro', clear)
-      const pros = opts.filter((o) => o.label === 'Pro')
+      const pros = opts.filter((o) => o.label === 'Pro 200')
       expect(pros).toHaveLength(1)
       expect(pros[0].value).toBe('chatgptpro')
-      expect(opts.map((o) => o.value)).toEqual(['', 'plus', 'chatgptpro', 'free'])
+      expect(opts.some((o) => o.value === 'pro')).toBe(false)
     })
-    // The stored team plan has a known label but is outside the standard presets. Option
-    // construction must append its distinct value while retaining the preset choices.
-    it('appends an unknown-but-labeled value (team) as its own option', () => {
-      const opts = buildPlanTypeOptions('team', clear)
-      expect(opts.find((o) => o.value === 'team')).toEqual({ value: 'team', label: 'Team' })
-
-      expect(opts.map((o) => o.value)).toEqual(['', 'plus', 'pro', 'free', 'team'])
+    // The stored plan has a known label but is outside the presets. It shares its label with
+    // a preset, yet both values must stay selectable because they are different plans.
+    it('appends an unknown-but-labeled value as its own option', () => {
+      const opts = buildPlanTypeOptions('ent26', clear)
+      expect(opts.at(-1)).toEqual({ value: 'ent26', label: 'Enterprise' })
+      expect(opts.some((o) => o.value === 'enterprise')).toBe(true)
     })
     // The stored plan is a custom value with no friendly-label mapping. Option
     // construction must append that value using its raw identifier as the visible option
@@ -644,7 +652,19 @@ describe('plan_type helpers', () => {
     it('does not duplicate an exact preset value', () => {
       const opts = buildPlanTypeOptions('pro', clear)
       expect(opts.filter((o) => o.value === 'pro')).toHaveLength(1)
-      expect(opts.map((o) => o.value)).toEqual(['', 'plus', 'pro', 'free'])
+      expect(opts.map((o) => o.value)).toEqual([
+        '',
+        'free',
+        'go',
+        'plus',
+        'prolite',
+        'pro',
+        'promax',
+        'team',
+        'self_serve_business_prolite',
+        'enterprise',
+        'edu',
+      ])
     })
     // The stored plan uses uppercase spelling for a known friendly label. Option
     // construction must retain that exact wire value so the Select control can match the
@@ -652,7 +672,19 @@ describe('plan_type helpers', () => {
     it('preserves the exact value for case variants so Select can match it', () => {
       const opts = buildPlanTypeOptions('PLUS', clear)
       expect(opts.filter((o) => o.label === 'Plus')).toEqual([{ value: 'PLUS', label: 'Plus' }])
-      expect(opts.map((o) => o.value)).toEqual(['', 'PLUS', 'pro', 'free'])
+      expect(opts.map((o) => o.value)).toEqual([
+        '',
+        'free',
+        'go',
+        'PLUS',
+        'prolite',
+        'pro',
+        'promax',
+        'team',
+        'self_serve_business_prolite',
+        'enterprise',
+        'edu',
+      ])
     })
   })
 

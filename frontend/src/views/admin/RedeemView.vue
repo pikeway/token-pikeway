@@ -680,6 +680,7 @@ import type { FilterOption } from '@/components/common/filterPanel'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import SettingToggleRow from '@/components/common/settings/SettingToggleRow.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // RedeemView.vue manages redeem-code generation, editing, selection, batch updates, and
 // exports. Creation validates Unicode code-point length and forces a custom code to
@@ -1277,7 +1278,7 @@ const handleGenerateCodes = async () => {
     resetGenerateForm()
     loadCodes()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToGenerate'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.redeem.failedToGenerate')))
     console.error('Error generating codes:', error)
   } finally {
     generating.value = false
@@ -1319,7 +1320,7 @@ const handleExportCodes = async () => {
 
     appStore.showSuccess(t('admin.redeem.codesExported'))
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToExport'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.redeem.failedToExport')))
     console.error('Error exporting codes:', error)
   }
 }
@@ -1398,11 +1399,7 @@ const handleUpdateCode = async () => {
     closeEditDialog()
     loadCodes()
   } catch (error: any) {
-    appStore.showError(
-      error.response?.data?.detail ||
-        error.response?.data?.message ||
-        t('admin.redeem.failedToUpdate'),
-    )
+    appStore.showError(extractApiErrorMessage(error, t('admin.redeem.failedToUpdate')))
     console.error('Error updating code:', error)
   } finally {
     updating.value = false
@@ -1428,7 +1425,7 @@ const confirmDelete = async () => {
     deletingCode.value = null
     loadCodes()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.redeem.failedToDelete')))
     console.error('Error deleting code:', error)
   }
 }
@@ -1455,7 +1452,7 @@ const confirmDeleteUnused = async () => {
     showDeleteUnusedDialog.value = false
     loadCodes()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToDeleteUnused'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.redeem.failedToDeleteUnused')))
     console.error('Error deleting unused codes:', error)
   }
 }
@@ -1492,7 +1489,7 @@ const handleBatchUpdate = async () => {
     clearSelectedCodes()
     loadCodes()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToBatchUpdate'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.redeem.failedToBatchUpdate')))
     console.error('Error batch updating codes:', error)
   } finally {
     batchUpdating.value = false

@@ -122,4 +122,11 @@ describe('proxyExpiryLabelKey', () => {
       params: { days: 30 },
     })
   })
+
+  // Rounding up yields zero during the first day after expiry and at the exact boundary;
+  // neither may read as "expires in 0 days".
+  it('labels a proxy that expired within the last day as expired', () => {
+    expect(proxyExpiryLabelKey(isoInDays(-0.5))).toEqual({ key: 'admin.proxies.expired' })
+    expect(proxyExpiryLabelKey(isoInDays(0))).toEqual({ key: 'admin.proxies.expired' })
+  })
 })

@@ -482,6 +482,7 @@ export default {
         kind: '类型',
         platform: '平台',
         model: '模型',
+        provider: '提供商',
         duration: '耗时',
         status: '客户端状态码',
         requestId: '请求ID',

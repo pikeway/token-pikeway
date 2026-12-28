@@ -56,6 +56,9 @@ export interface SettingsPersistenceActions {
   afterLoad: () => void
 }
 
+/** SECURITY_SWITCHES are sent only when the administrator changed them on this page. */
+const SECURITY_SWITCHES = ['totp_enabled', 'session_binding_enabled', 'step_up_enabled'] as const
+
 /**
  * useSettingsPersistence creates the bulk loading and saving actions for one
  * settings page. Invoke it during setup so step-up UI and loading state belong
@@ -76,6 +79,13 @@ export function useSettingsPersistence(actions: SettingsPersistenceActions) {
   const loadFailed = ref(false)
 
   /**
+   * savedSettings is the latest server state. Security switches equal to it are left out of
+   * the request, so a page opened before another administrator changed them cannot switch
+   * them back while saving something else.
+   */
+  let savedSettings: SystemSettings | null = null
+
+  /**
    * loadSettings loads bulk fields, search configuration, and creative model choices
    * before recording the editable baselines. Silent reloads keep already mounted
    * panels visible during discard, while ordinary loads show the root skeleton.
@@ -88,6 +98,7 @@ export function useSettingsPersistence(actions: SettingsPersistenceActions) {
     loadFailed.value = false
     try {
       const settings = await adminAPI.settings.getSettings()
+      savedSettings = settings
       actions.applyLoadedSettings(settings)
       actions.favicon.reset(settings)
 
@@ -125,11 +136,15 @@ export function useSettingsPersistence(actions: SettingsPersistenceActions) {
     try {
       const payload = actions.buildPayload()
       if (!payload) return false
+      for (const key of SECURITY_SWITCHES) {
+        if (savedSettings && payload[key] === savedSettings[key]) delete payload[key]
+      }
       await actions.favicon.prepare(payload)
 
       const updated = await settingsStepUp.run(() => adminAPI.settings.updateSettings(payload))
       // Cached curves contain server-evaluated sample hints from before this save.
       clearRuntimeMetricsCache()
+      savedSettings = updated
       actions.applyUpdatedSettings(updated)
       actions.favicon.reset(updated)
 

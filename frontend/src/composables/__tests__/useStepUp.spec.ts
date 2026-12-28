@@ -116,4 +116,24 @@ describe('useStepUp.run', () => {
     expect(isStepUpBlocked(cancelled)).toBe(false)
     expect(isStepUpCancelled({ status: 403, code: 'STEP_UP_REQUIRED' })).toBe(false)
   })
+
+  // Two sensitive actions need verification at the same time. One confirmation answers the
+  // shared dialog and both actions are retried.
+  it('shares one prompt between simultaneous actions', async () => {
+    const stepUp = useStepUp()
+    const action = (value: string) => {
+      let verified = false
+      return async () => {
+        if (verified) return value
+        verified = true
+        throw { status: 403, code: 'STEP_UP_REQUIRED' }
+      }
+    }
+    const results = Promise.all([stepUp.run(action('first')), stepUp.run(action('second'))])
+    await vi.waitFor(() => expect(stepUp.visible.value).toBe(true))
+    await Promise.resolve()
+    stepUp.onVerified()
+    await expect(results).resolves.toEqual(['first', 'second'])
+    expect(stepUp.visible.value).toBe(false)
+  })
 })

@@ -488,6 +488,7 @@ export default {
         kind: 'Kind',
         platform: 'Platform',
         model: 'Model',
+        provider: 'Provider',
         duration: 'Duration',
         status: 'Client Status',
         requestId: 'Request ID',

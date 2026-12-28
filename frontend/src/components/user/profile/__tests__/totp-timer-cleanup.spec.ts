@@ -125,6 +125,26 @@ describe('TOTP 弹窗定时器清理', () => {
     expect(clearIntervalSpy).toHaveBeenCalledWith(timerId)
   })
 
+  // The code request finishes only after the dialog is gone, so it must not start a countdown.
+  it.each([TotpSetupModal, TotpDisableDialog])(
+    '卸载后收到发码结果不再启动倒计时',
+    async (dialog) => {
+      let finish!: (value: unknown) => void
+      mocks.sendVerifyCode.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      const wrapper = mount(dialog)
+      await flushPromises()
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('profile.totp.sendCode'))!
+        .trigger('click')
+      wrapper.unmount()
+      finish({ success: true })
+      await flushPromises()
+
+      expect(setIntervalSpy.mock.calls.filter((call) => call[1] === 1000)).toHaveLength(0)
+    },
+  )
+
   // The disable dialog successfully sends an email verification code before unmounting. The
   // test protects cleanup of its one-second resend interval independently from dialog motion
   // scheduling.

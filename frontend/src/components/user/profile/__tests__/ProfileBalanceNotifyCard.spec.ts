@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { computed } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ProfileBalanceNotifyCard from '@/components/user/profile/ProfileBalanceNotifyCard.vue'
+import { userAPI } from '@/api/user'
 import type { NotifyEmailEntry } from '@/api/notifications.types'
 
 // ProfileBalanceNotifyCard.spec.ts covers the card states users rely on to tell whether low
@@ -85,6 +86,32 @@ describe('ProfileBalanceNotifyCard', () => {
     updateProfileMock.mockReset()
     showSuccessMock.mockReset()
     showErrorMock.mockReset()
+  })
+
+  // The code request finishes after the row was removed, or after the card was left. Neither may
+  // start a countdown that nothing clears.
+  it.each(['row', 'card'])('starts no countdown when the %s is gone', async (removed) => {
+    let finish!: () => void
+    vi.mocked(userAPI.sendNotifyEmailCode).mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(undefined as never))),
+    )
+    const wrapper = mountCard()
+    const click = (label: string) =>
+      wrapper
+        .findAll('button')
+        .find((button) => `${button.text()} ${button.attributes('title')}`.includes(label))!
+        .trigger('click')
+    await flushPromises()
+    await click('common.add')
+    await click('profile.balanceNotify.sendCode')
+    if (removed === 'row') await click('profile.balanceNotify.removeEmail')
+    else wrapper.unmount()
+    const intervals = vi.spyOn(window, 'setInterval')
+    finish()
+    await flushPromises()
+
+    expect(intervals).not.toHaveBeenCalled()
+    intervals.mockRestore()
   })
 
   // Notifications are on but the only saved address is unverified or disabled. The test

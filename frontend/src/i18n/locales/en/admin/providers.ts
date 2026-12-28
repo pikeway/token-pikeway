@@ -149,6 +149,12 @@ export default {
     schedulableHint: 'Enable to include this provider in API request scheduling',
     schedulableEnabled: 'Scheduling enabled',
     schedulableDisabled: 'Scheduling disabled',
+    priorityQuick: {
+      raise: 'Raise priority (value -1)',
+      lower: 'Lower priority (value +1)',
+      editHint: 'Click to type a value; lower values are used first',
+      failed: 'Failed to update priority',
+    },
     failedToToggleSchedulable: 'Failed to toggle scheduling status',
     groupCountTotal: '{count} groups total',
     platforms: {

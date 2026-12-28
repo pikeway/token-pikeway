@@ -160,14 +160,19 @@ export async function restartService(): Promise<{
   )
 }
 
+// HEALTH_PROBE_TIMEOUT_MS bounds one readiness probe.
+const HEALTH_PROBE_TIMEOUT_MS = 2500
+
 /**
  * probeServiceHealth sends an uncached GET probe to /health during post-update
- * or post-restart readiness polling, returning true only on a 2xx response.
+ * or post-restart readiness polling, returning true only on a 2xx response. A probe
+ * without an answer is aborted, so a proxy that holds the connection cannot stall polling.
  */
 export async function probeServiceHealth(): Promise<boolean> {
   const response = await fetch(buildGatewayUrl('/health'), {
     method: 'GET',
     cache: 'no-cache',
+    signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
   })
   return response.ok
 }

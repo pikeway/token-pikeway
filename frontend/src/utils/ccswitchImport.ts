@@ -1,3 +1,5 @@
+import { buildClientConfig } from './clientConfig'
+
 /**
  * ccswitchImport.ts builds CCSwitch provider import links and their embedded
  * usage scripts. The selected client determines the application identifier and
@@ -39,6 +41,10 @@ export interface CcSwitchImportDeeplinkInput {
   providerName: string // exported provider label
   apiKey: string // exported API credential
   usageScript: string // CCSwitch usage-script source
+  /**
+   * Imports a Codex provider that connects over WebSocket; other clients ignore it.
+   */
+  websocket?: boolean
 }
 
 /**
@@ -169,7 +175,8 @@ export function resolveCcSwitchImportConfig(
  * escaping, preserving non-ASCII source across those representations. Client
  * endpoint normalization happens separately from the original homepage value.
  * A blank model is omitted from the query; other values are forwarded without
- * checking client installation or destination trust.
+ * checking client installation or destination trust. CC Switch has no transport
+ * parameter, so a WebSocket import embeds the complete Codex configuration.
  */
 export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput): string {
   const config = resolveCcSwitchImportConfig(input.clientType, input.baseUrl, input.model)
@@ -188,6 +195,25 @@ export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput):
 
   if (config.model) {
     entries.splice(2, 0, ['model', config.model])
+  }
+
+  if (input.websocket && input.clientType === 'codex') {
+    const [configFile] = buildClientConfig({
+      client: 'codex',
+      protocol: 'openai_responses',
+      model: input.model,
+      baseUrl: input.baseUrl,
+      apiKey: input.apiKey,
+      shell: 'unix',
+      websocket: true,
+    })
+    if (configFile) {
+      const embedded = {
+        auth: { OPENAI_API_KEY: input.apiKey },
+        config: configFile.content,
+      }
+      entries.push(['config', encodeBase64Utf8(JSON.stringify(embedded))])
+    }
   }
 
   return `ccswitch://v1/import?${new URLSearchParams(entries).toString()}`

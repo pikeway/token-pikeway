@@ -147,12 +147,16 @@ function selectAmount(amt: number) {
  * updates the checkout model. Accepted text stays in customText even when it currently
  * represents no positive amount, allowing an empty field or partial decimal to remain
  * editable. Empty, zero, and unparseable accepted values emit null; positive parsed values
- * emit their number. A pattern mismatch returns before changing either component state or
- * emitted model, leaving the current value for the next valid input event.
+ * emit their number. A pattern mismatch restores the accepted text, so the field never shows
+ * another amount than the checkout uses.
  */
 function handleInput(e: Event) {
-  const val = (e.target as HTMLInputElement).value
-  if (!amountPattern.value.test(val)) return
+  const input = e.target as HTMLInputElement
+  const val = input.value
+  if (!amountPattern.value.test(val)) {
+    input.value = customText.value
+    return
+  }
   customText.value = val
   if (val === '') {
     emit('update:modelValue', null)

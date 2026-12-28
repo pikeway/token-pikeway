@@ -767,4 +767,20 @@ describe('ProfileIdentityBindingsSection', () => {
     expect(wrapper.find('[data-testid="profile-binding-wechat-status"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="profile-binding-wechat-action"]').exists()).toBe(false)
   })
+
+  // The periodic profile refresh replaces the user object while an address is being typed.
+  // The draft must survive it, and another account must start with its own address.
+  it('keeps the typed email across profile refreshes', async () => {
+    const wrapper = mount(ProfileIdentityBindingsSection, {
+      global: { plugins: [pinia] },
+      props: { user: createUser(), linuxdoEnabled: false, oidcEnabled: false },
+    })
+    const email = () => wrapper.get<HTMLInputElement>('[data-testid="profile-binding-email-input"]')
+    await email().setValue('typed@example.com')
+    await wrapper.setProps({ user: createUser() })
+    expect(email().element.value).toBe('typed@example.com')
+    await wrapper.setProps({ user: createUser({ id: 999, email: 'other@example.com' }) })
+    expect(email().element.value).toBe('other@example.com')
+    wrapper.unmount()
+  })
 })

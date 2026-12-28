@@ -33,7 +33,7 @@ import PendingOAuthCreateAccountForm, {
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { persistOAuthTokenContext, submitPendingOAuthCreateAccount } from '@/api/auth'
-import { extractApiErrorMessage } from '@/utils/apiError'
+import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
 import { clearAllAffiliateCodes } from '@/utils/oauthAffiliate'
 import { sanitizeRedirectPath } from '@/utils/redirect'
 
@@ -125,14 +125,7 @@ async function handleCreateAccount(payload: PendingOAuthCreateAccountPayload) {
     // When the server rejects creation because registration is disabled, explain
     // the restriction and return to existing-account binding with the entered
     // email retained.
-    const err = e as {
-      response?: {
-        data?: {
-          reason?: string // server failure reason
-        } // HTTP response payload
-      } // optional HTTP error response
-    }
-    if (err.response?.data?.reason === 'REGISTRATION_DISABLED') {
+    if (extractApiErrorCode(e) === 'REGISTRATION_DISABLED') {
       appStore.showInfo(t('auth.dingtalk.registrationDisabledRedirectToBind'))
       navigateToBindLogin(payload.email)
       return

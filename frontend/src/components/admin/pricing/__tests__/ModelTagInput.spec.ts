@@ -71,11 +71,38 @@ describe('ModelTagInput', () => {
     })
     expect(models).toEqual(['claude-sonnet-4-6', 'gpt-6.2-sol', 'o3-pro'])
 
-    await input.trigger('keydown.delete')
+    await input.trigger('keydown', { key: 'Backspace' })
     expect(models).toEqual(['claude-sonnet-4-6', 'gpt-6.2-sol'])
 
     await wrapper.get('button[aria-label="common.delete claude-sonnet-4-6"]').trigger('click')
     expect(models).toEqual(['gpt-6.2-sol'])
+    wrapper.unmount()
+  })
+
+  // Keys pressed while an input method composes text belong to it. Tab adds a draft but
+  // must leave an empty input, and the Delete key never removes a tag.
+  it('ignores composing keys and lets Tab leave an empty input', async () => {
+    const wrapper = mount(ModelTagInput, {
+      props: { models: ['gpt-6.2-sol'] },
+      global: { stubs: { Icon: true } },
+    })
+    const input = wrapper.get('input')
+    const press = (key: string, isComposing = false) => {
+      const event = new KeyboardEvent('keydown', { key, isComposing, cancelable: true })
+      input.element.dispatchEvent(event)
+      return event
+    }
+
+    press('Backspace', true)
+    press('Delete')
+    expect(press('Tab').defaultPrevented).toBe(false)
+    expect(wrapper.emitted('update:models')).toBeUndefined()
+
+    await input.setValue('o3-pro')
+    press('Enter', true)
+    expect(wrapper.emitted('update:models')).toBeUndefined()
+    expect(press('Tab').defaultPrevented).toBe(true)
+    expect(wrapper.emitted('update:models')).toEqual([[['gpt-6.2-sol', 'o3-pro']]])
     wrapper.unmount()
   })
 })

@@ -292,9 +292,8 @@ import Icon from '@/components/icons/Icon.vue'
 //
 // Verification and removal mutate server state before requesting a fresh profile, so a
 // failed refresh can follow a successful mutation. Pending verification also removes its
-// draft before that refresh. Existing countdown handles are cleared on unmount, but in-
-// flight send requests are not cancelled and can finish later; handlers and template
-// controls rely on stable pending row indices while requests run.
+// draft before that refresh. Existing countdown handles are cleared on unmount, and a send
+// request that finishes after unmount or after its row was removed starts no countdown.
 
 // maxTotalEmails limits the combined saved and pending notification-address rows offered by
 // the add-email control in this card.
@@ -351,6 +350,7 @@ const verifyingSaved = ref(false)
 const sendingSavedCode = ref(false)
 const verifyCountdown = ref(0)
 let verifyTimer: ReturnType<typeof setInterval> | null = null
+let disposed = false
 
 // canAddMore reports whether saved and pending addresses leave room below the three-row
 // limit, controlling whether the template displays the add-email input.
@@ -437,6 +437,7 @@ onMounted(() => {
 // Clear the currently registered pending-row and saved-address countdowns when the card
 // unmounts, releasing intervals that would otherwise keep changing detached form state.
 onUnmounted(() => {
+  disposed = true
   for (const pe of pendingEmails.value) {
     if (pe.timer) clearInterval(pe.timer)
   }
@@ -541,6 +542,7 @@ async function sendCodeFor(idx: number) {
   pe.sending = true
   try {
     await userAPI.sendNotifyEmailCode(pe.email)
+    if (disposed || !pendingEmails.value.includes(pe)) return
     pe.codeSent = true
     pe.countdown = 60
     pe.timer = setInterval(() => {
@@ -561,8 +563,8 @@ async function sendCodeFor(idx: number) {
 // verifyPending submits a six-character code for the pending row at the supplied index.
 // Successful verification clears its timer and removes the draft before fetching the
 // authoritative profile. The server mutation has already completed when that refresh begins,
-// so a refresh failure reports an error after the local draft was removed. Callers keep row
-// identity stable while the request is pending because removal uses its captured index.
+// so a refresh failure reports an error after the local draft was removed. The row
+// is removed by identity because the list can change while the request is pending.
 async function verifyPending(idx: number) {
   const pe = pendingEmails.value[idx]
   if (!pe || !pe.code || pe.code.length !== 6) return
@@ -572,7 +574,7 @@ async function verifyPending(idx: number) {
     // Stop the verified row's countdown before removing its draft so the retained row object
     // is no longer updated by its interval.
     if (pe.timer) clearInterval(pe.timer)
-    pendingEmails.value.splice(idx, 1)
+    pendingEmails.value = pendingEmails.value.filter((entry) => entry !== pe)
     appStore.showSuccess(t('profile.balanceNotify.verifySuccess'))
     const updated = await userAPI.getProfile()
     authStore.user = updated
@@ -606,6 +608,7 @@ async function sendCodeForSaved(email: string) {
   sendingSavedCode.value = true
   try {
     await userAPI.sendNotifyEmailCode(email)
+    if (disposed) return
     verifyingEmail.value = email
     verifyCode.value = ''
     verifyCountdown.value = 60

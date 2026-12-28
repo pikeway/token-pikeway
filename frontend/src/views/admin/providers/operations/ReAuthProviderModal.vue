@@ -187,6 +187,7 @@ import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import ProviderIcon from '@/components/common/ProviderIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import OAuthAuthorizationFlow from '@/components/provider/OAuthAuthorizationFlow.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 /**
  * ReAuthProviderModal.vue reauthorizes an existing provider through its platform-specific
@@ -509,8 +510,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      oauthClient.error.value =
-        error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+      oauthClient.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(oauthClient.error.value)
     }
   } else if (isGemini.value) {
@@ -549,8 +549,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      geminiOAuth.error.value =
-        error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+      geminiOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(geminiOAuth.error.value)
     }
   } else if (isAntigravity.value) {
@@ -584,8 +583,10 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      antigravityOAuth.error.value =
-        error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+      antigravityOAuth.error.value = extractApiErrorMessage(
+        error,
+        t('admin.providers.oauth.authFailed'),
+      )
       appStore.showError(antigravityOAuth.error.value)
     }
   } else if (isGrok.value) {
@@ -618,7 +619,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      grokOAuth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+      grokOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(grokOAuth.error.value)
     }
   } else {
@@ -654,8 +655,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      claudeOAuth.error.value =
-        error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+      claudeOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(claudeOAuth.error.value)
     } finally {
       claudeOAuth.loading.value = false
@@ -704,8 +704,10 @@ const handleCookieAuth = async (sessionKey: string) => {
     emit('reauthorized', updatedProvider)
     handleClose()
   } catch (error: any) {
-    claudeOAuth.error.value =
-      error.response?.data?.detail || t('admin.providers.oauth.cookieAuthFailed')
+    claudeOAuth.error.value = extractApiErrorMessage(
+      error,
+      t('admin.providers.oauth.cookieAuthFailed'),
+    )
   } finally {
     claudeOAuth.loading.value = false
   }

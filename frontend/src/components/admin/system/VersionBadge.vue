@@ -998,71 +998,66 @@ async function handleRollback() {
   }
 }
 
-// handleRestart requests a service restart and begins an eight-second countdown
-// before health checks. Duplicate calls return while restart is active. A
-// rejected request is logged and the countdown still proceeds because the
-// restarting service can disconnect its request. Once the timer reaches zero it
-// releases the interval and delegates health probing and page reload to
-// checkServiceAndReload, which reloads even when the service remains
-// unavailable.
+// Restart timing: the first seconds cover the shutdown, and the probe limit covers slow
+// startup migrations.
+const RESTART_COUNTDOWN_SECONDS = 8
+const RESTART_PROBE_LIMIT = 60
+const RESTART_PROBE_INTERVAL_MS = 1000
+
+// restartTimer owns the countdown and the pause between probes. disposed stops a restart
+// check that would otherwise reload whatever page the administrator opened meanwhile.
+let restartTimer: ReturnType<typeof setTimeout> | undefined
+let disposed = false
+
+// waitForRestart pauses the restart check; unmounting cancels the timer and with it the check.
+function waitForRestart(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    restartTimer = setTimeout(resolve, milliseconds)
+  })
+}
+
+// handleRestart requests a service restart, counts down the expected shutdown and then
+// probes health until the service answers, which reloads the page. Duplicate calls return
+// while restart is active. A rejected request is logged and the check still runs, because
+// the restarting service can disconnect its own request. Without an answer the page stays
+// open and reports the timeout, since a reload would only show a browser error.
 async function handleRestart() {
   if (restarting.value) return
 
   restarting.value = true
-  // Leave eight seconds for shutdown and initial service startup.
-  restartCountdown.value = 8
+  restartCountdown.value = RESTART_COUNTDOWN_SECONDS
 
   try {
     await restartService()
-    // Service will restart, page will reload automatically or show disconnected
   } catch {
-    // A restart can disconnect its own request; continue the countdown so the
-    // browser still probes health and reloads.
     console.log('Service restarting...')
   }
 
-  // The interval remains active until zero, then releases itself before handing
-  // recovery to the health probe loop.
-  const countdownInterval = setInterval(() => {
+  while (!disposed && restartCountdown.value > 0) {
+    await waitForRestart(1000)
     restartCountdown.value--
-    if (restartCountdown.value <= 0) {
-      clearInterval(countdownInterval)
-      // Try to check if service is back before reload
-      checkServiceAndReload()
-    }
-  }, 1000)
-}
-
-// checkServiceAndReload probes service health up to five times and then reloads
-// the current page. Successful responses reload immediately; failed requests and
-// unsuccessful status codes allow another attempt with a one-second pause
-// between attempts.
-async function checkServiceAndReload() {
-  // Bound health probing before reloading the page for reconnection.
-  const maxRetries = 5
-  // Space readiness probes by one second during service startup.
-  const retryDelay = 1000
-
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      if (await probeServiceHealth()) {
-        // Service is back, reload page
-        window.location.reload()
-        return
-      }
-    } catch {
-      // A failed health request leaves the countdown recovery loop running so a
-      // service that is still starting receives another attempt.
-    }
-
-    if (i < maxRetries - 1) {
-      await new Promise((resolve) => setTimeout(resolve, retryDelay))
-    }
   }
 
-  // Reload after all attempts so the browser can reconnect even when health
-  // probes could not observe a successful response.
-  window.location.reload()
+  for (let attempt = 0; !disposed && attempt < RESTART_PROBE_LIMIT; attempt++) {
+    if (await isServiceHealthy()) {
+      if (!disposed) window.location.reload()
+      return
+    }
+    if (!disposed) await waitForRestart(RESTART_PROBE_INTERVAL_MS)
+  }
+
+  if (disposed) return
+  restarting.value = false
+  appStore.showError(t('version.restartTimeout'))
+}
+
+// isServiceHealthy treats a failed or stalled probe like a service that is still starting.
+async function isServiceHealthy(): Promise<boolean> {
+  try {
+    return await probeServiceHealth()
+  } catch {
+    return false
+  }
 }
 
 // handleClickOutside closes the version menu for clicks outside its content and
@@ -1091,6 +1086,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(restartTimer)
   document.removeEventListener('click', handleClickOutside)
 })
 </script>

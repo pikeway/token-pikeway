@@ -74,6 +74,22 @@
                   type="datetime-local"
                   class="input"
                 />
+                <div class="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    @click="form.expires_at = getProviderExpiryTimestamp(1)"
+                  >
+                    {{ t('payment.oneMonth') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    @click="form.expires_at = getProviderExpiryTimestamp(12)"
+                  >
+                    {{ t('payment.oneYear') }}
+                  </button>
+                </div>
                 <p class="input-hint">{{ t('admin.providers.expiresAtHint') }}</p>
               </div>
               <div class="md:col-span-2">
@@ -938,7 +954,7 @@
                   type="number"
                   min="1"
                   class="input"
-                  @input="form.concurrency = Math.max(1, form.concurrency || 1)"
+                  @change="form.concurrency = Math.max(1, form.concurrency || 1)"
                 />
               </div>
               <div>
@@ -952,7 +968,7 @@
                   min="1"
                   class="input"
                   :placeholder="String(form.concurrency || 1)"
-                  @input="
+                  @change="
                     form.load_factor =
                       form.load_factor && form.load_factor >= 1 ? form.load_factor : null
                   "
@@ -1869,6 +1885,7 @@ import {
 import OpenAICompactionToggle from '../../../../components/provider/OpenAICompactionToggle.vue'
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getProviderExpiryTimestamp } from '../providerExpiry'
 import { useAppStore } from '@/stores/app'
 import {
   fetchAntigravityDefaultMappings,
@@ -1972,6 +1989,7 @@ import {
   supportsUpstreamBalanceAlert,
 } from '@/utils/upstreamBalanceAlert'
 import OAuthAuthorizationFlow from '../../../../components/provider/OAuthAuthorizationFlow.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // CreateProviderModal.vue collects administrator input and creates providers with
 // platform-specific credentials, protocols, and routing settings. API Key forms
@@ -4225,7 +4243,7 @@ const handleGeminiExchange = async (authCode: string) => {
     const extra = geminiOAuth.buildExtraInfo(tokenInfo)
     await createProviderAndFinish('gemini', 'oauth', credentials, extra)
   } catch (error: any) {
-    geminiOAuth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    geminiOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
     appStore.showError(geminiOAuth.error.value)
   } finally {
     geminiOAuth.loading.value = false
@@ -4268,8 +4286,10 @@ const handleAntigravityExchange = async (authCode: string) => {
     }
     await createProviderAndFinish('antigravity', 'oauth', credentials, extra)
   } catch (error: any) {
-    antigravityOAuth.error.value =
-      error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    antigravityOAuth.error.value = extractApiErrorMessage(
+      error,
+      t('admin.providers.oauth.authFailed'),
+    )
     appStore.showError(antigravityOAuth.error.value)
   } finally {
     antigravityOAuth.loading.value = false
@@ -4313,7 +4333,7 @@ const handleGrokExchange = async (authCode: string) => {
     )
     await createProviderAndFinish('grok', 'oauth', credentials, extra)
   } catch (error: any) {
-    grokOAuth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    grokOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
     appStore.showError(grokOAuth.error.value)
   } finally {
     grokOAuth.loading.value = false
@@ -4356,7 +4376,7 @@ const handleAnthropicExchange = async (authCode: string) => {
       extra,
     )
   } catch (error: any) {
-    oauth.error.value = error.response?.data?.detail || t('admin.providers.oauth.authFailed')
+    oauth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
     appStore.showError(oauth.error.value)
   } finally {
     oauth.loading.value = false
@@ -4464,7 +4484,7 @@ const handleCookieAuth = async (sessionKey: string) => {
         errors.push(
           t('admin.providers.oauth.keyAuthFailed', {
             index: i + 1,
-            error: error.response?.data?.detail || t('admin.providers.oauth.authFailed'),
+            error: extractApiErrorMessage(error, t('admin.providers.oauth.authFailed')),
           }),
         )
       }
@@ -4484,7 +4504,7 @@ const handleCookieAuth = async (sessionKey: string) => {
       oauth.error.value = errors.join('\n')
     }
   } catch (error: any) {
-    oauth.error.value = error.response?.data?.detail || t('admin.providers.oauth.cookieAuthFailed')
+    oauth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.cookieAuthFailed'))
   } finally {
     oauth.loading.value = false
   }

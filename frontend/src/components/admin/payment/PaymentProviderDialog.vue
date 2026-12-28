@@ -1095,9 +1095,10 @@ function buildProviderConfig(): Record<string, string> {
   const paths = PROVIDER_CALLBACK_PATHS[form.provider_key]
   if (paths) {
     // Each callback keeps its own origin. Empty origins use the current site, then update
-    // the visible inputs before constructing the emitted URLs.
-    const notifyBase = notifyBaseUrl.value.trim() || defaultBaseUrl
-    const returnBase = returnBaseUrl.value.trim() || defaultBaseUrl
+    // the visible inputs before constructing the emitted URLs. The callback paths start with
+    // a slash, so trailing slashes of the origin are dropped.
+    const notifyBase = (notifyBaseUrl.value.trim() || defaultBaseUrl).replace(/\/+$/, '')
+    const returnBase = (returnBaseUrl.value.trim() || defaultBaseUrl).replace(/\/+$/, '')
     notifyBaseUrl.value = notifyBase
     returnBaseUrl.value = returnBase
     if (paths.notifyUrl) filteredConfig['notifyUrl'] = notifyBase + paths.notifyUrl

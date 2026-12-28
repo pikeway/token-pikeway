@@ -155,7 +155,7 @@ describe('OpsSystemLogTable host support', () => {
       save: mockUpdateRuntimeLogConfig,
       reset: mockResetRuntimeLogConfig,
     }[action]
-    request.mockRejectedValueOnce(new Error('network unavailable'))
+    request.mockRejectedValueOnce({ status: 500 })
     const { wrapper, click } = await mountLogs(language)
     if (action !== 'load') {
       const labels = messages[language].admin.ops.systemLogs
@@ -174,7 +174,7 @@ describe('OpsSystemLogTable host support', () => {
     expect(mockShowError).toHaveBeenLastCalledWith(expected)
     expect(console.error).toHaveBeenCalledWith(
       expect.stringMatching(/^\[Ops(SystemLogTable|RuntimeLogDialog)\] Failed to /),
-      expect.any(Error),
+      { status: 500 },
     )
     wrapper.unmount()
   })

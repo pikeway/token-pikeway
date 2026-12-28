@@ -442,7 +442,9 @@ const showPassword = ref<boolean>(false) // password input visibility toggle
 // or subsequent submission path.
 const registrationEnabled = ref<boolean>(true) // public signup availability flag
 const emailVerifyEnabled = ref<boolean>(false) // public email verification requirement
-const promoCodeEnabled = ref<boolean>(true) // public promotion input availability
+// The settings injected into the page decide the first render, so a disabled promo field
+// never flashes; without them it stays hidden until the settings request enables it.
+const promoCodeEnabled = ref<boolean>(appStore.cachedPublicSettings?.promo_code_enabled === true)
 const invitationCodeEnabled = ref<boolean>(false) // public invitation requirement flag
 const affiliateEnabled = ref<boolean>(false) // public referral input availability
 // These values carry public challenge configuration and local verification state

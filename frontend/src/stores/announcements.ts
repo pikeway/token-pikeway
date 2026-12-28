@@ -144,30 +144,30 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   }
 
   // markAsRead persists one announcement's read status and updates a matching visible
-  // record after success. Failures are logged and suppressed, leaving the existing read
-  // timestamp available to consumers.
-  async function markAsRead(id: number) {
+  // record after success. Failures are logged and reported as false, leaving the existing
+  // read timestamp available to consumers.
+  async function markAsRead(id: number): Promise<boolean> {
     const currentGeneration = generation
     try {
       await announcementsAPI.markRead(id)
-      if (currentGeneration !== generation) return
+      if (currentGeneration !== generation) return true
       const ann = announcements.value.find((a) => a.id === id)
       if (ann) {
         ann.read_at = new Date().toISOString()
       }
+      return true
     } catch (err: any) {
       // Keep the existing local read timestamp when persistence fails; popup dismissal
       // can still complete and the next fetch can reconcile server state.
       console.error('Failed to mark announcement as read:', err)
+      return false
     }
   }
 
   // markAllAsRead submits read requests for the currently unread visible records
-  // together. Local timestamps change after every request succeeds, so an error from one
-  // request leaves local read state unchanged even if other requests already succeeded
-  // remotely. The failure is logged and propagated for caller handling. Loading is
-  // cleared when the batch settles; records are read again from current reactive state
-  // when applying successful timestamps.
+  // together. Every accepted request marks its own record, so one failure does not hide
+  // that the others are read on the server. The first failure is logged and propagated for
+  // caller handling after all requests settled, and loading is cleared.
   async function markAllAsRead() {
     const unread = announcements.value.filter((a) => !a.read_at)
     if (unread.length === 0) return
@@ -175,15 +175,15 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     const currentGeneration = generation
     try {
       loading.value = true
-      // Wait for every server update before applying local timestamps; partial server
-      // success can therefore remain unreflected when another request rejects.
-      await Promise.all(unread.map((a) => announcementsAPI.markRead(a.id)))
-      if (currentGeneration !== generation) return
-      announcements.value.forEach((a) => {
-        if (!a.read_at) {
+      const results = await Promise.allSettled(
+        unread.map(async (a) => {
+          await announcementsAPI.markRead(a.id)
           a.read_at = new Date().toISOString()
-        }
-      })
+        }),
+      )
+      if (currentGeneration !== generation) return
+      const failure = results.find((result) => result.status === 'rejected')
+      if (failure) throw failure.reason
     } catch (err: any) {
       console.error('Failed to mark all as read:', err)
       throw err

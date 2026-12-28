@@ -1712,4 +1712,13 @@ describe('user KeysView column settings', () => {
     expect(bars[1].classes()).toContain('bg-yellow-500')
     expect(bars[2].classes()).toContain('bg-red-500')
   })
+
+  // The usage request fails while the key list loads. Zero would claim that nothing was
+  // spent, so the usage cell shows that the numbers are unavailable.
+  it('marks usage as unavailable when it cannot be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    getDashboardApiKeysUsage.mockRejectedValue(new Error('offline'))
+    const wrapper = await mountView()
+    expect(wrapper.find('[data-usage-unavailable]').exists()).toBe(true)
+  })
 })

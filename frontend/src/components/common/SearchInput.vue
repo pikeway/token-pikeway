@@ -4,17 +4,17 @@
       <Icon name="search" size="md" class="text-gray-400" />
     </div>
     <input
-      :value="modelValue"
+      v-model="searchText"
       type="text"
       class="input input-has-icon"
       :aria-label="ariaLabel"
       :placeholder="placeholder"
-      @input="handleInput"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
 import { SEARCH_DEBOUNCE_MS } from '@/constants/ui'
 import Icon from '@/components/icons/Icon.vue'
@@ -54,12 +54,13 @@ const { start: debouncedEmitSearch } = useTimeoutFn(
   { immediate: false },
 )
 
-// handleInput publishes the typed string before scheduling the debounced search. Model
-// listeners receive every edit, while the separate search event follows the delay
-// configured during component setup.
-const handleInput = (event: Event) => {
-  const value = (event.target as HTMLInputElement).value
-  emit('update:modelValue', value)
-  debouncedEmitSearch(value)
-}
+// searchText publishes the typed string before scheduling the debounced search. Bound through
+// v-model, it ignores the intermediate text of an input method until the user commits it.
+const searchText = computed({
+  get: () => props.modelValue,
+  set: (value: string) => {
+    emit('update:modelValue', value)
+    debouncedEmitSearch(value)
+  },
+})
 </script>

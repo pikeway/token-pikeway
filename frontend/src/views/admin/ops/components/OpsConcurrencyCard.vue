@@ -12,6 +12,7 @@ import type {
 } from '@/api/admin/ops.types'
 import Icon from '@/components/icons/Icon.vue'
 import { vSegmented } from '@/directives/segmented'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // OpsConcurrencyCard.vue combines concurrency and availability observations for
 // platform, group, and provider displays, with a separate user-concurrency
@@ -374,7 +375,7 @@ async function loadData() {
     // retrieval error separately, so displayed counters remain identifiable as
     // earlier data.
     console.error('[OpsConcurrencyCard] Failed to load data', err)
-    errorMessage.value = err?.response?.data?.detail || t('admin.ops.concurrency.loadFailed')
+    errorMessage.value = extractApiErrorMessage(err, t('admin.ops.concurrency.loadFailed'))
   } finally {
     loading.value = false
   }

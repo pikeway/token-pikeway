@@ -205,6 +205,7 @@ import {
 } from '@/utils/payment/paymentFlow'
 import { usePaymentStore } from '@/stores/payment'
 import { useAuthStore } from '@/stores/auth'
+import { useSubscriptionStore } from '@/stores/subscriptions'
 import { paymentAPI } from '@/api/payment'
 import type { PublicOrderVerifyResult } from '@/api/payment'
 import type { OrderStatus, PaymentOrder, PublicPaymentOrder } from '@/api/payment.types'
@@ -222,10 +223,11 @@ import { normalizePaymentMethodForDisplay, paymentMethodI18nKey } from './paymen
  * recovery by token; routes without tokens compare their supplied order and trade identities.
  *
  * The result view groups PAID and RECHARGING with payment success for presentation, but
- * refreshes account balance only after COMPLETED. PROCESSING keeps a slower refresh
- * cadence while other pending statuses use a bounded number of attempts. Gateway return
- * text can be displayed when an eligible older return cannot be resolved, and stored
- * recovery is cleared when the resolved status leaves the pending set.
+ * keeps following them and refreshes the balance or subscriptions only after COMPLETED.
+ * PROCESSING keeps a slower refresh cadence while other unfinished statuses use a bounded
+ * number of attempts. Gateway return text can be displayed when an eligible older return
+ * cannot be resolved. Stored recovery is cleared when the status leaves the pending set and
+ * storage still holds the order this page restored.
  */
 
 const i18n = useI18n()
@@ -235,6 +237,7 @@ const route = useRoute()
 const router = useRouter()
 const paymentStore = usePaymentStore()
 const authStore = useAuthStore()
+const subscriptionStore = useSubscriptionStore()
 
 /**
  * PaymentResultOrder includes authenticated and public lookup shapes accepted by this
@@ -270,10 +273,12 @@ const STATUS_REFRESH_INTERVAL_MS = 2000
 const PROCESSING_REFRESH_INTERVAL_MS = 15000
 const STATUS_REFRESH_MAX_ATTEMPTS = 15
 
-// This page owns the next refresh timeout and account-refresh guard; a timer request already
-// in flight follows its existing completion path after unmount.
+// This page owns the next refresh timeout, the account-refresh guard, and the restored
+// order whose snapshot it may clear; disposed discards lookups that finish after unmount.
 let statusRefreshTimer: ReturnType<typeof setTimeout> | null = null
-let userBalanceRefreshStarted = false
+let fulfillmentRefreshStarted = false
+let restoredOrderId = 0
+let disposed = false
 const refreshAttempts = ref(0)
 
 /** baseAmount subtracts an explicit fee amount from the gateway charge. Replies without that fee split reconstruct the base from the stored percentage rate, rounding at the payment currency's precision. */
@@ -349,7 +354,7 @@ function formatGatewayAmount(value: number, amountCurrency?: string): string {
 
 /**
  * setResolvedOrder publishes the fetched order and its available currency. It also checks
- * whether this completed order permits the account-balance refresh, keeping that update
+ * whether this completed order permits the balance or subscription refresh, keeping that update
  * tied to server-resolved status.
  */
 function setResolvedOrder(nextOrder: PaymentResultOrder | null): void {
@@ -357,30 +362,34 @@ function setResolvedOrder(nextOrder: PaymentResultOrder | null): void {
   if (nextOrder && 'currency' in nextOrder && nextOrder.currency) {
     currency.value = normalizePaymentCurrency(nextOrder.currency)
   }
-  refreshUserBalanceForSuccessfulOrder(nextOrder)
+  refreshAfterFulfillment(nextOrder)
 }
 
 /**
- * refreshUserBalanceForSuccessfulOrder starts one account refresh for a completed balance
- * purchase. PAID and RECHARGING can already display payment success, but they do not
- * qualify because balance fulfillment may still be running. An order carrying another
- * order_type is excluded; public responses without that field remain eligible. The guard
- * is set before the asynchronous refresh, so repeated status observations and a rejected
- * refresh do not start another account request.
+ * refreshAfterFulfillment starts one refresh of what a completed purchase credited: active
+ * subscriptions of a signed-in buyer for subscription orders, the account otherwise. PAID
+ * and RECHARGING can already display payment success, but they do not qualify because
+ * fulfillment may still be running. Other order types are excluded; public responses
+ * without that field count as balance. The guard is set before the asynchronous refresh,
+ * so repeated status observations and a rejected refresh do not start another request.
  */
-function refreshUserBalanceForSuccessfulOrder(nextOrder: PaymentResultOrder | null): void {
+function refreshAfterFulfillment(nextOrder: PaymentResultOrder | null): void {
   if (
     !nextOrder ||
-    userBalanceRefreshStarted ||
+    fulfillmentRefreshStarted ||
     normalizeOrderStatus(nextOrder.status) !== 'COMPLETED'
   ) {
     return
   }
-  if ('order_type' in nextOrder && nextOrder.order_type !== 'balance') {
-    return
+  fulfillmentRefreshStarted = true
+  const orderType = 'order_type' in nextOrder ? nextOrder.order_type : 'balance'
+  if (orderType === 'subscription' && authStore.isAuthenticated) {
+    void subscriptionStore.fetchActiveSubscriptions(true).catch(() => {
+      // The confirmed order status stays authoritative when the subscription list cannot load.
+    })
   }
+  if (orderType !== 'balance') return
 
-  userBalanceRefreshStarted = true
   void authStore.refreshUser().catch(() => {
     // A profile refresh failure leaves the resolved order authoritative for this result page,
     // so the payment state remains visible.
@@ -452,6 +461,14 @@ function isSuccessStatus(status: string | null | undefined): boolean {
  */
 function isPendingStatus(status: string | null | undefined): boolean {
   return PENDING_STATUSES.has(normalizeOrderStatus(status))
+}
+
+/**
+ * needsStatusRefresh also covers accepted payments whose balance or subscription has not
+ * been credited yet, so the page notices when fulfillment completes or fails.
+ */
+function needsStatusRefresh(status: string | null | undefined): boolean {
+  return isPendingStatus(status) || ['PAID', 'RECHARGING'].includes(normalizeOrderStatus(status))
 }
 
 /**
@@ -548,6 +565,7 @@ async function resolveOrderFromOutTradeNo(outTradeNo: string): Promise<PaymentRe
   } catch (_err: unknown) {
     // An authenticated verification failure can occur outside a signed-in session, so this
     // eligible trade-reference path tries public verification next.
+    if (disposed) return null
     try {
       const result = await paymentAPI.verifyOrderPublic(outTradeNo)
       return result.data
@@ -573,11 +591,15 @@ function clearStatusRefreshTimer(): void {
 
 /**
  * clearRecoverySnapshot removes browser checkout recovery after a resolved terminal
- * result. When no browser window exists it does nothing; storage failures propagate to the
- * operation invoking this cleanup.
+ * result. Another tab may have stored a newer checkout meanwhile, so only the snapshot of
+ * the order restored by this page is removed. Storage failures propagate to the caller.
  */
 function clearRecoverySnapshot(): void {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !restoredOrderId) return
+  const current = readPaymentRecoverySnapshot(
+    window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
+  )
+  if (current?.orderId !== restoredOrderId) return
   clearPaymentRecoverySnapshot(window.localStorage, PAYMENT_RECOVERY_STORAGE_KEY)
 }
 
@@ -595,7 +617,7 @@ function clearRecoverySnapshotForTerminalStatus(status: string | null | undefine
 
 /**
  * scheduleStatusRefresh replaces the pending timer with the next eligible status check. It
- * stops when there is no refresh operation, the displayed order is terminal, or the
+ * stops when there is no refresh operation, the order needs no further checks, or the
  * ordinary pending attempt budget is exhausted. PROCESSING uses a slower interval and
  * bypasses that ordinary attempt limit. After a successful lookup the order and recovery
  * cleanup are updated before deciding whether another timer is needed; a null lookup
@@ -607,8 +629,9 @@ function scheduleStatusRefresh(
   clearStatusRefreshTimer()
   const processing = normalizeOrderStatus(order.value?.status) === 'PROCESSING'
   if (
+    disposed ||
     !refreshOrder ||
-    !isPending.value ||
+    !needsStatusRefresh(order.value?.status) ||
     (!processing && refreshAttempts.value >= STATUS_REFRESH_MAX_ATTEMPTS)
   ) {
     return
@@ -620,14 +643,13 @@ function scheduleStatusRefresh(
     async () => {
       refreshAttempts.value += 1
       const refreshedOrder = await refreshOrder()
+      if (disposed) return
       if (refreshedOrder) {
         setResolvedOrder(refreshedOrder)
         clearRecoverySnapshotForTerminalStatus(refreshedOrder.status)
       }
 
-      if (isPendingStatus(order.value?.status)) {
-        scheduleStatusRefresh(refreshOrder)
-      }
+      scheduleStatusRefresh(refreshOrder)
     },
     processing ? PROCESSING_REFRESH_INTERVAL_MS : STATUS_REFRESH_INTERVAL_MS,
   )
@@ -658,6 +680,7 @@ onMounted(async () => {
   })
   if (restored?.orderId) {
     orderId = restored.orderId
+    restoredOrderId = restored.orderId
   }
   if (restored?.currency) {
     currency.value = normalizePaymentCurrency(restored.currency)
@@ -668,6 +691,7 @@ onMounted(async () => {
 
   if (resumeToken) {
     const resolvedOrder = await resolveOrderFromResumeToken(resumeToken)
+    if (disposed) return
     if (resolvedOrder) {
       setResolvedOrder(resolvedOrder)
       if (!orderId) {
@@ -689,8 +713,11 @@ onMounted(async () => {
 
   if (!order.value && orderId && (!resumeToken || routeOrderId > 0)) {
     try {
-      setResolvedOrder(await paymentStore.pollOrderStatus(orderId))
+      const polledOrder = await paymentStore.pollOrderStatus(orderId)
+      if (disposed) return
+      setResolvedOrder(polledOrder)
     } catch (_err: unknown) {
+      if (disposed) return
       // A failed authenticated lookup leaves resolution available for the eligible trade-
       // reference public lookup later in this initialization sequence.
     }
@@ -698,6 +725,7 @@ onMounted(async () => {
 
   if (!order.value && shouldUsePublicOutTradeNo && (!resumeToken || resumeTokenLookupFailed)) {
     const legacyOrder = await resolveOrderFromOutTradeNo(outTradeNo)
+    if (disposed) return
     if (legacyOrder) {
       setResolvedOrder(legacyOrder)
       if (!orderId) {
@@ -723,6 +751,7 @@ onMounted(async () => {
   const refreshOrder = async (): Promise<PaymentResultOrder | null> => {
     if (resumeToken) {
       const resolvedOrder = await resolveOrderFromResumeToken(resumeToken)
+      if (disposed) return null
       if (resolvedOrder) {
         return resolvedOrder
       }
@@ -732,6 +761,7 @@ onMounted(async () => {
       try {
         return await paymentStore.pollOrderStatus(orderId)
       } catch (_err: unknown) {
+        if (disposed) return null
         // An unavailable authenticated poll can continue through the eligible public trade-
         // reference lookup using the same result-page identity context.
       }
@@ -744,10 +774,9 @@ onMounted(async () => {
     return null
   }
 
-  if (isPendingStatus(order.value?.status)) {
-    scheduleStatusRefresh(refreshOrder)
-  } else if (order.value) {
+  if (order.value) {
     clearRecoverySnapshotForTerminalStatus(order.value.status)
+    scheduleStatusRefresh(refreshOrder)
   } else if (returnInfo.value) {
     clearRecoverySnapshot()
   }
@@ -755,6 +784,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   clearStatusRefreshTimer()
 })
 </script>

@@ -48,7 +48,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useIntervalFn } from '@vueuse/core'
+import { useEventListener, useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import type { WindowStats } from '@/api/admin/providers.types'
 import ProviderUsageStatsChips from './ProviderUsageStatsChips.vue'
@@ -83,8 +83,8 @@ const props = withDefaults(
     color: 'indigo' | 'emerald' | 'purple' | 'amber' // window label color family
     windowStats?: WindowStats | null // optional local window statistics
     /**
-     * When enabled, nonpositive utilization displays immediate availability even if the
-     * supplied reset timestamp lies later.
+     * When enabled, nonpositive utilization without a known reset time displays immediate
+     * availability.
      */
     showNowWhenIdle?: boolean
     /**
@@ -122,6 +122,10 @@ const { pause: pauseClock, resume: resumeClock } = useIntervalFn(
   { immediate: false },
 )
 if (props.resetsAt) resumeClock()
+// Browsers throttle timers of hidden tabs, so refresh the clock as soon as the tab is shown.
+useEventListener(document, 'visibilitychange', () => {
+  if (!document.hidden && props.resetsAt) now.value = new Date()
+})
 watch(
   () => props.resetsAt,
   (val) => {
@@ -227,13 +231,11 @@ const shouldShowResetTime = computed(() => {
  * from immediate availability, then formats future deadlines in whole time units.
  */
 const formatResetTime = computed(() => {
-  // A caller-marked idle rolling window reports immediate availability from the zero
-  // observation even when an older reset timestamp remains.
-  if (props.showNowWhenIdle && props.utilization <= 0) {
-    return t('usage.resetNow')
+  // A caller-marked idle rolling window reports immediate availability only when no reset time
+  // is known.
+  if (!props.resetsAt) {
+    return props.showNowWhenIdle && props.utilization <= 0 ? t('usage.resetNow') : '-'
   }
-
-  if (!props.resetsAt) return '-'
 
   const date = new Date(props.resetsAt)
   const diffMs = date.getTime() - now.value.getTime()

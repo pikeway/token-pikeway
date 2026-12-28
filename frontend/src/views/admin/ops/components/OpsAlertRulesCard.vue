@@ -20,6 +20,7 @@ import { adminAPI } from '@/api/admin'
 import { opsAPI } from '@/api/admin/ops'
 import type { AlertRule, MetricType, Operator } from '@/api/admin/ops.types'
 import { formatDateTime } from '@/components/ops/opsErrorFormatting'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // OpsAlertRulesCard.vue edits persisted Ops alert rules through a local draft
 // and validation messages. Metric definitions supply translated descriptions and
@@ -59,7 +60,7 @@ async function load() {
     // Discard previous rules after retrieval failure; the error notification
     // distinguishes this empty display from a successful query with no rules.
     console.error('[OpsAlertRulesCard] Failed to load rules', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.alertRules.loadFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.alertRules.loadFailed')))
     rules.value = []
   } finally {
     loading.value = false
@@ -483,7 +484,7 @@ async function save() {
     appStore.showSuccess(t('admin.ops.alertRules.saveSuccess'))
   } catch (err: any) {
     console.error('[OpsAlertRulesCard] Failed to save rule', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.alertRules.saveFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.alertRules.saveFailed')))
   } finally {
     saving.value = false
   }
@@ -516,7 +517,7 @@ async function confirmDelete() {
     appStore.showSuccess(t('admin.ops.alertRules.deleteSuccess'))
   } catch (err: any) {
     console.error('[OpsAlertRulesCard] Failed to delete rule', err)
-    appStore.showError(err?.response?.data?.detail || t('admin.ops.alertRules.deleteFailed'))
+    appStore.showError(extractApiErrorMessage(err, t('admin.ops.alertRules.deleteFailed')))
   }
 }
 

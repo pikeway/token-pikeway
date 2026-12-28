@@ -78,6 +78,7 @@
               >
                 <input
                   v-model.trim="emailBindingForm.email"
+                  @input="emailBindingFormDirty = true"
                   data-testid="profile-binding-email-input"
                   type="email"
                   class="input"
@@ -99,6 +100,7 @@
                 </button>
                 <input
                   v-model.trim="emailBindingForm.verifyCode"
+                  @input="emailBindingFormDirty = true"
                   data-testid="profile-binding-email-code-input"
                   type="text"
                   inputmode="numeric"
@@ -109,6 +111,7 @@
                 />
                 <input
                   v-model="emailBindingForm.password"
+                  @input="emailBindingFormDirty = true"
                   data-testid="profile-binding-email-password-input"
                   type="password"
                   class="input"
@@ -260,17 +263,22 @@ const emailBindingForm = reactive({
   verifyCode: '', // Email confirmation code.
   password: '', // Binding or replacement password.
 })
+// emailBindingFormDirty protects a started binding from the periodic profile refresh.
+const emailBindingFormDirty = ref(false)
+
+// resetEmailBindingForm starts the form over with the user's deliverable address.
+function resetEmailBindingForm(user: User | null): void {
+  emailBindingForm.email = user?.email && !user.email.endsWith('.invalid') ? user.email : ''
+  emailBindingForm.verifyCode = ''
+  emailBindingForm.password = ''
+  emailBindingFormDirty.value = false
+}
 
 watch(
   () => props.user,
-  (user) => {
+  (user, previousUser) => {
     localUser.value = null
-    if (!user) {
-      return
-    }
-    if (typeof user.email === 'string' && !user.email.endsWith('.invalid')) {
-      emailBindingForm.email = user.email
-    }
+    if (user?.id !== previousUser?.id || !emailBindingFormDirty.value) resetEmailBindingForm(user)
   },
   { immediate: true },
 )
@@ -766,8 +774,7 @@ async function bindEmail(): Promise<void> {
     })
     const replacingBoundEmail = emailBound.value
     applyUpdatedUser(user)
-    emailBindingForm.verifyCode = ''
-    emailBindingForm.password = ''
+    resetEmailBindingForm(user)
     if (compact.value) {
       isEmailFormExpanded.value = false
     }

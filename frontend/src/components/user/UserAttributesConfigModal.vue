@@ -280,6 +280,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import Select from '@/components/common/Select.vue'
 import RuleListEditor from '@/components/common/RuleListEditor.vue'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // UserAttributesConfigModal.vue manages administrator-defined user attributes and their
 // selectable options. A separate edit draft holds create or update values, and select
@@ -354,7 +355,7 @@ const loadAttributes = async () => {
   try {
     attributes.value = await adminAPI.userAttributes.listDefinitions()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.users.attributes.failedToLoad'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.users.attributes.failedToLoad')))
   } finally {
     loading.value = false
   }
@@ -412,7 +413,7 @@ const removeOption = (index: number) => {
 
 // handleSave validates the definition key, name, and required select options before
 // creating or updating the definition. Empty description and placeholder values are
-// omitted, and option arrays are sent only for select types. Success closes the editor
+// sent so an edit can clear them, and option arrays are sent only for select types. Success closes the editor
 // and starts a list refresh; failures retain the draft for correction.
 const handleSave = async () => {
   if (!form.key.trim()) {
@@ -433,8 +434,8 @@ const handleSave = async () => {
       key: form.key, // Stable attribute identifier.
       name: form.name, // Displayed attribute name.
       type: form.type, // Attribute input kind.
-      description: form.description || undefined, // Attribute help text.
-      placeholder: form.placeholder || undefined, // Empty-input prompt text.
+      description: form.description, // Attribute help text.
+      placeholder: form.placeholder, // Empty-input prompt text.
       required: form.required, // Mandatory attribute flag.
       enabled: form.enabled, // Attribute availability flag.
       options: form.type === 'select' || form.type === 'multi_select' ? form.options : undefined, // Selectable attribute choices.
@@ -456,7 +457,7 @@ const handleSave = async () => {
     const msg = editingAttribute.value
       ? t('admin.users.attributes.failedToUpdate')
       : t('admin.users.attributes.failedToCreate')
-    appStore.showError(error.response?.data?.detail || msg)
+    appStore.showError(extractApiErrorMessage(error, msg))
   } finally {
     saving.value = false
   }
@@ -484,7 +485,7 @@ const handleDelete = async () => {
     deletingAttribute.value = null
     loadAttributes()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.users.attributes.failedToDelete'))
+    appStore.showError(extractApiErrorMessage(error, t('admin.users.attributes.failedToDelete')))
   }
 }
 
