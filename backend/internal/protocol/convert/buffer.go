@@ -22,6 +22,7 @@ type Buffer struct {
 	decoder  StreamDecoder        // upstream protocol SSE frame decoder
 	raiser   *toolStreamRaiser    // stateful lowered tool identity restorer
 	sealer   *streamCarrierSealer // stateful trc1 continuity envelope sealer
+	searches serverSearchFilter   // upstream-run search calls of the attempt
 	acc      ir.Accumulator       // canonical event-to-Response accumulator
 	tracker  summaryTracker       // accumulated metadata, usage, usage state, and content flags
 	lateRevs []lateToolSignature  // late tool-call signatures applied before encoding
@@ -122,6 +123,7 @@ func (b *Buffer) foldEvents(events []ir.Event) (bool, error) {
 	if len(events) == 0 {
 		return false, nil
 	}
+	b.searches.filter(events, b.exchange.route)
 	tagUpstreamEventTokens(events, b.exchange.route.Dialect)
 	mapped := mapUpstreamEventToolNames(events, b.exchange.mapUpstreamToolName)
 	raised := b.raiser.Raise(mapped)

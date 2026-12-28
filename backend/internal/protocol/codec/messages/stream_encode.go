@@ -689,6 +689,20 @@ func (e *StreamEncoder) handlePartEnd(ev ir.Event, frames *[]sse.Frame, losses *
 			}
 			return e.emitBlockStop(idx, frames)
 		}
+		if call, result, ok := webSearchBlocks(p.Opaque); ok {
+			for _, block := range []jsontext.Value{call, result} {
+				idx := e.nextBlockIdx
+				e.nextBlockIdx++
+				if err := e.emitBlockStart(idx, block, false, frames); err != nil {
+					return err
+				}
+				if err := e.emitBlockStop(idx, frames); err != nil {
+					return err
+				}
+			}
+			*losses = append(*losses, ir.Loss{Kind: ir.LossToolLowered, Path: pPath, Detail: "web_search_call"})
+			return nil
+		}
 		detail := ""
 		if p.Opaque != nil {
 			detail = p.Opaque.Type

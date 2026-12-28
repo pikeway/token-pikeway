@@ -59,6 +59,7 @@ type Stream struct {
 	exchange *Exchange            // owning Exchange holding route, codecs, and ToolMap
 	decoder  StreamDecoder        // upstream protocol SSE frame decoder
 	encoder  StreamEncoder        // client protocol IR event encoder
+	searches serverSearchFilter   // upstream-run search calls of the attempt
 	raiser   *toolStreamRaiser    // stateful lowered tool identity restorer
 	sealer   *streamCarrierSealer // stateful trc1 continuity envelope sealer
 	tracker  summaryTracker       // accumulated metadata, usage, usage state, and content flags
@@ -120,6 +121,7 @@ func (s *Stream) Drain(frame sse.Frame) error {
 		return err
 	}
 	emittedUsage := false
+	s.searches.filter(events, s.exchange.route)
 	for _, ev := range events {
 		if ev.Kind == ir.EventUsage && ev.Usage != nil {
 			emittedUsage = true
@@ -173,6 +175,7 @@ func (s *Stream) processEvents(events []ir.Event) ([]sse.Frame, error) {
 	if len(events) == 0 {
 		return nil, nil
 	}
+	s.searches.filter(events, s.exchange.route)
 	tagUpstreamEventTokens(events, s.exchange.route.Dialect)
 	mapped := mapUpstreamEventToolNames(events, s.exchange.mapUpstreamToolName)
 	raised := s.raiser.Raise(mapped)

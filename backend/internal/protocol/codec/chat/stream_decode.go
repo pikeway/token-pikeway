@@ -276,11 +276,7 @@ func (d *StreamDecoder) consumeToolCallDelta(tc wireToolCall, out *[]ir.Event) e
 		return err
 	}
 
-	rawIdx := 0
-	if tc.Index != nil {
-		rawIdx = *tc.Index
-	}
-	slot := d.getOrCreateToolSlot(rawIdx)
+	slot := d.getOrCreateToolSlot(d.toolCallIndex(tc))
 
 	// Guard against 826f45a2c: follow-up argument chunks with empty id or empty
 	// function.name must never overwrite already-established call metadata.
@@ -337,6 +333,24 @@ func (d *StreamDecoder) consumeToolCallDelta(tc wireToolCall, out *[]ir.Event) e
 		})...)
 	}
 	return nil
+}
+
+// toolCallIndex returns the slot index of a tool-call delta. Some
+// OpenAI-compatible endpoints (Google AI Studio) send no index and stream each
+// parallel call whole under its own id. Such a delta continues the last call
+// when it has no id or repeats that call's id, and otherwise opens the next slot.
+func (d *StreamDecoder) toolCallIndex(tc wireToolCall) int {
+	if tc.Index != nil {
+		return *tc.Index
+	}
+	last := -1
+	for idx := range d.toolSlots {
+		last = max(last, idx)
+	}
+	if last >= 0 && (tc.ID == "" || d.toolSlots[last].id == "" || d.toolSlots[last].id == tc.ID) {
+		return last
+	}
+	return last + 1
 }
 
 // getOrCreateToolSlot returns the streamToolSlot for rawIdx inside the active

@@ -51,7 +51,7 @@ const (
 // These sets govern recursive removal of unsupported request keys and the exact
 // tool types retained by Grok Responses filtering.
 var (
-	grokResponsesUnsupportedRecursiveFields = map[string]struct{}{
+	grokUnsupportedRecursiveFields = map[string]struct{}{
 		"external_web_access": {},
 	}
 
@@ -438,7 +438,7 @@ func (m BodyCodec) PatchGrokResponsesBodyBase(body []byte, upstreamModel string)
 			}
 		}
 	}
-	out, err = m.SanitizeGrokResponsesUnsupportedFields(out)
+	out, err = m.SanitizeGrokUnsupportedFields(out)
 	if err != nil {
 		return nil, err
 	}
@@ -626,11 +626,11 @@ func (m BodyCodec) NormalizeGrokReasoningEffortValue(raw, model string) (string,
 	return value, supported == nil || *supported
 }
 
-// SanitizeGrokResponsesUnsupportedFields recursively deletes the selected
-// unsupported keys from decoded JSON. Bodies without the marker return supplied
+// SanitizeGrokUnsupportedFields recursively deletes keys that neither Grok
+// Responses nor Grok Chat Completions accepts from decoded JSON. Bodies without the marker return supplied
 // bytes, and unchanged decoded content also returns body. Modified content is
 // re-encoded with Number-valued numeric fields.
-func (m BodyCodec) SanitizeGrokResponsesUnsupportedFields(body []byte) ([]byte, error) {
+func (m BodyCodec) SanitizeGrokUnsupportedFields(body []byte) ([]byte, error) {
 	if !bytes.Contains(body, []byte(`"external_web_access"`)) {
 		return body, nil
 	}
@@ -639,7 +639,7 @@ func (m BodyCodec) SanitizeGrokResponsesUnsupportedFields(body []byte) ([]byte, 
 	if err := wirejson.DecodeUseNumber(body, &payload); err != nil {
 		return nil, err
 	}
-	if !m.DeleteJSONFields(payload, grokResponsesUnsupportedRecursiveFields) {
+	if !m.DeleteJSONFields(payload, grokUnsupportedRecursiveFields) {
 		return body, nil
 	}
 	return wirejson.Marshal(payload)

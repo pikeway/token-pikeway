@@ -285,6 +285,9 @@ func IsGrokNativeSearchOutputItem(item gjson.Result) bool {
 	case "web_search_call", "x_search_call", "tool_search_call":
 		return true
 	case "function_call", "custom_tool_call":
+		if itemType == "custom_tool_call" && wireopenai.IsServerSearchCallID(item.Get("call_id").String()) {
+			return true
+		}
 		name := strings.ToLower(strings.TrimSpace(item.Get("name").String()))
 		return name == "web_search" || name == "x_search" || name == "tool_search"
 	default:

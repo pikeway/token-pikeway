@@ -95,7 +95,10 @@ type Dialect struct {
 	DropTopK            bool                  // omit top_k per model attributes
 	OmitStopSequences   bool                  // omit stop sequences per target rules
 	OmitStoreAndInclude bool                  // omit cross-protocol store and include defaults
-	AllowBillingHeader  bool                  // retain x-anthropic-billing-header in system text
+	// ServerSearchCalls marks xAI Responses upstreams, which report searches they
+	// ran themselves as custom_tool_call items with an xs_ or as_ call ID.
+	ServerSearchCalls  bool
+	AllowBillingHeader bool // retain x-anthropic-billing-header in system text
 	// Search constraints only affect cross-protocol GenerateContent declarations.
 	GoogleSearchStandaloneOnly bool // converted Google Search may not accompany function declarations
 	PreserveSearchToolMode     bool // compatible endpoints retain their automatic function mode

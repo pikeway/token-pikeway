@@ -132,6 +132,7 @@ type Request struct {
 	Store           *bool  `json:"store,omitzero"`            // upstream response persistence toggle
 	UserID          string `json:"user_id,omitzero"`          // caller end-user account identifier
 	MetadataUserID  string `json:"metadata_user_id,omitzero"` // metadata.user_id when distinct from UserID
+	SearchSources   bool   `json:"search_sources,omitzero"`   // ask hosted web search for the pages it used
 	Extra           Extra  `json:"extra,omitzero"`            // unmodeled top-level request members
 }
 

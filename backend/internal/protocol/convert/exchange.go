@@ -522,6 +522,7 @@ func (x *Exchange) Response(upstreamBody []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	filterServerSearchCalls(resp, x.route)
 	tagUpstreamResponseTokens(resp, x.route.Dialect)
 	mapUpstreamResponseToolNames(resp, x.mapUpstreamToolName)
 	raiseResponseTools(resp, x.toolMap)
