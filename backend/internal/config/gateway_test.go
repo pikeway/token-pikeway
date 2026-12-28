@@ -165,11 +165,11 @@ func TestLoadDefaultOpenAIWSConfig(t *testing.T) {
 	if !cfg.Gateway.OpenAI.ResponsesWS.DynamicMaxConnsByProviderConcurrencyEnabled {
 		t.Fatalf("Gateway.OpenAIWS.DynamicMaxConnsByProviderConcurrencyEnabled = false, want true")
 	}
-	if cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor != 1.0 {
-		t.Fatalf("Gateway.OpenAIWS.OAuthMaxConnsFactor = %v, want 1.0", cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor)
+	if cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor != 5.0 {
+		t.Fatalf("Gateway.OpenAIWS.OAuthMaxConnsFactor = %v, want 5.0", cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor)
 	}
-	if cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor != 1.0 {
-		t.Fatalf("Gateway.OpenAIWS.APIKeyMaxConnsFactor = %v, want 1.0", cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor)
+	if cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor != 5.0 {
+		t.Fatalf("Gateway.OpenAIWS.APIKeyMaxConnsFactor = %v, want 5.0", cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor)
 	}
 	if cfg.Scheduling.SessionAffinity.TTLSeconds != 3600 {
 		t.Fatalf("Gateway.OpenAIWS.StickySessionTTLSeconds = %d, want 3600", cfg.Scheduling.SessionAffinity.TTLSeconds)

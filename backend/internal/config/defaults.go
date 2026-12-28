@@ -385,8 +385,8 @@ func defaultConfig() Config {
 	cfg.Gateway.OpenAI.ResponsesWS.MinIdlePerProvider = 4
 	cfg.Gateway.OpenAI.ResponsesWS.MaxIdlePerProvider = 12
 	cfg.Gateway.OpenAI.ResponsesWS.DynamicMaxConnsByProviderConcurrencyEnabled = true
-	cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor = 1.0
-	cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor = 1.0
+	cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor = 5.0
+	cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor = 5.0
 	cfg.Gateway.OpenAI.ResponsesWS.DialTimeoutSeconds = 10
 	cfg.Gateway.OpenAI.ResponsesWS.ReadTimeoutSeconds = 900
 	cfg.Gateway.OpenAI.ResponsesWS.WriteTimeoutSeconds = 120

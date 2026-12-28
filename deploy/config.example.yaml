@@ -372,8 +372,10 @@ gateway:
     # Group protocol settings determine whether clients may use persistent
     # connections.
     responses_ws:
-      # Connection-to-concurrency ratio for API key providers.
-      api_key_max_conns_factor: 1
+      # Connection-to-concurrency ratio for API key providers. A client session keeps
+      # its upstream connection between turns, so this limits open sessions, while the
+      # provider concurrency limits running requests.
+      api_key_max_conns_factor: 5
       # Maximum connections per provider.
       max_conns_per_provider: 128
       # Minimum idle connections to prepare.
@@ -383,7 +385,7 @@ gateway:
       # Scale the connection limit with provider concurrency.
       dynamic_max_conns_by_provider_concurrency_enabled: true
       # Connection-to-concurrency ratio for OAuth providers.
-      oauth_max_conns_factor: 1
+      oauth_max_conns_factor: 5
       # Maximum queued requests per connection.
       queue_limit_per_conn: 64
       # Target connection pool utilization for prewarming.
@@ -805,12 +807,12 @@ billing:
 api_key:
   # Maximum concurrent database lookups for authentication cache misses
   lookup_concurrency: 64
-  # Process-local invalid-auth abuse protection. Counts only missing, malformed,
-  # deprecated-query, and confirmed invalid credentials; valid requests and
   # Keys one user may create per hour, custom or generated; deleting a key does not
   # give a creation back. 0 = unlimited. The number of keys a user may keep is the
   # admin setting default_user_api_key_limit.
   max_creates_per_hour: 60
+  # Process-local invalid-auth abuse protection. Counts only missing, malformed,
+  # deprecated-query, and confirmed invalid credentials; valid requests and
   # Redis/DB failures do not consume the budget.
   invalid_key_abuse:
     enabled: true

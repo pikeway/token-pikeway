@@ -83,7 +83,7 @@ type Parameters struct {
 // DefaultParameters returns the complete built-in deployment defaults for
 // WebSocket runtime settings.
 func DefaultParameters() Parameters {
-	return Parameters{MaxConnsPerProvider: 128, MinIdlePerProvider: 4, MaxIdlePerProvider: 12, DynamicMaxConnsByProviderConcurrencyEnabled: true, OAuthMaxConnsFactor: 1, APIKeyMaxConnsFactor: 1, QueueLimitPerConn: 64, PoolTargetUtilization: 0.7, PrewarmCooldownMS: 300, ClientFirstMessageTimeoutSeconds: 30, IngressInterTurnIdleTimeoutSeconds: 300, MaxIngressConnectionsPerAPIKey: 64, ClientReadLimitBytes: 64 * 1024 * 1024, HTTPBridgeThresholdBytes: 15 * 1024 * 1024, DialTimeoutSeconds: 10, ReadTimeoutSeconds: 900, WriteTimeoutSeconds: 120, IngressPreviousResponseRecoveryEnabled: true, StickySessionTTLSeconds: 3600, StickyResponseIDTTLSeconds: 3600}
+	return Parameters{MaxConnsPerProvider: 128, MinIdlePerProvider: 4, MaxIdlePerProvider: 12, DynamicMaxConnsByProviderConcurrencyEnabled: true, OAuthMaxConnsFactor: 5, APIKeyMaxConnsFactor: 5, QueueLimitPerConn: 64, PoolTargetUtilization: 0.7, PrewarmCooldownMS: 300, ClientFirstMessageTimeoutSeconds: 30, IngressInterTurnIdleTimeoutSeconds: 300, MaxIngressConnectionsPerAPIKey: 64, ClientReadLimitBytes: 64 * 1024 * 1024, HTTPBridgeThresholdBytes: 15 * 1024 * 1024, DialTimeoutSeconds: 10, ReadTimeoutSeconds: 900, WriteTimeoutSeconds: 120, IngressPreviousResponseRecoveryEnabled: true, StickySessionTTLSeconds: 3600, StickyResponseIDTTLSeconds: 3600}
 }
 
 // Validate checks a complete effective parameter value and returns its first
