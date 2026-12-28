@@ -188,8 +188,11 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 - 供应商限定查询保留各自属性和报价，例如 `glm-5-turbo` 取 Z.AI 普通 API 报价，`zai-coding-plan/glm-5-turbo` 查套餐记录。无服务商记录或报价的公共模型资料仍参与属性查询。
 - 完整供应商限定名由该服务独占；无同名服务的公共 canonical ID 可关联明确的原厂记录；托管服务使用自身前缀；原厂自带命名空间的请求 ID 继续有效（例如 `xai/grok-4.1-fast-reasoning` 保留公共资料，Vertex 专属上下文和报价用 `google-vertex/xai/grok-4.1-fast-reasoning`）。
 - 公开市场通过 `billing.PriceResolver.PublicQuote` 查价，与结算同源。价格和属性按完整模型 ID 查询，只清理大小写、首尾空白和已知 Google 资源路径，保持供应商来源隔离。Claude 的点号与短横线、日期版本和档位后缀均代表独立身份，不互换、不补全、不从基础条目拼接字段。
-- 价卡先按原始请求名匹配精确与通配规则，再查同一型号的协议资源路径候选；完整型号的手动价卡和零价全部保留，查价不按分组或平台隔离，缺失时返回未定价，不剥离日期、effort 或供应商前缀借价。
+- 价卡先按原始请求名匹配精确与通配规则，再查同一型号的协议资源路径候选；完整型号的手动价卡和零价全部保留，查价不按分组或平台隔离，缺失时返回未定价，不剥离日期、effort 或供应商前缀借价（下述 Gemini 路由名除外）。
 - Gemini、OpenAI、Claude 和 Grok 的 `high`、`low`、`medium`、`tiered`、`max`、`thinking` 等后缀按完整 ID 处理，不生成基础候选或 effort；Grok 默认文本模型只用于省略模型的请求，不参与别名查询。
+- 只在 Antigravity 使用的 Gemini 路由名是例外。没有自己的目录价时，它们使用目录中对应公开型号的价格；公开型号也没有价格时仍为未定价。手动价卡仍按完整名称匹配。
+  - 档位后缀：`gemini-3.6/3.7/3.8-flash` 与 `gemini-4-argon/carbon/neon`。
+  - 具名路由：`gemini-3-pro-high/low`、`gemini-3.1-pro-high/low`、`gemini-pro-agent`、`gemini-2.5-flash-thinking`、`gemini-2.5-flash-image-preview`。
 - GPT-5.6 系列的 `gpt-5.6-sol/terra/luna` 与裸 `gpt-5.6` 分别解析，裸名资格由白名单决定并按完整名查价。
 - 模型编码规则依据已核验 canonical 作者、完整型号和上游协议选择；服务身份仍决定 OAuth、站点和账户策略，别名不改变实际提供商平台。请求缺省思考参数与字段清理使用同一模型身份。
 

@@ -507,10 +507,10 @@ func TestBillingService_Gemini35FlashTiersRequireOwnPricing(t *testing.T) {
 	}
 }
 
-// TestBillingService_Gemini36FlashTiersRequireOwnPricing queries Gemini 3.6
-// Flash suffixes without a catalog source. Every asserted complete tier name
-// must return the pricing-unavailable error and no resolved billing price.
-func TestBillingService_Gemini36FlashTiersRequireOwnPricing(t *testing.T) {
+// TestBillingService_Gemini36FlashTiersRequireCatalogPricing queries Gemini 3.6
+// Flash suffixes without a catalog source. The tiers follow the price of the
+// public model, so without that price every tier must stay unpriced.
+func TestBillingService_Gemini36FlashTiersRequireCatalogPricing(t *testing.T) {
 	svc := newBillingFixture(nil)
 	for _, model := range []string{"gemini-3.6-flash-high", "gemini-3.6-flash-low", "gemini-3.6-flash-medium", "gemini-3.6-flash-tiered"} {
 		price, err := svc.GetModelPricing(model)
