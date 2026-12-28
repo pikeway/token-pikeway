@@ -20,14 +20,14 @@
       <!-- Number Input -->
       <input
         v-else-if="attr.type === 'number'"
-        v-model.number="localValues[attr.id]"
+        :value="localValues[attr.id]"
         type="number"
         :required="attr.required"
         :placeholder="attr.placeholder"
         :min="attr.validation?.min"
         :max="attr.validation?.max"
         class="input"
-        @input="emitChange"
+        @input="setNumberValue(attr.id, ($event.target as HTMLInputElement).value)"
       />
 
       <!-- Date Input -->
@@ -120,6 +120,9 @@ const emit = defineEmits<Emits>()
 const loading = ref(false)
 const attributes = ref<UserAttributeDefinition[]>([])
 const localValues = ref<UserAttributeValuesMap>({})
+// valuesRequest identifies the newest value request, so a late response for a previously
+// selected user cannot fill the current form.
+let valuesRequest = 0
 
 // loadAttributes fetches enabled definitions for the generated form controls. Failures
 // are logged and keep existing definitions available, while loading feedback ends after
@@ -142,9 +145,11 @@ const loadAttributes = async () => {
 // current values available.
 const loadUserValues = async () => {
   if (!props.userId) return
+  const request = ++valuesRequest
 
   try {
     const values = await adminAPI.userAttributes.getUserAttributeValues(props.userId)
+    if (request !== valuesRequest) return
     const valuesMap: UserAttributeValuesMap = {}
     values.forEach((v) => {
       valuesMap[v.attribute_id] = v.value
@@ -156,6 +161,13 @@ const loadUserValues = async () => {
     // console instead of emitting an empty replacement.
     console.error('Failed to load user attribute values:', error)
   }
+}
+
+// setNumberValue stores the typed text of a number field. The API expects string values, while
+// v-model on a number input would convert them.
+const setNumberValue = (attrId: number, value: string) => {
+  localValues.value[attrId] = value
+  emitChange()
 }
 
 // emitChange sends a shallow copy of the local attribute values to the parent.
@@ -225,15 +237,15 @@ watch(
   },
 )
 
-// A truthy selected user starts a value request; clearing the ID resets the draft so
-// creation starts without the preceding account values.
+// Every user change discards the draft and any pending response of the preceding account; a
+// truthy user then starts its own value request.
 watch(
   () => props.userId,
   (newUserId) => {
+    valuesRequest++
+    localValues.value = {}
     if (newUserId) {
       loadUserValues()
-    } else {
-      localValues.value = {}
     }
   },
   {

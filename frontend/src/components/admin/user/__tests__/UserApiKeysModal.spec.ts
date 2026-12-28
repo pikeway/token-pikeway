@@ -186,6 +186,23 @@ describe('UserApiKeysModal', () => {
     expect(apiMocks.updateApiKeyGroup).not.toHaveBeenCalled()
   })
 
+  // The keys of the first user arrive after another user was opened. They must not appear,
+  // because their groups can be changed from this list.
+  it('丢弃上一个用户迟到的 Key 列表', async () => {
+    let finishFirst!: (value: unknown) => void
+    apiMocks.getUserApiKeys
+      .mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)))
+      .mockResolvedValueOnce({ items: [createApiKey({ id: 2, name: 'second-key' })] })
+    const wrapper = await mountAndOpen()
+    await wrapper.setProps({ user: { ...user, id: 100 } })
+    await flushPromises()
+    finishFirst({ items: [createApiKey({ id: 1, name: 'first-key' })] })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('second-key')
+    expect(wrapper.text()).not.toContain('first-key')
+  })
+
   // A regular key has one current group and receives that group in the catalog. The
   // modal must render its group badge and ordinary selector, with no composite-mapping
   // section.

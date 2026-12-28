@@ -90,6 +90,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { Z_INDEX } from '@/constants/overlay'
+import { extractApiErrorMessage } from '@/utils/apiError'
 
 // UserBalanceModal.vue adds or subtracts a selected user's balance with an
 // administrator note. The preview combines the selected operation, account balance,
@@ -219,7 +220,7 @@ const handleBalanceSubmit = async () => {
     emit('close')
   } catch (e: any) {
     console.error('Failed to update balance:', e)
-    appStore.showError(e.response?.data?.detail || t('common.error'))
+    appStore.showError(extractApiErrorMessage(e, t('common.error')))
   } finally {
     submitting.value = false
   }

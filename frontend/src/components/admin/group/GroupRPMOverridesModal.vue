@@ -69,7 +69,7 @@
           <button
             type="button"
             class="btn btn-primary shrink-0"
-            :disabled="!selectedUser || newRpm == null || newRpm < 0"
+            :disabled="!selectedUser || !isValidRpm(newRpm)"
             @click="handleAddLocal"
           >
             {{ t('common.add') }}
@@ -239,7 +239,7 @@
             v-if="isDirty"
             type="button"
             class="btn btn-primary btn-sm px-4 py-1.5"
-            :disabled="saving"
+            :disabled="saving || !loaded"
             @click="handleSave"
           >
             <Icon
@@ -260,7 +260,7 @@
 <script setup lang="ts">
 import TableSkeletonBody from '@/components/common/TableSkeletonBody.vue'
 import MotionTransition from '@/components/common/MotionTransition.vue'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
@@ -300,6 +300,11 @@ const appStore = useAppStore()
 // loading tracks the current list request so the table can present pending data to
 // administrators.
 const loading = ref(false)
+// loaded is true only while the draft holds the current group's rows. Saving replaces the whole
+// list, so a draft without them would delete other users' overrides.
+const loaded = ref(false)
+// loadVersion identifies the newest list request, so a slow response for another group is dropped.
+let loadVersion = 0
 // saving records the batch persistence attempt so the modal can disable its save control while
 // awaiting the API.
 const saving = ref(false)
@@ -350,20 +355,26 @@ const cloneEntries = (entries: GroupRPMOverrideEntry[]): LocalEntry[] => {
 }
 
 // loadEntries fetches the selected group's RPM overrides and replaces the local snapshot.
-// Missing groups skip the request; failures display a notification and retain the previous
-// rows.
+// Missing groups skip the request; failures display a notification and leave the list empty.
 const loadEntries = async () => {
   if (!props.group) return
+  const version = loadVersion
   loading.value = true
+  serverEntries.value = []
+  localEntries.value = []
   try {
-    serverEntries.value = await adminAPI.groups.getGroupRPMOverrides(props.group.id)
+    const entries = await adminAPI.groups.getGroupRPMOverrides(props.group.id)
+    if (version !== loadVersion) return
+    serverEntries.value = entries
     localEntries.value = cloneEntries(serverEntries.value)
     adjustPage()
+    loaded.value = true
   } catch (error) {
+    if (version !== loadVersion) return
     appStore.showError(t('admin.groups.failedToLoad'))
     console.error('Error loading RPM overrides:', error)
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -374,21 +385,20 @@ const adjustPage = () => {
   if (currentPage.value > totalPages) currentPage.value = totalPages
 }
 
-// Opening the modal resets user selection and pagination before reloading overrides so the
+// Opening the modal or changing its group resets user selection and pagination before reloading overrides so the
 // next edit starts from the selected group snapshot.
-watch(
-  () => props.show,
-  (val) => {
-    if (val && props.group) {
-      currentPage.value = 1
-      searchQuery.value = ''
-      searchResults.value = []
-      selectedUser.value = null
-      newRpm.value = null
-      loadEntries()
-    }
-  },
-)
+watch([() => props.show, () => props.group?.id], ([show]) => {
+  loadVersion++
+  loaded.value = false
+  if (show && props.group) {
+    currentPage.value = 1
+    searchQuery.value = ''
+    searchResults.value = []
+    selectedUser.value = null
+    newRpm.value = null
+    loadEntries()
+  }
+})
 
 // handlePageSizeChange updates the draft page size and returns to page one.
 const handlePageSizeChange = (newSize: number) => {
@@ -430,11 +440,14 @@ const selectUser = (user: AdminUser) => {
   searchResults.value = []
 }
 
-// handleAddLocal adds or replaces the selected user's RPM override. Missing users, null limits,
-// and negative limits are ignored; zero remains an accepted override, and successful additions
+// isValidRpm accepts the limits that the server stores: integers from zero.
+const isValidRpm = (rpm: unknown): rpm is number => Number.isInteger(rpm) && (rpm as number) >= 0
+
+// handleAddLocal adds or replaces the selected user's RPM override. Missing users and invalid
+// limits are ignored; zero remains an accepted override, and successful additions
 // clear selection inputs.
 const handleAddLocal = () => {
-  if (!selectedUser.value || newRpm.value == null || newRpm.value < 0) return
+  if (!selectedUser.value || !isValidRpm(newRpm.value)) return
   const user = selectedUser.value
   const idx = localEntries.value.findIndex((e) => e.user_id === user.id)
   const entry: LocalEntry = {
@@ -456,12 +469,12 @@ const handleAddLocal = () => {
   adjustPage()
 }
 
-// updateLocalRpm parses a decimal integer and updates the matching local user. Invalid or
-// negative values retain the previous limit, while zero remains available for the configured
+// updateLocalRpm parses the typed number and updates the matching local user. Blank, fractional,
+// or negative values retain the previous limit, while zero remains available for the configured
 // override.
 const updateLocalRpm = (userId: number, value: string) => {
-  const num = parseInt(value, 10)
-  if (isNaN(num) || num < 0) return
+  const num = Number(value)
+  if (!value.trim() || !isValidRpm(num)) return
   const entry = localEntries.value.find((e) => e.user_id === userId)
   if (entry) entry.rpm_override = num
 }
@@ -507,7 +520,7 @@ const handleCancel = () => {
 // persistence emits success and close events; failures retain the dialog draft and display an
 // error notification.
 const handleSave = async () => {
-  if (!props.group) return
+  if (!props.group || !loaded.value) return
   saving.value = true
   try {
     const entries = localEntries.value.map((e) => ({
@@ -541,11 +554,16 @@ const handleClose = () => {
 const handleClickOutside = () => {
   showDropdown.value = false
 }
-// The document click handler dismisses user suggestions from outside the input. This
-// registration remains active because this component has no corresponding unmount removal.
+// The document click handler dismisses user suggestions from outside the input. It
+// is removed on unmount together with the pending search.
 if (typeof document !== 'undefined') {
   document.addEventListener('click', handleClickOutside)
 }
+onUnmounted(() => {
+  loadVersion++
+  clearTimeout(searchTimeout)
+  document.removeEventListener('click', handleClickOutside)
+})
 </script>
 
 <style scoped>

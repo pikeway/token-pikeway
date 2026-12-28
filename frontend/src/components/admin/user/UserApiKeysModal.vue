@@ -226,6 +226,8 @@ const allGroups = ref<AdminGroup[]>([])
 // loading drives key-list feedback, while updatingKeyIds tracks individual group
 // updates so unrelated keys can retain their own pending states.
 const loading = ref(false)
+// loadVersion identifies the newest key request, so a slow response for another user is dropped.
+let loadVersion = 0
 const updatingKeyIds = ref(new Set<number>())
 // groupSelectorKeyId and dropdownPosition identify the active regular-key menu; closing
 // clears both selection and viewport coordinates before another menu can open.
@@ -258,38 +260,37 @@ const setGroupButtonRef = (keyId: number, el: Element | ComponentPublicInstance 
   }
 }
 
-// Opening starts independent key and catalog loads; hiding clears the floating
-// selection so a menu does not remain detached from its modal.
-watch(
-  () => props.show,
-  (v) => {
-    if (v && props.user) {
-      load()
-      loadGroups()
-    } else {
-      closeGroupSelector()
-    }
-  },
-)
+// Opening or changing the user starts independent key and catalog loads. Every change clears
+// the floating selection and invalidates pending key requests.
+watch([() => props.show, () => props.user?.id], ([show]) => {
+  loadVersion++
+  closeGroupSelector()
+  if (show && props.user) {
+    load()
+    loadGroups()
+  }
+})
 
 // load fetches keys for the selected user and clears cached trigger elements first.
 // Missing response items become an empty list; errors are logged, and loading feedback
 // ends after the request settles.
 const load = async () => {
   if (!props.user) return
+  const version = loadVersion
   loading.value = true
+  apiKeys.value = []
   // Rows are about to be replaced by the key response, so discard cached trigger
   // elements and let mounted refs register the current buttons.
   groupButtonRefs.value.clear()
   try {
     const res = await adminAPI.users.getUserApiKeys(props.user.id)
-    apiKeys.value = res.items || []
+    if (version === loadVersion) apiKeys.value = res.items || []
   } catch (error) {
-    // Keep the last key rows when loading fails and record the error; the finally block
-    // still ends the modal's loading feedback.
+    // The list stays empty when loading fails; the finally block still ends the modal's
+    // loading feedback.
     console.error('Failed to load API keys:', error)
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
