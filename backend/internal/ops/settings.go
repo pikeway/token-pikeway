@@ -545,6 +545,24 @@ func defaultOpsAdvancedSettings() *OpsAdvancedSettings {
 	}
 }
 
+// deploymentOpsAdvancedSettings returns the defaults with the cleanup choices of
+// the deployment. A first save of any advanced setting stores the whole object, so
+// these values keep the configured cleanup running instead of turning it off.
+func deploymentOpsAdvancedSettings(cleanup CleanupOptions) *OpsAdvancedSettings {
+	value := defaultOpsAdvancedSettings()
+	value.DataRetention = OpsDataRetentionSettings{
+		CleanupEnabled:             cleanup.Enabled,
+		CleanupSchedule:            cleanup.Schedule,
+		CleanupBatchSize:           cleanup.BatchSize,
+		CleanupPauseMS:             cleanup.BatchPauseMS,
+		ErrorLogRetentionDays:      cleanup.ErrorLogRetentionDays,
+		MinuteMetricsRetentionDays: cleanup.MinuteMetricsRetentionDays,
+		HourlyMetricsRetentionDays: cleanup.HourlyMetricsRetentionDays,
+	}
+	normalizeOpsAdvancedSettings(value)
+	return value
+}
+
 // normalizeOpsAdvancedSettings mutates a nonnil advanced config to enforce the
 // legacy invalid-key ignore flag, clamp quota defaults, and supply missing
 // cleanup/refresh tuning. Negative retention selects thirty days while zero
@@ -689,6 +707,7 @@ func (s *OpsService) OpsAdvancedSettingsSnapshot() OpsAdvancedSettings {
 		if snapshot := s.runtimeSettings.Load(); snapshot != nil {
 			return snapshot.advanced
 		}
+		return *s.defaultAdvancedSettings()
 	}
 	return *defaultOpsAdvancedSettings()
 }

@@ -30,6 +30,8 @@ func defaultConfig() Config {
 	cfg.Server.EnableServerTiming = false
 	cfg.Site.FrontendURL = ""
 	cfg.Server.ReadHeaderTimeoutSeconds = 10 // 10-second header read timeout.
+	cfg.Server.RequestBodyIdleTimeoutSeconds = 60
+	cfg.Server.ResponseWriteTimeoutSeconds = 120
 	cfg.Server.MaxHeaderBytes = 64 * 1024
 	cfg.Server.IdleTimeoutSeconds = 120 // 120-second idle timeout.
 	cfg.Server.MaxRequestBodyBytes = 256 * 1024 * 1024

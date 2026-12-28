@@ -173,7 +173,8 @@ func (h *Handler) search(c *gin.Context, isX bool) {
 	}
 	rawBody, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		searchError(c, 400, "invalid_request_error", err.Error())
+		status, message := gatewayhttp.RequestBodyReadFailure(c.Request, err)
+		searchError(c, status, "invalid_request_error", message)
 		return
 	}
 	var decoded grokStandaloneSearchRequest

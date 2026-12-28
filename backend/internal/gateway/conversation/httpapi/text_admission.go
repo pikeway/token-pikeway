@@ -116,10 +116,9 @@ func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 			reject(c, http.StatusRequestEntityTooLarge, "invalid_request_error", gatewayhttp.BodyTooLargeMessage(limit.Limit))
 			return
 		}
-		if family == "openai" {
-			gatewayhttp.LogRequestBodyReadFailure(in.log, c.Request, err)
-		}
-		reject(c, http.StatusBadRequest, "invalid_request_error", gatewayhttp.RequestBodyReadErrorMessage(err))
+		gatewayhttp.LogRequestBodyReadFailure(in.log, c.Request, err)
+		status, message := gatewayhttp.RequestBodyReadFailure(c.Request, err)
+		reject(c, status, "invalid_request_error", message)
 		return
 	}
 	if len(in.body) == 0 {

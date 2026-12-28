@@ -24,9 +24,9 @@ import (
 // the request. The original body is consumed but stays installed, so owners
 // that need replay replace that reader with their returned data.
 //
-// Decoding reads through a fixed sixty-four-MiB limit that can return a
-// successful prefix. Completeness and raw-body size remain caller decisions;
-// the initial allocation hint bounds preallocation rather than total reading.
+// Decoding fails with http.MaxBytesError beyond a fixed sixty-four-MiB limit.
+// Raw-body size remains a caller decision; the initial allocation hint bounds
+// preallocation rather than total reading.
 // Strict binding separately decodes one JSON value, rejects unknown struct
 // fields, requires the trailing stream to end, and invokes Gin validation while
 // leaving dynamic map-key validation to its handlers.
@@ -37,9 +37,12 @@ const (
 	requestBodyReadInitCap    = 512
 	requestBodyReadMaxInitCap = 1 << 20
 
-	// maxDecompressedBodySize bounds decoded bytes from compression readers;
-	// reaching the cap can return a successful prefix for later consumer validation.
+	// maxDecompressedBodySize bounds decoded bytes from compression readers.
 	maxDecompressedBodySize = 64 << 20
+
+	// maxZstdWindowSize bounds the history buffer that a zstd frame header can
+	// make the decoder allocate. RFC 8878 recommends supporting 8 MiB.
+	maxZstdWindowSize = 8 << 20
 )
 
 // ReadRequestBodyWithMaxPrealloc reads and decompresses the request body using
@@ -50,10 +53,9 @@ const (
 // gzip, x-gzip, and zlib-wrapped deflate are decoded.
 //
 // Authenticated gateway routes pass a larger bounded hint for multi-megabyte
-// JSON uploads while public routes keep the conservative default. Compressed
-// output may be truncated at sixty-four MiB with no size error, so callers
-// validate completeness; after successful decoding, Content-Encoding and
-// Content-Length headers are cleared and ContentLength describes decoded bytes.
+// JSON uploads while public routes keep the conservative default. Decoded
+// output beyond sixty-four MiB fails with http.MaxBytesError. After successful
+// decoding, Content-Encoding and Content-Length headers are cleared and ContentLength describes decoded bytes.
 func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, bool, error) {
 	if req == nil || req.Body == nil {
 		return nil, false, nil
@@ -104,47 +106,48 @@ func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, 
 	return decoded, true, nil
 }
 
-// decompressRequestBody decodes buffered bytes in the named supported compression format.
-// Its readers are owned and closed here; gzip and zlib close errors are discarded
-// after the read result is chosen. Unsupported names return an error, and
-// decoded output can stop successfully at maxDecompressedBodySize without proving
-// the whole compressed stream was consumed.
+// decompressRequestBody decodes buffered bytes in the named supported compression
+// format. Its readers are owned and closed here; gzip and zlib close errors are
+// discarded after the read result is chosen. Unsupported names return an error,
+// and output beyond maxDecompressedBodySize returns http.MaxBytesError.
 func decompressRequestBody(encoding string, raw []byte) ([]byte, error) {
-	// LimitReader supplies EOF at the cap without reading an extra byte to
-	// detect overflow. Every compression branch therefore exposes the same prefix behavior.
+	var reader io.Reader
 	switch encoding {
 	case "zstd":
-		dec, err := zstd.NewReader(bytes.NewReader(raw))
+		dec, err := zstd.NewReader(bytes.NewReader(raw),
+			zstd.WithDecoderConcurrency(1),
+			zstd.WithDecoderMaxWindow(maxZstdWindowSize))
 		if err != nil {
 			return nil, err
 		}
 		defer dec.Close()
-		return io.ReadAll(io.LimitReader(dec, maxDecompressedBodySize))
+		reader = dec
 	case "gzip", "x-gzip":
 		gr, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
 			return nil, err
 		}
-		// The buffered read result determines decoding success. Close releases
-		// decoder state afterward, and its error is discarded instead of replacing that result.
-		defer func() {
-			_ = gr.Close()
-		}()
-		return io.ReadAll(io.LimitReader(gr, maxDecompressedBodySize))
+		defer func() { _ = gr.Close() }()
+		reader = gr
 	case "deflate":
 		zr, err := zlib.NewReader(bytes.NewReader(raw))
 		if err != nil {
 			return nil, err
 		}
-		// Retain ReadAll's returned data and error as the decoding outcome.
-		// Deferred zlib closure cleans up the reader with its own error discarded.
-		defer func() {
-			_ = zr.Close()
-		}()
-		return io.ReadAll(io.LimitReader(zr, maxDecompressedBodySize))
+		defer func() { _ = zr.Close() }()
+		reader = zr
 	default:
 		return nil, errors.New("unsupported Content-Encoding")
 	}
+	// One byte beyond the limit tells an oversized body from one that fits exactly.
+	decoded, err := io.ReadAll(io.LimitReader(reader, maxDecompressedBodySize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(decoded) > maxDecompressedBodySize {
+		return nil, &http.MaxBytesError{Limit: maxDecompressedBodySize}
+	}
+	return decoded, nil
 }
 
 // BindJSONStrict decodes one JSON value and applies Gin validation to its target.

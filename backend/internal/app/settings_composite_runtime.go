@@ -64,7 +64,7 @@ func provideCompositeReadOptions(cfg *config.Config, oauth *identity.OAuthSettin
 // monitoring, and reconcile DingTalk sync attribute definitions. Persistence
 // and application-error handling remain owned by composite.Runtime.
 func provideCompositeRuntime(store *settings.Store, cfg *config.Config, read *composite.ReadOptions, grants *identity.GrantSettings, attributes *identity.UserAttributeService, gatewayRuntime *gateway.RuntimeSettings, gatewayRules *gateway.AdminSettingsRules, defaults *scheduler.AdminDefaults, backendMode *admission.BackendMode, costGuardSettings *billing.CostGuardSettingsRuntime, providerRuntime *provider.RuntimeSettings, quota *provider.QuotaSettingsCache, forwarded *runtimeconfig.ForwardedSettings, shared *schedulerSharedState, worker *creative.CreativeWorkerRuntime, monitor *ops.OpsService, metrics *bstats.Service) *composite.Runtime {
-	prepare := composite.PrepareOptions{Gateway: *gatewayRules, Scheduler: *defaults}
+	prepare := composite.PrepareOptions{Gateway: *gatewayRules, Scheduler: *defaults, OpsCleanup: ops.CleanupOptions(cfg.Ops.Cleanup)}
 	steps := []composite.Application{
 		{Module: "bstats", Apply: func(ctx context.Context, s *composite.Snapshot) error {
 			return metrics.Apply(ctx, s.BStatsConfig())
@@ -138,15 +138,15 @@ func provideCompositeRuntime(store *settings.Store, cfg *config.Config, read *co
 // and key ownership. Registry errors propagate to application construction,
 // billing plan validation binds to plans, and WS participant defaults come from
 // the supplied runtime rather than a separate settings snapshot.
-func provideSettingsParticipants(runtime *payment.Runtime, grants *identity.GrantSettings, plans *billing.Plans, schedulerDefaults *scheduler.AdminDefaults, gatewayRules *gateway.AdminSettingsRules, sockets *ws.Runtime) (*settings.Registry, error) {
-	return settings.NewRegistry(staticSettingsParticipants(runtime, grants, plans, schedulerDefaults, gatewayRules, sockets.Defaults())...)
+func provideSettingsParticipants(runtime *payment.Runtime, grants *identity.GrantSettings, plans *billing.Plans, schedulerDefaults *scheduler.AdminDefaults, gatewayRules *gateway.AdminSettingsRules, sockets *ws.Runtime, cfg *config.Config) (*settings.Registry, error) {
+	return settings.NewRegistry(staticSettingsParticipants(runtime, grants, plans, schedulerDefaults, gatewayRules, ops.CleanupOptions(cfg.Ops.Cleanup), sockets.Defaults())...)
 }
 
 // staticSettingsParticipants returns preparers for the combined settings
 // registry in their listed order. Nonnil plans attaches default subscription
 // plan validation to the billing participant, and the first supplied socket
 // argument replaces built-in WS defaults.
-func staticSettingsParticipants(runtime *payment.Runtime, grants *identity.GrantSettings, plans *billing.Plans, schedulerDefaults *scheduler.AdminDefaults, gatewayRules *gateway.AdminSettingsRules, socketDefaults ...ws.Parameters) []settings.Participant {
+func staticSettingsParticipants(runtime *payment.Runtime, grants *identity.GrantSettings, plans *billing.Plans, schedulerDefaults *scheduler.AdminDefaults, gatewayRules *gateway.AdminSettingsRules, cleanup ops.CleanupOptions, socketDefaults ...ws.Parameters) []settings.Participant {
 	defaults := ws.DefaultParameters()
 	if len(socketDefaults) > 0 {
 		defaults = socketDefaults[0]
@@ -161,5 +161,5 @@ func staticSettingsParticipants(runtime *payment.Runtime, grants *identity.Grant
 			return billing.ValidateDefaultSubscriptionPlans(ctx, value, nil)
 		})
 	}
-	return []settings.Participant{bstats.SettingsParticipant(), ws.SettingsParticipant(defaults), settings.LocalizationParticipant(), identity.SettingsParticipant(grants), team.SettingsParticipant(), moderation.SettingsParticipant(), creative.SettingsParticipant(), runtimeconfig.SettingsParticipant(), billingParticipant, scheduler.SettingsParticipant(*schedulerDefaults), routing.SettingsParticipant(), site.SettingsParticipant(), provider.SettingsParticipant(), ops.SettingsParticipant(), payment.VisibleSettingsParticipant(), notification.SMTPSettingsParticipant(), promotion.SettingsParticipant(), usage.SettingsParticipant(), audit.SettingsParticipant(), gateway.AdminSettingsParticipant(*gatewayRules), payment.SettingsParticipant(runtime.RefreshProvidersChecked)}
+	return []settings.Participant{bstats.SettingsParticipant(), ws.SettingsParticipant(defaults), settings.LocalizationParticipant(), identity.SettingsParticipant(grants), team.SettingsParticipant(), moderation.SettingsParticipant(), creative.SettingsParticipant(), runtimeconfig.SettingsParticipant(), billingParticipant, scheduler.SettingsParticipant(*schedulerDefaults), routing.SettingsParticipant(), site.SettingsParticipant(), provider.SettingsParticipant(), ops.SettingsParticipant(cleanup), payment.VisibleSettingsParticipant(), notification.SMTPSettingsParticipant(), promotion.SettingsParticipant(), usage.SettingsParticipant(), audit.SettingsParticipant(), gateway.AdminSettingsParticipant(*gatewayRules), payment.SettingsParticipant(runtime.RefreshProvidersChecked)}
 }

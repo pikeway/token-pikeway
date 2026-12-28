@@ -51,10 +51,10 @@ func PrepareMonitoringSettings(v CompositeMonitoringSettings) map[string]string 
 }
 
 // MergeQuotaAutoPauseSettings replaces quota thresholds within decoded advanced
-// settings and normalizes the combined value. Blank input starts from defaults,
-// while decoding failures return an error before producing a replacement.
-func MergeQuotaAutoPauseSettings(raw string, quota providercore.QuotaAutoPauseSettings) (*OpsAdvancedSettings, error) {
-	value := defaultOpsAdvancedSettings()
+// settings and normalizes the combined value. Blank input starts from the
+// deployment's cleanup choices and the other defaults, while decoding failures return an error before producing a replacement.
+func MergeQuotaAutoPauseSettings(raw string, quota providercore.QuotaAutoPauseSettings, cleanup CleanupOptions) (*OpsAdvancedSettings, error) {
+	value := deploymentOpsAdvancedSettings(cleanup)
 	if strings.TrimSpace(raw) != "" {
 		if err := json.Unmarshal([]byte(raw), value); err != nil {
 			return nil, fmt.Errorf("unmarshal ops advanced settings: %w", err)

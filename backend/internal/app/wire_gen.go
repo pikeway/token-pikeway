@@ -420,7 +420,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	creativeWorkerRuntime := provideCreativeWorkerRuntime(public, executor, userStore, concurrencyService, store, readOptions, cfg)
 	bstatsService := provideBStats(store, info)
 	compositeRuntime := provideCompositeRuntime(store, cfg, readOptions, grantSettings, userAttributeService, gatewayRuntimeSettings, adminSettingsRules, adminDefaults, backendMode, costGuardSettingsRuntime, providerRuntimeSettings, quotaSettingsCache, forwardedSettings, appSchedulerSharedState, creativeWorkerRuntime, opsService, bstatsService)
-	settingsRegistry, err := provideSettingsParticipants(runtime, grantSettings, plans, adminDefaults, adminSettingsRules, wsRuntime)
+	settingsRegistry, err := provideSettingsParticipants(runtime, grantSettings, plans, adminDefaults, adminSettingsRules, wsRuntime, cfg)
 	if err != nil {
 		return nil, err
 	}

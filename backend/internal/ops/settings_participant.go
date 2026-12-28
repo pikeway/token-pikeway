@@ -33,8 +33,9 @@ import (
 // advanced-settings JSON and normalize the resulting configuration. An exactly
 // encoded null quota value is skipped. Preparation reports decoding errors and
 // leaves persistence to the settings coordinator, so callers can validate all
-// participating modules before applying their collected changes.
-func SettingsParticipant() settings.Participant {
+// participating modules before applying their collected changes. cleanup supplies
+// the deployment choices stored with a first quota update.
+func SettingsParticipant(cleanup CleanupOptions) settings.Participant {
 	keys := []string{SettingKeyOpsMonitoringEnabled, SettingKeyOpsRealtimeMonitoringEnabled, SettingKeyOpsMetricsIntervalSeconds, settings.SettingKeyOpsAdvancedSettings}
 	fields := []string{"ops_monitoring_enabled", "ops_realtime_monitoring_enabled", "ops_metrics_interval_seconds", "openai_provider_quota_auto_pause"}
 	return settings.Participant{Module: "ops", Fields: fields, Keys: keys, Prepare: func(_ context.Context, input settings.Fields, current map[string]string) (settings.PreparedChange, error) {
@@ -63,7 +64,7 @@ func SettingsParticipant() settings.Participant {
 			if err = json.Unmarshal(encoded, &quota); err != nil {
 				return settings.PreparedChange{}, err
 			}
-			merged, err := MergeQuotaAutoPauseSettings(current[settings.SettingKeyOpsAdvancedSettings], quota)
+			merged, err := MergeQuotaAutoPauseSettings(current[settings.SettingKeyOpsAdvancedSettings], quota, cleanup)
 			if err != nil {
 				return settings.PreparedChange{}, err
 			}

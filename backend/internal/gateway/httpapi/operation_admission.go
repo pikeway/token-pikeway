@@ -90,7 +90,8 @@ func ReadOperationBody(c *gin.Context, reject func(*gin.Context, int, string, st
 		if exceeded, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			reject(c, 413, "invalid_request_error", BodyTooLargeMessage(exceeded.Limit))
 		} else {
-			reject(c, 400, "invalid_request_error", RequestBodyReadErrorMessage(err))
+			status, message := RequestBodyReadFailure(c.Request, err)
+			reject(c, status, "invalid_request_error", message)
 		}
 		return nil, false
 	}

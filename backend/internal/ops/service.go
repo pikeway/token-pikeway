@@ -278,6 +278,15 @@ func parseOpsMonitoringEnabled(value string) bool {
 	}
 }
 
+// defaultAdvancedSettings returns the advanced settings used while none are
+// stored, with the cleanup choices of the deployment when it supplied options.
+func (s *OpsService) defaultAdvancedSettings() *OpsAdvancedSettings {
+	if s.cfg == nil {
+		return defaultOpsAdvancedSettings()
+	}
+	return deploymentOpsAdvancedSettings(s.cfg.Ops.Cleanup)
+}
+
 // initRuntimeSettings installs enabled/default preferences and attempts a
 // serialized storage refresh, ignoring its error. Nil service is skipped; call
 // during initialization before concurrent component updates, because the
@@ -286,7 +295,7 @@ func (s *OpsService) initRuntimeSettings(ctx context.Context) {
 	if s == nil {
 		return
 	}
-	defaults := defaultOpsAdvancedSettings()
+	defaults := s.defaultAdvancedSettings()
 	s.runtimeSettings.Store(&opsRuntimeSettingsSnapshot{monitoringEnabled: true, advanced: *defaults})
 	// Publish initialized defaults before the first storage attempt, so
 	// construction can continue with a coherent enabled/default entry when the
@@ -331,13 +340,13 @@ func (s *OpsService) RefreshRuntimeSettings(ctx context.Context) error {
 	if raw, ok := values[SettingKeyOpsMonitoringEnabled]; ok {
 		monitoringEnabled = parseOpsMonitoringEnabled(raw)
 	}
-	advanced := defaultOpsAdvancedSettings()
+	advanced := s.defaultAdvancedSettings()
 	if raw, ok := values[settingscore.SettingKeyOpsAdvancedSettings]; ok {
 		// Decode over new defaults rather than the previous advanced value. A
 		// malformed record restores defaults for this preference while the separately
 		// loaded monitoring value still applies.
 		if err := json.Unmarshal([]byte(raw), advanced); err != nil {
-			advanced = defaultOpsAdvancedSettings()
+			advanced = s.defaultAdvancedSettings()
 		}
 	}
 	normalizeOpsAdvancedSettings(advanced)
@@ -552,7 +561,7 @@ func (s *OpsService) SetMonitoringEnabled(enabled bool) {
 	// atomically.
 	s.runtimeSettingsMu.Lock()
 	current := s.runtimeSettings.Load()
-	next := &opsRuntimeSettingsSnapshot{monitoringEnabled: enabled, advanced: *defaultOpsAdvancedSettings()}
+	next := &opsRuntimeSettingsSnapshot{monitoringEnabled: enabled, advanced: *s.defaultAdvancedSettings()}
 	if current != nil {
 		next.advanced = current.advanced
 	}

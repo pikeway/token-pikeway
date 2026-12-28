@@ -56,7 +56,11 @@ func (h *Handler) GrokVoice(c *gin.Context, endpoint string) {
 	}
 	body, err := ReadGrokVoiceBody(c)
 	if err != nil {
-		gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 400, "invalid_request_error", err.Error())
+		status, message := gatewayhttp.RequestBodyReadFailure(c.Request, err)
+		if limit, ok := gatewayhttp.RequestBodyLimitError(err); ok {
+			status, message = http.StatusRequestEntityTooLarge, gatewayhttp.BodyTooLargeMessage(limit.Limit)
+		}
+		gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, status, "invalid_request_error", message)
 		return
 	}
 	contentType := c.GetHeader("Content-Type")

@@ -2,15 +2,22 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 
+	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
@@ -194,4 +201,35 @@ func TestSharedBodyReadersRejectAmbiguousJSONAndFormatBoundedMessage(t *testing.
 	longMsg := RequestBodyReadErrorMessage(&wirejson.RequestFieldError{Key: strings.Repeat("m", 200)})
 	require.Contains(t, longMsg, strings.Repeat("m", 64)+`"`)
 	require.NotContains(t, longMsg, strings.Repeat("m", 65))
+}
+
+// TestRequestBodyReadFailureSeparatesClientCauses maps a stalled upload, a departed
+// client and an unreadable body to different statuses, also behind the admission
+// middleware's application error.
+func TestRequestBodyReadFailureSeparatesClientCauses(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct {
+		name   string
+		ctx    context.Context
+		err    error
+		status int
+	}{
+		{"stalled", canceled, fmt.Errorf("read tcp: %w", os.ErrDeadlineExceeded), http.StatusRequestTimeout},
+		{"disconnected", canceled, io.ErrUnexpectedEOF, StatusClientClosedRequest},
+		{"reset", context.Background(), syscall.ECONNRESET, StatusClientClosedRequest},
+		{"short body", context.Background(), io.ErrUnexpectedEOF, http.StatusBadRequest},
+		{"too large", context.Background(), &http.MaxBytesError{Limit: 4}, http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(tc.ctx, http.MethodPost, "/", io.NopCloser(iotest.ErrReader(tc.err)))
+			_, err := ReadAndRestoreRequestBody(request)
+			require.EqualValues(t, tc.status, infraerrors.CategoryOf(err))
+			require.ErrorIs(t, err, tc.err)
+			if tc.status != http.StatusRequestEntityTooLarge {
+				status, _ := RequestBodyReadFailure(request, tc.err)
+				require.Equal(t, tc.status, status)
+			}
+		})
+	}
 }

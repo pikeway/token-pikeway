@@ -505,6 +505,8 @@ func TestUpgradeV2WeChatLegacyModes(t *testing.T) {
 // preventing accidental orphan fields.
 func TestUpgradeV2CurrentKeysHaveSources(t *testing.T) {
 	sources := map[string]bool{
+		"server.request_body_idle_timeout_seconds":   true,
+		"server.response_write_timeout_seconds":      true,
 		"gateway.images.max_output_bytes":            true,
 		"gateway.images.response_max_bytes":          true,
 		"config_version":                             true,

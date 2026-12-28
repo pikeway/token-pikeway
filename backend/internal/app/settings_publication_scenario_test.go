@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/bstats"
 	"github.com/TokenFlux/TokenRouter/internal/config"
+	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/payment"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/settings"
@@ -70,7 +71,7 @@ func TestSettingUpdateLateBackendModeLoad(t *testing.T) {
 	shared := &schedulerSharedState{Settings: scheduler.NewSettingsRuntime(scheduler.Diagnostics{})}
 	costSettings := provideCostGuardSettingsRuntime(store)
 	source := provideCompositeRuntime(store, cfg, provideCompositeReadOptions(cfg, provideOAuthSettings(store, cfg), rules, defaults, nil), grants, nil, gatewaySettings, rules, defaults, backend, costSettings, provideProviderSettings(store), provideQuotaSettings(store), provideForwardedSettings(store, cfg), shared, nil, nil, bstats.New(store, nil, nil))
-	participants := staticSettingsParticipants(&payment.Runtime{}, grants, nil, defaults, rules)
+	participants := staticSettingsParticipants(&payment.Runtime{}, grants, nil, defaults, rules, ops.CleanupOptions(cfg.Ops.Cleanup))
 	participants[len(participants)-1] = payment.SettingsParticipant(nil)
 	registry, err := settings.NewRegistry(participants...)
 	require.NoError(t, err)

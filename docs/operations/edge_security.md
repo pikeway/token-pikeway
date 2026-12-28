@@ -18,6 +18,9 @@ TokenRouter 支持长时间运行的 SSE 和 WebSocket 请求，因此不能用�
 | --- | --- | --- |
 | `server.max_header_bytes` | `65536`（64 KiB） | 限制 HTTP/1 请求头并映射为 HTTP/2 Header List 上限 |
 | `server.read_header_timeout_seconds` | `10` | 防慢请求头攻击，不限制请求处理或流响应时长 |
+| `server.request_body_idle_timeout_seconds` | `60` | 单次读取请求体超过该时长没有新数据即返回 408，不限制持续上传的总时长，`0` 关闭 |
+| `server.response_write_timeout_seconds` | `120` | 单次响应写入或刷新超过该时长未被客户端接收即断开，不计等待上游的时间，`0` 关闭 |
+| 压缩请求体 | 解压后 64 MiB，zstd 窗口 8 MiB | 超限返回 413，不截断 |
 | `server.max_request_body_bytes` | `268435456`（256 MiB） | 全局绝对请求体安全上限 |
 | `gateway.max_request_body_bytes` | `268435456`（256 MiB） | 多模态、Gemini、图片与视频端点上限 |
 | `gateway.text_max_request_body_bytes` | `33554432`（32 MiB） | `/embeddings`、`/alpha/search` 与 DeepSeek Fetch、TTS 等文本请求上限 |

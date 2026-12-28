@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/settings"
 )
 
@@ -50,6 +51,27 @@ func TestUpdateOpsAdvancedSettings_TriggersReload(t *testing.T) {
 	}
 	if reloader.calls != 1 {
 		t.Fatalf("expected reloader.Reload called once, got %d", reloader.calls)
+	}
+}
+
+// TestFirstSaveKeepsDeploymentCleanup reads the settings of a deployment that never
+// stored any and merges a first quota update. Both start from the configured
+// cleanup, so storing them cannot turn it off.
+func TestFirstSaveKeepsDeploymentCleanup(t *testing.T) {
+	cleanup := CleanupOptions{Enabled: true, Schedule: "15 4 * * *", BatchSize: 500, BatchPauseMS: 50, ErrorLogRetentionDays: 14, MinuteMetricsRetentionDays: 7, HourlyMetricsRetentionDays: 60}
+	want := OpsDataRetentionSettings{CleanupEnabled: true, CleanupSchedule: "15 4 * * *", CleanupBatchSize: 500, CleanupPauseMS: 50, ErrorLogRetentionDays: 14, MinuteMetricsRetentionDays: 7, HourlyMetricsRetentionDays: 60}
+
+	svc := &OpsService{settingRepo: newRuntimeSettingRepoStub(), cfg: &Options{Ops: RuntimeOptions{Cleanup: cleanup}}}
+	svc.initRuntimeSettings(context.Background())
+	if got := svc.OpsAdvancedSettingsSnapshot().DataRetention; got != want {
+		t.Fatalf("read settings = %+v, want %+v", got, want)
+	}
+	merged, err := MergeQuotaAutoPauseSettings("", providercore.QuotaAutoPauseSettings{}, cleanup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if merged.DataRetention != want {
+		t.Fatalf("merged settings = %+v, want %+v", merged.DataRetention, want)
 	}
 }
 
