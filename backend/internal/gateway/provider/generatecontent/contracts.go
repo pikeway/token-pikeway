@@ -389,7 +389,7 @@ func (a *attempt) observeImages(body []byte) {
 	if response := gjson.GetBytes(body, "response"); response.IsObject() {
 		body = []byte(response.Raw)
 	}
-	if n := gemini.CountGeminiInlineImageOutputs(body); n > a.Images {
+	if n := gemini.CountGeminiImageOutputs(body); n > a.Images {
 		a.Images = n
 	}
 }

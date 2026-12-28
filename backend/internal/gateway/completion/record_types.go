@@ -72,6 +72,12 @@ type Result struct {
 	// estimate; video duration and dimensions are normalized before cost calculation.
 	ImageFrameCount                                                           int // encoded output frame billing units
 	ImageCount, VideoCount, VideoDurationSeconds, WebSearchCalls, SearchCount int
+	// SearchPriceRequired charges SearchCount only when the group sets a positive
+	// search price, instead of falling back to the catalogue price.
+	SearchPriceRequired bool
+	// UpstreamPriceFactor is what the used upstream endpoint charges relative to
+	// the catalogue price. Zero means one. Configured prices ignore it.
+	UpstreamPriceFactor float64
 	// DeepSeekSearchCalls, DeepSeekFetchCalls, DeepSeekOCRPages,
 	// DeepSeekTTSChars, and DeepSeekASRHours record billable DeepSeek tool
 	// quantities. DeepSeekToolStandalone identifies standalone tool and DeepSeek

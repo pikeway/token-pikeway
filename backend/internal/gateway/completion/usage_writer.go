@@ -256,6 +256,10 @@ func (s *Recorder) applyProviderStatsCost(ctx context.Context, row *usage.UsageL
 			sizeTier = pricing.NormalizeImageBillingTierOrDefault(imgSize)
 		}
 	}
+	var catalogFactor float64
+	if result != nil {
+		catalogFactor = result.UpstreamPriceFactor
+	}
 	source := s.stats
 	// The shared resolver combines current provider rules and catalogue pricing;
 	// use the separate statistics binding only when that resolver is unavailable.
@@ -266,6 +270,6 @@ func (s *Recorder) applyProviderStatsCost(ctx context.Context, row *usage.UsageL
 		return
 	}
 	row.ProviderStatsCost = source.ResolveProviderStats(ctx, billing.ProviderStatsCostInput{
-		ImageUsage: row.ImageUsage, PricingAt: at, PreferRequestedModel: row.Platform == "qoder", ProviderID: providerID, GroupID: groupID, UpstreamModel: upstream, RequestedModel: requested, MappedModel: mapped, Tokens: tokens, RequestCount: count, UsageUnits: usageUnits, SizeTier: sizeTier, DefaultCacheWriteFamily: defaultFamily, ServiceTier: stringValueOrEmpty(row.ServiceTier), ReasoningEffort: stringValueOrEmpty(row.ReasoningEffort),
+		ImageUsage: row.ImageUsage, PricingAt: at, PreferRequestedModel: row.Platform == "qoder", ProviderID: providerID, GroupID: groupID, UpstreamModel: upstream, RequestedModel: requested, MappedModel: mapped, Tokens: tokens, RequestCount: count, UsageUnits: usageUnits, SizeTier: sizeTier, DefaultCacheWriteFamily: defaultFamily, CatalogPriceFactor: catalogFactor, ServiceTier: stringValueOrEmpty(row.ServiceTier), ReasoningEffort: stringValueOrEmpty(row.ReasoningEffort),
 	})
 }

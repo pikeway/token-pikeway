@@ -87,6 +87,17 @@ type ProviderStatsCostInput struct {
 	// use their own independent prices, while time-pricing-only cards inherit
 	// catalog base costs computed with these forwarded modifiers.
 	ServiceTier, ReasoningEffort string // ServiceTier: forwarded pricing tier; ReasoningEffort: forwarded effort value
+	// CatalogPriceFactor scales catalogue token costs for an upstream endpoint
+	// that charges more. Zero means one; custom statistics prices ignore it.
+	CatalogPriceFactor float64
+}
+
+// scaleCatalogCost applies CatalogPriceFactor to a catalogue cost.
+func (input ProviderStatsCostInput) scaleCatalogCost(cost *float64) *float64 {
+	if cost == nil || input.CatalogPriceFactor <= 0 {
+		return cost
+	}
+	return new(*cost * input.CatalogPriceFactor)
 }
 
 // ResolveProviderStats returns a provider cost base from configured
@@ -139,7 +150,7 @@ func (r *PriceResolver) ResolveProviderStatsWithMode(ctx context.Context, input 
 		// time-pricing-only rules do not repeat lookups across candidate names.
 		catalogBase = func() *float64 {
 			if !resolvedCatalog {
-				cachedCost = r.calculator.modelFileStatsCostAtWithCatalogTime(
+				cachedCost = input.scaleCatalogCost(r.calculator.modelFileStatsCostAtWithCatalogTime(
 					input.UpstreamModel,
 					input.Tokens,
 					input.ServiceTier,
@@ -147,7 +158,7 @@ func (r *PriceResolver) ResolveProviderStatsWithMode(ctx context.Context, input 
 					input.DefaultCacheWriteFamily,
 					input.PricingAt,
 					false,
-				)
+				))
 				resolvedCatalog = true
 			}
 			return cachedCost
@@ -197,7 +208,7 @@ func (r *PriceResolver) ResolveProviderStatsWithMode(ctx context.Context, input 
 	if cost == nil {
 		return nil, ""
 	}
-	return cost, purepricing.BillingModeToken
+	return input.scaleCatalogCost(cost), purepricing.BillingModeToken
 }
 
 // modelFileStatsCostAtWithCatalogTime computes catalog token provider cost at
