@@ -275,3 +275,33 @@ func TestGeminiGroupEffortPaths(t *testing.T) {
 		require.Contains(t, string(stripped), `"thinkingBudget":128`)
 	}
 }
+
+// TestDisabledThinkingFollowsNoneRule applies the none rule of a group to a
+// Messages request that only disables thinking.
+func TestDisabledThinkingFollowsNoneRule(t *testing.T) {
+	const disabled = `{"model":"m","thinking":{"type":"disabled"}}`
+	rule := func(to string) routing.ReasoningEffortPolicy {
+		return routing.ReasoningEffortPolicy{Max: "medium", Mappings: []accessview.ReasoningEffortMapping{{From: "none", To: to}}}
+	}
+	apply := func(body string, policy routing.ReasoningEffortPolicy) (string, bool, error) {
+		out, changed, err := ApplyReasoningEffortPolicy(t.Context(), []byte(body), protocol.ProtocolAnthropicMessages, "m", policy)
+		return string(out), changed, err
+	}
+	out, changed, err := apply(disabled, rule("high"))
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.JSONEq(t, `{"model":"m","output_config":{"effort":"medium"}}`, out)
+
+	_, _, err = apply(disabled, rule("deny"))
+	require.Error(t, err)
+
+	for _, body := range []string{disabled, `{"model":"m"}`, `{"model":"m","thinking":{"type":"enabled","budget_tokens":1024}}`} {
+		out, changed, err = apply(body, routing.ReasoningEffortPolicy{Max: "medium"})
+		require.NoError(t, err)
+		require.False(t, changed)
+		require.Equal(t, body, out)
+	}
+	out, _, err = apply(`{"model":"m","thinking":{"type":"disabled"},"output_config":{"effort":"low"}}`, rule("high"))
+	require.NoError(t, err)
+	require.Contains(t, out, `"disabled"`)
+}

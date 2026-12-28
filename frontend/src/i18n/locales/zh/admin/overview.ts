@@ -626,7 +626,7 @@ export default {
       target: '目标模型',
       restrict: '启用模型白名单',
       allowlistHint:
-        '仅允许白名单中的模型通过所选阶段的检查。白名单独立于价格列表，开启后留空会拒绝全部模型。',
+        '仅允许白名单中的模型通过所选阶段的检查。白名单独立于价格列表，开启后留空会拒绝全部模型。* 可匹配任意内容，如 gpt-*-codex。',
       webSearch: '网页搜索模拟',
       webSearchHint:
         '当请求仅包含网页搜索工具时，由网关调用已配置的搜索服务并返回结果。需先开启全局网页搜索模拟；提供商设置优先。',
@@ -782,7 +782,8 @@ export default {
         '映射后的档位超过上限时，可自动降到上限，或在选择提供商前拒绝请求。',
       reasoningEffortMappings: '推理强度映射',
       reasoningEffortMappingsHint:
-        '按分组模型映射后的名称匹配，对所有提供商生效。类型和模型留空可匹配全部模型。精确匹配优先，其次选最长前缀或后缀。每个档位只映射一次。',
+        '按分组模型映射后的名称匹配，对所有提供商生效。类型和模型留空可匹配全部模型。精确匹配优先，其次选最长前缀或后缀。每个档位只映射一次。目标选“拒绝请求”时，使用该档位的请求会被拒绝。',
+      reasoningEffortToDeny: '拒绝请求',
       addReasoningEffortMapping: '添加映射',
       reasoningEffortMappingIndex: '映射 #{index}',
       reasoningEffortMappingsEmpty: '未配置推理强度映射',

@@ -339,6 +339,24 @@ func TestAdminService_GetGroupModelsListCandidates_UsesConfiguredRequestModels(t
 	require.Equal(t, []string{"claude-sonnet-4-6", "deepseek-v4-flash", "deepseek-v4-pro"}, models)
 }
 
+// TestNewGroupModelCandidatesIncludeProviderModels adds the models of schedulable
+// providers to the defaults offered for a group that is not saved yet.
+func TestNewGroupModelCandidatesIncludeProviderModels(t *testing.T) {
+	providerRepo := &groupModelsListProviderRepoStub{providers: []provider.Record{{
+		ID: 1, Platform: capability.PlatformOpenAI,
+		Credentials: map[string]any{"model_whitelist": []any{"private-model", "gpt-5.4"}},
+	}}}
+	svc := routing.NewGroupAdmin(nil, nil, nil, nil, nil, nil, nil, routing.GroupAdminOptions{
+		DefaultModels: func(string) []string { return []string{"gpt-5.4", "claude-sonnet-4-6"} },
+		SchedulableProviders: func(ctx context.Context) ([]routing.CatalogueProvider, error) {
+			return providerRepo.ListSchedulableByGroupID(ctx, 0)
+		},
+	})
+	models, err := svc.GetGroupModelsListCandidates(t.Context(), 0, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"gpt-5.4", "claude-sonnet-4-6", "private-model"}, models)
+}
+
 // TestGroupModelsListCandidatesApplyGroupMappingAndRestrictions varies
 // allowlist checks across requested, group-mapped, and upstream stages with
 // explicit provider support. It checks eligible request and target names,

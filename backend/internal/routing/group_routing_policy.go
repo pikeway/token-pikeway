@@ -120,8 +120,8 @@ func DecodeGroupRoutingPolicy(raw []byte) accessview.GroupRoutingPolicy {
 
 // ValidateGroupRoutingPolicy checks the model restriction stage, mapping
 // conflicts, and stored model patterns. It validates supplied spelling without
-// rewriting it, permits trailing wildcards in mapping sources and allowlist
-// patterns, and bounds pattern byte lengths and allowlist entry counts.
+// rewriting it, permits trailing wildcards in mapping sources and wildcards at
+// any position in allowlist patterns, and bounds pattern byte lengths and allowlist entry counts.
 func ValidateGroupRoutingPolicy(p accessview.GroupRoutingPolicy) error {
 	if value, found := p.FeaturesConfig["codex_model_catalog"]; found {
 		if _, ok := value.(bool); !ok {
@@ -149,7 +149,7 @@ func ValidateGroupRoutingPolicy(p accessview.GroupRoutingPolicy) error {
 	}
 	// Allowlist names share the mapping-name byte ceiling.
 	for _, model := range p.AllowedModels {
-		if strings.TrimSpace(model) == "" || len(model) > 512 || strings.Contains(strings.TrimSuffix(model, "*"), "*") {
+		if strings.TrimSpace(model) == "" || len(model) > 512 {
 			return apperror.BadRequest("INVALID_ROUTING_POLICY", "invalid model allowlist pattern")
 		}
 	}
@@ -229,9 +229,9 @@ func (p *GroupPolicyView) ResolveModel(model string) string {
 // enabled allowlist. Nil views and RestrictModels=false permit the model, while
 // an enabled empty allowlist rejects every model.
 //
-// The model and each pattern prefix are trimmed and lowercased through
+// The model and each pattern are trimmed and lowercased through
 // pricing.NormalizePriceModelName. Exact patterns compare full normalized
-// names; trailing asterisks also admit names with that normalized prefix.
+// names, and an asterisk at any position stands for any text.
 // Normalization keeps version and supplier text in the name, so patterns
 // compare the complete identity at the configured request stage.
 func (p *GroupPolicyView) IsModelRestricted(model string) bool {
@@ -240,11 +240,7 @@ func (p *GroupPolicyView) IsModelRestricted(model string) bool {
 	}
 	model = pricing.NormalizePriceModelName(model)
 	for _, pattern := range p.AllowedModels {
-		normalized := pricing.NormalizePriceModelName(strings.TrimSuffix(pattern, "*"))
-		if strings.HasSuffix(pattern, "*") {
-			normalized += "*"
-		}
-		if modelmap.Matches(normalized, model) {
+		if modelmap.MatchesGlob(pricing.NormalizePriceModelName(pattern), model) {
 			return false
 		}
 	}

@@ -28,6 +28,8 @@ const groupReasoningEffortMappingValues = defaultReasoningEfforts
 // actions offered when a request exceeds the group ceiling.
 export const reasoningEffortOverLimitDowngrade = 'downgrade'
 export const reasoningEffortOverLimitDeny = 'deny'
+// reasoningEffortMappingDeny is the mapping target that rejects matching requests.
+export const reasoningEffortMappingDeny = 'deny'
 
 // reasoningEffortMatchTypes enumerates supported model-scope comparisons used by normalization
 // and validation of saved mapping rules.
@@ -42,6 +44,13 @@ export function groupEffortLimitOptions() {
 // value.
 export function groupEffortMappingOptions() {
   return groupReasoningEffortMappingValues.map((value) => ({ value, label: value }))
+}
+// normalizeGroupMappingTarget accepts the mapping efforts and deny, which rejects requests
+// that use the source effort.
+export function normalizeGroupMappingTarget(value: string | null | undefined): string {
+  return value?.trim().toLowerCase() === reasoningEffortMappingDeny
+    ? reasoningEffortMappingDeny
+    : normalizeGroupMappingEffort(value)
 }
 // normalizeGroupEffortLimit trims and lowercases a supported reasoning ceiling value.
 // Missing or unsupported values become an empty string so the form can display its unconfigured
@@ -187,7 +196,7 @@ export function reasoningEffortMappingsToRows(
 
   ;(mappings ?? []).forEach((mapping) => {
     const from = normalizeGroupMappingEffort(mapping.from)
-    const to = normalizeGroupMappingEffort(mapping.to)
+    const to = normalizeGroupMappingTarget(mapping.to)
     // Stored unsupported effort values are omitted during hydration so the editor builds
     // choices from the supported mapping vocabulary used by validation.
     if (!from || !to) return
@@ -278,7 +287,7 @@ export function validateReasoningEffortMappings(
       }
       if (!to) {
         errors[pair.id] = { ...errors[pair.id], to: 'toRequired' }
-      } else if (!normalizeGroupMappingEffort(to)) {
+      } else if (!normalizeGroupMappingTarget(to)) {
         errors[pair.id] = { ...errors[pair.id], to: 'unsupportedTo' }
       }
     })

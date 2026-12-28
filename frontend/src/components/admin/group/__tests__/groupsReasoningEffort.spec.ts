@@ -307,4 +307,18 @@ describe('groupsReasoningEffort', () => {
       { from: 'none', to: 'low', match_type: 'exact', model: 'gpt-6-astra' },
     ])
   })
+
+  // Deny is a mapping target only; as a source effort it stays unsupported.
+  it('accepts deny as a mapping target only', () => {
+    const rows = reasoningEffortMappingsToRows([
+      { from: 'max', to: 'Deny' },
+      { from: 'deny', to: 'low' },
+    ])
+    expect(reasoningEffortMappingsToAPI(rows)).toEqual([{ from: 'max', to: 'deny' }])
+    expect(validateReasoningEffortMappings(rows)).toEqual({})
+    const invalid = createReasoningEffortMappingRow({ from: 'deny', to: 'low' })
+    expect(validateReasoningEffortMappings([invalid])).toEqual({
+      [invalid.pairs[0].id]: { from: 'unsupportedFrom' },
+    })
+  })
 })

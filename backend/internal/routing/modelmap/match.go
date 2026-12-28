@@ -218,6 +218,26 @@ func Matches(pattern, str string) bool {
 	return pattern == str
 }
 
+// MatchesGlob reports whether str matches a pattern in which every star stands for
+// any text. Matching is case-sensitive and covers the whole string.
+func MatchesGlob(pattern, str string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == str
+	}
+	str, ok := strings.CutPrefix(str, parts[0])
+	if !ok {
+		return false
+	}
+	last := len(parts) - 1
+	for _, part := range parts[1:last] {
+		if _, str, ok = strings.Cut(str, part); !ok {
+			return false
+		}
+	}
+	return strings.HasSuffix(str, parts[last])
+}
+
 // MatchesFold reports whether str equals pattern under Unicode case folding or
 // shares its case-insensitive trailing-star prefix.
 func MatchesFold(pattern, str string) bool {

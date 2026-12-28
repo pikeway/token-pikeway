@@ -646,7 +646,7 @@ export default {
       target: 'Target model',
       restrict: 'Enable model allowlist',
       allowlistHint:
-        'Only listed models pass the selected check stage. The allowlist is independent of prices; enabling it with an empty list rejects every model.',
+        'Only listed models pass the selected check stage. The allowlist is independent of prices; enabling it with an empty list rejects every model. * matches any text, e.g. gpt-*-codex.',
       webSearch: 'Web search emulation',
       webSearchHint:
         'For requests containing only the web search tool, the gateway calls the configured search service and returns its results. Global web search emulation must be enabled; provider settings take priority.',
@@ -812,7 +812,8 @@ export default {
         'When the mapped effort exceeds the limit, lower it to the limit or reject the request before provider selection.',
       reasoningEffortMappings: 'Reasoning effort mappings',
       reasoningEffortMappingsHint:
-        'Matches the model name after group model mapping for all providers. Leave type and model empty to match all models. Exact matches take priority, followed by the longest prefix or suffix. Each effort is mapped once.',
+        'Matches the model name after group model mapping for all providers. Leave type and model empty to match all models. Exact matches take priority, followed by the longest prefix or suffix. Each effort is mapped once. Choose "Reject request" as the target to refuse requests with that effort.',
+      reasoningEffortToDeny: 'Reject request',
       addReasoningEffortMapping: 'Add mapping',
       reasoningEffortMappingIndex: 'Mapping #{index}',
       reasoningEffortMappingsEmpty: 'No reasoning effort mappings configured',

@@ -70,6 +70,9 @@ type GroupAdminOptions struct {
 	// string. Configure this callback before requesting suggestions for a group
 	// that has not been saved.
 	DefaultModels func(string) []string // new-group model suggestion reader
+	// SchedulableProviders reads every schedulable provider. Its configured models
+	// complete the suggestions for a new group; absent, only the defaults remain.
+	SchedulableProviders func(context.Context) ([]CatalogueProvider, error)
 	// GlobalWeights is invoked after local override validation when at least one
 	// weight is overridden. Its result is merged before effective weight
 	// validation.

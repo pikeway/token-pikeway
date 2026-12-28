@@ -113,6 +113,11 @@ func ApplyReasoningEffortPolicy(ctx context.Context, body []byte, source protoco
 			paths = []string{selected.Path}
 		}
 	}
+	if source == protocol.ProtocolAnthropicMessages {
+		if mapped, changed, err := mapDisabledThinking(body, model, policy); changed || err != nil {
+			return mapped, changed, err
+		}
+	}
 	result := body
 	changed := false
 	for _, path := range paths {
@@ -144,4 +149,26 @@ func ApplyReasoningEffortPolicy(ctx context.Context, body []byte, source protoco
 		changed = true
 	}
 	return result, changed, nil
+}
+
+// mapDisabledThinking applies the group's rule for effort none to a Messages
+// request that disables thinking without naming an effort. Conversion sends
+// such a request as none, so the rule has to see it here. A mapped effort
+// replaces the disabled switch, which would contradict it.
+func mapDisabledThinking(body []byte, model string, policy routing.ReasoningEffortPolicy) ([]byte, bool, error) {
+	if gjson.GetBytes(body, "thinking.type").String() != "disabled" || strings.TrimSpace(gjson.GetBytes(body, "output_config.effort").String()) != "" {
+		return body, false, nil
+	}
+	effective, err := policy.Resolve(model, protocol.ReasoningNone)
+	if err != nil || effective == protocol.ReasoningNone {
+		return body, false, err
+	}
+	result, err := sjson.SetBytes(body, "output_config.effort", effective)
+	if err == nil {
+		result, err = sjson.DeleteBytes(result, "thinking")
+	}
+	if err != nil {
+		return body, false, err
+	}
+	return result, true, nil
 }

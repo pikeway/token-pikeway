@@ -37,6 +37,10 @@ const (
 	ReasoningEffortOverLimitDowngrade = "downgrade" // clamp to group ceiling
 	ReasoningEffortOverLimitDeny      = "deny"      // reject above group ceiling
 
+	// ReasoningEffortMappingDeny is a mapping target that rejects requests with
+	// the matching source effort.
+	ReasoningEffortMappingDeny = "deny"
+
 	// ReasoningEffortMatchExact, ReasoningEffortMatchPrefix, and
 	// ReasoningEffortMatchSuffix name the supported comparisons used to scope
 	// effort rules to request model identities.
@@ -53,7 +57,7 @@ type ReasoningEffortPolicy struct {
 	OverLimit string                              // downgrade or deny
 }
 
-// ReasoningEffortOverLimitError reports the requested effort and group ceiling
+// ReasoningEffortOverLimitError reports a policy rejection: the requested effort and group ceiling
 // under rejection policy.
 type ReasoningEffortOverLimitError struct {
 	// Requested and Max describe the ranked effort comparison that caused a deny
@@ -61,6 +65,7 @@ type ReasoningEffortOverLimitError struct {
 	// rejection detail.
 	Requested string // requested ranked effort label
 	Max       string // group ranked effort ceiling
+	Mapped    bool   // a mapping rule rejects the requested effort itself
 }
 
 // Error formats an over-limit rejection using trimmed request and ceiling
@@ -72,6 +77,9 @@ func (e *ReasoningEffortOverLimitError) Error() string {
 	}
 	requested := strings.TrimSpace(e.Requested)
 	max := strings.TrimSpace(e.Max)
+	if e.Mapped {
+		return fmt.Sprintf("reasoning effort %q is not allowed in this group", requested)
+	}
 	if requested == "" && max == "" {
 		return "reasoning effort exceeds this group's limit"
 	}
@@ -292,6 +300,9 @@ func NormalizeReasoningEffortMappings(raw []accessview.ReasoningEffortMapping) (
 	for i, mapping := range raw {
 		from := protocol.NormalizeReasoningEffort(mapping.From)
 		to := protocol.NormalizeReasoningEffort(mapping.To)
+		if strings.EqualFold(strings.TrimSpace(mapping.To), ReasoningEffortMappingDeny) {
+			to = ReasoningEffortMappingDeny
+		}
 		if from == "" || to == "" {
 			return nil, fmt.Errorf("reasoning effort mapping %d contains an empty or unknown value", i+1)
 		}
@@ -336,7 +347,10 @@ func (p ReasoningEffortPolicy) Resolve(model, requested string) (string, error) 
 	if requested == "" {
 		return "", nil
 	}
-	effective, _ := MapReasoningEffort(requested, p.Mappings, model)
+	effective, mapped := MapReasoningEffort(requested, p.Mappings, model)
+	if mapped && strings.EqualFold(effective, ReasoningEffortMappingDeny) {
+		return "", &ReasoningEffortOverLimitError{Requested: protocol.NormalizeReasoningEffort(requested), Mapped: true}
+	}
 	rank, ranked := ReasoningEffortRank(effective)
 	if !ranked {
 		return effective, nil
