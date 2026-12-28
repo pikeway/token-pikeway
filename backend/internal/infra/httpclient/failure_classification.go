@@ -5,6 +5,7 @@ import (
 	"net"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // failure_classification.go classifies transport errors for callers deciding
@@ -19,7 +20,16 @@ type TransportFailure struct {
 	// Persistent identifies a recognized connection, DNS, or proxy-authentication
 	// failure; routing callers still decide whether to remove or retry providers.
 	Persistent bool
+	// Cooldown is how long routing should avoid a provider with a persistent
+	// failure: briefly for an unreachable proxy or host, which often recovers by
+	// itself, and longer for rejected proxy credentials.
+	Cooldown time.Duration
 }
+
+const (
+	reachabilityCooldown = 30 * time.Second
+	proxyAuthCooldown    = 10 * time.Minute
+)
 
 // ClassifyTransportFailure reports whether err matches refused or unreachable
 // connections, missing DNS names, or selected proxy-authentication text. Nil
@@ -30,21 +40,25 @@ func ClassifyTransportFailure(err error) TransportFailure {
 		return TransportFailure{}
 	}
 	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
-		return TransportFailure{Persistent: true}
+		return TransportFailure{Persistent: true, Cooldown: reachabilityCooldown}
 	}
 	var dnsError *net.DNSError
 	if errors.As(err, &dnsError) && dnsError.IsNotFound {
-		return TransportFailure{Persistent: true}
+		return TransportFailure{Persistent: true, Cooldown: reachabilityCooldown}
 	}
 	// Proxy wrappers may expose diagnostic text without an errno or DNS type.
 	// Recognize the selected failure messages after typed classification has missed.
 	message := strings.ToLower(err.Error())
+	for _, marker := range []string{"authentication failed", "proxy authentication required"} {
+		if strings.Contains(message, marker) {
+			return TransportFailure{Persistent: true, Cooldown: proxyAuthCooldown}
+		}
+	}
 	for _, marker := range []string{
-		"authentication failed", "proxy authentication required", "connection refused",
-		"no route to host", "network is unreachable", "no such host",
+		"connection refused", "no route to host", "network is unreachable", "no such host",
 	} {
 		if strings.Contains(message, marker) {
-			return TransportFailure{Persistent: true}
+			return TransportFailure{Persistent: true, Cooldown: reachabilityCooldown}
 		}
 	}
 	return TransportFailure{}

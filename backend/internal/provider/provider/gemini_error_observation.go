@@ -8,6 +8,8 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
 )
 
 // gemini_error_observation.go selects recovery deadlines and health handling
@@ -19,10 +21,13 @@ import (
 //
 // For remaining providers, third-party endpoints use a generic configured
 // duration. Official routes first use a parsed response deadline, then select
-// tier cooldown for Code Assist, or the supplied daily reset for API keys and
+// tier cooldown for Code Assist, one minute for Vertex, or the supplied daily reset for API keys and
 // AI Studio. Missing daily timing leaves a five-minute window.
 // These choices are persisted best effort, while selected authentication and
 // overload errors delegate to the common health service.
+
+// vertexFallbackCooldown applies to a Vertex 429 that names no reset time.
+const vertexFallbackCooldown = time.Minute
 
 // GeminiErrorObserver applies provider health updates using platform reset
 // times or third-party cooldowns.
@@ -96,10 +101,22 @@ func (s *GeminiErrorObserver) Observe(ctx context.Context, value *provider.Recor
 		return nil
 	}
 
+	vertex := value.Type == capability.ProviderTypeServiceAccount
+	if vertex && gemini.IsVertexSharedCapacity429(body) {
+		// The shared pool was full for this request. Retry with backoff or another
+		// provider; the project's own limits are not affected.
+		logging.LegacyPrintf("service.gemini_messages_compat", "[Gemini 429] Provider %d (Vertex, project=%s) shared capacity exhausted, stays schedulable", value.ID, projectID)
+		return nil
+	}
+
 	resetAt := s.ResetTime(body)
 	if resetAt == nil {
 		var ra time.Time
-		if isCodeAssist {
+		if vertex {
+			// Vertex limits are short RPM and TPM windows without a daily reset.
+			ra = time.Now().Add(vertexFallbackCooldown)
+			logging.LegacyPrintf("service.gemini_messages_compat", "[Gemini 429] Provider %d (Vertex, project=%s) rate limited, cooldown=%v", value.ID, projectID, vertexFallbackCooldown)
+		} else if isCodeAssist {
 			// Code Assist OAuth routes use a tier-based window when reset metadata is
 			// absent. A configured Precheck can replace the static tier duration
 			// at observation time.

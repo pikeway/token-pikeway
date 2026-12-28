@@ -20,7 +20,7 @@ import (
 // gatewayTransportErrorTempUnschedDuration fixes the expected
 // persistent-failure cooldown window used by the transport health assertions
 // for this test fixture.
-const gatewayTransportErrorTempUnschedDuration = 10 * time.Minute
+const gatewayTransportErrorTempUnschedDuration = 30 * time.Second
 
 // gatewayTransportFailoverBody fixes the client-safe Anthropic payload expected
 // when a transport failure requests another provider attempt.
@@ -119,7 +119,7 @@ func TestHandleUpstreamTransportError_PersistentEvictsProvider(t *testing.T) {
 		t.Fatalf("unscheduled provider = %d, want %d", repo.lastID, provider.Record.ID)
 	}
 	wantUntil := before.Add(gatewayTransportErrorTempUnschedDuration)
-	if repo.lastUntil.Before(wantUntil.Add(-time.Minute)) || repo.lastUntil.After(wantUntil.Add(time.Minute)) {
+	if repo.lastUntil.Before(wantUntil.Add(-5*time.Second)) || repo.lastUntil.After(wantUntil.Add(5*time.Second)) {
 		t.Fatalf("until = %v, want ~%v", repo.lastUntil, wantUntil)
 	}
 	if !strings.HasPrefix(repo.lastReason, "upstream transport error (proxy/network): ") {

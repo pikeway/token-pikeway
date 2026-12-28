@@ -82,8 +82,8 @@ func (r *Runtime) transportError(ctx context.Context, output HTTPBoundary, targe
 	notice.Message = safe
 	output.Observe(notice)
 	r.scheduleActivity(target)
-	if httpclient.ClassifyTransportFailure(err).Persistent {
-		r.tempUnscheduleTransport(ctx, target, safe)
+	if class := httpclient.ClassifyTransportFailure(err); class.Persistent {
+		r.tempUnscheduleTransport(ctx, target, safe, class.Cooldown)
 	}
 	return &failover.UpstreamFailoverError{
 		StatusCode:   http.StatusBadGateway,
@@ -91,16 +91,15 @@ func (r *Runtime) transportError(ctx context.Context, output HTTPBoundary, targe
 	}
 }
 
-// tempUnscheduleTransport attempts a ten-minute provider cooldown after a
+// tempUnscheduleTransport attempts the classified provider cooldown after a
 // persistent transport failure. Missing targets or persistence adapters skip
 // the write, which uses a five-second cancellation-independent budget and logs
 // failures.
-func (r *Runtime) tempUnscheduleTransport(ctx context.Context, target *gatewayadapter.ExecutionProvider, safe string) {
+func (r *Runtime) tempUnscheduleTransport(ctx context.Context, target *gatewayadapter.ExecutionProvider, safe string, cooldown time.Duration) {
 	if target == nil || r.dependencies.ProviderState == nil {
 		return
 	}
-	// The transport cooldown lasts ten minutes from observation.
-	until := time.Now().Add(10 * time.Minute)
+	until := time.Now().Add(cooldown)
 	reason := "upstream transport error (proxy/network): " + safe
 	// Detach request cancellation and cap the state write at five seconds
 	// so request teardown does not immediately discard the persistent

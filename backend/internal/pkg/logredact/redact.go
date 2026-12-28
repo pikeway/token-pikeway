@@ -48,10 +48,12 @@ var (
 		"password",
 	}
 
-	// reGOCSPX and reAIza recognize credential-shaped text even when no sensitive
+	// reGOCSPX, reAIza and reGeminiAuthKey recognize credential-shaped text even when no sensitive
 	// field name is present; their replacements retain only a recognizable prefix.
 	reGOCSPX = regexp.MustCompile(`GOCSPX-[0-9A-Za-z_-]{24,}`)
 	reAIza   = regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`)
+	// New AI Studio keys start with AQ.Ab followed by about 48 characters.
+	reGeminiAuthKey = regexp.MustCompile(`AQ\.Ab[0-9A-Za-z_-]{40,}`)
 
 	// defaultTextRedactPatterns is reused when no extra keys are supplied.
 	// extraTextPatternCache publishes compiled patterns under normalized comma-joined
@@ -132,6 +134,7 @@ func RedactText(input string, extraKeys ...string) string {
 	out := input
 	out = reGOCSPX.ReplaceAllString(out, "GOCSPX-***")
 	out = reAIza.ReplaceAllString(out, "AIza***")
+	out = reGeminiAuthKey.ReplaceAllString(out, "AQ.***")
 	out = patterns.reJSONLike.ReplaceAllString(out, `$1***$3`)
 	out = patterns.reQueryLike.ReplaceAllString(out, `$1=***`)
 	out = patterns.rePlain.ReplaceAllString(out, `$1$2***`)

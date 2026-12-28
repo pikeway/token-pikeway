@@ -105,3 +105,13 @@ func countExtraTextPatternCacheEntries() int {
 	})
 	return count
 }
+
+// TestRedactText_GoogleKeys checks both Google key formats, including the newer
+// one that starts with AQ.
+func TestRedactText_GoogleKeys(t *testing.T) {
+	for _, key := range []string{"AIza" + strings.Repeat("a", 35), "AQ.Ab" + strings.Repeat("8R_-", 10)} {
+		if out := RedactText("bad key " + key + " used"); strings.Contains(out, key) {
+			t.Fatalf("key remained: %q", out)
+		}
+	}
+}
