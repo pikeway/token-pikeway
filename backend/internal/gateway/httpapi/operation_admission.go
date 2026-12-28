@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"runtime/debug"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -114,6 +115,27 @@ func RecoverOutput(c *gin.Context, stream *bool) {
 	}
 	wrote := DefaultOpenAIErrorOutput().EnsureFallback(c, started)
 	RequestLogger(c, "handler.openai_gateway.responses").Error("openai.responses_panic_recovered", zap.Bool("fallback_error_response_written", wrote), zap.Any("panic", recovered), zap.ByteString("stack", debug.Stack()))
+}
+
+// imageSafetyRecordTimeout limits how long an answered refusal waits for storage.
+const imageSafetyRecordTimeout = 5 * time.Second
+
+// RecordImageSafety stores an upstream image refusal with the caller's identity.
+// The provider platform is used unless the route forces one. The write survives a
+// client that left, and a failure is only logged.
+func (h *Operation) RecordImageSafety(c *gin.Context, log *zap.Logger, key *apikey.APIKey, subject authctx.AuthSubject, platform, model string, refusal moderation.ImageSafetyRefusal) {
+	if h.Resources == nil || h.Resources.Moderation == nil {
+		return
+	}
+	refusal.Request = BuildContentModerationInput(GatewayModerationEndpoints{}, c, apikey.CopyAPIKey(key), subject, moderation.ContentModerationProtocolOpenAIImages, model, nil)
+	if refusal.Request.Provider == "" {
+		refusal.Request.Provider = platform
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), imageSafetyRecordTimeout)
+	defer cancel()
+	if err := h.Resources.Moderation.RecordImageSafety(ctx, refusal); err != nil {
+		log.Warn("content_moderation.image_safety_record_failed", zap.Error(err))
+	}
 }
 
 // Moderate isolates the authenticated key before passing request data to moderation.

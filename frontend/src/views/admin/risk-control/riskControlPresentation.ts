@@ -56,6 +56,8 @@ export function resultLabel(row: ContentModerationLog, t: RiskTranslateFn): stri
   if (row.action === 'keyword_block') return t('admin.riskControl.action.keywordBlock')
   if (row.action === 'hash_block') return t('admin.riskControl.action.hashBlock')
   if (row.action === 'block') return t('admin.riskControl.action.block')
+  // An image refusal keeps the upstream message in error, but its review did not fail.
+  if (row.action === 'image_safety') return t('admin.riskControl.action.imageSafety')
   if (row.action === 'error' || row.error) return t('admin.riskControl.action.error')
   if (row.flagged) return t('admin.riskControl.result.hit')
   return t('admin.riskControl.result.pass')
@@ -74,7 +76,7 @@ export function resultBadgeClass(row: ContentModerationLog): string {
   if (row.action === 'block') {
     return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
   }
-  if (row.action === 'error' || row.error) {
+  if (row.action === 'error' || (row.error && row.action !== 'image_safety')) {
     return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
   }
   if (row.flagged) return 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300'

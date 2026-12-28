@@ -14,6 +14,7 @@ import (
 	_ "github.com/TokenFlux/TokenRouter/ent/runtime"
 	identitypostgres "github.com/TokenFlux/TokenRouter/internal/identity/postgres"
 	postgresinfra "github.com/TokenFlux/TokenRouter/internal/infra/postgres"
+	moderationpostgres "github.com/TokenFlux/TokenRouter/internal/moderation/postgres"
 	providerpostgres "github.com/TokenFlux/TokenRouter/internal/provider/postgres"
 	routingpostgres "github.com/TokenFlux/TokenRouter/internal/routing/postgres"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
@@ -50,5 +51,6 @@ func newGroupStoreFixture(client *dbent.Client, db postgresinfra.Executor) *rout
 		Enqueue: func(ctx context.Context, exec postgresinfra.Executor, id *int64) error {
 			return schedulerpostgres.EnqueueSchedulerChange(ctx, exec, scheduler.SchedulerOutboxEventGroupChanged, nil, id, nil)
 		},
+		Deleted: moderationpostgres.RemoveGroupFromScope,
 	})
 }

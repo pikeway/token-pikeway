@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -165,6 +166,45 @@ func (e *OpenAIImagesUpstreamError) ClientMessage() string {
 // status 500 or greater and originates from the provider.
 func IsOpenAIImagesRetryableUpstreamError(err *OpenAIImagesUpstreamError) bool {
 	return err != nil && err.ResultFailure == nil && err.StatusCode >= http.StatusInternalServerError
+}
+
+// IsOpenAIImagesSafetyRefusal reports whether an image error is the provider
+// refusing the content. Only HTTP 400 describes the user's content; every other
+// status describes the provider. A safety code decides on its own, and
+// response_incomplete reaches 400 only for a content filter. Message text decides
+// only without a rejected parameter, because the Images API has a parameter named
+// moderation and a wrong value for it must not look like a refusal.
+func IsOpenAIImagesSafetyRefusal(err *OpenAIImagesUpstreamError) bool {
+	if err == nil || err.ResultFailure != nil || err.StatusCode != http.StatusBadRequest {
+		return false
+	}
+	code := strings.ToLower(strings.TrimSpace(err.Code))
+	if code == "response_incomplete" || code == "contentfilter" || containsAnyText(code, openAIImagesSafetyCodes) {
+		return true
+	}
+	message := strings.ToLower(err.Message)
+	return strings.TrimSpace(err.Param) == "" &&
+		!containsAnyText(message, openAIImagesParameterErrors) &&
+		containsAnyText(message, openAIImagesSafetyMessages)
+}
+
+var (
+	// openAIImagesSafetyCodes are parts of upstream codes that name a content refusal.
+	openAIImagesSafetyCodes = []string{"moderation_blocked", "content_filter", "content_policy", "policy_violation", "safety_violation", "responsibleaipolicyviolation"}
+	// openAIImagesParameterErrors mark request validation messages, which may name
+	// the moderation parameter without describing the content.
+	openAIImagesParameterErrors = []string{"unrecognized request argument", "unknown parameter", "unsupported parameter", "unexpected parameter", "invalid parameter", "unrecognized parameter", "invalid value"}
+	// openAIImagesSafetyMessages are refusal wordings of OpenAI and compatible providers.
+	openAIImagesSafetyMessages = []string{
+		"safety system", "safety policy", "safety violation", "content policy", "content_policy",
+		"content filter", "content_filter", "content management policy", "moderation_blocked",
+		"安全系统", "安全策略", "安全政策", "内容政策", "内容审核", "违规内容", "不适合生成",
+	}
+)
+
+// containsAnyText reports whether text contains one of the parts.
+func containsAnyText(text string, parts []string) bool {
+	return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(text, part) })
 }
 
 // OpenAIImagesSSEErrorStatus maps trimmed, lowercased SSE error type and code

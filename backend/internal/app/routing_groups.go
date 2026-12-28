@@ -18,6 +18,7 @@ import (
 	postgresinfra "github.com/TokenFlux/TokenRouter/internal/infra/postgres"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	catalogprovider "github.com/TokenFlux/TokenRouter/internal/modelcatalog/provider"
+	moderationpostgres "github.com/TokenFlux/TokenRouter/internal/moderation/postgres"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	providerpostgres "github.com/TokenFlux/TokenRouter/internal/provider/postgres"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -82,6 +83,7 @@ func provideRoutingGroupStore(client *dbent.Client, db *sql.DB) *routingpostgres
 		Enqueue: func(ctx context.Context, exec postgresinfra.Executor, id *int64) error {
 			return schedulerpostgres.EnqueueSchedulerChange(ctx, exec, scheduler.SchedulerOutboxEventGroupChanged, nil, id, nil)
 		},
+		Deleted: moderationpostgres.RemoveGroupFromScope,
 	})
 }
 

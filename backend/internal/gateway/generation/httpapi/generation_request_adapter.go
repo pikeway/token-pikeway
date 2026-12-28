@@ -24,6 +24,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
+	"github.com/TokenFlux/TokenRouter/internal/moderation"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	routingerrors "github.com/TokenFlux/TokenRouter/internal/routing"
@@ -334,6 +335,11 @@ func (p *generationRequestAdapter) ObserveGeneration(e gatewaygeneration.Generat
 			event = "upstream_server_error_after_flush"
 		}
 		p.reqLog.Warn(name+"."+event, zap.Int64("provider_id", e.Selection.Provider.ID), zap.Int("status_code", e.Outcome.ImageErrorStatus), zap.String("error_type", e.Outcome.ImageErrorType), zap.String("error_code", e.Outcome.ImageErrorCode), zap.Error(e.Outcome.Err))
+		if refusal, ok := errors.AsType[*openai.OpenAIImagesUpstreamError](e.Outcome.Err); ok && openai.IsOpenAIImagesSafetyRefusal(refusal) {
+			p.h.RecordImageSafety(p.c, p.reqLog, p.apiKey, p.subject, e.Selection.Provider.Platform, p.requestModel, moderation.ImageSafetyRefusal{
+				Prompt: p.parsed.PromptText(), Status: refusal.StatusCode, Type: refusal.ErrorType, Code: refusal.Code, Message: refusal.Message, RequestID: refusal.UpstreamRequestID,
+			})
+		}
 	case "after_output":
 		p.reqLog.Warn(name+".upstream_failover_skipped_after_flush", zap.Int64("provider_id", e.Selection.Provider.ID), zap.Int("upstream_status", status))
 	case "retry":
