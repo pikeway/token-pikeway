@@ -479,7 +479,6 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
               path: '/payment/stripe',
               query: {
                 order_id: String(result.order_id),
-                client_secret: result.client_secret,
                 method: stripeMethod || undefined,
                 resume_token: result.resume_token || undefined,
               },
@@ -769,7 +768,6 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
             path: '/payment/stripe',
             query: {
               order_id: String(result.order_id),
-              client_secret: result.client_secret,
               method: stripeMethod,
               resume_token: result.resume_token || undefined,
             },

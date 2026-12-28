@@ -65,6 +65,7 @@ vi.mock('@stripe/stripe-js/pure', () => ({
 
 import StripePaymentView from '../StripePaymentView.vue'
 import { formatPaymentAmount } from '@/utils/payment/currency'
+import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/utils/payment/paymentFlow'
 import type { PaymentOrder } from '@/api/payment.types'
 
 /**
@@ -98,6 +99,30 @@ function orderFactory(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
 }
 
 /**
+ * writeSnapshot stores the recovery entry that checkout writes before opening this page.
+ */
+function writeSnapshot(orderId = 42, currency = 'CNY') {
+  window.localStorage.setItem(
+    PAYMENT_RECOVERY_STORAGE_KEY,
+    JSON.stringify({
+      orderId,
+      amount: 100,
+      qrCode: '',
+      expiresAt: '2099-01-01T00:30:00.000Z',
+      paymentType: 'stripe',
+      payUrl: `/payment/stripe?order_id=${orderId}`,
+      clientSecret: `pi_secret_${orderId}`,
+      currency,
+      payAmount: 103,
+      orderType: 'balance',
+      paymentMode: '',
+      resumeToken: '',
+      createdAt: Date.UTC(2099, 0, 1),
+    }),
+  )
+}
+
+/**
  * mountView mounts Stripe checkout with its surrounding layout stubbed. Tests retain the
  * actual page initialization while SDK methods and network calls use the isolated mocks
  * configured for each case.
@@ -117,10 +142,9 @@ describe('StripePaymentView', () => {
   beforeEach(() => {
     routeState.query = {
       order_id: '42',
-      client_secret: 'pi_secret_42',
     }
     routerPush.mockReset()
-    getOrder.mockReset()
+    getOrder.mockReset().mockResolvedValue({ data: orderFactory() })
     paymentStore.config = { stripe_publishable_key: 'pk_test' }
     paymentStore.fetchConfig.mockReset().mockResolvedValue(undefined)
     paymentStore.pollOrderStatus.mockReset()
@@ -137,15 +161,87 @@ describe('StripePaymentView', () => {
     stripeInstance.confirmAlipayPayment.mockReset()
     stripeInstance.confirmWechatPayPayment.mockReset()
     window.localStorage.clear()
+    writeSnapshot()
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  // Local recovery is missing when the Stripe page loads an order. The amount display must use
-  // the currency returned by the order API before mounting checkout.
-  it('本地恢复快照缺失时使用订单接口返回的 Stripe 币种展示金额', async () => {
+  // The secret must come from the snapshot of the routed order, never from the URL.
+  it.each([
+    ['快照缺失', undefined],
+    ['快照属于其他订单', 7],
+  ])('%s时忽略 URL 中的 client_secret', async (_label, snapshotOrder) => {
+    window.localStorage.clear()
+    if (snapshotOrder) writeSnapshot(snapshotOrder)
+    routeState.query = { order_id: '42', client_secret: 'pi_secret_url', method: 'alipay' }
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(getOrder).not.toHaveBeenCalled()
+    expect(stripeInstance.confirmAlipayPayment).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('payment.stripeMissingParams')
+  })
+
+  it('使用同一订单快照中的 client_secret 发起支付', async () => {
+    routeState.query.method = 'alipay'
+    stripeInstance.confirmAlipayPayment.mockResolvedValue({})
+    mountView()
+    await flushPromises()
+    await flushPromises()
+
+    expect(stripeInstance.confirmAlipayPayment).toHaveBeenCalledWith(
+      'pi_secret_42',
+      expect.any(Object),
+    )
+  })
+
+  // The SDK finishes loading after the user left, so no payment step may start.
+  it.each(['alipay', 'wechat_pay', ''])('离开页面后不再启动 %s 支付', async (method) => {
+    routeState.query.method = method
+    let finish!: (value: typeof stripeInstance) => void
+    loadStripe.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const wrapper = mountView()
+    await vi.waitFor(() => expect(loadStripe).toHaveBeenCalledOnce())
+    wrapper.unmount()
+    finish(stripeInstance)
+    await flushPromises()
+
+    expect(stripeInstance.confirmAlipayPayment).not.toHaveBeenCalled()
+    expect(stripeInstance.confirmWechatPayPayment).not.toHaveBeenCalled()
+    expect(stripeInstance.elements).not.toHaveBeenCalled()
+  })
+
+  // The WeChat confirmation resolves after unmount and must not leave a polling interval.
+  it('离开页面后收到二维码不再轮询', async () => {
+    vi.useFakeTimers()
+    routeState.query.method = 'wechat_pay'
+    let finish!: (value: unknown) => void
+    stripeInstance.confirmWechatPayPayment.mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+    await flushPromises()
+    expect(stripeInstance.confirmWechatPayPayment).toHaveBeenCalledOnce()
+    wrapper.unmount()
+    finish({
+      paymentIntent: {
+        next_action: { wechat_pay_display_qr_code: { image_data_url: 'data:image/png;base64,qr' } },
+      },
+    })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(paymentStore.pollOrderStatus).not.toHaveBeenCalled()
+  })
+
+  // The snapshot has no currency. The amount display must use the currency returned by the order
+  // API before mounting checkout.
+  it('本地恢复快照未记录币种时使用订单接口返回的 Stripe 币种展示金额', async () => {
+    writeSnapshot(42, '')
     getOrder.mockResolvedValue({
       data: orderFactory({ currency: 'HKD', pay_amount: 103 }),
     })
@@ -205,7 +301,6 @@ describe('StripePaymentView', () => {
     vi.useFakeTimers()
     routeState.query = {
       order_id: '42',
-      client_secret: 'pi_secret_42',
       method: 'wechat_pay',
     }
     getOrder.mockResolvedValue({ data: orderFactory() })
