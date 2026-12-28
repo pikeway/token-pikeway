@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -366,4 +367,33 @@ func TestClassifySelectionFailureError_StillUpgradesNonModelNotFoundFallback(t *
 	require.Equal(t, http.StatusTooManyRequests, got.Status)
 	require.Equal(t, "rate_limit_error", got.ErrType)
 	require.False(t, got.ModelNotFound)
+}
+
+// TestDiagnoseRequestSelectionSetsRetryAfter supplies pool recovery times to a
+// temporary failure. It checks rounding up, the five-minute bound, an unknown
+// recovery and a missing model, and that a rate-limit refinement keeps the hint.
+func TestDiagnoseRequestSelectionSetsRetryAfter(t *testing.T) {
+	for _, tc := range []struct {
+		name  string        // pool state
+		wait  time.Duration // diagnosed recovery
+		model bool          // configured model support
+		want  string        // expected header
+	}{
+		{"rounded up", 1500 * time.Millisecond, true, "2"},
+		{"bounded", 6 * time.Hour, true, "300"},
+		{"unknown", 0, true, ""},
+		{"missing model", time.Minute, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTestGinContextWithRequest()
+			diagnoser := &fakeDiagnoser{resp: routing.ModelAvailabilityDiagnosis{HasProvidersInPool: true, HasModelSupport: tc.model, RetryAfter: tc.wait}}
+			cls := DiagnoseRequestSelection(c, diagnoser, &apikey.APIKey{GroupID: ptrInt64(7)}, "claude-test", "claude-test", "")
+			require.Equal(t, tc.want, c.Writer.Header().Get("Retry-After"))
+			if tc.model {
+				refined := RefineSelectionError(fmt.Errorf("no available providers (rate_limited=2)"), cls)
+				require.Equal(t, http.StatusTooManyRequests, refined.Status)
+				require.Equal(t, tc.wait, refined.RetryAfter)
+			}
+		})
+	}
 }

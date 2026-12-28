@@ -88,11 +88,31 @@ func NewModelAvailability(source AvailabilityProviders, groupPolicies *routing.P
 					}
 					return policy.Supports(ctx, model)
 				},
+				Cooldown: func(ctx context.Context, model string) time.Duration {
+					return providerCooldown(ctx, record, model)
+				},
 			})
 		}
 		return out, nil
 	}
 	return result
+}
+
+// providerCooldown returns how long stored cooldowns keep record from serving
+// model. Windows overlap, so the provider recovers at the latest end. Model
+// windows that admission overlooks, such as permitted overages, do not count.
+func providerCooldown(ctx context.Context, record *provider.Record, model string) time.Duration {
+	var remaining time.Duration
+	policy := gatewayprovider.ModelPolicy{Record: record}
+	if !policy.AllowsModel(ctx, model) {
+		remaining = policy.LimitRemaining(ctx, model)
+	}
+	for _, until := range []*time.Time{record.RateLimitResetAt, record.OverloadUntil, record.TempUnschedulableUntil} {
+		if until != nil {
+			remaining = max(remaining, time.Until(*until))
+		}
+	}
+	return remaining
 }
 
 // IsSchedulable reports persistent provider scheduling eligibility for

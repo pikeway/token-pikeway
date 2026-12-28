@@ -652,3 +652,42 @@ func TestQoderPreviewAndRuntimeShareRoute(t *testing.T) {
 	require.Nil(t, absent.Attributes.InputLimit)
 	require.Nil(t, absent.Attributes.DisplayName)
 }
+
+// TestModelAvailabilityReportsEarliestRecovery combines cooling and idle
+// providers of one model. It checks that the earliest provider recovery is
+// reported, that overlapping windows of one provider end with the latest, and
+// that a provider without a stored cooldown leaves the recovery unknown.
+func TestModelAvailabilityReportsEarliestRecovery(t *testing.T) {
+	groupID := int64(73)
+	provider := func(id int64, rateLimit, overload time.Duration) gatewayprovider.ExecutionProvider {
+		record := providercore.Record{
+			ID: id, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeAPIKey, Status: billing.StatusActive,
+			Schedulable: true, GroupIDs: []int64{groupID}, Credentials: map[string]any{"model_whitelist": []string{"claude-test"}},
+		}
+		if rateLimit > 0 {
+			until := time.Now().Add(rateLimit)
+			record.RateLimitResetAt = &until
+		}
+		if overload > 0 {
+			until := time.Now().Add(overload)
+			record.OverloadUntil = &until
+		}
+		return gatewayprovider.ExecutionProvider{Record: record}
+	}
+	for _, tc := range []struct {
+		name      string                              // pool state
+		providers []gatewayprovider.ExecutionProvider // supporting providers
+		want      time.Duration                       // expected recovery
+	}{
+		{"all cooling", []gatewayprovider.ExecutionProvider{provider(1, 40*time.Minute, 0), provider(2, time.Minute, 2*time.Minute)}, 2 * time.Minute},
+		{"idle provider first", []gatewayprovider.ExecutionProvider{provider(1, 0, 0), provider(2, time.Minute, 0)}, 0},
+		{"idle provider last", []gatewayprovider.ExecutionProvider{provider(1, time.Minute, 0), provider(2, 0, 0)}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := newAvailabilityForTest(&availabilityProviderStore{providers: tc.providers}, nil, false)
+			diag := service.DiagnoseGeneral(context.Background(), &groupID, "claude-test", "")
+			require.True(t, diag.HasModelSupport)
+			require.InDelta(t, tc.want.Seconds(), diag.RetryAfter.Seconds(), 5)
+		})
+	}
+}

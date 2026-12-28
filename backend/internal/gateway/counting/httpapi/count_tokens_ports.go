@@ -183,6 +183,7 @@ func (b *countAttempt) SelectionFailed(err error, last *failover.AttemptFailure)
 		return
 	}
 	result := gatewayhttp.ClassifySelectionError(b.Context(), b.ports.Diagnoser, b.key.GroupID, b.parsed.Model, b.parsed.Model, "")
+	result.SetRetryAfter(b.c)
 	if result.ModelNotFound {
 		gatewayhttp.MarkOpsClientBusinessLimited(b.c, gatewayhttp.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 	} else {

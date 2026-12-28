@@ -3,8 +3,13 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -30,6 +35,23 @@ type SelectionErrorResponse struct {
 	// description.
 	ErrType, Message string
 	ModelNotFound    bool // model-configuration failure classification
+	// RetryAfter is the earliest known pool recovery; zero means unknown.
+	RetryAfter time.Duration // recovery hint for temporary failures
+}
+
+// maxSelectionRetryAfter bounds the hint sent to clients. Account cooldowns can
+// last hours, and a client that sleeps that long misses providers added or
+// recovered in between.
+const maxSelectionRetryAfter = 5 * time.Minute
+
+// SetRetryAfter publishes a known recovery time as whole seconds, rounded up.
+// Unknown recovery and a missing Gin context leave the response headers alone.
+func (r SelectionErrorResponse) SetRetryAfter(c *gin.Context) {
+	if c == nil || r.RetryAfter <= 0 {
+		return
+	}
+	wait := min(r.RetryAfter, maxSelectionRetryAfter)
+	c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 }
 
 // selectionErrorResponse maps admission problem kinds to client status and
@@ -40,9 +62,9 @@ func selectionErrorResponse(problem admission.SelectionProblem) SelectionErrorRe
 	case admission.SelectionModelNotFound:
 		return SelectionErrorResponse{Status: http.StatusNotFound, ErrType: "model_not_found", Message: problem.Message, ModelNotFound: true}
 	case admission.SelectionRateLimited:
-		return SelectionErrorResponse{Status: http.StatusTooManyRequests, ErrType: "rate_limit_error", Message: problem.Message}
+		return SelectionErrorResponse{Status: http.StatusTooManyRequests, ErrType: "rate_limit_error", Message: problem.Message, RetryAfter: problem.RetryAfter}
 	default:
-		return SelectionErrorResponse{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: problem.Message}
+		return SelectionErrorResponse{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: problem.Message, RetryAfter: problem.RetryAfter}
 	}
 }
 
@@ -63,7 +85,7 @@ func RefineSelectionError(err error, fallback SelectionErrorResponse) SelectionE
 	if fallback.ModelNotFound {
 		kind = admission.SelectionModelNotFound
 	}
-	problem := admission.RefineSelectionFailure(err, admission.SelectionProblem{Kind: kind, Message: fallback.Message})
+	problem := admission.RefineSelectionFailure(err, admission.SelectionProblem{Kind: kind, Message: fallback.Message, RetryAfter: fallback.RetryAfter})
 	if problem.Kind == kind {
 		return fallback
 	}
