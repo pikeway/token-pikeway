@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 )
@@ -160,7 +159,7 @@ func (s *AntigravityHealth) HandleInternal500ForModel(
 	ctx context.Context, store AntigravityHealthStore, prefix string, provider *Record, model string,
 ) {
 	if provider != nil && strings.Contains(strings.ToLower(model), "-image") {
-		s.SetAntigravityModelRateLimits(ctx, store, provider, model, prefix, http.StatusInternalServerError, time.Now().Add(Internal500ImageCooldown), false)
+		s.SetAntigravityModelRateLimits(ctx, store, provider, model, prefix, 500, time.Now().Add(Internal500ImageCooldown), false)
 		return
 	}
 	s.HandleInternal500RetryExhausted(ctx, prefix, provider)

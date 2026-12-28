@@ -45,7 +45,7 @@ func TestModelReferencesQuoteAndChargeSameTarget(t *testing.T) {
 	require.Equal(t, "priced", quote.PriceStatus)
 	recorder := completion.NewRecorder(completion.Dependencies{Calculator: calculator, Prices: resolver}, completion.RecorderOptions{DefaultMultiplier: 1})
 	key := &completion.KeySnapshot{GroupID: &gid, Group: &completion.GroupSnapshot{ID: gid}}
-	image, err := recorder.CalculateOpenAIImageCost(t.Context(), "source", key, &completion.Result{ImageCount: 3, ImageSize: "1K"}, 2)
+	image, err := recorder.CalculateOpenAIImageCost(t.Context(), "source", key, &completion.Result{ImageCount: 3, ImageSize: "1K"}, pricing.UsageTokens{}, 2)
 	require.NoError(t, err)
 	require.InDelta(t, 1.2, image.ActualCost, 1e-12)
 	stats := resolver.ResolveProviderStats(t.Context(), billing.ProviderStatsCostInput{GroupID: gid, UpstreamModel: "source", Tokens: pricing.UsageTokens{InputTokens: 1}})

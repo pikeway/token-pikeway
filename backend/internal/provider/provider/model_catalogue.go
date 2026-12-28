@@ -10,8 +10,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tidwall/gjson"
-
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	egressprovider "github.com/TokenFlux/TokenRouter/internal/egress/provider"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
@@ -263,15 +261,21 @@ func (s *ModelCatalogue) fetchVertexGeminiModels(ctx context.Context, value *pro
 		if err != nil {
 			return nil, err
 		}
-		if !gjson.ValidBytes(body) {
+		var page struct {
+			PublisherModels []struct {
+				Name string `json:"name"` // resource name with publisher prefix
+			} `json:"publisherModels"` // models of this page
+			NextPageToken string `json:"nextPageToken"` // empty on the last page
+		}
+		if json.Unmarshal(body, &page) != nil {
 			return nil, newUpstreamModelSyncUpstreamError("Upstream model list response was not valid JSON", nil)
 		}
-		for _, name := range gjson.GetBytes(body, "publisherModels.#.name").Array() {
-			if id, ok := strings.CutPrefix(name.String(), "publishers/google/models/"); ok && strings.HasPrefix(id, "gemini-") {
+		for _, entry := range page.PublisherModels {
+			if id, ok := strings.CutPrefix(entry.Name, "publishers/google/models/"); ok && strings.HasPrefix(id, "gemini-") {
 				models = append(models, id)
 			}
 		}
-		if pageToken = gjson.GetBytes(body, "nextPageToken").String(); pageToken != "" {
+		if pageToken = page.NextPageToken; pageToken != "" {
 			continue
 		}
 		if len(models) == 0 {

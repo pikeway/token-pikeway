@@ -2,7 +2,6 @@ package google
 
 import (
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -108,6 +107,6 @@ func (e *ServiceAccountTokenError) Error() string {
 // never obtain a token again. Other invalid_grant causes, such as clock skew, can
 // be temporary and return false.
 func (e *ServiceAccountTokenError) AccountNotFound() bool {
-	return e.StatusCode == http.StatusBadRequest && e.Code == "invalid_grant" &&
+	return e.StatusCode == 400 && e.Code == "invalid_grant" &&
 		strings.Contains(strings.ToLower(e.Description), "account not found")
 }

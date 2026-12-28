@@ -726,9 +726,9 @@ func TestResolveProviderStatsCost_QoderUnknownUpstreamDoesNotUseRequestedPrice(t
 	require.Nil(t, result)
 }
 
-// TestResolveProviderStatsCost_Gemini36FlashTierUsesFallbackPricing queries
-// the full Gemini low-suffixed model in the historical fixture. It checks a
-// nil statistics result when that complete model has no catalog price.
+// TestResolveProviderStatsCost_Gemini36FlashTierUsesFallbackPricing queries a
+// Gemini thinking tier that has no catalog price of its own. Its statistics cost
+// must equal the cost of the public model.
 func TestResolveProviderStatsCost_Gemini36FlashTierUsesFallbackPricing(t *testing.T) {
 	pricingConfig := &routingtestkit.Configuration{
 		ID:     1,
@@ -737,13 +737,19 @@ func TestResolveProviderStatsCost_Gemini36FlashTierUsesFallbackPricing(t *testin
 	cs := newTestPricingConfigServiceForStats(t, pricingConfig, 10, "antigravity")
 	bs := newCalculator(nil)
 
-	result := contractProviderStatsCost(
-		context.Background(),
-		cs, bs,
-		"", 1, 10, "gemini-3.6-flash-low", "",
-		pricing.UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 1_000_000}, 1, 0, "",
-	)
-	require.Nil(t, result)
+	cost := func(model string) *float64 {
+		return contractProviderStatsCost(
+			context.Background(),
+			cs, bs,
+			"", 1, 10, model, "",
+			pricing.UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 1_000_000}, 1, 0, "",
+		)
+	}
+	tier, public := cost("gemini-3.6-flash-low"), cost("gemini-3.6-flash")
+	require.NotNil(t, tier)
+	require.NotNil(t, public)
+	require.Positive(t, *tier)
+	require.InDelta(t, *public, *tier, 1e-12)
 }
 
 // TestResolveProviderStatsCost_AllMiss_ReturnsNil combines empty configured

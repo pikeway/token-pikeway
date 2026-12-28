@@ -2,11 +2,10 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
@@ -208,7 +207,7 @@ func (s *AntigravityErrorObserver) Observe(p AntigravityErrorInput) *Antigravity
 				resetAt = &seconds
 			}
 		}
-		if resetAt == nil && !gjson.GetBytes(body, "error.details").Exists() && !upstream.ClaimUnexplainedCooldown(ctx) {
+		if resetAt == nil && !hasErrorDetails(body) && !upstream.ClaimUnexplainedCooldown(ctx) {
 			// Google also sends a bare 429 for one request that it will not serve.
 			logging.LegacyPrintf("service.antigravity_gateway", "%s status=429 bare_429_cooldown_skipped provider=%d (this request already cooled another provider)", prefix, value.ID)
 			return nil
@@ -277,4 +276,15 @@ func AntigravityFallbackDuration(seconds int) time.Duration {
 	}
 	// The configuration boundary stores whole seconds; the observer consumes a duration.
 	return time.Duration(seconds) * time.Second
+}
+
+// hasErrorDetails reports whether a Google error body explains itself with an
+// error.details field.
+func hasErrorDetails(body []byte) bool {
+	var parsed struct {
+		Error struct {
+			Details json.RawMessage `json:"details"` // structured reasons, absent on a bare error
+		} `json:"error"` // Google error object
+	}
+	return json.Unmarshal(body, &parsed) == nil && parsed.Error.Details != nil
 }
