@@ -36,9 +36,16 @@ const (
 // IsThinkingBudgetConstraintError matches a thinking-budget error with a
 // recognized 1024 minimum phrase. Lowercased text needs both a budget term and
 // thinking, then either an equality-bound phrase or the input-validation
-// wording.
+// wording. Baseten words the same constraint as a reserve for the final answer.
 func IsThinkingBudgetConstraintError(errMsg string) bool {
 	m := strings.ToLower(errMsg)
+
+	// Match the whole reserve phrase, so quota and context-length errors about
+	// reasoning tokens stay unrepaired.
+	if strings.Contains(m, "baseten reasoning is enabled") &&
+		strings.Contains(m, "must be greater than 1024 to reserve tokens for a final answer") {
+		return true
+	}
 
 	hasBudget := strings.Contains(m, "budget_tokens") || strings.Contains(m, "budget tokens")
 	if !hasBudget {

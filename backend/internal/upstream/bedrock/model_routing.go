@@ -93,6 +93,23 @@ var (
 			DocumentedRegions:    strings.Fields(BedrockCommercialSources + " " + BedrockGovCloudSources),
 			UnverifiedGeoRegions: strings.Fields(BedrockGovCloudSources),
 		},
+		// These three are listed with their global profile only. A regional ID that
+		// an operator configures for them is used as written.
+		"anthropic.claude-opus-5-6": {
+			SourceURL:         "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html",
+			GlobalProfile:     BedrockProfile("global.anthropic.claude-opus-5-6", BedrockCommercialSources),
+			DocumentedRegions: strings.Fields(BedrockCommercialSources),
+		},
+		"anthropic.claude-sonnet-5-6": {
+			SourceURL:         "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html",
+			GlobalProfile:     BedrockProfile("global.anthropic.claude-sonnet-5-6", BedrockCommercialSources),
+			DocumentedRegions: strings.Fields(BedrockCommercialSources),
+		},
+		"anthropic.claude-sonnet-5-5": {
+			SourceURL:         "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html",
+			GlobalProfile:     BedrockProfile("global.anthropic.claude-sonnet-5-5", BedrockCommercialSources),
+			DocumentedRegions: strings.Fields(BedrockCommercialSources),
+		},
 		"anthropic.claude-fable-5": {
 			SourceURL: "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
 			GeoProfiles: []BedrockInferenceProfile{
@@ -196,6 +213,7 @@ var (
 		"claude-fable-5":   "anthropic.claude-fable-5",
 		// Claude Opus
 		// Opus 5, 4.8, and 4.7 use Bedrock IDs without version suffixes.
+		"claude-opus-5-6":          "global.anthropic.claude-opus-5-6",
 		"claude-opus-5":            "us.anthropic.claude-opus-5",
 		"claude-opus-4-8":          "us.anthropic.claude-opus-4-8",
 		"claude-opus-4-7":          "us.anthropic.claude-opus-4-7",
@@ -206,6 +224,8 @@ var (
 		"claude-opus-4-1":          "us.anthropic.claude-opus-4-1-20250805-v1:0",
 		"claude-opus-4-20250514":   "us.anthropic.claude-opus-4-20250514-v1:0",
 		// Claude Sonnet
+		"claude-sonnet-5-6":          "global.anthropic.claude-sonnet-5-6",
+		"claude-sonnet-5-5":          "global.anthropic.claude-sonnet-5-5",
 		"claude-sonnet-5":            "us.anthropic.claude-sonnet-5",
 		"claude-sonnet-4-6-thinking": "us.anthropic.claude-sonnet-4-6",
 		"claude-sonnet-4-6":          "us.anthropic.claude-sonnet-4-6",
@@ -357,7 +377,12 @@ func ResolveBedrockModelRoute(provider *RouteInput, requestedModel string) (Bedr
 		route.ModelID = modelID
 		return route, nil
 	}
-	if failure.ForceGlobal {
+	globalOnly := len(rule.GeoProfiles) == 0 && rule.GlobalProfile.Id != ""
+	if globalOnly && !failure.ForceGlobal && modelID != baseID && modelID != rule.GlobalProfile.Id {
+		route.ModelID = modelID
+		return route, nil
+	}
+	if failure.ForceGlobal || globalOnly {
 		if failure.GlobalAvailable {
 			route.ModelID = rule.GlobalProfile.Id
 			return route, nil

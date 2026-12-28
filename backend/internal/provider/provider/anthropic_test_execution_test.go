@@ -2,10 +2,16 @@ package provider
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
+	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
+	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/tlsfingerprint"
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog/testkit"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
@@ -50,3 +56,40 @@ func TestAnthropicProbeUsesServiceSamplingCapabilities(t *testing.T) {
 		})
 	}
 }
+
+// anthropicProbeTransport records the prepared probe and answers with an error
+// status, which ends the run before any response parsing.
+type anthropicProbeTransport struct {
+	httpclient.UpstreamTransport               // embedded unused transport methods
+	request                      *http.Request // last probe
+	body                         []byte        // last probe body
+}
+
+func (p *anthropicProbeTransport) DoWithTLS(req *http.Request, _ string, _ int64, _ int, _ *tlsfingerprint.Profile) (*http.Response, error) {
+	p.request = req
+	p.body, _ = io.ReadAll(req.Body)
+	return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+}
+
+// TestAnthropicAPIKeyProbeIsPlainOnOfficialAPI requires an ordinary Messages
+// request for keys of Anthropic's own API. Relays keep the CLI-style probe.
+func TestAnthropicAPIKeyProbeIsPlainOnOfficialAPI(t *testing.T) {
+	for base, plain := range map[string]bool{"": true, "https://API.anthropic.com/": true, "https://relay.example": false, "https://api.anthropic.com.example": false} {
+		transport := &anthropicProbeTransport{}
+		executor := AnthropicProviderTest{Transport: transport, ValidateURL: func(v string) (string, error) { return v, nil }}
+		run := NewTestRun(t.Context(), nil, discardTestEvents{})
+		err := executor.Execute(run, &providercore.Record{Platform: "anthropic", Type: "apikey", Credentials: map[string]any{"api_key": "k", "base_url": base}}, "claude-sonnet-4-5", "")
+		require.Error(t, err)
+		require.NotNil(t, transport.request)
+		require.Equal(t, plain, transport.request.Header.Get("anthropic-beta") == "", base)
+		require.Equal(t, plain, !gjson.GetBytes(transport.body, "system").Exists(), base)
+		require.Equal(t, "2023-06-01", transport.request.Header.Get("anthropic-version"))
+	}
+}
+
+// discardTestEvents accepts probe output that a test does not inspect.
+type discardTestEvents struct{}
+
+func (discardTestEvents) Begin(context.Context, bool) error { return nil }
+
+func (discardTestEvents) Emit(context.Context, providercore.TestEvent) error { return nil }

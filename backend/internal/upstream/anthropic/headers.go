@@ -50,8 +50,10 @@ var (
 		"content-type":                              "content-type",
 		"accept-language":                           "accept-language",
 		"sec-fetch-mode":                            "sec-fetch-mode",
-		"accept-encoding":                           "accept-encoding",
-		"authorization":                             "authorization",
+		// net/http looks up the canonical key. Under any other spelling it does not
+		// see the forwarded value and adds a second Accept-Encoding of its own.
+		"accept-encoding": "Accept-Encoding",
+		"authorization":   "authorization",
 
 		// Claude Code session and request headers.
 		"x-claude-code-session-id": "X-Claude-Code-Session-Id",
@@ -83,7 +85,7 @@ var (
 		"x-client-request-id",
 		"accept-language",
 		"sec-fetch-mode",
-		"accept-encoding",
+		"Accept-Encoding",
 		"content-length",
 		"x-stainless-helper-method",
 	}

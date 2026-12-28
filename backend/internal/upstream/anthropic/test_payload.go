@@ -81,3 +81,19 @@ func TestPayloadWithPrompt(modelID string, prompt string) (map[string]any, error
 		"stream":      true,
 	}, nil
 }
+
+// PlainTestPayload returns a streaming Messages probe without any client
+// framing. Keys on Anthropic's own API are tested with it, so the result shows
+// the access that ordinary requests with this key have.
+func PlainTestPayload(modelID, prompt string) map[string]any {
+	prompt = strings.TrimSpace(prompt)
+	if prompt == "" {
+		prompt = "hi"
+	}
+	return map[string]any{
+		"model":      modelID,
+		"messages":   []map[string]any{{"role": "user", "content": prompt}},
+		"max_tokens": 1024,
+		"stream":     true,
+	}
+}

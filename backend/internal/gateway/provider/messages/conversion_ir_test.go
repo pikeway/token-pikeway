@@ -695,3 +695,42 @@ func TestConvertedPartialRejectionAndFailover(t *testing.T) {
 	require.Equal(t, raw, boundary.notices[0].RuleBody)
 	require.Equal(t, "attempt", boundary.notices[0].UpstreamRequestID)
 }
+
+// TestConvertedRejectionHidesProviderStatus keeps statuses about the client's
+// request and reports the others as a gateway failure.
+func TestConvertedRejectionHidesProviderStatus(t *testing.T) {
+	for status, want := range map[int]int{400: 400, 404: 404, 451: 451, 405: 502, 410: 502} {
+		boundary := newConvertedBoundaryFixture(t, httptest.NewRecorder(), "/v1/responses")
+		attempt := &convertedAttempt{s: &Runtime{}, c: boundary, provider: gatewayprovider.NewExecutionProvider(&providercore.Record{ID: 7, Platform: capability.PlatformAnthropic})}
+		attempt.WriteRejection(status, []byte(`{"error":{"message":"moved to internal host"}}`), "moved to internal host")
+		require.Equal(t, want, boundary.convertedErrStatus, status)
+		require.Equal(t, want == 502, boundary.convertedErrMsg == "Upstream request failed", boundary.convertedErrMsg)
+	}
+}
+
+// countErrorFixture records the error a counting request ends with.
+type countErrorFixture struct {
+	*privateHTTPBoundary        // embedded HTTP recording fixture
+	status               int    // last reported status
+	message              string // last reported message
+}
+
+// CountError implements HTTPBoundary.
+func (f *countErrorFixture) CountError(status int, _, message string) {
+	f.status, f.message = status, message
+}
+
+// TestCountRejectionNamesRejectedField passes the upstream reason of a 400 to
+// the client and keeps the fixed text for other statuses.
+func TestCountRejectionNamesRejectedField(t *testing.T) {
+	base, err := newPrivateHTTPFixture(httptest.NewRecorder())
+	require.NoError(t, err)
+	boundary := &countErrorFixture{privateHTTPBoundary: base}
+	attempt := &countAttempt{attempt: &attempt{s: &Runtime{}, c: boundary, provider: gatewayprovider.NewExecutionProvider(&providercore.Record{ID: 7, Platform: capability.PlatformAnthropic})}}
+	body := []byte(`{"error":{"message":"messages.0.content: field required"}}`)
+	attempt.CountRejection(400, body, "Upstream request failed")
+	require.Equal(t, 400, boundary.status)
+	require.Equal(t, "messages.0.content: field required", boundary.message)
+	attempt.CountRejection(403, body, "Upstream request failed")
+	require.Equal(t, "Upstream request failed", boundary.message)
+}
