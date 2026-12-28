@@ -63,6 +63,19 @@ describe('pagination result boundaries', () => {
     wrapper.unmount()
   })
 
+  // Lists that only look one row ahead report a minimum, which must not read as a count.
+  it('labels a lower-bound total in both layouts', async () => {
+    const wrapper = mount(Pagination, {
+      props: { total: 21, page: 1, pageSize: 20, totalIsLowerBound: true },
+      global: { stubs: { Icon: true, Select: true } },
+    })
+    expect(wrapper.get('.pagination-mobile').text()).toContain('pagination.pageOfAtLeast')
+    expect(wrapper.get('.pagination-summary').text()).toContain('pagination.ofAtLeast')
+    await wrapper.setProps({ totalIsLowerBound: false })
+    expect(wrapper.text()).not.toContain('AtLeast')
+    wrapper.unmount()
+  })
+
   // The jump box is a number input, so its model becomes a number once text is typed.
   it('jumps to the typed page', async () => {
     const wrapper = mount(Pagination, {

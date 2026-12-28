@@ -62,6 +62,8 @@ type PaginatedData struct {
 	Page     int   `json:"page"`      // requested current page number
 	PageSize int   `json:"page_size"` // items per requested page
 	Pages    int   `json:"pages"`     // total available page count
+	// TotalIsLowerBound says that Total and Pages are minimums, not counts.
+	TotalIsLowerBound bool `json:"total_is_lower_bound,omitempty"`
 }
 
 // PaginationResult carries caller-computed totals and page counts for panel response writers.
@@ -202,17 +204,30 @@ func InternalError(c *gin.Context, message string) {
 // least one page; items, total, page, and size pass through, with floating-point
 // precision limits applying to very large counts.
 func Paginated(c *gin.Context, items any, total int64, page, pageSize int) {
+	Success(c, newPaginatedData(items, total, page, pageSize))
+}
+
+// PaginatedAtLeast writes the same page for a total that may be a lower bound, as
+// lists report it that only look one row ahead instead of counting.
+func PaginatedAtLeast(c *gin.Context, items any, total int64, page, pageSize int, lowerBound bool) {
+	data := newPaginatedData(items, total, page, pageSize)
+	data.TotalIsLowerBound = lowerBound
+	Success(c, data)
+}
+
+// newPaginatedData computes the page count of one list response.
+func newPaginatedData(items any, total int64, page, pageSize int) PaginatedData {
 	// Floating-point ceiling division counts partially filled pages. The minimum
 	// keeps navigation usable for empty results instead of exposing a zero-page collection.
 	pages := max(int(math.Ceil(float64(total)/float64(pageSize))), 1)
 
-	Success(c, PaginatedData{
+	return PaginatedData{
 		Items:    items,
 		Total:    total,
 		Page:     page,
 		PageSize: pageSize,
 		Pages:    pages,
-	})
+	}
 }
 
 // PaginatedWithResult writes items with the supplied navigation counts.

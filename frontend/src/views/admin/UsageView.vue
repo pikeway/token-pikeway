@@ -182,6 +182,7 @@
           v-if="pagination.total > 0"
           :page="pagination.page"
           :total="pagination.total"
+          :total-is-lower-bound="pagination.totalIsLowerBound"
           :page-size="pagination.page_size"
           @update:page="handlePageChange"
           @update:pageSize="handlePageSizeChange"
@@ -508,7 +509,12 @@ const filters = ref<AdminUsageQueryParams>({
 })
 // pagination holds the current one-based page, configured page size, and most recently
 // returned matching-record total.
-const pagination = reactive({ page: 1, page_size: normalizeTablePageSize(), total: 0 })
+const pagination = reactive({
+  page: 1,
+  page_size: normalizeTablePageSize(),
+  total: 0,
+  totalIsLowerBound: false,
+})
 // sortState holds the server sort column and direction used by displayed usage pages.
 const sortState = reactive({
   sort_by: 'created_at',
@@ -675,6 +681,7 @@ const loadLogs = async () => {
     if (!c.signal.aborted) {
       usageLogs.value = res.items
       pagination.total = res.total
+      pagination.totalIsLowerBound = res.total_is_lower_bound === true
     }
   } catch (error: any) {
     // Canceled list work stays quiet, while other failures are logged and the previous

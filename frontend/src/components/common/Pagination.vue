@@ -12,7 +12,12 @@
         {{ t('pagination.previous') }}
       </button>
       <span class="text-sm text-ink-secondary">
-        {{ t('pagination.pageOf', { page, total: totalPages }) }}
+        {{
+          t(totalIsLowerBound ? 'pagination.pageOfAtLeast' : 'pagination.pageOf', {
+            page,
+            total: totalPages,
+          })
+        }}
       </span>
       <button
         @click="goToPage(page + 1)"
@@ -33,7 +38,7 @@
           <span class="font-medium">{{ fromItem }}</span>
           {{ t('pagination.to') }}
           <span class="font-medium">{{ toItem }}</span>
-          {{ t('pagination.of') }}
+          {{ t(totalIsLowerBound ? 'pagination.ofAtLeast' : 'pagination.of') }}
           <span class="font-medium">{{ total }}</span>
           {{ t('pagination.results') }}
         </p>
@@ -148,6 +153,7 @@ const { t } = useI18n()
 // Props describes the values and options supplied by the parent component.
 interface Props {
   total: number // Total matching record count.
+  totalIsLowerBound?: boolean // True when more records than total may exist.
   page: number // Current one-based page number.
   pageSize: number // Current records per page.
   // Declared caller page-size options; the current selector derives its choices from
@@ -168,6 +174,7 @@ interface Emits {
 // props holds parent-supplied component options consumed by the rendering and
 // interaction handlers below.
 const props = withDefaults(defineProps<Props>(), {
+  totalIsLowerBound: false,
   pageSizeOptions: () => getConfiguredTablePageSizeOptions(),
   showPageSizeSelector: true,
   showJump: false,

@@ -72,6 +72,27 @@ func TestUsageLogRepositoryListWithFiltersRequestTypePriority(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+// TestTrimUsageLogLookahead marks the total as a lower bound only when the extra row
+// was found.
+func TestTrimUsageLogLookahead(t *testing.T) {
+	for _, tc := range []struct {
+		page, fetched, returned int
+		total                   int64
+		lowerBound              bool
+	}{
+		{1, 0, 0, 0, false},
+		{1, 20, 20, 20, false},
+		{1, 21, 20, 21, true},
+		{2, 1, 1, 21, false},
+		{2, 21, 20, 41, true},
+	} {
+		logs, page := trimUsageLogLookahead(make([]usage.UsageLog, tc.fetched), pagination.PaginationParams{Page: tc.page, PageSize: 20})
+		require.Len(t, logs, tc.returned)
+		require.Equal(t, tc.total, page.Total)
+		require.Equal(t, tc.lowerBound, page.TotalIsLowerBound)
+	}
+}
+
 // TestUsageLogRepositoryListWithFiltersRequestID supplies padded request
 // identity in a broad listing. It checks trimmed lookup input, the
 // exact-local/upstream predicate, and fast pagination's extra-row limit.

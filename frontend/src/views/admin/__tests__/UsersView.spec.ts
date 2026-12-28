@@ -470,10 +470,10 @@ describe('admin UsersView', () => {
     )
   })
 
-  // A platform usage column is visible with saved descending cost sorting. After
-  // deferred usage arrives, the current page must reorder by platform cost while
-  // retaining both loaded user identities.
-  it('sorts current page by platform usage after enabling a platform column', async () => {
+  // A platform usage column is visible with saved descending cost sorting. The first
+  // request must ask the server for that order, and the deferred usage response must
+  // not reorder the returned page.
+  it('requests a saved platform usage sort from the server', async () => {
     const highUsageUser = createAdminUser()
     highUsageUser.id = 42
     highUsageUser.email = 'high@example.com'
@@ -533,15 +533,21 @@ describe('admin UsersView', () => {
 
     expect(getBatchUsersUsage).toHaveBeenCalledWith([7, 42])
     expect(wrapper.findAll('[data-test="row-email"]').map((node) => node.text())).toEqual([
-      'high@example.com',
       'low@example.com',
+      'high@example.com',
     ])
+    expect(listUsers).toHaveBeenCalledWith(
+      1,
+      20,
+      expect.objectContaining({ sort_by: 'usage_anthropic_total', sort_order: 'desc' }),
+      expect.any(Object),
+    )
   })
 
-  // Local usage sorting reorders a loaded page before a server sort is chosen.
-  // Selecting last-used sorting must clear the persisted usage preference and restore
-  // the returned server order.
-  it('clears usage current-page sort when switching to last_used_at server sort', async () => {
+  // Usage sorting is requested from the server, and the page keeps the returned order
+  // even when its costs disagree. Selecting last-used sorting must clear the persisted
+  // usage preference.
+  it('requests usage sorting from the server and clears it for last_used_at', async () => {
     vi.useFakeTimers()
     localStorage.setItem('user-column-settings-version', '4')
     localStorage.setItem(
@@ -591,8 +597,16 @@ describe('admin UsersView', () => {
     await wrapper.get('[data-test="usage-sort-usage-today"]').trigger('click')
     await flushPromises()
 
+    expect(listUsers).toHaveBeenLastCalledWith(
+      1,
+      20,
+      expect.objectContaining({ sort_by: 'usage_today', sort_order: 'desc' }),
+      expect.any(Object),
+    )
+    await vi.advanceTimersByTimeAsync(50)
+    await flushPromises()
     expect(wrapper.get('[data-test="row-order"]').text()).toBe(
-      'usage-first@example.com,last-used-first@example.com',
+      'last-used-first@example.com,usage-first@example.com',
     )
     expect(localStorage.getItem('admin-users-usage-sort')).toContain('"key":"usage"')
 

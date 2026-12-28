@@ -307,6 +307,54 @@ func (s *UserRepoSuite) TestListWithFilters_SortByLastUsedAtDesc_UsesUsageLogsNo
 	s.Require().Equal(nilUsage.ID, users[2].ID)
 }
 
+// TestListWithFilters_SortByUsagePagesAllUsers pages users by cost. The total
+// covers 30 days, a platform column counts only that platform, and users without
+// usage take part as zero.
+func (s *UserRepoSuite) TestListWithFilters_SortByUsagePagesAllUsers() {
+	provider := mustCreateProvider(s.T(), s.client, &providercore.Record{Name: "usage-sort-provider"})
+	insert := func(userID int64, platform string, cost float64, createdAt time.Time) {
+		key := mustCreateApiKey(s.T(), s.client, &apikey.APIKey{UserID: userID})
+		_, err := s.db.ExecContext(s.ctx,
+			`INSERT INTO usage_logs (user_id, api_key_id, provider_id, platform, model, input_tokens, output_tokens, total_cost, actual_cost, created_at)
+			 VALUES ($1, $2, $3, $4, 'm', 1, 1, $5, $5, $6)`,
+			userID, key.ID, provider.ID, platform, cost, createdAt)
+		s.Require().NoError(err)
+	}
+	now := time.Now().UTC().Add(-time.Millisecond)
+	idle := s.mustCreateUser(&identity.User{Email: "usage-idle@example.com"}).ID
+	today := s.mustCreateUser(&identity.User{Email: "usage-today@example.com"}).ID
+	month := s.mustCreateUser(&identity.User{Email: "usage-month@example.com"}).ID
+	old := s.mustCreateUser(&identity.User{Email: "usage-old@example.com"}).ID
+	insert(today, "openai", 2, now)
+	insert(today, "anthropic", 1, now)
+	insert(month, "openai", 4, now.AddDate(0, 0, -5))
+	insert(month, "openai", 5, now.AddDate(0, 0, -5))
+	insert(old, "openai", 100, now.AddDate(0, 0, -40))
+
+	for _, tc := range []struct {
+		sortBy, order string
+		want          []int64
+	}{
+		{"usage_total", "desc", []int64{month, today, old, idle}},
+		{"usage_total", "asc", []int64{idle, old, today, month}},
+		{"usage_today", "desc", []int64{today, old, month, idle}},
+		{"usage_anthropic_total", "desc", []int64{today, old, month, idle}},
+		{"usage_unknown_total", "asc", []int64{idle, today, month, old}}, // falls back to IDs
+	} {
+		var got []int64
+		for page := 1; page <= 4; page++ {
+			users, meta, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{
+				Page: page, PageSize: 1, SortBy: tc.sortBy, SortOrder: tc.order,
+			}, identity.UserListFilters{})
+			s.Require().NoError(err)
+			s.Require().EqualValues(4, meta.Total)
+			s.Require().Len(users, 1)
+			got = append(got, users[0].ID)
+		}
+		s.Require().Equal(tc.want, got, tc.sortBy+" "+tc.order)
+	}
+}
+
 // TestUserRepoSortSuiteSmoke is an empty entry in the identity sort test
 // package. It performs no setup or assertions, so it supplies no sorting or
 // storage coverage.

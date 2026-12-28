@@ -278,7 +278,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 	for i := range records {
 		out = append(out, *dto.FromUsageAdmin(&records[i]))
 	}
-	response.Paginated(c, out, result.Total, page, pageSize)
+	response.PaginatedAtLeast(c, out, result.Total, page, pageSize, result.TotalIsLowerBound)
 }
 
 // parseStatsScope validates common administrator selectors and calendar bounds.
