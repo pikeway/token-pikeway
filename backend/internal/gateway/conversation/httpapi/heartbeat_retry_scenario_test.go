@@ -25,6 +25,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
 )
 
@@ -497,13 +498,13 @@ func assertValidSSEStreamOnly(t *testing.T, body string) {
 	}
 }
 
-// BindStickySession records the supplied group, session hash, and provider ID.
-func (s *stickyRebindStub) BindStickySession(_ context.Context, groupID *int64, sessionHash string, providerID int64) error {
+// Replace records the supplied group, session hash, and provider ID.
+func (s *stickyRebindStub) Replace(_ context.Context, groupID *int64, sessionHash string, change scheduler.StickyReplacement) error {
 	if groupID != nil {
 		s.boundGroupID = *groupID
 	}
 	s.boundSession = sessionHash
-	s.boundProviderID = providerID
+	s.boundProviderID = change.To
 	return nil
 }
 
@@ -542,7 +543,7 @@ func TestResponsesSession_FeedbackHygieneDedupFastSwitchAndStickyRebind(t *testi
 				lastReportedSuccess = success
 			},
 		},
-		Support: &gatewayhttp.AttemptResources{Sticky: sticky},
+		Sessions: SessionPorts{ReplaceSticky: sticky.Replace},
 	})
 	bridge := &textSession{
 		c:            c,

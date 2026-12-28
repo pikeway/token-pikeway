@@ -198,6 +198,7 @@ func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore
 		decision.StopScheduling = true
 		return decision
 	case providercore.ErrorPolicyCustomSkipped, providercore.ErrorPolicyPoolBypassed:
+		decision.ModelUnserved = decision.Policy == providercore.ErrorPolicyPoolBypassed && modelNotServed(provider, statusCode, responseBody)
 		return decision
 	}
 

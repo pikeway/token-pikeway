@@ -66,7 +66,9 @@ func (p *UpstreamTransportFailure) Handle(ctx context.Context, c *gin.Context, t
 	gatewayhttp.AppendOpsUpstreamError(c, ops.OpsUpstreamErrorEvent{Platform: platform, ProviderID: id, ProviderName: name, UpstreamStatusCode: 0, Passthrough: passthrough, Kind: "request_error", Message: safe})
 	if p != nil {
 		p.Health.Attempt(gatewayadapter.ExecutionRecord(target))
-		if failure := httpclient.ClassifyTransportFailure(err); failure.Persistent {
+		// An unreachable pool, such as a cluster that restarts, comes back on its own:
+		// switch for this request only. Rejected proxy credentials still pause it.
+		if failure := httpclient.ClassifyTransportFailure(err); failure.Persistent && (failure.ProxyAuth || target == nil || !target.View().IsPoolMode()) {
 			p.Health.Persistent(ctx, gatewayadapter.ExecutionRecord(target), safe, failure.Cooldown)
 		}
 	}

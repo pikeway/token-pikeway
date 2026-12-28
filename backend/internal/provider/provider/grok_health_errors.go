@@ -128,6 +128,7 @@ func (s *GrokHealth) ObserveError(ctx context.Context, value *providercore.Recor
 		decision.StopScheduling = true
 		return decision
 	case providercore.ErrorPolicyCustomSkipped, providercore.ErrorPolicyPoolBypassed:
+		decision.ModelUnserved = decision.Policy == providercore.ErrorPolicyPoolBypassed && modelNotServed(value, statusCode, responseBody)
 		return decision
 	}
 

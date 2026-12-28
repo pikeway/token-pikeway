@@ -102,9 +102,14 @@ func (s *ModelHealth) ObserveForEffort(ctx context.Context, value *provider.Reco
 	if !image && s.ImageOutput != nil {
 		image = s.ImageOutput(ctx, value, key)
 	}
-	// Some relays answer 401 for a model they do not serve. The key still works,
-	// so only this model cools down instead of the whole provider.
-	notFound := upstream.IsModelNotFoundError(status, body) ||
-		(status == http.StatusUnauthorized && value != nil && value.Type == capability.ProviderTypeAPIKey && value.IsOpenAICompatible() && upstream.IsCompatibleModelNotFound(body))
+	notFound := modelNotServed(value, status, body)
 	return s.Health.ApplyModelUnavailable(ctx, value, status, provider.ModelFailureObservation{NotFound: notFound, CodexPlanGated: openai.IsCodexPlanGatedModelError(status, body), ModelKey: key, ImageModel: image, ImagesEndpoint: imagesEndpoint})
+}
+
+// modelNotServed reports a deterministic "model not found" answer. Some relays
+// answer 401 for a model they do not serve. The key still works, so only this
+// model cools down instead of the whole provider.
+func modelNotServed(value *provider.Record, status int, body []byte) bool {
+	return upstream.IsModelNotFoundError(status, body) ||
+		(status == http.StatusUnauthorized && value != nil && value.Type == capability.ProviderTypeAPIKey && value.IsOpenAICompatible() && upstream.IsCompatibleModelNotFound(body))
 }

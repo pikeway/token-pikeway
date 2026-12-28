@@ -6,6 +6,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
 // feedback.go reports scheduling observations for the selected provider.
@@ -71,24 +72,15 @@ func (b *textSession) reportAttemptScheduleResult(
 	}
 }
 
-// rebindEscapedStickySession overwrites the stored session affinity with the
-// serving healthy provider after a health-escaped request succeeds upstream.
-// Unflagged selections, anonymous requests, and missing sticky bindings return
-// without cache writes, and store errors are logged without failing the client
-// response.
+// rebindEscapedStickySession moves the stored session affinity to the serving
+// provider after a health-escaped request succeeds. A binding that another
+// request wrote in the meantime stays, and store errors are only logged.
 func (b *textSession) rebindEscapedStickySession() {
-	sticky := b.bindings.Support.Sticky
-	if b.selection == nil || !b.selection.StickyRebindOnSuccess || b.sessionHash == "" || b.provider == nil || sticky == nil {
+	if b.selection == nil || !b.selection.StickyRebindOnSuccess || b.provider == nil {
 		return
 	}
-	if b.c == nil || b.c.Request == nil || b.apiKey == nil {
-		return
-	}
-	if err := sticky.BindStickySession(b.c.Request.Context(), b.apiKey.GroupID, b.sessionHash, b.provider.Record.ID); err != nil && b.reqLog != nil {
-		// Log cache write failures best-effort after the replacement provider
-		// has already served the client response.
-		b.reqLog.Warn("gateway.rebind_escaped_sticky_session_failed", zap.Int64("provider_id", b.provider.Record.ID), zap.Error(err))
-	}
+	from := append([]int64{b.stickyProviderID}, b.tentativeProviderIDs...)
+	b.replaceStickySession(scheduler.StickyReplacement{From: from, To: b.provider.Record.ID, Absent: true})
 }
 
 // shouldSkipScheduleFailure reports whether a failed attempt stems

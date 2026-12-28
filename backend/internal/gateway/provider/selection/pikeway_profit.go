@@ -57,3 +57,12 @@ func (c pikewayStickyCache) DeleteSessionProviderID(ctx context.Context, groupID
 	}
 	return c.StickyCache.DeleteSessionProviderID(ctx, groupID, session)
 }
+
+// ReplaceSessionProviderID passes late binding changes on under the same rule.
+func (c pikewayStickyCache) ReplaceSessionProviderID(ctx context.Context, groupID int64, session string, change schedulercore.StickyReplacement, ttl time.Duration) error {
+	cache, ok := c.StickyCache.(schedulercore.StickyReplaceCache)
+	if !ok || c.keeps(ctx, groupID, session) {
+		return nil
+	}
+	return cache.ReplaceSessionProviderID(ctx, groupID, session, change, ttl)
+}

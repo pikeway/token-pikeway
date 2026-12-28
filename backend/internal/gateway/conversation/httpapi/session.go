@@ -71,6 +71,11 @@ type textSession struct {
 
 	passthroughFailoverState  openAIPassthroughFailoverState
 	reportedFailureProviderID int64
+
+	// stickyProviderID is the session binding found when the request began, and
+	// tentativeProviderIDs are the providers selection bound it to since then.
+	stickyProviderID     int64
+	tentativeProviderIDs []int64
 }
 
 func (b *textSession) Context() context.Context { return b.c.Request.Context() }

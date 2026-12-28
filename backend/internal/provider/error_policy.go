@@ -43,6 +43,10 @@ type UpstreamErrorDecision struct {
 	// precedence over the stop flag.
 	Policy         ErrorPolicyResult // selected upstream error policy
 	StopScheduling bool              // health requested scheduling stop
+	// ModelUnserved is set with PoolBypassed when a pool rejects the model. The
+	// request switches provider although no local pause is written: the pool may
+	// serve the model again as soon as its members recover.
+	ModelUnserved bool
 }
 
 // ShouldReturnGenericError reports whether an unmatched custom code selects a
@@ -68,7 +72,7 @@ func (d UpstreamErrorDecision) ShouldFailover(provider *Record, statusCode int, 
 		return true
 	}
 	if d.Policy == ErrorPolicyPoolBypassed {
-		return defaultFailover || (provider != nil && provider.IsPoolModeRetryableStatus(statusCode))
+		return defaultFailover || d.ModelUnserved || (provider != nil && provider.IsPoolModeRetryableStatus(statusCode))
 	}
 	return defaultFailover || d.StopScheduling
 }
@@ -94,7 +98,7 @@ func (d UpstreamErrorDecision) ShouldFailoverWithDefaults(
 	case ErrorPolicyCustomMatched, ErrorPolicyTempUnscheduled:
 		return true
 	case ErrorPolicyPoolBypassed:
-		return poolDefault || (provider != nil && provider.IsPoolModeRetryableStatus(statusCode))
+		return poolDefault || d.ModelUnserved || (provider != nil && provider.IsPoolModeRetryableStatus(statusCode))
 	default:
 		return nonPoolDefault
 	}

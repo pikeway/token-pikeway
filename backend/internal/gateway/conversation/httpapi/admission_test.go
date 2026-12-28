@@ -18,6 +18,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
 )
 
@@ -106,15 +107,22 @@ func TestMessagesAttemptBridge_FeedbackHygieneDedupAndStickyRebind(t *testing.T)
 		source: protocol.ProtocolAnthropicMessages,
 		bindings: AttemptBindings{
 			Selection: SelectionPorts{ReportSelection: func(_ *gatewayprovider.SelectionResult, _ int64, _ string, _ bool, _ *int) { scheduleReports++ }},
-			Support:   &gatewayhttp.AttemptResources{Sticky: stickyFunc(func(_ context.Context, _ *int64, _ string, id int64) error { reboundProviderID = id; return nil })},
+			Sessions: SessionPorts{ReplaceSticky: func(ctx context.Context, _ *int64, _ string, change scheduler.StickyReplacement) error {
+				// The client is gone when the answer is complete, the binding stays.
+				require.NoError(t, ctx.Err())
+				require.Equal(t, scheduler.StickyReplacement{From: []int64{7701}, To: 7702, Absent: true}, change)
+				reboundProviderID = change.To
+				return nil
+			}},
 		},
 		c:           c,
 		reqLog:      zap.NewNop(),
 		apiKey:      &apikey.APIKey{ID: 1, GroupID: &groupID},
 		sessionHash: "claude-session",
 
-		selection: selection,
-		provider:  target,
+		stickyProviderID: 7701,
+		selection:        selection,
+		provider:         target,
 	}
 
 	report := func(err error) {
@@ -135,6 +143,9 @@ func TestMessagesAttemptBridge_FeedbackHygieneDedupAndStickyRebind(t *testing.T)
 	bridge.Success()
 	require.Zero(t, reboundProviderID)
 	bridge.result = &execution.Observation{}
+	gone, cancel := context.WithCancel(c.Request.Context())
+	cancel()
+	c.Request = c.Request.WithContext(gone)
 	bridge.Success()
 	require.Equal(t, int64(7702), reboundProviderID)
 }

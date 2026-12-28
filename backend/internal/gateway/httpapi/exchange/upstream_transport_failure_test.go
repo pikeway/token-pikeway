@@ -151,6 +151,26 @@ func TestHandleOpenAIUpstreamTransportError_PersistentEvictsAndFailsOver(t *test
 	require.Equal(t, 0, rec.Body.Len())
 }
 
+// TestHandleOpenAIUpstreamTransportError_PoolStaysSchedulable requires that an
+// unreachable pool only fails over, while rejected proxy credentials still
+// pause it: those do not recover on their own.
+func TestHandleOpenAIUpstreamTransportError_PoolStaysSchedulable(t *testing.T) {
+	for message, pauses := range map[string]int{
+		"dial tcp 1.2.3.4:443: connect: connection refused":                       0,
+		"socks connect tcp 1.2.3.4:1080: username/password authentication failed": 1,
+	} {
+		repo := &openAITransportProviderRepoStub{}
+		svc := transportHealthFixture(repo, nil)
+		pool := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 9, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"pool_mode": true}}}
+		c, _ := newOpenAITransportErrTestContext()
+		err := svc.Failure.Handle(context.Background(), c, pool, errors.New(message), false)
+		var failoverErr *failover.UpstreamFailoverError
+		require.ErrorAs(t, err, &failoverErr)
+		require.Len(t, repo.tempUnschedCalls, pauses, message)
+		require.Equal(t, pauses == 1, svc.Failure.Health.Runtime.Blocked(pool.Record.ID, nil))
+	}
+}
+
 // TestHandleOpenAIUpstreamTransportError_TransientFailsOverWithoutEviction
 // injects a client transport timeout after provider selection. It requires
 // failover while stored and runtime scheduling blocks remain absent and client

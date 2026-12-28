@@ -224,6 +224,7 @@ func (s *UpstreamHealth) ApplyUpstreamError(ctx context.Context, provider *provi
 		decision.StopScheduling = true
 		return decision
 	case providercore.ErrorPolicyCustomSkipped, providercore.ErrorPolicyPoolBypassed:
+		decision.ModelUnserved = decision.Policy == providercore.ErrorPolicyPoolBypassed && modelNotServed(provider, statusCode, responseBody)
 		return decision
 	}
 	decision.StopScheduling = s.HandleDefault(ctx, provider, observation)

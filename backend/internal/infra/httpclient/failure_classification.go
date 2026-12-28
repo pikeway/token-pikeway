@@ -30,6 +30,9 @@ type TransportFailure struct {
 	// Persistent identifies a recognized connection, DNS, or proxy-authentication
 	// failure; routing callers still decide whether to remove or retry providers.
 	Persistent bool
+	// ProxyAuth marks rejected proxy credentials: a local fault that does not
+	// recover on its own, unlike an unreachable network.
+	ProxyAuth bool
 	// Cooldown is the suggested provider pause for a persistent failure.
 	Cooldown time.Duration
 }
@@ -59,7 +62,7 @@ func ClassifyTransportFailure(err error) TransportFailure {
 	message := strings.ToLower(err.Error())
 	for _, marker := range []string{"authentication failed", "proxy authentication required"} {
 		if strings.Contains(message, marker) {
-			return TransportFailure{Persistent: true, Cooldown: ProxyAuthCooldown}
+			return TransportFailure{Persistent: true, ProxyAuth: true, Cooldown: ProxyAuthCooldown}
 		}
 	}
 	for _, marker := range []string{"connection refused", "no route to host", "network is unreachable", "no such host"} {

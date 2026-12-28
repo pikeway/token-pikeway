@@ -46,6 +46,17 @@ func (s *Compatible) setStickySessionProviderID(ctx context.Context, groupID *in
 	return s.cache.SetSessionProviderID(ctx, derefGroupID(groupID), key, providerID, ttl)
 }
 
+// ReplaceStickySession applies a late binding change of a finished request. It
+// does nothing when the cache cannot compare and write in one step.
+func (s *Compatible) ReplaceStickySession(ctx context.Context, groupID *int64, hash string, change schedulercore.StickyReplacement) error {
+	key := schedulercore.StickyKey(hash)
+	cache, ok := s.cache.(schedulercore.StickyReplaceCache)
+	if !ok || key == "" || requeststate.PreserveGuardianParentBinding(ctx, hash) {
+		return nil
+	}
+	return cache.ReplaceSessionProviderID(ctx, derefGroupID(groupID), key, change, s.SessionStickyTTL())
+}
+
 func (s *Compatible) refreshStickySessionTTL(ctx context.Context, groupID *int64, hash string, ttl time.Duration) error {
 	key := schedulercore.StickyKey(hash)
 	if s.cache == nil || key == "" {
