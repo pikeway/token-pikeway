@@ -18,6 +18,7 @@ import {
 } from '../providerFormCredentials'
 import {
   applyProviderExtraPatch,
+  buildAnthropicCreateExtra,
   buildAntigravityCreateExtra,
   buildGrokOAuthCreateExtra,
   buildOpenAICreateExtra,
@@ -258,6 +259,37 @@ describe('provider form model representations', () => {
     expect(Object.keys(patch.extra ?? {}).filter((key) => key.startsWith('quota_'))).toEqual([])
     expect(source.extra?.quota_monthly_limit).toBe(25)
     expect(writeNotifications).toHaveBeenCalledWith(patch.extra, 'update')
+  })
+
+  // Every platform whose upstream may lack web search can choose the gateway's own
+  // search; Grok searches by itself and keeps its saved metadata untouched.
+  it.each([
+    ['openai', 'enabled'],
+    ['zhipu', 'enabled'],
+    ['grok', undefined],
+  ] as const)('stores the web search mode of %s API keys', (platform, saved) => {
+    const draft = createProviderEditDraft()
+    hydrateProviderEditDraft(
+      draft,
+      provider({ platform, extra: { web_search_emulation: 'disabled' } }),
+      { loadFromExtra: vi.fn(), reset: vi.fn() },
+    )
+    expect(draft.webSearchEmulationMode.value).toBe('disabled')
+    draft.webSearchEmulationMode.value = 'enabled'
+    const patch = buildProviderBasePatch(draft)
+    applyProviderExtraPatch(draft, provider({ platform, extra: {} }), patch, vi.fn())
+    expect(patch.extra?.web_search_emulation).toBe(saved)
+    const created = buildAnthropicCreateExtra(
+      {
+        platform,
+        providerCategory: 'apikey',
+        anthropicPassthroughEnabled: true,
+        anthropicAPIKeyAuthScheme: 'authorization_bearer',
+        webSearchEmulationMode: 'enabled',
+      },
+      { retained: true },
+    )
+    expect(created).toEqual({ retained: true, ...(saved ? { web_search_emulation: saved } : {}) })
   })
 
   // A saved OAuth driver is hydrated, edited, and cleared through the same draft.

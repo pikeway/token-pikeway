@@ -5,8 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	keyhttp "github.com/TokenFlux/TokenRouter/internal/apikey/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
+	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewayadapter "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/messages"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
@@ -62,4 +64,21 @@ func (e *MessagesExecutor) ForwardCountTokens(ctx context.Context, c *gin.Contex
 // fresh request-local MessageForwardBoundary.
 func (e *MessagesExecutor) ForwardConverted(ctx context.Context, c *gin.Context, target *gatewayadapter.ExecutionProvider, source protocol.ProtocolID, body []byte) (*gatewayexecution.NativeResult, error) {
 	return e.runtime.Converted(ctx, NewMessageForwardBoundary(c, e.filter), target, source, body)
+}
+
+// EmulateSearch answers a request that only asks for web search for a provider
+// whose upstream has no such tool. The bool reports whether it was answered.
+func (e *MessagesExecutor) EmulateSearch(ctx context.Context, c *gin.Context, target *gatewayadapter.ExecutionProvider, body []byte) (*gatewayexecution.NativeResult, bool, error) {
+	if e == nil {
+		return nil, false, nil
+	}
+	key, ok := gatewayhttp.EffectiveAPIKey(c)
+	if !ok {
+		key, _ = keyhttp.GetAPIKeyFromContext(c)
+	}
+	var group *int64
+	if key != nil {
+		group = key.GroupID
+	}
+	return e.runtime.EmulateSearch(ctx, NewMessageForwardBoundary(c, e.filter), target, group, body)
 }

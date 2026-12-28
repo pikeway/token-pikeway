@@ -43,6 +43,7 @@ export default {
       openaiClient: 'OpenAI 客户端',
       compaction: '上下文压缩',
       anthropicCompatibility: 'Anthropic 兼容',
+      webSearch: '网页搜索',
     },
     createProvider: '添加提供商',
     addQoderProvider: '添加 Qoder',
@@ -1165,7 +1166,7 @@ export default {
       apiKeyAuthSchemeBearer: 'Authorization: Bearer',
       webSearchEmulation: 'Web Search 模拟',
       webSearchEmulationDesc:
-        '为该 API Key 提供商启用 web search 模拟。客户端发送纯 web_search 请求时，由网关调用第三方搜索 API 并构造响应返回。默认跟随分组默认值配置。',
+        '为该 API Key 提供商启用 web search 模拟。客户端发送纯 web_search 请求时，由网关调用第三方搜索 API 并构造响应返回。默认：Anthropic 跟随分组配置，其他平台为关闭。',
       webSearchDefault: '默认',
       webSearchEnabled: '开启',
       webSearchDisabled: '关闭',
