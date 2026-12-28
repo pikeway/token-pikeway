@@ -615,6 +615,8 @@ func TestAntigravityResourcePathNormalization(t *testing.T) {
 	require.Equal(t, "gemini-3-pro-high", NormalizeAntigravityModel("publishers/google/models/gemini-3-pro-high"))
 	require.True(t, IsAntigravityAdaptiveClaudeModel("models/claude-opus-4-6-thinking"))
 	require.True(t, IsAntigravityGeminiThinkingModel("publishers/google/models/gemini-3-pro-high"))
+	require.True(t, IsAntigravityGeminiThinkingModel("models/gemini-3.7-flash-medium"))
+	require.True(t, IsAntigravityGeminiThinkingModel("gemini-3.8-flash-tiered"))
 
 	body, err := modelcatalog.Offline()
 	require.NoError(t, err)

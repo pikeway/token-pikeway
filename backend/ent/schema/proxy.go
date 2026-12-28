@@ -101,6 +101,10 @@ func (Proxy) Edges() []ent.Edge {
 		// Providers that use this proxy.
 		edge.From("providers", Provider.Type).
 			Ref("proxy"),
+		// Proxies that fall back to this one. The inverse makes the reference
+		// directed, so one backup can serve several proxies.
+		edge.From("primary_proxies", Proxy.Type).
+			Ref("backup_proxy"),
 		edge.To("backup_proxy", Proxy.Type).
 			Field("backup_proxy_id").
 			Unique(),

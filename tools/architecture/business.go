@@ -104,6 +104,7 @@ var (
 		"creative/rediscache":           {Production: "gateway/image"},
 		"egress":                        {Tests: "billing"},
 		"egress/httpapi":                {Production: "idempotency/httpapi provider/transfer", Tests: "billing"},
+		"egress/postgres":               {Tests: "testutil/sqlite"},
 		"identity":                      {Tests: "billing/postgres config notification notification/smtp promotion scheduler site"},
 		"identity/httpapi":              {Production: "billing billing/httpapi/dto idempotency/httpapi", Tests: "apikey apikey/httpapi/dto config gateway gateway/admission routing routing/httpapi/dto settings"},
 		"identity/postgres":             {Production: "billing team"},
