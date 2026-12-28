@@ -634,18 +634,17 @@ func (s *GeminiAuthorization) obtainOrReuseSessionToken(
 
 // refreshToken renews the supplied variant credential with at most four calls
 // and nonnil successful token data. Permanent OAuth substrings stop
-// immediately; other errors use one-, two-, and four-second unconditional
-// sleeps, while ctx reaches cooperative requests.
+// immediately; other errors use one-, two-, and four-second waits that end early
+// with ctx.
 func (s *GeminiAuthorization) refreshToken(ctx context.Context, oauthType, refreshToken, proxyURL string) (*GeminiTokenInfo, error) {
 	var lastErr error
 
 	for attempt := range 4 {
 		if attempt > 0 {
 			backoff := min(time.Duration(1<<uint(attempt-1))*time.Second, 30*time.Second)
-			// Space transient exchange attempts after failure. Sleep ignores
-			// cancellation, so registered work completes only after this fixed delay
-			// returns.
-			time.Sleep(backoff)
+			if err := waitOAuthRetry(ctx, backoff); err != nil {
+				return nil, err
+			}
 		}
 
 		tokenResp, err := s.Client.RefreshToken(ctx, oauthType, refreshToken, proxyURL)

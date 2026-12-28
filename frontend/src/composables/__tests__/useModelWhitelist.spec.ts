@@ -4,10 +4,12 @@ vi.mock('@/api/admin/providers', () => ({
   getAntigravityDefaultModelMapping: vi.fn(),
 }))
 
+import { getAntigravityDefaultModelMapping } from '@/api/admin/providers'
 import {
   buildEffortModelMappingObject,
   buildModelMappingObject,
   buildPersistedModelRestriction,
+  fetchAntigravityDefaultMappings,
   firstModelMappingRowError,
   splitEffortModelMappingObject,
   splitPersistedModelRestriction,
@@ -21,6 +23,18 @@ import {
 // and an encoded legacy restriction.
 
 describe('useModelWhitelist', () => {
+  // The first load of the default mappings fails. The next editor must ask again and
+  // later editors must reuse that successful answer.
+  it('默认映射加载失败后会重新请求', async () => {
+    const load = vi.mocked(getAntigravityDefaultModelMapping)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    load.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ a: 'b' })
+    expect(await fetchAntigravityDefaultMappings()).toEqual([])
+    expect(await fetchAntigravityDefaultMappings()).toEqual([{ from: 'a', to: 'b' }])
+    expect(await fetchAntigravityDefaultMappings()).toEqual([{ from: 'a', to: 'b' }])
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   // An untouched Qoder editor supplies empty whitelist and mapping lists. Persistence must
   // return a null mapping and an explicit empty whitelist array for that state.
   it('qoder 默认提供商未触碰模型限制时不会生成限制配置', () => {

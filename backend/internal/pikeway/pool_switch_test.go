@@ -126,7 +126,7 @@ func TestPoolSwitch_RevokingOrHidingRestoresAccounts(t *testing.T) {
 func TestPoolAntigravityQuota(t *testing.T) {
 	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
 	soon, past := now.Add(time.Hour), now.Add(-time.Hour)
-	quota := func(percent int, reset time.Time) *provider.AntigravityModelQuota {
+	quota := func(percent float64, reset time.Time) *provider.AntigravityModelQuota {
 		return &provider.AntigravityModelQuota{Utilization: percent, ResetTime: reset.Format(time.RFC3339)}
 	}
 	usage := &provider.UsageInfo{AntigravityQuotaSummary: &provider.AntigravityQuotaSummary{

@@ -95,12 +95,12 @@ func TestBuildUsageInfo_BasicModels(t *testing.T) {
 
 	sonnetQuota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, sonnetQuota)
-	require.Equal(t, 25, sonnetQuota.Utilization) // (1 - 0.75) * 100 = 25
+	require.Equal(t, 25.0, sonnetQuota.Utilization) // (1 - 0.75) * 100 = 25
 	require.Equal(t, "2026-03-08T12:00:00Z", sonnetQuota.ResetTime)
 
 	geminiQuota := info.AntigravityQuota["gemini-2.5-pro"]
 	require.NotNil(t, geminiQuota)
-	require.Equal(t, 50, geminiQuota.Utilization) // (1 - 0.50) * 100 = 50
+	require.Equal(t, 50.0, geminiQuota.Utilization) // (1 - 0.50) * 100 = 50
 	require.Equal(t, "2026-03-08T15:00:00Z", geminiQuota.ResetTime)
 
 	// Check per-model capability details.
@@ -297,7 +297,7 @@ func TestBuildUsageInfo_FullUtilization(t *testing.T) {
 
 	quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, quota)
-	require.Equal(t, 100, quota.Utilization)
+	require.Equal(t, 100.0, quota.Utilization)
 }
 
 // TestBuildUsageInfo_ZeroUtilization supplies a model with complete remaining
@@ -319,7 +319,7 @@ func TestBuildUsageInfo_ZeroUtilization(t *testing.T) {
 	info := fetcher.BuildUsageInfoWithSummary(modelsResp, nil, "", "", nil)
 	quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, quota)
-	require.Equal(t, 0, quota.Utilization)
+	require.Equal(t, 0.0, quota.Utilization)
 }
 
 // TestBuildUsageInfo_AICredits supplies a paid-tier credit entry with numeric
@@ -418,5 +418,13 @@ func TestBuildUsageInfoWithSummary_GroupsWeeklyAndFiveHourWindows(t *testing.T) 
 
 	cloned := CloneUsageInfo(info)
 	cloned.AntigravityQuotaSummary.Gemini.Weekly.Utilization = 10
-	require.Equal(t, 88, info.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
+	require.Equal(t, 88.0, info.AntigravityQuotaSummary.Gemini.Weekly.Utilization)
+}
+
+// TestUsedQuotaPercentKeepsFractions checks that small usage stays visible and that
+// subtraction noise does not make equal observations differ.
+func TestUsedQuotaPercentKeepsFractions(t *testing.T) {
+	require.Equal(t, 0.021136, usedQuotaPercent(0.99978864))
+	require.Equal(t, 30.0, usedQuotaPercent(0.7))
+	require.Equal(t, 0.0, usedQuotaPercent(1))
 }

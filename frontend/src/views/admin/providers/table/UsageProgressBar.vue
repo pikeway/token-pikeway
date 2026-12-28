@@ -92,6 +92,7 @@ const props = withDefaults(
      * warning colors while text is bounded to zero through one hundred.
      */
     remainingCapacity?: boolean
+    precisePercent?: boolean // show two decimals, so small nonzero usage stays visible
     wideLabel?: boolean // allow a wider window label
     /**
      * Fixed centers a fixed-width label; auto uses a bounded, truncated label aligned to the
@@ -201,6 +202,9 @@ const barWidth = computed(() => {
 })
 
 const displayPercent = computed(() => {
+  if (props.precisePercent && props.utilization > 0 && props.utilization < 100) {
+    return props.utilization < 0.01 ? '<0.01%' : `${props.utilization.toFixed(2)}%`
+  }
   // Whole percentages keep table labels compact; consumed overuse retains its separate
   // high-value cap.
   const percent = Math.round(

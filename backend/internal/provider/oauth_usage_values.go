@@ -47,8 +47,8 @@ type UsageProgress struct {
 // AntigravityModelQuota carries displayed utilization, upstream reset text, and
 // optional local usage statistics for one model or family quota window.
 type AntigravityModelQuota struct {
-	// percent used, truncated from remaining fraction
-	Utilization int          `json:"utilization"`
+	// percent used, with fractions of a percent
+	Utilization float64      `json:"utilization"`
 	ResetTime   string       `json:"reset_time"`             // upstream model reset text
 	WindowStats *WindowStats `json:"window_stats,omitempty"` // optional local window totals
 }
