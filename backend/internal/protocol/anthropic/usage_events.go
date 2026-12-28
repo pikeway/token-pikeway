@@ -65,6 +65,11 @@ func mergeEventUsage(parsed, usageNode gjson.Result, kind string, usage *protoco
 				usage.Speed = speed
 			}
 			usage.InputTokens = int(msgUsage.Get("input_tokens").Int())
+			// Keep the output already reported, so a stream that ends before its
+			// message_delta is not billed as empty. Later deltas are cumulative.
+			if v := msgUsage.Get("output_tokens").Int(); v > 0 {
+				usage.OutputTokens = int(v)
+			}
 			usage.CacheCreationInputTokens = int(msgUsage.Get("cache_creation_input_tokens").Int())
 			usage.CacheReadInputTokens = int(msgUsage.Get("cache_read_input_tokens").Int())
 

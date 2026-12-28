@@ -57,8 +57,8 @@ func TestExtractSSEUsagePatchSharedFieldRules(t *testing.T) {
 				require.True(t, patch.HasInputTokens)
 				require.True(t, patch.HasCacheCreationInput)
 				require.True(t, patch.HasCacheReadInput)
-				require.False(t, patch.HasOutputTokens)
-				require.Zero(t, patch.OutputTokens)
+				require.True(t, patch.HasOutputTokens)
+				require.Equal(t, 9, patch.OutputTokens)
 			} else {
 				require.False(t, patch.HasInputTokens)
 				require.False(t, patch.HasCacheCreationInput)
@@ -71,8 +71,8 @@ func TestExtractSSEUsagePatchSharedFieldRules(t *testing.T) {
 }
 
 // TestParseSSEUsage_MessageStart supplies prompt and cache counters in an initial
-// Messages event. Parsing must establish those buckets while leaving output at
-// zero because message_start does not supply the generated-token observation.
+// Messages event. Parsing must establish those buckets and keep output at zero
+// when the event reports none.
 func TestParseSSEUsage_MessageStart(t *testing.T) {
 	usage := &protocol.TokenUsage{}
 
@@ -82,7 +82,25 @@ func TestParseSSEUsage_MessageStart(t *testing.T) {
 	require.Equal(t, 100, usage.InputTokens)
 	require.Equal(t, 50, usage.CacheCreationInputTokens)
 	require.Equal(t, 200, usage.CacheReadInputTokens)
-	require.Equal(t, 0, usage.OutputTokens, "message_start 不应设置 output_tokens")
+	require.Equal(t, 0, usage.OutputTokens, "message_start 未上报 output_tokens 时保持为零")
+}
+
+// TestMessageStartOutputTokensSurviveInterruptedStream reports output in the
+// initial event. Both parsers must keep it for a stream that ends there, and a
+// later cumulative delta must replace it instead of adding to it.
+func TestMessageStartOutputTokensSurviveInterruptedStream(t *testing.T) {
+	for name, parse := range map[string]func(string, *protocol.TokenUsage){
+		"patch":       parseSSEUsage,
+		"passthrough": func(data string, usage *protocol.TokenUsage) { ParseSSEUsagePassthrough(data, usage) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			usage := &protocol.TokenUsage{}
+			parse(`{"type":"message_start","message":{"usage":{"input_tokens":100,"output_tokens":7}}}`, usage)
+			require.Equal(t, 7, usage.OutputTokens)
+			parse(`{"type":"message_delta","usage":{"output_tokens":42}}`, usage)
+			require.Equal(t, 42, usage.OutputTokens)
+		})
+	}
 }
 
 // TestParseSSEUsage_MessageDelta supplies an output-only usage delta. Parsing

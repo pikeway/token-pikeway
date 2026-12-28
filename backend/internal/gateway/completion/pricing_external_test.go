@@ -282,3 +282,72 @@ func TestGatewayServiceCalculateRecordUsageCost_PricingConfigImageBillingNormali
 	require.InDelta(t, 0.44, cost.TotalCost, 1e-12)
 	require.InDelta(t, 0.44, cost.ActualCost, 1e-12)
 }
+
+// TestImageCardWithoutImagesIsFree prices a text answer of a model with an image
+// card. It checks that no image means no image charge on both recording paths,
+// while a search in the same answer and an actual image are still charged.
+func TestImageCardWithoutImagesIsFree(t *testing.T) {
+	groupID := int64(128)
+	svc := completion.NewRecorder(completion.Dependencies{
+		Calculator: NewBillingService(nil),
+		Prices:     newOpenAIImageConfigPricingResolverForTest(t, groupID, "image-card", 3),
+	}, completion.RecorderOptions{DefaultMultiplier: 1})
+	searchPrice := 10.0
+	key := capture.ProjectCompletionKey(&apikey.APIKey{GroupID: i64p(groupID), Group: &routing.Group{ID: groupID}})
+	key.Group.SearchPricePer1k = &searchPrice
+	usage := completion.TokenUsage{InputTokens: 1000, OutputTokens: 500}
+	tokens := pricing.UsageTokens{InputTokens: 1000, OutputTokens: 500}
+
+	for _, tc := range []struct {
+		name             string  // answer contents
+		images, searches int     // observed outputs
+		want             float64 // expected total
+	}{
+		{name: "text only"},
+		{name: "text with searches", searches: 100, want: 1},
+		{name: "one image", images: 1, want: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := &completion.Result{Model: "image-card", Usage: usage, ImageCount: tc.images, SearchCount: tc.searches}
+			native := svc.CalculateRecordUsageCost(context.Background(), result, key, nil, "image-card", "image-card", "", "", 1, 1, nil)
+			require.Equal(t, string(pricing.BillingModeImage), native.BillingMode)
+			require.InDelta(t, tc.want, native.TotalCost, 1e-12)
+
+			openAI, err := svc.CalculateOpenAIRecordUsageCostAt(context.Background(), result, key, []string{"image-card"}, 1, 1, 1, 1, tokens, "", time.Time{})
+			require.NoError(t, err)
+			require.Equal(t, string(pricing.BillingModeImage), openAI.BillingMode)
+			require.InDelta(t, tc.want, openAI.TotalCost, 1e-12)
+		})
+	}
+}
+
+// TestOpenAIImagePerRequestCardUsesContextTiers prices two images with a
+// per-request card that has only context tiers. It checks that the measured
+// tokens choose the tier, so the images are not left without a price.
+func TestOpenAIImagePerRequestCardUsesContextTiers(t *testing.T) {
+	groupID := int64(129)
+	low, high, limit := 0.1, 0.3, 1000
+	cache := routingtestkit.NewModelConfigData()
+	cache.Prices[routingtestkit.ModelKey{GroupID: groupID, Model: "image-tiers"}] = &pricing.ModelPricingEntry{
+		BillingMode: pricing.BillingModePerRequest,
+		Intervals: []pricing.PricingInterval{
+			{MinTokens: 0, MaxTokens: &limit, PerRequestPrice: &low},
+			{MinTokens: 1000, PerRequestPrice: &high},
+		},
+	}
+	cache.ByGroup[groupID] = &routingtestkit.Configuration{ID: groupID, Status: billing.StatusActive}
+	cache.LoadedAt = time.Now()
+	svc := completion.NewRecorder(completion.Dependencies{
+		Calculator: NewBillingService(nil),
+		Prices:     billingtestkit.PriceResolver(routingtestkit.ModelConfigFromData(cache), NewBillingService(nil)),
+	}, completion.RecorderOptions{DefaultMultiplier: 1})
+	key := capture.ProjectCompletionKey(&apikey.APIKey{GroupID: i64p(groupID), Group: &routing.Group{ID: groupID}})
+
+	cost, err := svc.CalculateOpenAIRecordUsageCostAt(
+		context.Background(), &completion.Result{Model: "image-tiers", ImageCount: 2, ImageSize: "1K"}, key,
+		[]string{"image-tiers"}, 1, 1, 1, 1, pricing.UsageTokens{InputTokens: 5000, OutputTokens: 100}, "", time.Time{},
+	)
+
+	require.NoError(t, err)
+	require.InDelta(t, 0.6, cost.TotalCost, 1e-12)
+}

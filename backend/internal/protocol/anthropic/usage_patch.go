@@ -31,7 +31,7 @@ type SseUsagePatch struct {
 	InputTokens    int  // uncached input tokens
 	HasInputTokens bool // input replacement flag
 	// OutputTokens replaces output when HasOutputTokens is true. Extraction
-	// sets this pair for positive message_delta output counts, leaving the
+	// sets this pair for positive output counts of either event, leaving the
 	// destination unchanged for missing or zero output observations.
 	OutputTokens    int  // generated output tokens
 	HasOutputTokens bool // output replacement flag
@@ -107,6 +107,12 @@ func ExtractSSEUsagePatch(event map[string]any) *SseUsagePatch {
 		patch.HasInputTokens = true
 		if v, ok := ParseSSEUsageInt(usageObj["input_tokens"]); ok {
 			patch.InputTokens = v
+		}
+		// Keep the output already reported, so a stream that ends before its
+		// message_delta is not billed as empty. Later deltas are cumulative.
+		if v, ok := ParseSSEUsageInt(usageObj["output_tokens"]); ok && v > 0 {
+			patch.OutputTokens = v
+			patch.HasOutputTokens = true
 		}
 		patch.HasCacheCreationInput = true
 		if v, ok := ParseSSEUsageInt(usageObj["cache_creation_input_tokens"]); ok {
