@@ -1,10 +1,16 @@
 package zhipu
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/upstream/usagecontract"
 )
 
 // A weekly reset can appear before a five-hour reset in the same quota
@@ -92,4 +98,25 @@ func TestParseZhipuTokenTiers_CreditUnits(t *testing.T) {
 	require.Len(t, tiers, 2)
 	require.InDelta(t, 14, tiers[0].UsedPercent, 0)
 	require.InDelta(t, 90, tiers[1].UsedPercent, 0)
+}
+
+// TestTeamHeadersCarryPrefixes accepts team identifiers with or without their
+// prefix, since bare ones make the endpoint return empty data.
+func TestTeamHeadersCarryPrefixes(t *testing.T) {
+	for _, ids := range [][2]string{{"abc", "xyz"}, {" ORG-abc ", "proj_xyz"}} {
+		var got http.Header
+		_, err := (&ZhipuCodingUsageAdapter{}).Query(t.Context(), &usagecontract.Request{
+			BaseURL: "https://open.bigmodel.cn", APIKey: "k", ZhipuOrganization: ids[0], ZhipuProject: ids[1],
+			Context:      func(ctx context.Context) context.Context { return ctx },
+			ApplyHeaders: func(http.Header) {},
+			Do: func(r *http.Request) (*http.Response, error) {
+				got = r.Header
+				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"data":{"limits":[{"type":"TOKENS_LIMIT","unit":3,"percentage":5}]}}`))}, nil
+			},
+		})
+		require.NoError(t, err)
+		require.Equal(t, "org-abc", got.Get("bigmodel-organization"))
+		require.Equal(t, "proj_xyz", got.Get("bigmodel-project"))
+	}
+	require.Empty(t, prefixedTeamID("org-", "org-"))
 }

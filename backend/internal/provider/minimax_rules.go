@@ -43,7 +43,7 @@ func minimaxRules() platformRules {
 		usage: usageMonitoringRules{
 			enabled:       true,
 			fixedAdapter:  true,
-			officialHosts: []string{"api.minimaxi.com", "api.minimax.io"},
+			officialHosts: []string{"api.minimaxi.com", "api.minimax.cn", "api.minimax.io"},
 		},
 		countForbidden:           true,
 		temporaryBalanceCooldown: true,

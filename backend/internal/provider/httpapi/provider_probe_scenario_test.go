@@ -1794,11 +1794,13 @@ func TestOpenAIProbeModelInstructions(t *testing.T) {
 	for _, tc := range []struct {
 		name      string         // probe scenario name
 		auth      string         // provider credential type
+		baseURL   string         // API-key base, empty for api.openai.com
 		requested string         // optional test model
 		mapping   map[string]any // configured provider redirects
 		want      string         // expected upstream model
 	}{
 		{name: "api-key", auth: capability.ProviderTypeAPIKey, requested: "gpt-5.4", want: "gpt-5.4"},
+		{name: "relay-key", auth: capability.ProviderTypeAPIKey, baseURL: "https://relay.example/v1", requested: "gpt-5.4", want: "gpt-5.4"},
 		{name: "oauth", auth: capability.ProviderTypeOAuth, requested: "gpt-6-luna", want: "gpt-6-luna"},
 		{name: "explicit", auth: capability.ProviderTypeOAuth, requested: "gpt-6.2-sol", want: "gpt-6.2-sol"},
 		{
@@ -1830,6 +1832,7 @@ func TestOpenAIProbeModelInstructions(t *testing.T) {
 				Credentials: map[string]any{
 					"access_token":  "test-token",
 					"api_key":       "test-key",
+					"base_url":      tc.baseURL,
 					"model_mapping": tc.mapping,
 				},
 			}
@@ -1839,6 +1842,11 @@ func TestOpenAIProbeModelInstructions(t *testing.T) {
 			require.Equal(t, tc.want, gjson.GetBytes(upstream.lastBody, "model").String())
 			require.Equal(t, "ping", gjson.GetBytes(upstream.lastBody, "input.0.content.0.text").String())
 			got := gjson.GetBytes(upstream.lastBody, "instructions").String()
+			if tc.name == "api-key" {
+				// A platform key may have no Codex access.
+				require.Empty(t, got)
+				return
+			}
 			if got == "" || got != openai.DefaultCodexSynthInstructions(tc.want) {
 				t.Fatalf("probe used the wrong instructions for %q", tc.want)
 			}

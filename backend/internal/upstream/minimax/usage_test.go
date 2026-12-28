@@ -225,3 +225,28 @@ func TestMinimaxCodingUsageAdapter_QueryStatusCodes(t *testing.T) {
 		})
 	}
 }
+
+// TestMinimaxMainlandPlan reads used percentages from the api.minimax.cn
+// endpoint, which has no base_resp. An exhausted window counts as fully used
+// and a window without a limit is left out.
+func TestMinimaxMainlandPlan(t *testing.T) {
+	var got string
+	info, err := (&MinimaxCodingUsageAdapter{}).Query(t.Context(), &usagecontract.Request{
+		BaseURL:      "https://api.minimax.cn/v1",
+		APIKey:       "k",
+		Context:      func(ctx context.Context) context.Context { return ctx },
+		ApplyHeaders: func(http.Header) {},
+		Do: func(r *http.Request) (*http.Response, error) {
+			got = r.URL.String()
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
+				`{"model_remains":[{"model_name":"general","current_interval_status":1,"current_interval_used_percent":"37.5%","current_weekly_status":3,"current_weekly_used_percent":"0%"}]}`))}, nil
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "https://api.minimax.cn/backend/account/token_plan/remains_percent", got)
+	require.Len(t, info.Limits, 1)
+	require.InDelta(t, 37.5, *info.Limits[0].Used, 1e-9)
+
+	tiers := ParseMinimaxUsageTiers([]byte(`{"model_remains":[{"model_name":"general","current_weekly_status":2}]}`))
+	require.Equal(t, []usageview.PercentageQuotaWindow{{Window: "7d", UsedPercent: 100}}, tiers)
+}
