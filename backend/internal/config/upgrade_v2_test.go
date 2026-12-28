@@ -509,6 +509,7 @@ func TestUpgradeV2CurrentKeysHaveSources(t *testing.T) {
 		"server.response_write_timeout_seconds":        true,
 		"gateway.images.max_output_bytes":              true,
 		"gateway.images.response_max_bytes":            true,
+		"api_key.max_creates_per_hour":                 true,
 		"config_version":                               true,
 		"usage.export_tasks.enabled":                   true,
 		"usage.export_tasks.dir":                       true,

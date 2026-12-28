@@ -71,14 +71,11 @@ type apiKeyRepoStub struct {
 	touchedUsedAts []time.Time                                                 // captured touch write timestamps
 }
 
-// apiKeyCacheStub records creator-counter and authentication deletion attempts
+// apiKeyCacheStub records authentication deletion attempts
 // while acknowledging other cache operations.
 type apiKeyCacheStub struct {
-	// invalidated and deleteAuthKeys record optional cleanup intent for sequential
-	// service scenarios. Captures remain in local slices and do not change shared
-	// storage.
-	invalidated    []int64  // captured creator counter cleanup identifiers
-	deleteAuthKeys []string // captured hashed credential deletion identities
+	// deleteAuthKeys captures the hashed credential identities to delete.
+	deleteAuthKeys []string
 }
 
 // touchSingleflightRepo counts touch attempts under a lock and holds their
@@ -423,7 +420,7 @@ func TestAPIKeyService_GetByKey_CachesNegativeOnRepoMiss(t *testing.T) {
 
 // TestApiKeyService_Delete_Success deletes a creator-owned fixture credential
 // with a saved local touch deadline. It checks lifecycle deletion,
-// creator-counter and authentication notifications, and removal of that touch
+// authentication notifications, and removal of that touch
 // observation.
 func TestApiKeyService_Delete_Success(t *testing.T) {
 	repo := &apiKeyRepoStub{
@@ -435,8 +432,7 @@ func TestApiKeyService_Delete_Success(t *testing.T) {
 
 	err := svc.Delete(context.Background(), 42, 7) // Owner 7 deletes key 42.
 	require.NoError(t, err)
-	require.Equal(t, []int64{42}, repo.deletedIDs)  // Requested key deletion
-	require.Equal(t, []int64{7}, cache.invalidated) // Owner's creation-counter cleanup requested
+	require.Equal(t, []int64{42}, repo.deletedIDs) // Requested key deletion
 	require.Equal(t, []string{svc.KeyAuthCacheKey("k")}, cache.deleteAuthKeys)
 	_, exists := svc.lastUsedTouchL1.Load(int64(42))
 	require.False(t, exists, "delete should clear touch debounce cache")
@@ -754,10 +750,9 @@ func (s *authCacheStub) IncrementCreateAttemptCount(ctx context.Context, userID 
 	return nil
 }
 
-// DeleteCreateAttemptCount acknowledges creator-counter cleanup in the
-// authentication fixture.
-func (s *authCacheStub) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	return nil
+// IncrementCreateCount reports one creation, so no limit is reached.
+func (*authCacheStub) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	return 1, nil
 }
 
 // IncrementDailyUsage acknowledges unrelated daily-counter updates in this
@@ -996,11 +991,9 @@ func (s *apiKeyCacheStub) IncrementCreateAttemptCount(ctx context.Context, userI
 	return nil
 }
 
-// DeleteCreateAttemptCount records the creator identifier requested for counter
-// cleanup.
-func (s *apiKeyCacheStub) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	s.invalidated = append(s.invalidated, userID)
-	return nil
+// IncrementCreateCount reports one creation, so no limit is reached.
+func (s *apiKeyCacheStub) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	return 1, nil
 }
 
 // IncrementDailyUsage acknowledges daily-counter requests while retaining no

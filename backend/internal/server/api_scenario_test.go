@@ -2405,10 +2405,9 @@ func (stubApiKeyCache) IncrementCreateAttemptCount(ctx context.Context, userID i
 	return nil
 }
 
-// DeleteCreateAttemptCount accepts counter clearing and leaves the stateless
-// fixture unchanged.
-func (stubApiKeyCache) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	return nil
+// IncrementCreateCount reports one creation, so no limit is reached.
+func (stubApiKeyCache) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	return 1, nil
 }
 
 // IncrementDailyUsage accepts daily usage tracking and leaves the stateless

@@ -228,10 +228,9 @@ func (s *authCacheStub) IncrementCreateAttemptCount(ctx context.Context, userID 
 	return nil
 }
 
-// DeleteCreateAttemptCount accepts unrelated creation-counter cleanup in the
-// authentication cache fixture.
-func (s *authCacheStub) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	return nil
+// IncrementCreateCount reports one creation, so no limit is reached.
+func (*authCacheStub) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	return 1, nil
 }
 
 // IncrementDailyUsage acknowledges daily counter calls while retaining no usage

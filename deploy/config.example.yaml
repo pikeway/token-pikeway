@@ -807,6 +807,10 @@ api_key:
   lookup_concurrency: 64
   # Process-local invalid-auth abuse protection. Counts only missing, malformed,
   # deprecated-query, and confirmed invalid credentials; valid requests and
+  # Keys one user may create per hour, custom or generated; deleting a key does not
+  # give a creation back. 0 = unlimited. The number of keys a user may keep is the
+  # admin setting default_user_api_key_limit.
+  max_creates_per_hour: 60
   # Redis/DB failures do not consume the budget.
   invalid_key_abuse:
     enabled: true

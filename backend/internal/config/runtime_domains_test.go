@@ -647,6 +647,13 @@ func TestValidateConfigErrors(t *testing.T) {
 			wantErr: "api_key.invalid_key_abuse.capacity",
 		},
 		{
+			name: "api key create limit negative",
+			mutate: func(c *Config) {
+				c.APIKey.MaxCreatesPerHour = -1
+			},
+			wantErr: "api_key.max_creates_per_hour",
+		},
+		{
 			name:    "jwt secret required",
 			mutate:  func(c *Config) { c.Auth.JWT.Secret = "" },
 			wantErr: "auth.jwt.secret is required",

@@ -304,6 +304,7 @@ func defaultConfig() Config {
 	cfg.APIKey.AuthCache.JitterPercent = 10
 	cfg.APIKey.AuthCache.Singleflight = true
 	cfg.APIKey.LookupConcurrency = 64
+	cfg.APIKey.MaxCreatesPerHour = 60
 	cfg.APIKey.InvalidKeyAbuse.Enabled = true
 	cfg.APIKey.InvalidKeyAbuse.Threshold = 120
 	cfg.APIKey.InvalidKeyAbuse.WindowSeconds = 60

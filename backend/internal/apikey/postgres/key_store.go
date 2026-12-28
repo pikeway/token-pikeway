@@ -1052,13 +1052,21 @@ func (r *KeyStore) ListByGroupID(ctx context.Context, groupID int64, params pagi
 	return outKeys, pagination.ResultFromTotal(int64(total), params), nil
 }
 
-// KeyApiKeyListOrder returns supported stored-column ordering with a normalized
-// direction and same-direction ID tie-breaker. Unknown fields select ID; usage
+// KeyApiKeyListOrder returns supported stored-column or group-name ordering with
+// a normalized direction and same-direction ID tie-breaker. Unknown fields select ID; usage
 // sorting uses a separate full-candidate path in ListByUserID. Other callers
 // receive the ID default when they supply usage to this helper.
 func KeyApiKeyListOrder(params pagination.PaginationParams) []func(*entsql.Selector) {
 	sortBy := strings.ToLower(strings.TrimSpace(params.SortBy))
 	sortOrder := params.NormalizedSortOrder(pagination.SortOrderDesc)
+
+	if sortBy == "group" {
+		// Keys without a group, including composite Keys, stay last in both directions.
+		if sortOrder == pagination.SortOrderAsc {
+			return []func(*entsql.Selector){apikey.ByGroupField(group.FieldName, entsql.OrderNullsLast()), dbent.Asc(apikey.FieldID)}
+		}
+		return []func(*entsql.Selector){apikey.ByGroupField(group.FieldName, entsql.OrderDesc(), entsql.OrderNullsLast()), dbent.Desc(apikey.FieldID)}
+	}
 
 	var field string
 	switch sortBy {

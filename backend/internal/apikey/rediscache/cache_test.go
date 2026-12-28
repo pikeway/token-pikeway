@@ -51,6 +51,25 @@ func TestApiKeyRateLimitKey(t *testing.T) {
 	}
 }
 
+// TestIncrementCreateCountUsesFixedWindow creates again late in the window; the
+// window still ends one hour after the first creation.
+func TestIncrementCreateCountUsesFixedWindow(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	cache := NewAPIKeyCache(client)
+	increment := func(want int64) {
+		count, err := cache.IncrementCreateCount(context.Background(), 7, time.Hour)
+		require.NoError(t, err)
+		require.Equal(t, want, count)
+	}
+	increment(1)
+	server.FastForward(50 * time.Minute)
+	increment(2)
+	server.FastForward(11 * time.Minute)
+	increment(1)
+}
+
 // TestAPIKeyCacheSubscriber_BlocksUntilContextCancellation receives a
 // publication from an active in-memory Redis subscription. It checks the loop
 // remains running while connected and returns a cancellation error after the
