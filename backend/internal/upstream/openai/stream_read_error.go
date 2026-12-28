@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"go.uber.org/zap"
+
+	logger "github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 )
 
 // stream_read_error.go classifies upstream stream interruptions and wraps
@@ -51,6 +55,19 @@ func (e *UpstreamStreamReadError) Error() string {
 
 // Unwrap returns the internal stream-read cause for error inspection.
 func (e *UpstreamStreamReadError) Unwrap() error { return e.cause }
+
+// errSSEReaderPanic reports a recovered panic of a background stream reader.
+var errSSEReaderPanic = errors.New("upstream stream reader failed")
+
+// recoverSSEReader is deferred in a background stream reader. A panic there
+// would end the process with every open stream, so it becomes a read error of
+// its own stream.
+func recoverSSEReader(report func(error)) {
+	if cause := recover(); cause != nil {
+		logger.L().Error("openai stream reader panic", zap.Any("panic", cause), zap.Stack("stack"))
+		report(errSSEReaderPanic)
+	}
+}
 
 // NewUpstreamStreamReadError retains err and stores its classified
 // client-facing code and message.

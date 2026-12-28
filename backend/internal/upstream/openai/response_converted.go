@@ -75,6 +75,10 @@ type CompatResponseResult struct {
 	ProtocolConversion *telemetry.ProtocolConversion // bounded protocol transformation diagnostics
 
 	SearchCount int // observed native search calls
+	// Generated images in the native output. The converted client format may not
+	// show them, but they are billed like those of a native response.
+	ImageCount, ImageFrameCount int
+	ImageOutputSizes            []string
 }
 
 // ConvertedFailure aliases delivery.Failure so gateway callers keep their
@@ -131,6 +135,7 @@ type ConvertedResponseOptions struct {
 	EmptyCompleted        func(requestID string) error // builds failover error for empty native OpenAI completions
 	SilentRefusal         func() error                 // builds failover error for large-request Chat silent refusals
 	MissingTerminal       func(message string) error   // classifies pre-output missing-terminal stream truncation
+	IdleFailure           func() error                 // builds the pre-output stream idle failover, when the provider supports it
 	RecordMissingTerminal func(message string)         // records post-output missing-terminal diagnostics in Ops
 	ReadFailure           func(error) error            // classifies mid-stream or pre-output scanner read failures
 
@@ -143,9 +148,10 @@ type ConvertedResponseOptions struct {
 // observed before client-model rewriting, giving terminal events precedence
 // over non-terminal frames and clearing conflicting non-terminal candidates.
 type convertedResponseModelTracker struct {
-	nonTerminal         string // unanimous non-terminal response.model candidate
-	nonTerminalConflict bool   // true when non-terminal frames disagreed on model
-	terminal            string // authoritative terminal response.model value
+	images              *wire.OpenAIImageOutputCounter // generated images, nil until one is seen
+	nonTerminal         string                         // unanimous non-terminal response.model candidate
+	nonTerminalConflict bool                           // true when non-terminal frames disagreed on model
+	terminal            string                         // authoritative terminal response.model value
 }
 
 // NewCompatStreamHeaderWriter returns a closure that commits filtered HTTP 200
@@ -277,6 +283,12 @@ func ReadConvertedBuffered(
 	// close resp.Body and return promptly while network reads are blocked.
 	go func() {
 		defer close(events)
+		defer recoverSSEReader(func(err error) {
+			select {
+			case events <- scanEvent{err: err}:
+			case <-done:
+			}
+		})
 		for scanner.Scan() {
 			select {
 			case events <- scanEvent{line: scanner.Text()}:
@@ -310,6 +322,7 @@ func ReadConvertedBuffered(
 		if searchCount > 0 {
 			out.SearchCount = searchCount
 		}
+		modelTracker.countImages(out)
 		return out
 	}
 
@@ -521,7 +534,7 @@ scanLoop:
 		return nil, err
 	}
 
-	if options.CountSearch && searchCount == 0 && options.JSONSearch != nil && finalResponse != nil {
+	if options.CountSearch && len(streamSearchSeen) == 0 && options.JSONSearch != nil && finalResponse != nil {
 		if rawFinal, marshalErr := json.Marshal(finalResponse); marshalErr == nil {
 			if n := options.JSONSearch(rawFinal); n > 0 {
 				searchCount = n
@@ -651,6 +664,7 @@ func ReadConvertedStreaming(
 		if searchCount > 0 {
 			out.SearchCount = searchCount
 		}
+		modelTracker.countImages(out)
 		return out
 	}
 
@@ -1055,9 +1069,9 @@ func ReadConvertedStreaming(
 		return missingTerminalErr()
 	}
 
-	intervalTicker := time.NewTicker(streamInterval)
-	defer intervalTicker.Stop()
-	intervalCh := intervalTicker.C
+	intervalTimer := time.NewTimer(streamInterval)
+	defer intervalTimer.Stop()
+	intervalCh := intervalTimer.C
 
 	// scanEvent delivers one scanned SSE line or read error to the timed consumer.
 	type scanEvent struct {
@@ -1080,6 +1094,7 @@ func ReadConvertedStreaming(
 	// downstream client writes never cause false upstream idle-timeout aborts.
 	go func() {
 		defer close(events)
+		defer recoverSSEReader(func(err error) { _ = sendEvent(scanEvent{err: err}) })
 		for scanner.Scan() {
 			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
 			if !sendEvent(scanEvent{line: scanner.Text()}) {
@@ -1115,7 +1130,9 @@ func ReadConvertedStreaming(
 
 		case <-intervalCh:
 			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
-			if time.Since(lastRead) < streamInterval {
+			if remaining := streamInterval - time.Since(lastRead); remaining > 0 {
+				// Re-arm for the actual deadline instead of the next whole interval.
+				intervalTimer.Reset(remaining)
 				continue
 			}
 			if d.Disconnected() {
@@ -1126,11 +1143,24 @@ func ReadConvertedStreaming(
 				zap.String("model", originalModel),
 				zap.Duration("interval", streamInterval),
 			)
+			if options.IdleFailure != nil && !d.IsContentWritten() {
+				_ = resp.Body.Close()
+				streamFailoverErr = options.IdleFailure()
+				return finalizeStream()
+			}
 			timeoutMsg := "Upstream stream timed out waiting for data"
 			d.DeliverInterruption(delivery.ErrStreamIdle, http.StatusGatewayTimeout, "", timeoutMsg, false)
 			return resultWithUsage(), fmt.Errorf("stream data interval timeout")
 		}
 	}
+}
+
+// countImages copies the generated image evidence of the response to out.
+func (m *convertedResponseModelTracker) countImages(out *CompatResponseResult) {
+	if m.images == nil {
+		return
+	}
+	out.ImageCount, out.ImageFrameCount, out.ImageOutputSizes = m.images.Count(), m.images.FrameCount(), m.images.Sizes()
 }
 
 // Observe records a raw response.model candidate from payload before client
@@ -1236,6 +1266,12 @@ func observeConvertedRawPayload(
 	observer func([]byte, string),
 ) {
 	tracker.Observe(rawPayload, rawEventType)
+	if bytes.Contains(rawPayload, []byte("image_generation")) {
+		if tracker.images == nil {
+			tracker.images = wire.NewOpenAIImageOutputCounter()
+		}
+		tracker.images.AddSSEData(rawPayload)
+	}
 	if observer != nil {
 		observer(rawPayload, rawEventType)
 	}

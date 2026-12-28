@@ -418,3 +418,21 @@ func (s *nonStreamingTestSink) Emit(event upstream.OutputEvent) error {
 	s.bodies = append(s.bodies, bytes.Clone(event.Data))
 	return nil
 }
+
+// TestNonStreamingJSONDeclaredAsSSE receives a whole JSON document with an SSE
+// content type. It must reach the client as JSON and keep its usage.
+func TestNonStreamingJSONDeclaredAsSSE(t *testing.T) {
+	var calls []string
+	body := []byte(`{"id":"r","model":"m","output":[],"usage":{"input_tokens":7,"output_tokens":11}}`)
+	options := nonStreamingTestOptions(&calls)
+	options.ReadBody = func(io.Reader) ([]byte, error) { return body, nil }
+	options.PreserveContentType = true
+	sink := &nonStreamingTestSink{calls: &calls}
+	response := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(bytes.NewReader(body))}
+	result, err := ReadNonStreamingResponse(t.Context(), response, upstream.NewOutputContext(sink), options, "m", "m")
+	require.NoError(t, err)
+	require.Equal(t, 7, result.Usage.InputTokens)
+	require.Equal(t, 11, result.Usage.OutputTokens)
+	require.Contains(t, sink.heads[0].Header.Get("Content-Type"), "application/json")
+	require.JSONEq(t, string(body), string(sink.bodies[0]))
+}

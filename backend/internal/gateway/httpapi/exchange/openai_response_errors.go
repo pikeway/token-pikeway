@@ -628,7 +628,7 @@ func (p *OpenAIResponseOutput) writePassthroughBody(c *gin.Context, resp *http.R
 	if contentType == "" {
 		contentType = "application/json"
 	}
-	c.Data(status, contentType, body)
+	c.Data(status, contentType, openai.StripSafetyReviewDetails(body))
 }
 
 // writePassthroughBodyOrSSE writes captured upstream bytes with passthrough

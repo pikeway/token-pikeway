@@ -114,6 +114,12 @@ func ReadImagesSSE(ctx context.Context, resp *http.Response, options ImageRespon
 	// releases queued sends; the response owner closes Body to interrupt scanning.
 	go func() {
 		defer close(lines)
+		defer recoverSSEReader(func(err error) {
+			select {
+			case lines <- imagesReadLine{err: err}:
+			case <-done:
+			}
+		})
 		reader := bufio.NewReader(resp.Body)
 		for {
 			line, err := readImageLine(reader, limit)

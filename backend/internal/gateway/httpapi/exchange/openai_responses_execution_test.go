@@ -2290,7 +2290,7 @@ func TestOpenAIResponsesEmptyCompletedExemptions(t *testing.T) {
 		},
 		{
 			name: "terminal output item",
-			body: "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_item\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[]}]}}\n\n",
+			body: "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_item\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n",
 		},
 	}
 
@@ -2333,7 +2333,9 @@ func TestOpenAIResponsesCompletedEventIsEmpty(t *testing.T) {
 		{name: "empty output", data: `{"type":"response.completed","response":{"output":[]}}`, want: true},
 		{name: "usage", data: `{"type":"response.completed","response":{"usage":{"input_tokens":1}}}`},
 		{name: "error", data: `{"type":"response.completed","response":{"error":{"code":"x"}}}`},
-		{name: "output item", data: `{"type":"response.completed","response":{"output":[{"type":"message"}]}}`},
+		{name: "output item", data: `{"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"hi"}]}]}}`},
+		{name: "tool call", data: `{"type":"response.completed","response":{"output":[{"type":"reasoning"},{"type":"function_call","name":"f"}],"error":null}}`},
+		{name: "reasoning only", data: `{"type":"response.completed","response":{"output":[{"type":"reasoning"}],"error":null,"usage":{"output_tokens":9}}}`, want: true},
 		{name: "accumulated usage", data: `{"type":"response.completed"}`, usage: &protocolopenai.ForwardUsage{InputTokens: 1}},
 		{name: "invalid json", data: `{"type":`},
 	}

@@ -84,6 +84,12 @@ func (p *OpenAIResponseOutput) RawOptions(c *gin.Context, resp *http.Response, p
 		SilentRefusal: func() error {
 			return gatewayhttp.NewOpenAISilentRefusalFailoverError(c, ExecutionErrorProvider(provider), resp.Header.Get("x-request-id"))
 		},
+		StreamInterval: p.TextStreamInterval,
+	}
+	if p.Observer != nil && c.Request != nil {
+		options.StreamTimeout = func(model string) {
+			p.Observer.Core.HandleStreamTimeout(c.Request.Context(), gatewayprovider.ExecutionRecord(provider), model)
+		}
 	}
 	if provider != nil {
 		options.ProviderID = provider.Record.ID

@@ -3,6 +3,7 @@ package openai
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -124,47 +125,33 @@ func OpenAICompatPayloadWithEventType(payload, eventType string) string {
 	return patched
 }
 
-// ReplaceModelInSSELine patches a matching top-level model, then tries
-// response.model if that first match is absent. A successful patch emits the
-// canonical data-space prefix; unrecognized lines, exact empty/done payloads,
-// unmatched slots, and patch errors keep the supplied line.
-//
-// Matching uses gjson.Str directly and case-sensitively rather than rewriting
-// text elsewhere in the payload. Callers provide the intended source model: an
-// empty source can match a present nonstring field whose string slot is empty.
-// The helper does not validate complete JSON, and only the first matching
-// model path is replaced.
+// ReplaceModelInSSELine writes the client's model name into the model fields of
+// a data line. A mapped request must show its public name also when the upstream
+// answers with a dated or other variant of fromModel, so any string is replaced.
+// Text and tool payloads stay untouched.
 func ReplaceModelInSSELine(line, fromModel, toModel string) string {
+	if fromModel == "" || toModel == "" || fromModel == toModel || !strings.Contains(line, `"model"`) {
+		return line
+	}
 	data, ok := ExtractSSEDataLine(line)
-	if !ok {
+	if !ok || !gjson.Valid(data) {
 		return line
 	}
-	if data == "" || data == "[DONE]" {
-		return line
-	}
-
-	// Both metadata patches return the source line if patching fails, keeping
-	// normal response processing supplied with its original payload. A top-level
-	// match wins and leaves a simultaneous nested model declaration intact.
-	if m := gjson.Get(data, "model"); m.Exists() && m.Str == fromModel {
-		newData, err := sjson.Set(data, "model", toModel)
+	updated := data
+	for _, path := range []string{"model", "response.model"} {
+		if gjson.Get(updated, path).Type != gjson.String {
+			continue
+		}
+		next, err := sjson.Set(updated, path, toModel)
 		if err != nil {
 			return line
 		}
-		return "data: " + newData
+		updated = next
 	}
-
-	// Without a top-level match, a Responses lifecycle object can carry its
-	// model inside response; this second path uses the same exact slot comparison.
-	if m := gjson.Get(data, "response.model"); m.Exists() && m.Str == fromModel {
-		newData, err := sjson.Set(data, "response.model", toModel)
-		if err != nil {
-			return line
-		}
-		return "data: " + newData
+	if updated == data {
+		return line
 	}
-
-	return line
+	return "data: " + updated
 }
 
 // NormalizeOpenAIResponsesFunctionCallArguments repairs string arguments made
@@ -427,20 +414,27 @@ func extractOpenAIUsage(body []byte) (ForwardUsage, gjson.Result, bool) {
 	return ForwardUsage{}, gjson.Result{}, false
 }
 
-// OpenAIResponsesCompletedEventIsEmpty checks content/usage/error evidence in
-// a valid payload supplied for a terminal decision. Invalid or empty input
-// returns false, as do positive aggregate counters, any top-level/nested usage
-// or error key, and a nonempty response.output array. Present null keys also
-// block emptiness.
-//
-// The function does not check event type and does not inspect top-level
-// output; callers choose the appropriate terminal event shape. Array item
-// meaning is irrelevant to this evidence check. Earlier positive counts keep a
-// sparse terminal from becoming empty, while an explicitly present zero-count
-// usage object supplies its own key-presence evidence.
+// OpenAIResponsesCompletedEventIsEmpty reports whether a completed event gives
+// the client no answer. A nonempty output array decides alone: reasoning is
+// billed but is not an answer, so a reasoning-only turn is empty. Without output
+// items, usage from this or an earlier event marks a sparse but real terminal.
+// Invalid input and events with an error are not empty. The caller checks the
+// event type.
 func OpenAIResponsesCompletedEventIsEmpty(data []byte, usage *ForwardUsage) bool {
 	if len(data) == 0 || !gjson.ValidBytes(data) {
 		return false
+	}
+	for _, path := range []string{"error", "response.error"} {
+		if failure := gjson.GetBytes(data, path); failure.Exists() && failure.Type != gjson.Null {
+			return false
+		}
+	}
+	output := gjson.GetBytes(data, "response.output")
+	if !output.IsArray() {
+		output = gjson.GetBytes(data, "output")
+	}
+	if items := output.Array(); output.IsArray() && len(items) > 0 {
+		return !slices.ContainsFunc(items, completedItemHasAnswer)
 	}
 	if OpenAIUsageHasTokens(usage) {
 		return false
@@ -448,13 +442,34 @@ func OpenAIResponsesCompletedEventIsEmpty(data []byte, usage *ForwardUsage) bool
 	if gjson.GetBytes(data, "usage").Exists() || gjson.GetBytes(data, "response.usage").Exists() {
 		return false
 	}
-	if gjson.GetBytes(data, "error").Exists() || gjson.GetBytes(data, "response.error").Exists() {
-		return false
-	}
-	if output := gjson.GetBytes(data, "response.output"); output.Exists() && output.IsArray() && len(output.Array()) > 0 {
-		return false
-	}
 	return true
+}
+
+// completedItemHasAnswer reports whether a terminal output item gives the
+// client something to use. Reasoning and messages without content do not;
+// unknown item types do, so they are never retried as empty turns.
+func completedItemHasAnswer(item gjson.Result) bool {
+	switch strings.TrimSpace(item.Get("type").String()) {
+	case "reasoning":
+		return false
+	case "message":
+	default:
+		return true
+	}
+	content := item.Get("content")
+	if content.Type == gjson.String {
+		return strings.TrimSpace(content.Str) != ""
+	}
+	return slices.ContainsFunc(content.Array(), func(part gjson.Result) bool {
+		switch strings.TrimSpace(part.Get("type").String()) {
+		case "output_text", "text":
+			return strings.TrimSpace(part.Get("text").String()) != ""
+		case "refusal":
+			return strings.TrimSpace(part.Get("refusal").String()) != ""
+		default:
+			return true
+		}
+	})
 }
 
 // MergeHostedImageGenToolUsage fills exactly zero image-input/output fields
@@ -479,6 +494,26 @@ func MergeHostedImageGenToolUsage(imageGen gjson.Result, usage *ForwardUsage) {
 		if value, ok := BoundedJSONNonNegativeInt(imageGen.Get("input_tokens_details.image_tokens")); ok && value > 0 {
 			usage.ImageInputTokens = value
 		}
+	}
+}
+
+// ImageUsageFromResponse returns only the image token subsets of a Responses
+// event whose selected usage object is usage. Counters missing there are taken
+// from the hosted image tool's usage in the same body.
+func ImageUsageFromResponse(body []byte, usage gjson.Result) ForwardUsage {
+	parsed, ok := OpenAIUsageFromGJSON(usage)
+	if !ok {
+		return ForwardUsage{}
+	}
+	imageGen := gjson.GetBytes(body, "response.tool_usage.image_gen")
+	if !imageGen.Exists() {
+		imageGen = gjson.GetBytes(body, "tool_usage.image_gen")
+	}
+	MergeHostedImageGenToolUsage(imageGen, &parsed)
+	return ForwardUsage{
+		ImageInputTokens:     parsed.ImageInputTokens,
+		ImageCacheReadTokens: parsed.ImageCacheReadTokens,
+		ImageOutputTokens:    parsed.ImageOutputTokens,
 	}
 }
 
@@ -727,6 +762,23 @@ func ExtractCodexFinalResponse(body string) ([]byte, bool) {
 	})
 	if finalResponse != nil {
 		return finalResponse, true
+	}
+	return nil, false
+}
+
+// ExtractFinalResponse returns the response object a buffered stream ended with.
+// Without a completed response it takes the one of an incomplete or cancelled
+// terminal, so a client that asked for JSON gets its status instead of raw SSE.
+func ExtractFinalResponse(body string) ([]byte, bool) {
+	if response, ok := ExtractCodexFinalResponse(body); ok {
+		return response, true
+	}
+	eventType, payload, _ := ExtractOpenAISSETerminalEvent(body)
+	switch eventType {
+	case "response.incomplete", "response.cancelled", "response.canceled":
+		if response := gjson.GetBytes(payload, "response"); response.IsObject() {
+			return []byte(response.Raw), true
+		}
 	}
 	return nil, false
 }
@@ -1240,22 +1292,18 @@ func OpenAIUsageHasTokens(usage *ForwardUsage) bool {
 		usage.CacheReadInputTokens > 0 || usage.ImageInputTokens > 0)
 }
 
-// ReplaceModelInResponseBody patches a matching top-level gjson model string
-// slot and leaves other paths intact. Unmatched fields or patch errors return
-// the supplied body; callers validate JSON separately and supply the intended
-// source model, since an empty source can match a present nonstring slot.
+// ReplaceModelInResponseBody writes the client's model name into the top-level
+// model field, like ReplaceModelInSSELine.
 func ReplaceModelInResponseBody(body []byte, fromModel, toModel string) []byte {
-	// Patch the metadata slot rather than decoding and rebuilding the response.
-	// Body text and unrelated numeric spelling remain outside this operation.
-	// A failed metadata patch returns the source body for normal response handling.
-	if m := gjson.GetBytes(body, "model"); m.Exists() && m.Str == fromModel {
-		newBody, err := sjson.SetBytes(body, "model", toModel)
-		if err != nil {
-			return body
-		}
-		return newBody
+	if fromModel == "" || toModel == "" || fromModel == toModel || !gjson.ValidBytes(body) ||
+		gjson.GetBytes(body, "model").Type != gjson.String {
+		return body
 	}
-	return body
+	newBody, err := sjson.SetBytes(body, "model", toModel)
+	if err != nil {
+		return body
+	}
+	return newBody
 }
 
 // OpenAIImageCacheReadTokens reads only explicitly separated cached image input.

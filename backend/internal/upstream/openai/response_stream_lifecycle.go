@@ -3,6 +3,8 @@ package openai
 import (
 	"strings"
 
+	"github.com/tidwall/gjson"
+
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
@@ -23,6 +25,10 @@ import (
 // lifecycle normalization, and Codex bare-error resolution for one HTTP
 // Responses stream attempt.
 type responseStreamLifecycleTracker struct {
+	// bareTerminal marks a terminal whose JSON is the plain response object. An
+	// upstream that sends this form repeats the terminal as a full event, whose
+	// usage replaces the first one.
+	bareTerminal         bool
 	failure              StreamFailure                    // classification shared by all consumers of the selected event
 	codexFailureTerminal bool                             // whether standalone error frames wait for a terminal resolution
 	normalizer           wire.ResponseLifecycleNormalizer // stateful normalizer for bare objects, legacy done, and duplicate terminals
@@ -85,6 +91,14 @@ func (t *responseStreamLifecycleTracker) RawEventType(dataBytes []byte) string {
 // NormalizeData normalizes lifecycle payloads against rawEventType and reports
 // the resulting JSON bytes, canonical event type, and duplicate-terminal flag.
 func (t *responseStreamLifecycleTracker) NormalizeData(dataBytes []byte, rawEventType string) ([]byte, string, bool) {
+	switch rawEventType {
+	case "response.completed", "response.done", "response.failed", "response.incomplete":
+		t.bareTerminal = !gjson.GetBytes(dataBytes, "type").Exists()
+	default:
+		if string(dataBytes) == "[DONE]" {
+			t.bareTerminal = false
+		}
+	}
 	return t.normalizer.Normalize(dataBytes, rawEventType)
 }
 

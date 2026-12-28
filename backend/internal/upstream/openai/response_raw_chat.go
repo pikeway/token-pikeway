@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/tidwall/gjson"
@@ -104,6 +105,38 @@ type RawResponseOptions struct {
 	// candidates before output, under the detector's large-request eligibility
 	// rule.
 	SilentRefusal func() error
+	// StreamInterval bounds the silence of one raw Chat stream read; nil or a
+	// nonpositive result disables it.
+	StreamInterval func() time.Duration
+	// StreamTimeout records provider policy for a stream that hit the interval
+	// before its terminal chunk.
+	StreamTimeout func(model string)
+}
+
+// isStreamIdle reports an upstream read ended by the idle bound.
+func isStreamIdle(err error) bool { return errors.Is(err, delivery.ErrStreamIdle) }
+
+// idleBoundBody closes the upstream body when one read stays silent past the
+// interval and reports delivery.ErrStreamIdle. Only reads are timed, so a slow
+// downstream client never counts as upstream silence.
+type idleBoundBody struct {
+	body     io.ReadCloser
+	interval time.Duration
+	idle     atomic.Bool
+}
+
+// Read forwards one bounded upstream read.
+func (b *idleBoundBody) Read(p []byte) (int, error) {
+	timer := time.AfterFunc(b.interval, func() {
+		b.idle.Store(true)
+		_ = b.body.Close()
+	})
+	n, err := b.body.Read(p)
+	timer.Stop()
+	if err != nil && b.idle.Load() {
+		err = delivery.ErrStreamIdle
+	}
+	return n, err
 }
 
 // ConvertedRawChatOptions binds gateway failure policies, header filters,
@@ -189,6 +222,9 @@ type rawChatPayloadInfo struct {
 func ReadRawChatStreaming(c *upstream.OutputContext, resp *http.Response, options RawResponseOptions, originalModel, upstreamModel string, reasoningEffort *string, startTime time.Time, requestBodyLen int) (*CompatResponseResult, error) {
 	requestID := resp.Header.Get("x-request-id")
 	source := &io.LimitedReader{R: resp.Body, N: math.MaxInt64}
+	if interval := readConvertedStreamInterval(options.StreamInterval); interval > 0 {
+		source.R = &idleBoundBody{body: resp.Body, interval: interval}
+	}
 	scanner := options.Scanner(source)
 	scanner.Split(splitChatFrames())
 	var evidence chatEvidence
@@ -210,11 +246,15 @@ func ReadRawChatStreaming(c *upstream.OutputContext, resp *http.Response, option
 		}
 	}
 
+	// Evidence keeps the upstream model; the client sees the name it requested.
+	transformLine := func(line string) string {
+		return wire.ReplaceModelInSSELine(options.TransformLine(line), upstreamModel, originalModel)
+	}
 	var tail *time.Timer
 	for scanner.Scan() {
 		lines, done := evidence.observe(scanner.Text(), options.Observe)
 		if evidence.rejected == nil {
-			if err := delivery.send(lines, options.TransformLine); err != nil {
+			if err := delivery.send(lines, transformLine); err != nil {
 				return nil, options.TruncatedFailover(err)
 			}
 		}
@@ -256,6 +296,9 @@ func ReadRawChatStreaming(c *upstream.OutputContext, resp *http.Response, option
 	// The terminal tracker requires DONE, usage-object, or finish-reason evidence
 	// after SSE data or before any output; an already delivered non-SSE body is exempt.
 	if !clientAborted && evidence.terminal.IsTruncated(delivery.started) {
+		if isStreamIdle(scanErr) && options.StreamTimeout != nil {
+			options.StreamTimeout(originalModel)
+		}
 		cause := scanErr
 		if cause == nil {
 			cause = ErrOpenAIUpstreamStreamTruncated
@@ -357,6 +400,11 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 	}
 
 	respBody = options.TransformBody(respBody)
+	if gjson.ValidBytes(respBody) {
+		respBody = wire.ReplaceModelInResponseBody(respBody, upstreamModel, originalModel)
+	} else {
+		respBody = []byte(wire.ReplaceModelInSSEBody(string(respBody), upstreamModel, originalModel))
+	}
 
 	options.Headers(c.Writer.Header(), resp.Header)
 	ct := resp.Header.Get("Content-Type")

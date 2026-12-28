@@ -51,7 +51,11 @@ func (a convertedAttempt) run(ctx context.Context, p ConvertedResponsesPorts) (*
 	profile := in.Profile
 	messages := in.Source == protocol.ProtocolAnthropicMessages
 	grokMessages := messages && profile.Platform == "grok"
-	body, err := p.ApplyConvertedTier(ctx, in.Source, a.upstreamModel, a.body)
+	body, _, err := compat.SanitizeOpenAIResponsesToolSchemasForPlatform(a.body, profile.Platform)
+	if err != nil {
+		return nil, err
+	}
+	body, err = p.ApplyConvertedTier(ctx, in.Source, a.upstreamModel, body)
 	if err != nil {
 		return nil, err
 	}
@@ -78,17 +82,18 @@ func (a convertedAttempt) run(ctx context.Context, p ConvertedResponsesPorts) (*
 	var resp *http.Response
 	var droppedCiphertexts int
 	var captured []byte
+	rejected := openai.NewOpenAIResponsesRejectedFieldRetryState(body)
 	for attempt := 0; ; attempt++ {
 		upstreamCtx, release := transport.DetachUpstreamContext(ctx)
 		req, buildErr := p.BuildConverted(upstreamCtx, body, token, a.cacheKey, grokCacheIdentity, grokMessages)
 		release()
 		if buildErr != nil {
 			if attempt > 0 {
-				return nil, fmt.Errorf("build grok retry request: %w", buildErr)
+				return nil, fmt.Errorf("build retry request: %w", buildErr)
 			}
 			return nil, fmt.Errorf("build upstream request: %w", buildErr)
 		}
-		if attempt == 0 {
+		if attempt == 0 || !grokMessages {
 			a.applySession(req)
 		} else {
 			upstream.StageSignatureRetry(ctx, a.exchange, in.Losses.Tokens+droppedCiphertexts, in.Losses.Reasoning)
@@ -97,10 +102,25 @@ func (a convertedAttempt) run(ctx context.Context, p ConvertedResponsesPorts) (*
 		if err != nil {
 			return nil, err
 		}
-		if !grokMessages || attempt > 0 || resp.StatusCode != http.StatusBadRequest {
+		if resp.StatusCode != http.StatusBadRequest || grokMessages && attempt > 0 {
 			break
 		}
 		respBody := captureErrorBody(resp, p)
+		if !grokMessages {
+			// An upstream can refuse an optional field such as max_output_tokens.
+			retryBody, reason, changed, retryErr := openai.NormalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, body, respBody)
+			if retryErr != nil {
+				return nil, fmt.Errorf("normalize rejected converted Responses field retry body: %w", retryErr)
+			}
+			if !changed || !rejected.Allow(retryBody) {
+				captured = respBody
+				break
+			}
+			body = retryBody
+			logging.L().Info("openai converted Responses: retrying after rejected field",
+				zap.Int64("provider_id", profile.ID), zap.String("reason", reason))
+			continue
+		}
 		shouldStrip := gatewaygrok.GrokBodyCodec().IsGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody) ||
 			gatewaygrok.GrokBodyCodec().RequestHasGrokEncryptedReasoning(body)
 		if !shouldStrip {

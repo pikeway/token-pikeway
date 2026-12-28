@@ -395,7 +395,7 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 			message, code := extractHTTPErrorDetails(payload, o.ErrorDetails)
 			// An explicit ciphertext rejection permits one adopted removal; mark the
 			// entry lineage only after changed bytes are available for replay.
-			if !encryptedRetried && resp.StatusCode == http.StatusBadRequest && code == "invalid_encrypted_content" {
+			if !encryptedRetried && resp.StatusCode == http.StatusBadRequest && rejectsEncryptedContent(code, message) {
 				retryBody, changed, retryErr := o.RetryEncrypted(body)
 				if retryErr != nil {
 					return nil, retryErr
@@ -460,4 +460,12 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 		}
 		return outcome.result, outcome.err
 	}
+}
+
+// rejectsEncryptedContent recognizes both codes by which the upstream refuses
+// replayed reasoning ciphertext. thinking_signature_invalid also covers other
+// signatures, so its message must name the encrypted content.
+func rejectsEncryptedContent(code, message string) bool {
+	return code == "invalid_encrypted_content" ||
+		code == "thinking_signature_invalid" && strings.Contains(message, "encrypted content") && strings.Contains(message, "could not be verified")
 }

@@ -60,6 +60,7 @@ func ChatForwardResult(r *openai.CompatResponseResult, billing string) *gatewaye
 		ProtocolConversion: r.ProtocolConversion,
 		ClientDisconnect:   r.ClientDisconnect,
 		ToolResult:         gatewayexecution.ToolResult{SearchCount: r.SearchCount},
+		ImageResult:        gatewayexecution.ImageResult{ImageCount: r.ImageCount, ImageFrameCount: r.ImageFrameCount, ImageOutputSizes: r.ImageOutputSizes},
 	}
 }
 

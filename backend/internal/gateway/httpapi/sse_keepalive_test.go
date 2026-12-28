@@ -512,3 +512,22 @@ func TestTerminalSSEDeliveredWithoutKeepaliveMiddlewareSuppressesDuplicateFallba
 		require.False(t, DefaultOpenAIErrorOutput().EnsureFallback(c, true))
 	})
 }
+
+// TestForwardSSEKeepalive forwards an upstream keepalive as a heartbeat: it
+// commits SSE but no protocol output, and is dropped inside an open frame.
+func TestForwardSSEKeepalive(t *testing.T) {
+	event := []byte(`{"type":"keepalive","sequence_number":3}`)
+	httptestkit.RunStream(t, "/v1/responses", protocol.ProtocolOpenAIResponses, "", true, TextRequestTiming(), DownstreamSSEKeepalive(time.Minute, 0), func(t *testing.T, c *gin.Context, rec *httptestkit.StreamRecorder) {
+		ForwardSSEKeepalive(c, event)
+		frame := "event: keepalive\ndata: " + string(event) + "\n\n"
+		require.Equal(t, frame, rec.Text())
+		require.Equal(t, "text/event-stream", rec.Header().Get("Content-Type"))
+		require.Equal(t, len(frame), StreamHeartbeatBytes(c))
+		require.Equal(t, -1, HeartbeatAdjustedWrittenSize(c))
+
+		_, err := c.Writer.Write([]byte("data: {"))
+		require.NoError(t, err)
+		ForwardSSEKeepalive(c, event)
+		require.Equal(t, frame+"data: {", rec.Text())
+	})
+}

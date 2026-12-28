@@ -173,7 +173,9 @@ func RunPassthrough(ctx context.Context, in PassthroughInput, p PassthroughPorts
 			skipReasoningReplay = false
 			skipInputItemIDs = false
 		}
-		reqStream = wirejson.ParseView(body).Get("stream").Bool()
+		// The ChatGPT endpoint always streams. The client still gets the framing it
+		// asked for, and Compact is always unary.
+		reqStream = reqStream && !in.Compact
 
 		// Namespace raw metadata before deriving the fingerprint; header construction
 		// later consumes the staged IDs for the same selected provider attempt.
@@ -190,6 +192,7 @@ func RunPassthrough(ctx context.Context, in PassthroughInput, p PassthroughPorts
 			SkipReasoningContentReplay: skipReasoningReplay,
 			SkipInputItemIDs:           skipInputItemIDs,
 			SkipToolSchemasPlatform:    skipSchemasPlatform,
+			SkipWebSearchHistory:       in.Compact,
 		})
 		if normalizeErr != nil {
 			return nil, fmt.Errorf("normalize passthrough Responses compatibility: %w", normalizeErr)

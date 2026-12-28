@@ -253,7 +253,7 @@ func (p *OpenAIResponseOutput) PassthroughError(
 		// Keep the captured redacted parameter error intact while the shared
 		// header writer admits retry metadata for this already-final client rejection.
 		gatewayhttp.WriteForwardPassthroughErrorHeaders(c.Writer.Header(), resp.Header)
-		c.Data(http.StatusBadRequest, "application/json; charset=utf-8", body)
+		c.Data(http.StatusBadRequest, "application/json; charset=utf-8", openai.StripSafetyReviewDetails(body))
 		return fmt.Errorf("upstream invalid request: %d message=%s", resp.StatusCode, upstreamMsg)
 	}
 	// Context-window text describes the client recovery condition. Retain its

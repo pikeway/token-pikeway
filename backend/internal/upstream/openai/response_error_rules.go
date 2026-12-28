@@ -52,7 +52,10 @@ type StreamFailure struct {
 // Responses lifecycle event types.
 func OpenAIStreamEventIsPreamble(eventType string) bool {
 	switch strings.TrimSpace(eventType) {
-	case "response.created", "response.in_progress":
+	// Queue, metadata and limit events carry no model output, so an overload
+	// after them can still be retried on another provider.
+	case "response.created", "response.queued", "response.in_progress", "response.metadata",
+		"codex.rate_limits", "codex.response.metadata":
 		return true
 	default:
 		return false
@@ -725,6 +728,24 @@ func ExtractOpenAISSEErrorMessage(payload []byte) string {
 	return logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(payload)))
 }
 
+// StripSafetyReviewDetails removes the upstream safety-review explanation from
+// a failure body. On a shared provider it can describe another user's session;
+// status, code and message stay.
+func StripSafetyReviewDetails(payload []byte) []byte {
+	if !bytes.Contains(payload, []byte(`"misalignment"`)) {
+		return payload
+	}
+	for _, path := range []string{"response.error.misalignment", "error.misalignment"} {
+		if !gjson.GetBytes(payload, path).Exists() {
+			continue
+		}
+		if next, err := sjson.DeleteBytes(payload, path); err == nil {
+			payload = next
+		}
+	}
+	return payload
+}
+
 // SanitizeOpenAIResponseFailedEventForClient prepares a valid failed or
 // bare-error payload for delivery after upstream evidence has been observed.
 // Other types and invalid JSON return unchanged. Capacity codes are rewritten
@@ -748,6 +769,7 @@ func SanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 	if rewritten, changed := SanitizeOpenAICapacityShedErrorCodeForClient(updated); changed {
 		updated = rewritten
 	}
+	updated = StripSafetyReviewDetails(updated)
 	if !isFailedEvent {
 		return updated, !bytes.Equal(updated, payload)
 	}

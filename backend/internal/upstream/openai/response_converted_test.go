@@ -603,3 +603,22 @@ func TestReadConvertedStreaming_ReusedOutputIndexPreservesReasoningAndUnrecovera
 	require.True(t, resDisc.ClientDisconnect)
 	require.NotEmpty(t, discEx.Losses(), "disconnected stream failure must still commit observed losses")
 }
+
+// TestReadConvertedCountsImages generates an image for a Messages client. Its
+// format hides the image, but the result must still report it for billing.
+func TestReadConvertedCountsImages(t *testing.T) {
+	const body = "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"ig_1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"size\":\"1024x1024\",\"result\":\"aW1hZ2U=\"}}\n\n" +
+		"data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\"}]}}\n\n" +
+		"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":2}}}\n\n"
+	response := func() *http.Response {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(body))}
+	}
+	buffered, err := ReadConvertedBuffered(response(), upstream.NewDeferredOutputContext(&convertedTestSink{}), newTestMessagesToResponsesExchange(t), ConvertedResponseOptions{}, "c", "m", time.Now())
+	require.NoError(t, err)
+	streamed, err := ReadConvertedStreaming(response(), upstream.NewDeferredOutputContext(&convertedTestSink{}), newTestMessagesToResponsesExchange(t), ConvertedResponseOptions{}, "c", "m", time.Now())
+	require.NoError(t, err)
+	for _, result := range []*CompatResponseResult{buffered, streamed} {
+		require.Equal(t, 1, result.ImageCount)
+		require.Equal(t, []string{"1024x1024"}, result.ImageOutputSizes)
+	}
+}

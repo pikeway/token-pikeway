@@ -20,7 +20,7 @@ import (
 
 // openAIResponsesEmptyCompletedMessage describes empty Responses terminal
 // output without usage.
-const openAIResponsesEmptyCompletedMessage = "OpenAI upstream returned an empty response.completed stream with no output and no usage"
+const openAIResponsesEmptyCompletedMessage = "OpenAI upstream returned an empty response.completed stream with no visible output"
 
 // UpstreamErrorProvider contains the selected provider's ID, name, and platform for error observation.
 type UpstreamErrorProvider struct {

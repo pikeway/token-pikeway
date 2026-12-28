@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/internal/delivery"
 )
 
 // newTestMessagesToChatExchange builds a Messages-to-Chat Exchange for unit
@@ -627,4 +629,43 @@ func TestChatDeliveryBoundsUnreleasedPreamble(t *testing.T) {
 	err := d.send([]string{`data: {"choices":[{"delta":{"role":"assistant"}}]}`}, func(line string) string { return line })
 	require.ErrorIs(t, err, ErrOpenAIFirstOutputStageLimit)
 	require.False(t, d.started)
+}
+
+// rawChatTestOptions returns the callbacks a raw Chat stream needs.
+func rawChatTestOptions() RawResponseOptions {
+	return RawResponseOptions{
+		Scanner:             func(r io.Reader) *bufio.Scanner { return bufio.NewScanner(r) },
+		Headers:             func(http.Header, http.Header) {},
+		Observe:             func([]byte, string) {},
+		TransformLine:       func(line string) string { return line },
+		ServiceTier:         func() string { return "" },
+		ResolvedServiceTier: func() *string { return nil },
+		TruncatedFailover:   func(err error) error { return err },
+		RecordTruncation:    func(error) {},
+	}
+}
+
+// TestReadRawChatStreamingBoundsSilence opens a stream that never sends a byte.
+// The reader must give up after the interval and report it to provider policy.
+func TestReadRawChatStreamingBoundsSilence(t *testing.T) {
+	reader, writer := io.Pipe()
+	defer func() { _ = writer.Close() }()
+	options := rawChatTestOptions()
+	options.StreamInterval = func() time.Duration { return 20 * time.Millisecond }
+	timedOut := ""
+	options.StreamTimeout = func(model string) { timedOut = model }
+	response := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: reader}
+	_, err := ReadRawChatStreaming(upstream.NewDeferredOutputContext(&convertedTestSink{}), response, options, "client", "mapped", nil, time.Now(), 0)
+	require.ErrorIs(t, err, delivery.ErrStreamIdle)
+	require.Equal(t, "client", timedOut)
+}
+
+// TestReadRawChatStreamingRestoresModel receives a third model name upstream.
+func TestReadRawChatStreamingRestoresModel(t *testing.T) {
+	sink := &convertedTestSink{}
+	body := "data: {\"model\":\"served\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+	_, err := ReadRawChatStreaming(upstream.NewDeferredOutputContext(sink), makeRawChatHTTPResponse("text/event-stream", "r", body), rawChatTestOptions(), "client", "mapped", nil, time.Now(), 0)
+	require.NoError(t, err)
+	require.Contains(t, sink.buf.String(), `"model":"client"`)
+	require.NotContains(t, sink.buf.String(), "served")
 }

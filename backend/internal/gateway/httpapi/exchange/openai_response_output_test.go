@@ -2015,9 +2015,10 @@ func TestOpenAIStreamingTimeout(t *testing.T) {
 	}
 }
 
-// TestOpenAIStreamingTimeoutTiming separates local timeout output from empty,
-// buffered-metadata and already-delivered upstream streams. Real upstream bytes
-// retain their first flush, while a local error or failed write creates none.
+// TestOpenAIStreamingTimeoutTiming separates delivered upstream streams from
+// empty and buffered-metadata ones. A stream without model output leaves the
+// client untouched and moves to another provider; a delivered one ends with a
+// local error and retains its first flush.
 func TestOpenAIStreamingTimeoutTiming(t *testing.T) {
 	cases := []struct {
 		name        string // diagnostic scenario name
@@ -2027,7 +2028,7 @@ func TestOpenAIStreamingTimeoutTiming(t *testing.T) {
 		wantVisible bool   // useful upstream content arrived
 	}{
 		{name: "empty"},
-		{name: "buffered_metadata", prefix: "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_test\",\"model\":\"model\"}}\n\n", wantFlush: true},
+		{name: "buffered_metadata", prefix: "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_test\",\"model\":\"model\"}}\n\n"},
 		{name: "first_output", prefix: "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n", wantFlush: true, wantVisible: true},
 		{name: "failed_write", failWrite: true},
 	}
@@ -2055,17 +2056,19 @@ func TestOpenAIStreamingTimeoutTiming(t *testing.T) {
 					timing.ObserveResponse(timing.BeginHTTPTrace(c.Request.Context()), resp)
 					target := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 1, Platform: capability.PlatformOpenAI}}
 					result, err := svc.Output.ReadStreamObservation(c.Request.Context(), resp, c, target, time.Now(), "model", "model", "")
-					require.ErrorContains(t, err, "stream data interval timeout")
+					if tt.wantVisible {
+						require.ErrorContains(t, err, "stream data interval timeout")
+					} else {
+						var failure *failover.UpstreamFailoverError
+						require.ErrorAs(t, err, &failure)
+						require.True(t, failure.SafeToFailoverAfterWrite)
+					}
 					require.NotNil(t, result)
-					require.Equal(t, tt.failWrite, result.ClientDisconnected)
+					require.False(t, result.ClientDisconnected)
 				})
 				recorder := httptest.NewRecorder()
 				router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{}`)))
-				if tt.failWrite {
-					require.Empty(t, recorder.Body.String())
-				} else {
-					require.Contains(t, recorder.Body.String(), "stream_timeout")
-				}
+				require.Equal(t, tt.wantVisible, strings.Contains(recorder.Body.String(), "stream_timeout"))
 				snapshot := stages.Snapshot()
 				_, event := snapshot["upstream_first_event_ms"]
 				_, visible := snapshot["first_visible_output_ms"]
@@ -2076,9 +2079,8 @@ func TestOpenAIStreamingTimeoutTiming(t *testing.T) {
 				if tt.wantVisible {
 					require.Zero(t, flushAt)
 					require.Contains(t, recorder.Body.String(), "hello")
-				} else if tt.wantFlush {
-					require.Equal(t, int64(1000), flushAt)
-					require.Less(t, strings.Index(recorder.Body.String(), "response.created"), strings.Index(recorder.Body.String(), "stream_timeout"))
+				} else {
+					require.Empty(t, recorder.Body.String())
 				}
 			})
 		})
