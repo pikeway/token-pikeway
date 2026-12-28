@@ -33,7 +33,11 @@ import (
 func provideBackup(settings *settings.Store, cfg *config.Config, cipher identity.SecretEncryptor, db *sql.DB, manager *lifecycle.Manager) *backup.BackupService {
 	d := cfg.Database
 	path := bp.DefaultBackupLocalPath()
-	dumper := bp.NewPgDumper(bp.DatabaseOptions{Host: d.Host, Port: d.Port, User: d.User, Password: d.Password, DBName: d.DBName, SSLMode: d.SSLMode})
+	database := bp.DatabaseOptions{Host: d.Host, Port: d.Port, User: d.User, Password: d.Password, DBName: d.DBName, SSLMode: d.SSLMode}
+	if db != nil {
+		database.LockMigrations = func(ctx context.Context) (func(), error) { return pg.LockMigrations(ctx, db) }
+	}
+	dumper := bp.NewPgDumper(database)
 	lock := func(ctx context.Context) (func(), bool, error) {
 		// Without a database, this binding supplies unconditional local admission.
 		// Callers still receive a release function so backup lock ownership has one callback shape.

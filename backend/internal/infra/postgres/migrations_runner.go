@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -169,8 +170,19 @@ func ApplyMigrations(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		return fmt.Errorf("acquire migrations lock connection: %w", err)
 	}
 	defer func() { _ = lockConn.Close() }()
-	if err := pgAdvisoryLock(ctx, lockConn); err != nil {
+	locked, err := pgTryAdvisoryLock(ctx, lockConn)
+	if err != nil {
 		return err
+	}
+	if !locked {
+		// The holder can be a backup that runs for a long time. A startup without
+		// pending migrations has nothing to wait for.
+		if migrationsApplied(ctx, lockConn, fsys) {
+			return nil
+		}
+		if err := pgAdvisoryLock(ctx, lockConn); err != nil {
+			return err
+		}
 	}
 	defer func() {
 		// Startup cancellation should still permit a cleanup attempt. Use an independent
@@ -587,9 +599,9 @@ func pgAdvisoryLock(ctx context.Context, db advisoryLockConnection) error {
 	defer ticker.Stop()
 
 	for {
-		var locked bool
-		if err := db.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", migrationsAdvisoryLockID).Scan(&locked); err != nil {
-			return fmt.Errorf("acquire migrations lock: %w", err)
+		locked, err := pgTryAdvisoryLock(ctx, db)
+		if err != nil {
+			return err
 		}
 		if locked {
 			return nil
@@ -602,6 +614,86 @@ func pgAdvisoryLock(ctx context.Context, db advisoryLockConnection) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// pgTryAdvisoryLock makes one attempt at the fixed migration lock on the
+// caller's selected session and reports whether that session now holds it.
+func pgTryAdvisoryLock(ctx context.Context, db advisoryLockConnection) (bool, error) {
+	var locked bool
+	if err := db.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", migrationsAdvisoryLockID).Scan(&locked); err != nil {
+		return false, fmt.Errorf("acquire migrations lock: %w", err)
+	}
+	return locked, nil
+}
+
+// migrationsApplied reports whether the ledger already accepts every migration
+// file. Any read failure, missing row, or checksum difference returns false, so
+// the ordinary locked path decides and reports it.
+func migrationsApplied(ctx context.Context, db migrationConnection, fsys fs.FS) bool {
+	files, err := fs.Glob(fsys, "*.sql")
+	if err != nil {
+		return false
+	}
+	rows, err := db.QueryContext(ctx, "SELECT filename, checksum FROM schema_migrations")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = rows.Close() }()
+	applied := make(map[string]string, len(files))
+	for rows.Next() {
+		var name, checksum string
+		if rows.Scan(&name, &checksum) != nil {
+			return false
+		}
+		applied[name] = checksum
+	}
+	if rows.Err() != nil {
+		return false
+	}
+	for _, name := range files {
+		raw, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return false
+		}
+		content := strings.TrimSpace(string(raw))
+		if content == "" {
+			continue
+		}
+		sum := sha256.Sum256([]byte(content))
+		checksum := hex.EncodeToString(sum[:])
+		if existing, ok := applied[name]; !ok || existing != checksum && !isMigrationChecksumCompatible(name, existing, checksum) {
+			return false
+		}
+	}
+	return true
+}
+
+// LockMigrations waits for the migration lock on its own session and holds it
+// until release is called. A schema reader such as pg_dump uses it so that no
+// migration changes tables meanwhile. A session whose lock state is uncertain
+// is discarded, never returned to the pool.
+func LockMigrations(ctx context.Context, db *sql.DB) (release func(), err error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquire migrations lock connection: %w", err)
+	}
+	discard := func() {
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		_ = conn.Close()
+	}
+	if err := pgAdvisoryLock(ctx, conn); err != nil {
+		discard()
+		return nil, err
+	}
+	return func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := pgAdvisoryUnlock(unlockCtx, conn); err != nil {
+			discard()
+			return
+		}
+		_ = conn.Close()
+	}, nil
 }
 
 // pgAdvisoryUnlock attempts release of the fixed migration lock on the

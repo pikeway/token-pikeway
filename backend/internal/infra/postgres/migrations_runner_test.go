@@ -374,6 +374,59 @@ func TestApplyMigrationsFS_ReadMigrationError(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+// TestApplyMigrationsFS_DoesNotWaitWithoutPendingMigrations keeps the lock busy,
+// as a running backup does. With a complete ledger startup continues at once;
+// with a pending file it keeps waiting for the lock.
+func TestApplyMigrationsFS_DoesNotWaitWithoutPendingMigrations(t *testing.T) {
+	const content = "CREATE TABLE t(id int);"
+	fsys := fstest.MapFS{"001_init.sql": &fstest.MapFile{Data: []byte(content)}}
+	busy := func(t *testing.T, ledger *sqlmock.Rows) (*sql.DB, sqlmock.Sqlmock) {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+		mock.ExpectQuery("SELECT pg_try_advisory_lock").WithArgs(migrationsAdvisoryLockID).
+			WillReturnRows(sqlmock.NewRows([]string{"locked"}).AddRow(false))
+		mock.ExpectQuery("SELECT filename, checksum FROM schema_migrations").WillReturnRows(ledger)
+		return db, mock
+	}
+
+	db, mock := busy(t, sqlmock.NewRows([]string{"filename", "checksum"}).AddRow("001_init.sql", migrationChecksum(content)))
+	require.NoError(t, ApplyMigrations(t.Context(), db, fsys))
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	db, mock = busy(t, sqlmock.NewRows([]string{"filename", "checksum"}))
+	mock.ExpectQuery("SELECT pg_try_advisory_lock").WithArgs(migrationsAdvisoryLockID).
+		WillReturnError(errors.New("still waiting"))
+	require.ErrorContains(t, ApplyMigrations(t.Context(), db, fsys), "still waiting")
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestLockMigrationsReleasesOnce holds the lock on one session until release and
+// discards that session when unlocking fails.
+func TestLockMigrationsReleasesOnce(t *testing.T) {
+	for _, unlockErr := range []error{nil, errors.New("connection lost")} {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		mock.ExpectQuery("SELECT pg_try_advisory_lock").WithArgs(migrationsAdvisoryLockID).
+			WillReturnRows(sqlmock.NewRows([]string{"locked"}).AddRow(true))
+		release, err := LockMigrations(t.Context(), db)
+		require.NoError(t, err)
+		require.Equal(t, 1, db.Stats().InUse)
+
+		unlock := mock.ExpectExec("SELECT pg_advisory_unlock").WithArgs(migrationsAdvisoryLockID)
+		if unlockErr != nil {
+			unlock.WillReturnError(unlockErr)
+			mock.ExpectClose()
+		} else {
+			unlock.WillReturnResult(sqlmock.NewResult(0, 1))
+		}
+		release()
+		require.NoError(t, mock.ExpectationsWereMet())
+		require.Zero(t, db.Stats().InUse)
+		_ = db.Close()
+	}
+}
+
 // TestPgAdvisoryLockAndUnlock_ErrorBranches exercises waiting cancellation,
 // an unlock execution error, and acquisition after one busy result. It
 // requires contextual errors or successful delayed admission with the ordered
