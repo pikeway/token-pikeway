@@ -38,7 +38,7 @@ func IsOllamaCloudRawChatCompletionsProvider(provider *gatewayprovider.Execution
 		return false
 	}
 	baseURL, _ := provider.Record.Credentials["base_url"].(string)
-	return egress.IsOllamaCloudBaseURL(baseURL)
+	return egress.IsOllamaCloudUpstream(baseURL)
 }
 
 // ProviderHasOllamaCloudUsageExtra reports whether any session, auto-refresh,

@@ -69,15 +69,15 @@ func (s *GroupAdmin) GetGroup(ctx context.Context, id int64) (*Group, error) {
 }
 
 // GetGroupModelsListCandidates returns model suggestions for new groups and
-// eligible request names for saved groups. Nonpositive IDs invoke
-// DefaultModels, a missing provider reader yields an empty slice, and enabled
+// eligible request names for saved groups. Nonpositive IDs select
+// DefaultModels with the models of schedulable providers, a missing provider reader yields an empty slice, and enabled
 // custom lists intersect resolved candidates in administrator order. Policy
 // failures and cancellation absorbed by RequestableResolver yield empty
 // candidates with no administrative error after repository reads succeed.
 // @project-doc docs/interfaces/model_catalog_and_marketplace.md#model_catalog_resolution
 func (s *GroupAdmin) GetGroupModelsListCandidates(ctx context.Context, id int64, _ string) ([]string, error) {
 	if id <= 0 {
-		return s.options.DefaultModels(""), nil
+		return s.newGroupModelCandidates(ctx)
 	}
 	group, err := s.groupRepo.GetByIDLite(ctx, id)
 	if err != nil {
@@ -106,6 +106,29 @@ func (s *GroupAdmin) GetGroupModelsListCandidates(ctx context.Context, id int64,
 		candidates = FilterModelsListCandidates(candidates, group.ModelsListConfig.Models)
 	}
 	return candidates, nil
+}
+
+// newGroupModelCandidates returns the default models and then the further models
+// that schedulable providers are configured for, such as private model names.
+func (s *GroupAdmin) newGroupModelCandidates(ctx context.Context) ([]string, error) {
+	defaults := s.options.DefaultModels("")
+	if s.options.SchedulableProviders == nil {
+		return defaults, nil
+	}
+	providers, err := s.options.SchedulableProviders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resolution := s.options.ModelResolver.ResolveWithProviders(ctx, nil, "", nil, providers)
+	if resolution.Err != nil {
+		return nil, resolution.Err
+	}
+	configured := make([]string, 0, len(resolution.Models))
+	for _, model := range resolution.Models {
+		configured = append(configured, model.ID)
+	}
+	sort.Strings(configured)
+	return mergeRequestableModelCandidates(append(slices.Clone(defaults), configured...), nil, nil), nil
 }
 
 // SanitizeGroupOpenAIFast updates saved acceleration fields to their effective

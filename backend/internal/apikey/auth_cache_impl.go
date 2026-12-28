@@ -40,7 +40,7 @@ import (
 // KeyApiKeyAuthSnapshotVersion identifies the serialized fields accepted by
 // positive-cache reconstruction, requiring older snapshots to reload
 // authentication data.
-const KeyApiKeyAuthSnapshotVersion = 59
+const KeyApiKeyAuthSnapshotVersion = 60
 
 // KeyApiKeyAuthCacheConfig stores captured local, shared and negative cache
 // lifetime choices.
@@ -634,11 +634,11 @@ func (s *APIKeyService) KeySnapshotFromAPIKey(ctx context.Context, apiKey *APIKe
 	// scheduler admission can use it before a separate total-user RPM check.
 	if apiKey.GroupID != nil && *apiKey.GroupID > 0 && apiKey.Group != nil && apiKey.Group.IsActive() && s.userGroupRateRepo != nil {
 		override, err := s.userGroupRateRepo.GetRPMOverrideByUserAndGroup(ctx, apiKey.User.ID, *apiKey.GroupID)
-		if err == nil && override != nil {
+		if err == nil {
 			snapshot.User.UserGroupRPMOverride = clonePointer(override)
+			snapshot.User.UserGroupRPMOverrideGroupID = *apiKey.GroupID
 		}
-		// A failed or absent override keeps nil, allowing scheduler admission
-		// to use its repository lookup and then the configured group allowance.
+		// A failed lookup records no group, so scheduler admission repeats it.
 	}
 	snapshot.Group = KeyAuthGroupSnapshotFromGroup(apiKey.Group)
 	if snapshot.Group != nil {
@@ -661,6 +661,7 @@ func (s *APIKeyService) KeySnapshotFromAPIKey(ctx context.Context, apiKey *APIKe
 				override, err := s.userGroupRateRepo.GetRPMOverrideByUserAndGroup(ctx, apiKey.User.ID, binding.GroupID)
 				if err == nil {
 					bindingSnapshot.UserGroupRPMOverride = clonePointer(override)
+					bindingSnapshot.RPMOverrideKnown = true
 				}
 			}
 			snapshot.CompositeGroups = append(snapshot.CompositeGroups, bindingSnapshot)
@@ -722,24 +723,25 @@ func (s *APIKeyService) keySnapshotToAPIKeyUncompiled(key string, snapshot *APIK
 		RateLimit7d:                  snapshot.RateLimit7d,
 		FallbackWhenGroupUnavailable: snapshot.FallbackWhenGroupUnavailable,
 		User: &identity.User{
-			ID:                         snapshot.User.ID,
-			Status:                     snapshot.User.Status,
-			Role:                       snapshot.User.Role,
-			Balance:                    snapshot.User.Balance,
-			FrozenBalance:              snapshot.User.FrozenBalance,
-			Concurrency:                snapshot.User.Concurrency,
-			AllowedGroups:              slices.Clone(snapshot.User.AllowedGroups),
-			Email:                      snapshot.User.Email,
-			Username:                   snapshot.User.Username,
-			BalanceNotifyEnabled:       snapshot.User.BalanceNotifyEnabled,
-			BalanceNotifyThresholdType: snapshot.User.BalanceNotifyThresholdType,
-			BalanceNotifyThreshold:     clonePointer(snapshot.User.BalanceNotifyThreshold),
-			BalanceNotifyExtraEmails:   slices.Clone(snapshot.User.BalanceNotifyExtraEmails),
-			TotalRecharged:             snapshot.User.TotalRecharged,
-			RPMLimit:                   snapshot.User.RPMLimit,
-			UserGroupRPMOverride:       clonePointer(snapshot.User.UserGroupRPMOverride),
-			DisabledPublicGroups:       append([]int64(nil), snapshot.User.DisabledPublicGroups...),
-			GroupRestrictionsLoaded:    true,
+			ID:                          snapshot.User.ID,
+			Status:                      snapshot.User.Status,
+			Role:                        snapshot.User.Role,
+			Balance:                     snapshot.User.Balance,
+			FrozenBalance:               snapshot.User.FrozenBalance,
+			Concurrency:                 snapshot.User.Concurrency,
+			AllowedGroups:               slices.Clone(snapshot.User.AllowedGroups),
+			Email:                       snapshot.User.Email,
+			Username:                    snapshot.User.Username,
+			BalanceNotifyEnabled:        snapshot.User.BalanceNotifyEnabled,
+			BalanceNotifyThresholdType:  snapshot.User.BalanceNotifyThresholdType,
+			BalanceNotifyThreshold:      clonePointer(snapshot.User.BalanceNotifyThreshold),
+			BalanceNotifyExtraEmails:    slices.Clone(snapshot.User.BalanceNotifyExtraEmails),
+			TotalRecharged:              snapshot.User.TotalRecharged,
+			RPMLimit:                    snapshot.User.RPMLimit,
+			UserGroupRPMOverride:        clonePointer(snapshot.User.UserGroupRPMOverride),
+			UserGroupRPMOverrideGroupID: snapshot.User.UserGroupRPMOverrideGroupID,
+			DisabledPublicGroups:        append([]int64(nil), snapshot.User.DisabledPublicGroups...),
+			GroupRestrictionsLoaded:     true,
 		},
 	}
 	if snapshot.ActorUser != nil {
@@ -763,6 +765,7 @@ func (s *APIKeyService) keySnapshotToAPIKeyUncompiled(key string, snapshot *APIK
 				NormalizedPrefix:     binding.NormalizedPrefix,
 				SortOrder:            binding.SortOrder,
 				UserGroupRPMOverride: clonePointer(binding.UserGroupRPMOverride),
+				RPMOverrideKnown:     binding.RPMOverrideKnown,
 				Group:                KeyGroupFromAuthSnapshot(binding.Group),
 			})
 		}

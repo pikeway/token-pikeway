@@ -138,7 +138,7 @@ func (s *GrokHealth) ObserveError(ctx context.Context, value *providercore.Recor
 	}
 	// Ordinary providers check precise model handling first so a model-specific
 	// failure does not get widened by a matching provider temporary rule afterward.
-	if s.Health != nil && statusCode != http.StatusUnauthorized &&
+	if s.Health != nil && tempRulesApply(value, statusCode, responseBody, observation.EffectiveModel) &&
 		!value.IsPoolMode() && !value.IsCustomErrorCodesEnabled() &&
 		s.Health.Core.HandleTempUnschedulable(stateCtx, providercore.CloneRecord(value), statusCode, responseBody, observation.EffectiveModel) {
 		decision.Policy = providercore.ErrorPolicyTempUnscheduled

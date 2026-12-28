@@ -87,3 +87,22 @@ func TestGetAnthropicAPIKeyAuthScheme_Zhipu(t *testing.T) {
 	zhipu.Extra = map[string]any{"anthropic_apikey_auth_scheme": "authorization_bearer"}
 	require.Equal(t, AnthropicAPIKeyAuthSchemeAuthorizationBearer, zhipu.GetAnthropicAPIKeyAuthScheme())
 }
+
+// TestOllamaCloudMessagesUsesBearer selects bearer from the address of the
+// Messages endpoint, whatever the stored scheme says.
+func TestOllamaCloudMessagesUsesBearer(t *testing.T) {
+	for baseURL, want := range map[string]string{
+		"https://ollama.com":               AnthropicAPIKeyAuthSchemeAuthorizationBearer,
+		"https://ollama.com/v1/":           AnthropicAPIKeyAuthSchemeAuthorizationBearer,
+		"https://ollama.com.example/":      AnthropicAPIKeyAuthSchemeXAPIKey,
+		"https://api.anthropic.com":        AnthropicAPIKeyAuthSchemeXAPIKey,
+		"https://relay.example/ollama.com": AnthropicAPIKeyAuthSchemeXAPIKey,
+	} {
+		record := &Record{
+			Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeAPIKey,
+			Credentials: map[string]any{"base_url": baseURL},
+			Extra:       map[string]any{"anthropic_apikey_auth_scheme": AnthropicAPIKeyAuthSchemeXAPIKey},
+		}
+		require.Equal(t, want, record.GetAnthropicAPIKeyAuthScheme(), baseURL)
+	}
+}

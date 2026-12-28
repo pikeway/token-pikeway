@@ -323,6 +323,7 @@ export interface PersistedTempUnschedRule {
   keywords: string[] // Matched error message substrings.
   duration_minutes: number // Temporary suspension duration in minutes.
   description: string // Administrator rule note.
+  scope?: 'model' | 'provider' // What a match pauses; absent uses the default.
 }
 
 // buildTempUnschedRules converts valid form rows into temporary-unschedulable
@@ -351,6 +352,7 @@ export function buildTempUnschedRules(rules: TempUnschedRuleForm[]): PersistedTe
       keywords,
       duration_minutes: Math.trunc(duration),
       description: rule.description.trim(),
+      ...(rule.scope ? { scope: rule.scope } : {}),
     })
   }
   return out

@@ -1542,6 +1542,8 @@ func TestShouldStripOpenAIResponsesInputItemID_Reasoning(t *testing.T) {
 		{"web search ws id", "web_search_call", "ws_001", false},
 		{"web search item id", "web_search_call", "item_001", true},
 		{"custom output fc id", "custom_tool_call_output", "fc_001", false},
+		{"longest id", "message", "msg_" + strings.Repeat("a", 60), false},
+		{"too long id", "message", "msg_" + strings.Repeat("a", 61), true},
 		{"custom output ctco id", "custom_tool_call_output", "ctco_001", true},
 	}
 	for _, tc := range testCases {

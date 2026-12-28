@@ -233,6 +233,49 @@ func MatchTempUnschedulableRules(provider *Record, statusCode int, responseBody 
 	return matches
 }
 
+// TempRulePausesModel reports whether the first matching rule pauses only the
+// supplied model. It is false without a match or a model.
+func TempRulePausesModel(provider *Record, statusCode int, responseBody []byte, model string) bool {
+	matches := MatchTempUnschedulableRules(provider, statusCode, responseBody)
+	return len(matches) > 0 && tempRulePausesModel(provider, matches[0].Rule, statusCode, responseBody, model)
+}
+
+// tempRulePausesModel resolves the scope of one matched rule. A 401 that rejects
+// the credential itself concerns every model, whatever the rule says.
+func tempRulePausesModel(provider *Record, rule TempUnschedulableRule, statusCode int, responseBody []byte, model string) bool {
+	if strings.TrimSpace(model) == "" || rule.Scope == TempUnschedScopeProvider {
+		return false
+	}
+	if statusCode != 401 {
+		return true
+	}
+	return rule.Scope == TempUnschedScopeModel && !rejectsCredential(provider, responseBody)
+}
+
+// rejectsCredential recognizes a 401 that needs credential recovery: any OAuth
+// provider, and the explicit revocation answers of OpenAI.
+func rejectsCredential(provider *Record, responseBody []byte) bool {
+	if provider.IsOAuth() {
+		return true
+	}
+	if provider.Platform != capability.PlatformOpenAI {
+		return false
+	}
+	var answer struct {
+		Detail any `json:"detail"`
+		Error  any `json:"error"`
+	}
+	// An unreadable body carries no revocation evidence.
+	if json.Unmarshal(responseBody, &answer) != nil {
+		return false
+	}
+	if answer.Detail == "Unauthorized" {
+		return true
+	}
+	fields, _ := answer.Error.(map[string]any)
+	return fields["code"] == "token_invalidated" || fields["code"] == "token_revoked"
+}
+
 // WasTempUnschedByStatusCode reports whether JSON pause metadata records the
 // requested positive status code. Blank, plain-text, or malformed reasons
 // return false; the stored deadline is not checked when recognizing a prior
@@ -293,8 +336,8 @@ func TruncateTempUnschedMessage(body []byte, maxBytes int) string {
 
 // TriggerTempUnschedulable applies one positive-duration rule and reports its
 // handled result. Nil records and nonpositive durations return false; other
-// calls require a configured store and clock. The first trimmed requested model
-// narrows non-401 responses to a model cooldown, whose write failure is logged
+// calls require a configured store and clock. The rule's scope and the first
+// trimmed requested model select a model cooldown, whose write failure is logged
 // but still returns true.
 //
 // Provider-wide handling notifies runtime blocking before its pause write. A
@@ -314,6 +357,9 @@ func (s *HealthService) TriggerTempUnschedulable(ctx context.Context, provider *
 	now := s.options.Now()
 	until := now.Add(time.Duration(rule.DurationMinutes) * time.Minute)
 
+	modelKey := firstRequestedModel(requestedModel)
+	modelScoped := tempRulePausesModel(provider, rule, statusCode, responseBody, modelKey)
+
 	state := &TempUnschedState{
 		UntilUnix:       until.Unix(),
 		TriggeredAtUnix: now.Unix(),
@@ -321,6 +367,10 @@ func (s *HealthService) TriggerTempUnschedulable(ctx context.Context, provider *
 		MatchedKeyword:  matchedKeyword,
 		RuleIndex:       ruleIndex,
 		ErrorMessage:    TruncateTempUnschedMessage(responseBody, TempUnschedMessageMaxBytes),
+		Scope:           TempUnschedScopeProvider,
+	}
+	if modelScoped {
+		state.Scope, state.Model = TempUnschedScopeModel, modelKey
 	}
 
 	// Keep the bounded diagnostic available if structured reason encoding cannot
@@ -334,11 +384,7 @@ func (s *HealthService) TriggerTempUnschedulable(ctx context.Context, provider *
 		reason = strings.TrimSpace(state.ErrorMessage)
 	}
 
-	// A supplied model confines non-authentication failures to that provider/model
-	// pair. A 401 bypasses this scope because authentication failure affects every
-	// model using those credentials.
-	modelKey := firstRequestedModel(requestedModel)
-	if modelKey != "" && statusCode != 401 {
+	if modelScoped {
 		if err := s.providerRepo.SetModelRateLimit(ctx, provider.ID, modelKey, until, reason); err != nil {
 			s.options.Warn("temp_unsched_model_rate_limit_set_failed", "provider_id", provider.ID, "model", modelKey, "error", err)
 			// A matched model rule still ends rule handling when its write fails. Return
@@ -381,8 +427,10 @@ func (s *HealthService) TryTempUnschedulable(ctx context.Context, provider *Reco
 	}
 	// Recognized previous 401 metadata gives the caller its default authentication
 	// path on repetition. Pool callers can disable this check to keep applying
-	// their configured pause.
-	if escalateRepeated401 && statusCode == 401 {
+	// their configured pause. A rule that pauses one model leaves no provider state,
+	// so it takes no part in escalation.
+	if escalateRepeated401 && statusCode == 401 &&
+		!TempRulePausesModel(provider, statusCode, responseBody, firstRequestedModel(requestedModel)) {
 		reason := provider.TempUnschedulableReason
 		// An omitted snapshot reason permits a persistent lookup. Read failure or a
 		// missing row leaves recognition unavailable, so configured rule handling can

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
@@ -335,9 +336,38 @@ func (s *CodexInviteResetService) SendInvite(ctx context.Context, providerID int
 	}, nil
 }
 
+// earliestCodexResetCreditID returns the available credit that expires first.
+// It returns an empty string when the details do not name it with certainty:
+// an available credit has no ID or readable expiry, or fewer credits are listed
+// than counted.
+func earliestCodexResetCreditID(details map[string]any) string {
+	items := firstNonEmptyCodexInviteResetMapSlice(details, "credits", "rate_limit_reset_credits", "items", "data")
+	listed, earliestID := 0, ""
+	var earliest time.Time
+	for _, item := range items {
+		if status := codexInviteResetStringFromMap(item, "status"); status != "" && !strings.EqualFold(status, "available") {
+			continue
+		}
+		id := codexInviteResetStringFromMap(item, "id")
+		expires, err := time.Parse(time.RFC3339, codexInviteResetFirstStringFromMap(item, "expires_at", "expiresAt"))
+		if id == "" || err != nil {
+			return ""
+		}
+		listed++
+		if earliestID == "" || expires.Before(earliest) {
+			earliestID, earliest = id, expires
+		}
+	}
+	if count := codexInviteResetOptionalIntFromMap(details, "available_count"); count != nil && listed < *count {
+		return ""
+	}
+	return earliestID
+}
+
 // Consume obtains a redeem request ID from NewID and submits a trimmed
-// optional credit ID. Empty choice omits credit_id for upstream selection;
-// a supplied choice is retained in the returned result.
+// optional credit ID. An empty choice selects the available credit that expires
+// first, or omits credit_id for upstream selection when the credit list cannot
+// name it. The submitted choice is retained in the returned result.
 //
 // The supplied ID is returned alongside upstream response data so callers can
 // correlate this submission. After successful account preparation, Consume
@@ -352,6 +382,13 @@ func (s *CodexInviteResetService) Consume(ctx context.Context, providerID int64,
 		return nil, err
 	}
 	creditID = strings.TrimSpace(creditID)
+	if creditID == "" {
+		// Upstream may otherwise spend a later credit and let this one lapse.
+		// Without usable details the choice stays with upstream.
+		if details, detailsErr := s.getJSON(ctx, providerCtx, "/wham/rate-limit-reset-credits", nil); detailsErr == nil {
+			creditID = earliestCodexResetCreditID(details)
+		}
+	}
 	redeemRequestID := s.Options.NewID()
 
 	payload := map[string]any{

@@ -31,3 +31,24 @@ func TestModelAttributeTargetOllamaLimits(t *testing.T) {
 		require.False(t, value.ModelAttributeTarget("custom", "openai_responses").Ollama)
 	}
 }
+
+// TestModelAttributeTargetOllamaDeepSeek applies the output cap of Ollama Cloud
+// to DeepSeek models on every text endpoint, and to nothing else.
+func TestModelAttributeTargetOllamaDeepSeek(t *testing.T) {
+	for _, tc := range []struct {
+		platform, baseURL, model, protocol string
+		want                               bool
+	}{
+		{"openai", "https://ollama.com/v1/", "deepseek-v4-pro", "openai_responses", true},
+		{"openai", "https://ollama.com/v1/", "custom", "openai_chat_completions", true},
+		{"anthropic", "https://ollama.com/", "deepseek-v4-pro", "anthropic_messages", true},
+		{"anthropic", "https://ollama.com", "glm-5.4", "anthropic_messages", false},
+		{"anthropic", "https://ollama.com.example", "deepseek-v4-pro", "anthropic_messages", false},
+	} {
+		value := &Record{Platform: tc.platform, Type: "apikey", Credentials: map[string]any{"base_url": tc.baseURL}}
+		target := value.ModelAttributeTarget(tc.model, tc.protocol)
+		require.Equal(t, tc.want, target.Ollama, tc)
+		result := (modelrules.View{}).Resolve(target, modelcatalog.Attributes{})
+		require.Equal(t, tc.want, result.Rules.ClampOutput, tc)
+	}
+}

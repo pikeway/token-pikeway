@@ -82,6 +82,8 @@ func ProxyWithProviderCountFromEgressAdmin(p *egress.ProxyWithProviderCount) *Ad
 		QualityGrade:   p.QualityGrade,
 		QualitySummary: p.QualitySummary,
 		QualityChecked: p.QualityChecked,
+
+		LatencyCheckedAt: p.LatencyCheckedAt,
 	}
 }
 

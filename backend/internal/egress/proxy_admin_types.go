@@ -140,6 +140,8 @@ type ProxyQualityCheckResult struct {
 	ExitIP         string                  `json:"exit_ip,omitempty"`         // base probe exit address
 	Country        string                  `json:"country,omitempty"`         // base probe country text
 	CountryCode    string                  `json:"country_code,omitempty"`    // base probe country code
+	Region         string                  `json:"region,omitempty"`          // base probe region text
+	City           string                  `json:"city,omitempty"`            // base probe city text
 	BaseLatencyMs  int64                   `json:"base_latency_ms,omitempty"` // milliseconds
 	PassedCount    int                     `json:"passed_count"`              // passing probe item count
 	WarnCount      int                     `json:"warn_count"`                // warning probe item count

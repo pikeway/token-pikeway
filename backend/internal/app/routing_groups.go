@@ -98,6 +98,9 @@ func provideGroupReader(store *routingpostgres.GroupStore) routing.GroupReposito
 func provideRoutingGroupAdmin(catalog *catalogprovider.Service, store *routingpostgres.GroupStore, providers *providerpostgres.ProviderStore, keys *apikeypostgres.KeyStore, invalidator apikey.APIKeyAuthCacheInvalidator, modelConfigs *routing.PricingConfigService, settings *settingscore.Store, defaults *scheduler.AdminDefaults, attributes *routing.ModelAttributeService) *routing.GroupAdmin {
 	return routing.NewGroupAdmin(store, store, store, routingGroupProviders{Store: providers}, keys, invalidator, modelConfigs, routing.GroupAdminOptions{
 		DefaultModels: func(string) []string { return catalog.ModelIDs() },
+		SchedulableProviders: func(ctx context.Context) ([]routing.CatalogueProvider, error) {
+			return catalogueReader(providers)(ctx, nil)
+		},
 		ModelResolver: routing.RequestableResolver{
 			Attributes:    attributes,
 			GroupPolicies: modelConfigs,

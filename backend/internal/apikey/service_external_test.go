@@ -2608,3 +2608,19 @@ func (c *stubConcurrencyCacheForTest) GetAPIKeyConcurrencyBatch(_ context.Contex
 	}
 	return result, nil
 }
+
+// TestSnapshotRecordsPrefetchedRPMOverrideGroup marks the override of the bound
+// group as known even when the user has none there.
+func TestSnapshotRecordsPrefetchedRPMOverrideGroup(t *testing.T) {
+	groupID := int64(10)
+	key := &apikey.APIKey{
+		ID: 1, UserID: 2, GroupID: &groupID, Key: "k", Status: billing.StatusActive,
+		User:  &identity.User{ID: 2, Status: billing.StatusActive, Role: identity.RoleUser},
+		Group: &routing.Group{ID: groupID, Name: "active", Status: billing.StatusActive, Hydrated: true},
+	}
+	svc := testkit.NewService(&authRepoStub{}, nil, &authGroupRepoStub{}, nil, &authUserGroupRateRepoStub{}, nil, &config.Config{})
+
+	restored := svc.KeySnapshotToAPIKey("k", svc.KeySnapshotFromAPIKey(t.Context(), key))
+	require.Nil(t, restored.User.UserGroupRPMOverride)
+	require.Equal(t, groupID, restored.User.UserGroupRPMOverrideGroupID)
+}

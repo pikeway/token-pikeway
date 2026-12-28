@@ -3,6 +3,7 @@ package grok
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -253,6 +254,10 @@ func validateGrokMediaMultipart(body []byte, boundary string) error {
 		}
 		if err != nil {
 			return fmt.Errorf("invalid multipart body: %w", err)
+		}
+		if protocol.AmbiguousMultipartName(part.Header.Values("Content-Disposition")) {
+			_ = part.Close()
+			return errors.New("ambiguous multipart field name")
 		}
 		name := strings.TrimSpace(part.FormName())
 		fileName := strings.TrimSpace(part.FileName())

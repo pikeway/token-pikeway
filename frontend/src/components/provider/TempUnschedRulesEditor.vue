@@ -18,7 +18,7 @@
           :key="preset.label"
           type="button"
           class="rounded-control bg-surface-subtle px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-surface-hover dark:text-gray-300"
-          @click="appendRule({ ...preset.rule })"
+          @click="appendRule({ ...preset.rule, scope: '' })"
         >
           + {{ preset.label }}
         </button>
@@ -60,6 +60,15 @@
           <p class="input-hint">{{ t('admin.providers.tempUnschedulable.keywordsHint') }}</p>
         </div>
         <div class="sm:col-span-2">
+          <label class="input-label">{{ t('admin.providers.tempUnschedulable.scope') }}</label>
+          <Select
+            v-model="rule.scope"
+            :options="scopeOptions"
+            :aria-label="t('admin.providers.tempUnschedulable.scope')"
+            data-testid="temp-unsched-scope"
+          />
+        </div>
+        <div class="sm:col-span-2">
           <label class="input-label">{{
             t('admin.providers.tempUnschedulable.description')
           }}</label>
@@ -79,6 +88,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SettingsNotice from '@/components/common/settings/SettingsNotice.vue'
+import Select from '@/components/common/Select.vue'
 import RuleListEditor from '@/components/common/RuleListEditor.vue'
 
 // TempUnschedRulesEditor.vue edits ordered temporary unschedulability rules using row
@@ -96,7 +106,12 @@ export interface TempUnschedRuleForm {
   keywords: string // Comma-separated error matching words.
   duration_minutes: number | null // Cooldown duration in minutes.
   description: string // Explanatory text for display.
+  scope: TempUnschedScope // What a match pauses.
 }
+
+// TempUnschedScope selects what a rule pauses. Empty pauses the failing model, or the
+// provider for a 401.
+export type TempUnschedScope = '' | 'model' | 'provider'
 
 // props exposes caller-owned inputs used by the template and derived state in this
 // component.
@@ -112,6 +127,13 @@ const emit = defineEmits<{
 // t resolves interface labels from the active component locale while reactive consumers
 // update their displayed text.
 const { t } = useI18n()
+
+// scopeOptions lists the pause scopes of a rule.
+const scopeOptions = computed(() => [
+  { value: '', label: t('admin.providers.tempUnschedulable.scopeAuto') },
+  { value: 'model', label: t('admin.providers.tempUnschedulable.scopeModel') },
+  { value: 'provider', label: t('admin.providers.tempUnschedulable.scopeProvider') },
+])
 
 // presets supplies localized overload, rate-limit, and unavailable-server rules with
 // fixed status codes and editable cooldown durations.
@@ -153,6 +175,7 @@ const createEmptyRule = (): TempUnschedRuleForm => ({
   keywords: '',
   duration_minutes: 30,
   description: '',
+  scope: '',
 })
 
 // appendRule emits a replacement array with the supplied rule appended at the end. The

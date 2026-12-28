@@ -38,7 +38,11 @@ func TestProbeStreamRequiresCompletion(t *testing.T) {
 		{protocol.ProtocolOpenAIChatCompletions, `data: {"choices":[{"delta":{"content":"partial"}}]}`, "partial", false},
 		{protocol.ProtocolOpenAIResponses, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\ndata: {\"type\":\"response.incomplete\"}", "partial", false},
 		{protocol.ProtocolOpenAIResponses, `data: {"type":"response.completed","response":{"error":{"message":"rejected"}}}`, "", false},
-		{protocol.ProtocolOpenAIResponses, `data: {"type":"response.completed","response":{"error":{}}}`, "", true},
+		{protocol.ProtocolOpenAIResponses, `data: {"type":"response.completed","response":{"error":{},"output":[{"type":"message","content":[{"type":"output_text","text":"final"}]}]}}`, "final", true},
+		{protocol.ProtocolOpenAIResponses, `data: {"type":"response.completed","response":{"error":{}}}`, "", false},
+		{protocol.ProtocolOpenAIResponses, "data: {\"type\":\"response.output_text.done\",\"text\":\"done\"}\n\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"content\":[{\"type\":\"output_text\",\"text\":\"done\"}]}}\n\ndata: {\"type\":\"response.completed\"}", "done", true},
+		{protocol.ProtocolOpenAIResponses, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.output_text.done\",\"text\":\"ok\"}\n\ndata: {\"type\":\"response.completed\"}", "ok", true},
+		{protocol.ProtocolOpenAIChatCompletions, `data: {"choices":[{"finish_reason":"stop","delta":{}}]}`, "", false},
 		{protocol.ProtocolGeminiGenerateContent, "data: " + `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"QUJD"}}]}}]}` + "\n\n", "", false},
 		{protocol.ProtocolOpenAIResponses, "event: error\ndata: {}", "", false},
 	} {

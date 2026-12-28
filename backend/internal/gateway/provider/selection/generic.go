@@ -417,11 +417,11 @@ func (s *Generic) withWindowCostPrefetch(ctx context.Context, providers []gatewa
 	return s.windowCostGuard().Prefetch(ctx, values)
 }
 
-// isProviderSchedulableForQuota checks configured quota exhaustion for API Key
-// and Bedrock records. Other provider types pass this gate, and callers supply
+// isProviderSchedulableForQuota checks configured quota exhaustion for types
+// with spending limits. Other provider types pass this gate, and callers supply
 // a nonnil execution target before invoking its record view.
 func (s *Generic) isProviderSchedulableForQuota(provider *gatewayprovider.ExecutionProvider) bool {
-	if !provider.View().IsAPIKeyOrBedrock() {
+	if !provider.View().SupportsQuota() {
 		return true
 	}
 	return !provider.View().IsQuotaExceeded()

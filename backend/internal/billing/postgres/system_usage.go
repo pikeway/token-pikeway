@@ -79,7 +79,7 @@ func (r *SettlementStore) ApplySystemUsage(ctx context.Context, cmd billing.Syst
 			return &billing.SystemUsageResult{}, nil
 		}
 		var quotaState *billing.ProviderQuotaState
-		if cmd.CostUSD != nil && *cmd.CostUSD > 0 && (cmd.ProviderType == capability.ProviderTypeAPIKey || cmd.ProviderType == capability.ProviderTypeBedrock) {
+		if cmd.CostUSD != nil && *cmd.CostUSD > 0 && capability.SupportsQuota(cmd.ProviderType) {
 			quotaState, err = incrementUsageBillingProviderQuota(ctx, tx, cmd.ProviderID, billing.QuantizeUsageBillingAmount(*cmd.CostUSD), r.providerOutbox)
 			if err != nil {
 				return nil, err

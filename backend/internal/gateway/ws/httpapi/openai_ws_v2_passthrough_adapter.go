@@ -90,6 +90,9 @@ func (f passthroughClientFrames) Write(ctx context.Context, typ int, body []byte
 			f.bindResponse(respID)
 		}
 	}
+	if typ == int(coderws.MessageText) {
+		body = openai.DropWSModelsETag(body)
+	}
 	if err := f.WSClientFrames.Write(ctx, typ, body); err != nil {
 		return err
 	}

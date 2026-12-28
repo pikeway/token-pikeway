@@ -70,3 +70,30 @@ func TestOpenAIQuotaHeadroomFactor_SecondaryLowHeadroomDiscountsPrimary(t *testi
 
 	require.InDelta(t, 0.4, OpenAIQuotaHeadroomFactor(provider, now), 0.0001)
 }
+
+// TestOpenAIQuotaHeadroomFactorUsesWindowLength reads the weekly window when
+// upstream reports it as the secondary one.
+func TestOpenAIQuotaHeadroomFactorUsesWindowLength(t *testing.T) {
+	now := time.Date(2026, 3, 11, 10, 0, 0, 0, time.UTC)
+	raw := map[string]any{
+		"codex_primary_used_percent": 95.0, "codex_primary_window_minutes": 300,
+		"codex_primary_reset_at":       now.Add(time.Hour).Format(time.RFC3339),
+		"codex_secondary_used_percent": 20.0, "codex_secondary_window_minutes": 10080,
+		"codex_secondary_reset_at": now.Add(24 * time.Hour).Format(time.RFC3339),
+		"codex_usage_updated_at":   now.Add(-time.Minute).Format(time.RFC3339),
+	}
+	require.InDelta(t, 0.4, OpenAIQuotaHeadroomFactor(&Record{Extra: raw}, now), 0.0001)
+	raw["codex_5h_used_percent"], raw["codex_7d_used_percent"] = 50.0, 30.0
+	require.InDelta(t, 0.7, OpenAIQuotaHeadroomFactor(&Record{Extra: raw}, now), 0.0001)
+}
+
+// TestSchedulingWindowEnd prefers a live Codex five-hour reset.
+func TestSchedulingWindowEnd(t *testing.T) {
+	now := time.Date(2026, 3, 11, 10, 0, 0, 0, time.UTC)
+	session := now.Add(3 * time.Hour)
+	record := &Record{Platform: "openai", SessionWindowEnd: &session, Extra: map[string]any{"codex_5h_reset_at": now.Add(time.Hour).Format(time.RFC3339)}}
+	require.True(t, now.Add(time.Hour).Equal(*record.SchedulingWindowEnd(now)))
+	require.Equal(t, &session, record.SchedulingWindowEnd(now.Add(2*time.Hour)))
+	record.Platform = "anthropic"
+	require.Equal(t, &session, record.SchedulingWindowEnd(now))
+}

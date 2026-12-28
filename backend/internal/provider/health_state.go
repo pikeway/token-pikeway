@@ -20,6 +20,9 @@ type TempUnschedState struct {
 	MatchedKeyword  string `json:"matched_keyword"`   // Matched keyword or system reason.
 	RuleIndex       int    `json:"rule_index"`        // Provider rule index; -1 for a system rule.
 	ErrorMessage    string `json:"error_message"`     // stored upstream diagnostic
+	// Scope and Model tell what a rule paused. Pauses of other origins leave them empty.
+	Scope string `json:"scope,omitempty"` // a TempUnschedScope value
+	Model string `json:"model,omitempty"` // paused model for the model scope
 	// TriggerCount, TriggerThreshold and TriggerWindowMinutes describe the
 	// counted breaker event behind this pause. The API Key breaker populates all
 	// three; ordinary rule and stream-timeout builders leave them zero.

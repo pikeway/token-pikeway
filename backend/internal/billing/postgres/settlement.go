@@ -1135,9 +1135,10 @@ func (r *SettlementStore) applyUsageBillingEffects(ctx context.Context, tx *sql.
 		}
 	}
 
-	if cmd.ProviderQuotaCost > 0 && (strings.EqualFold(cmd.ProviderType, capability.ProviderTypeAPIKey) || strings.EqualFold(cmd.ProviderType, capability.ProviderTypeBedrock)) {
+	if cmd.ProviderQuotaCost > 0 && capability.SupportsQuota(cmd.ProviderType) {
 		quotaState, err := incrementUsageBillingProviderQuota(ctx, tx, cmd.ProviderID, cmd.ProviderQuotaCost, r.providerOutbox)
-		if err != nil {
+		// A provider deleted meanwhile has no counter left; the customer still pays.
+		if err != nil && !errors.Is(err, billing.ErrProviderNotFound) {
 			return err
 		}
 		result.QuotaState = quotaState
@@ -1680,12 +1681,11 @@ func captureUsageBillingTaskBilling(ctx context.Context, tx *sql.Tx, cmd *billin
 			Type: billing.BillingAllocationTypeBalance, AmountUSD: wallet, BaseAmountUSD: remaining, RateMultiplier: cmd.BalanceRateMultiplier,
 		})
 	}
-	// Apply optional API-key or Bedrock provider spending quota increments inside
+	// Apply optional provider spending quota increments inside
 	// the same capture transaction so deduplicated replays never double-count
 	// provider usage, while tolerating a deleted provider during delayed recovery.
 	if cmd != nil && cmd.ProviderID > 0 && cmd.ProviderQuotaCost > 0 &&
-		(strings.EqualFold(strings.TrimSpace(cmd.ProviderType), capability.ProviderTypeAPIKey) ||
-			strings.EqualFold(strings.TrimSpace(cmd.ProviderType), capability.ProviderTypeBedrock)) {
+		capability.SupportsQuota(cmd.ProviderType) {
 		quotaAmount := billing.QuantizeUsageBillingAmount(cmd.ProviderQuotaCost)
 		if quotaAmount > 0 {
 			quotaState, quotaErr := incrementUsageBillingProviderQuota(ctx, tx, cmd.ProviderID, quotaAmount, outbox)

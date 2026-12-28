@@ -157,7 +157,7 @@
                   <Select
                     :id="`${idPrefix}-${pair.id}-to`"
                     :model-value="pair.to"
-                    :options="reasoningEffortMappingOptions"
+                    :options="reasoningEffortTargetOptions"
                     :placeholder="t('admin.groups.form.reasoningEffortToPlaceholder')"
                     :error="showValidation && !!pairErrors(pair.id).to"
                     :aria-label="t('admin.groups.form.reasoningEffortTo')"
@@ -195,6 +195,7 @@ import {
   normalizeReasoningEffortMatchType,
   groupEffortMappingOptions,
   groupEffortLimitOptions,
+  reasoningEffortMappingDeny,
   reasoningEffortOverLimitDeny,
   reasoningEffortOverLimitDowngrade,
   validateReasoningEffortMappings,
@@ -237,6 +238,10 @@ const { t } = useI18n()
 const showValidation = ref(false)
 const reasoningEffortOptions = groupEffortLimitOptions()
 const reasoningEffortMappingOptions = groupEffortMappingOptions()
+const reasoningEffortTargetOptions = computed(() => [
+  ...reasoningEffortMappingOptions,
+  { value: reasoningEffortMappingDeny, label: t('admin.groups.form.reasoningEffortToDeny') },
+])
 const overLimitOptions = computed(() => [
   {
     value: reasoningEffortOverLimitDowngrade,

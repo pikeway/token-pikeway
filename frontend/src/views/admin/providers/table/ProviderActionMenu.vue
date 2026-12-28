@@ -158,6 +158,7 @@ import { computed, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import type { Provider } from '@/api/admin/providers.types'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 /**
  * ProviderActionMenu.vue offers maintenance actions for the selected provider and delegates
@@ -282,12 +283,12 @@ const supportsTokenRefresh = computed(
  */
 const supportsPrivacy = computed(() => isAntigravityOAuth.value || isOpenAIOAuth.value)
 /**
- * hasQuotaLimit enables local quota reset for API-key and Bedrock records with any positive
- * total, daily, weekly, or monthly spending limit.
+ * hasQuotaLimit enables local quota reset for provider types that support spending limits, when
+ * any total, daily, weekly, or monthly limit is positive.
  */
 const hasQuotaLimit = computed(() => {
   return (
-    (props.provider?.type === 'apikey' || props.provider?.type === 'bedrock') &&
+    supportsProviderQuota(props.provider?.type) &&
     ((props.provider?.quota_limit ?? 0) > 0 ||
       (props.provider?.quota_daily_limit ?? 0) > 0 ||
       (props.provider?.quota_weekly_limit ?? 0) > 0 ||

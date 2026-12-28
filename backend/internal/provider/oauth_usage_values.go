@@ -32,6 +32,9 @@ type WindowStats struct {
 type UsageProgress struct {
 	// percent used; may exceed 100
 	Utilization float64 `json:"utilization"`
+	// UtilizationUnknown marks a window that only carries local totals because
+	// upstream reported no utilization for it.
+	UtilizationUnknown bool `json:"utilization_unknown,omitempty"`
 	// optional quota reset timestamp
 	ResetsAt *time.Time `json:"resets_at"`
 	// platform countdown in seconds

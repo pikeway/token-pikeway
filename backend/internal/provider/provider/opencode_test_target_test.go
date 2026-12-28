@@ -346,7 +346,7 @@ func TestOpenCodeProbeUserAgentDefaultsDoesNotInventSession(t *testing.T) {
 		{"", "configured", "configured"},
 		{"", "", "TokenRouter"},
 	} {
-		transport := &openCodeProbeTransport{response: "data: {\"type\":\"response.completed\"}\n\n"}
+		transport := &openCodeProbeTransport{response: "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.completed\"}\n\n"}
 		record := &provider.Record{Platform: capability.PlatformOpenCode, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{
 			"api_key": "key", "header_override_enabled": true, "header_overrides": map[string]any{"User-Agent": test.configured},
 			"opencode_model_protocols": map[string]any{"payg": map[string]any{"probe": "openai_responses"}},

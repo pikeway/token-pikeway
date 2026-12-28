@@ -148,7 +148,7 @@ type ProviderSnapshot struct {
 	// OpenAI, OAuthLike, QuotaEligible, and HasQuotaLimit retain independent
 	// classification and quota inputs for tier exceptions and provider usage updates.
 	// OpenAI identifies the platform; OAuthLike identifies its credential lifecycle.
-	// QuotaEligible identifies API-key/Bedrock usage; HasQuotaLimit records configured limits.
+	// QuotaEligible identifies provider types with spending limits; HasQuotaLimit records configured limits.
 	OpenAI, OAuthLike, QuotaEligible, HasQuotaLimit bool
 	// RequiresExplicitClaudePricing prevents compatible aliases from inheriting
 	// ordinary Claude catalogue prices unless the price configuration permits them.

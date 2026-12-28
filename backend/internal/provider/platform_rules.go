@@ -151,7 +151,7 @@ func requiresSystemChatRole(r *Record, targetURL string, body []byte) bool {
 		host = strings.ToLower(target.Hostname())
 	}
 	switch host {
-	case "api.deepseek.com", "api.kimi.com", "api.moonshot.cn", "api.moonshot.ai", "open.bigmodel.cn", "api.z.ai":
+	case "api.deepseek.com", "api.kimi.com", "api.kimi.ai", "api.moonshot.cn", "api.moonshot.ai", "open.bigmodel.cn", "api.z.ai":
 		return true
 	}
 	return (r.IsOpenCode() || host == "opencode.ai") && strings.Contains(strings.ToLower(openai.RequestModel(body)), "deepseek")

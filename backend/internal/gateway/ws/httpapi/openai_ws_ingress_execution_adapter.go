@@ -191,7 +191,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 	writeClientMessage := func(message []byte) error {
 		writeCtx, cancel := newOpenAIWSDownstreamWriteContext(ctx, hooks, s.openAIWSWriteTimeout())
 		defer cancel()
-		message = gatewayhttp.RestoreCodexToolNamesFromContext(c, message)
+		message = protocolopenai.DropWSModelsETag(gatewayhttp.RestoreCodexToolNamesFromContext(c, message))
 		// Publish provider affinity and user ownership before the client receives a
 		// response.id event, preventing an immediate follow-up HTTP or WS continuation
 		// from racing post-turn bookkeeping.

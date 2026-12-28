@@ -458,6 +458,28 @@ describe('provider form model representations', () => {
     })
   })
 
+  // The Grok media override saves a boolean, null for automatic, and nothing when unchanged.
+  it('hydrates and serializes the Grok media override', () => {
+    const save = (stored: boolean | undefined, mode: 'auto' | 'enabled' | 'disabled') => {
+      const value = provider({
+        platform: 'grok',
+        type: 'oauth',
+        extra: stored === undefined ? {} : { grok_media_eligible: stored },
+      })
+      const draft = createProviderEditDraft()
+      hydrateProviderEditDraft(draft, value, { loadFromExtra: vi.fn(), reset: vi.fn() })
+      const hydrated = draft.grokMediaEligibility.value
+      draft.grokMediaEligibility.value = mode
+      const patch: UpdateProviderRequest = buildProviderBasePatch(draft)
+      applyProviderExtraPatch(draft, value, patch, vi.fn())
+      return [hydrated, patch.extra?.grok_media_eligible]
+    }
+    expect(save(undefined, 'enabled')).toEqual(['auto', true])
+    expect(save(true, 'disabled')).toEqual(['enabled', false])
+    expect(save(false, 'auto')).toEqual(['disabled', null])
+    expect(save(true, 'enabled')).toEqual(['enabled', undefined])
+  })
+
   // DeepSeek API Key providers default deepseek_user_id_enabled to true when omitted,
   // hydrate explicit false values, and serialize both boolean states across create and edit.
   // Non-DeepSeek creation helpers must strip deepseek_user_id_enabled so switched drafts never leak it.

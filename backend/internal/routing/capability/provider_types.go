@@ -1,5 +1,7 @@
 package capability
 
+import "strings"
+
 // provider_types.go defines provider authentication identifiers for capability
 // options and scoped policy.
 // Provider authentication types participate in native protocol eligibility
@@ -29,3 +31,12 @@ const (
 	// OpenAI agent-identity OAuth mode.
 	OpenAIAuthModeAgentIdentity = "agentIdentity"
 )
+
+// SupportsQuota reports whether providers of this type can have spending limits.
+func SupportsQuota(providerType string) bool {
+	switch strings.ToLower(strings.TrimSpace(providerType)) {
+	case ProviderTypeAPIKey, ProviderTypeBedrock, ProviderTypeServiceAccount:
+		return true
+	}
+	return false
+}

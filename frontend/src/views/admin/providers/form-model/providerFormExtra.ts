@@ -42,6 +42,7 @@ import {
 } from './providerFormDraft'
 import { readUpstreamRequestIdHeader } from './providerFormHydration'
 import { applyAntigravityPolicyCredentials } from './providerFormCredentials'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 // providerFormExtra.ts translates provider policy drafts into Extra metadata for
 // creation and editing. Builders share omission rules, percentage-to-fraction
@@ -773,7 +774,7 @@ export function applyProviderExtraPatch(
 
     updatePayload.extra = newExtra
   }
-  if (provider.type === 'apikey' || provider.type === 'bedrock') {
+  if (supportsProviderQuota(provider.type)) {
     const currentExtra =
       (updatePayload.extra as Record<string, unknown>) ||
       (provider.extra as Record<string, unknown>) ||
@@ -909,6 +910,22 @@ export function applyProviderExtraPatch(
       claudeCodeAllowedClients.value,
     )
     updatePayload.extra = newExtra
+  }
+
+  if (provider.platform === 'grok' && provider.type === 'oauth') {
+    const stored = persistedExtra?.grok_media_eligible
+    const mode = draft.grokMediaEligibility.value
+    const next = mode === 'auto' ? null : mode === 'enabled'
+    if (next !== (typeof stored === 'boolean' ? stored : null)) {
+      // Null removes the override and returns to automatic detection.
+      updatePayload.extra = {
+        ...(updatePayload.extra ?? persistedExtra),
+        grok_media_eligible: next,
+      }
+    } else if (updatePayload.extra) {
+      // Omission preserves the latest stored choice when another editor changed it.
+      delete updatePayload.extra.grok_media_eligible
+    }
   }
 
   if (provider.platform === 'gemini') {

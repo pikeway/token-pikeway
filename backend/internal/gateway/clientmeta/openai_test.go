@@ -71,6 +71,8 @@ func TestPairCodexClientIdentity(t *testing.T) {
 		},
 		{name: "家族前缀夹带不可打印字节拒绝", ua: "Codex \x01evil/1.0.0", wantOK: false},
 		{name: "家族前缀夹带非 ASCII 字节拒绝", ua: "Codex \xc3\xa9vil/1.0.0", wantOK: false},
+		{name: "trailing newline is rejected before trimming", ua: "codex_cli_rs/1.0.0\r\n", wantOK: false},
+		{name: "leading control byte is rejected before trimming", ua: "\ncodex_cli_rs/1.0.0", wantOK: false},
 		{name: "超长首段拒绝", ua: "Codex " + strings.Repeat("a", 80) + "/1.0.0", wantOK: false},
 		{name: "第三方 UA 不可配对", ua: "luna/1.0.0", wantOK: false},
 		{name: "伪造前缀不可配对", ua: "codex_cli_rs_evil/1.0.0", wantOK: false},

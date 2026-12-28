@@ -351,6 +351,7 @@ export interface WindowStats {
 // UsageProgress reports quota consumption and reset timing for one provider window.
 export interface UsageProgress {
   utilization: number // Percentage; 100 means fully used.
+  utilization_unknown?: boolean // Upstream reported no utilization; only local totals are available.
   resets_at: string | null // Quota reset timestamp.
   remaining_seconds: number // Seconds until quota reset.
   window_stats?: WindowStats | null // Usage aggregated from the beginning of the current window through the latest observation.

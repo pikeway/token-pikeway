@@ -86,6 +86,8 @@ type ProxyWithProviderCount struct {
 	QualityGrade   string // cached quality grade letter
 	QualitySummary string // cached quality result text
 	QualityChecked *int64 // Unix seconds
+	// LatencyCheckedAt is the time of the last cached probe, nil without one.
+	LatencyCheckedAt *time.Time
 }
 
 // ProxyProviderSummary identifies a nondeleted provider associated with a proxy

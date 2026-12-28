@@ -103,6 +103,8 @@ type APIKeyAuthCompositeGroupSnapshot struct {
 	// unbounded override.
 	// prefetched payer-group request allowance.
 	UserGroupRPMOverride *int `json:"user_group_rpm_override,omitempty"`
+	// the prefetch succeeded, so nil means the pair has no override.
+	RPMOverrideKnown bool `json:"rpm_override_known,omitempty"`
 	// hydrated selectable group snapshot.
 	Group *APIKeyAuthGroupSnapshot `json:"group,omitempty"`
 }
@@ -160,6 +162,8 @@ type APIKeyAuthUserSnapshot struct {
 	// separately.
 	// prefetched payer-group RPM override.
 	UserGroupRPMOverride *int `json:"user_group_rpm_override,omitempty"`
+	// group whose override was prefetched; nil is then a known absence.
+	UserGroupRPMOverrideGroupID int64 `json:"user_group_rpm_override_group_id,omitempty"`
 	// copied denied public group identifiers.
 	DisabledPublicGroups []int64 `json:"disabled_public_groups,omitempty"`
 }

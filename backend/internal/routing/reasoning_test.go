@@ -169,3 +169,22 @@ func TestParseReasoningEffortOverLimit(t *testing.T) {
 	_, err = ParseReasoningEffortOverLimit("block")
 	require.ErrorContains(t, err, "not supported")
 }
+
+// TestReasoningEffortMappingDeny accepts deny as a mapping target only and
+// rejects requests whose effort the rule matches.
+func TestReasoningEffortMappingDeny(t *testing.T) {
+	mappings, err := NormalizeReasoningEffortMappings([]accessview.ReasoningEffortMapping{{From: "max", To: " Deny "}, {From: "high", To: "low"}})
+	require.NoError(t, err)
+	require.Equal(t, ReasoningEffortMappingDeny, mappings[0].To)
+	_, err = NormalizeReasoningEffortMappings([]accessview.ReasoningEffortMapping{{From: "deny", To: "low"}})
+	require.Error(t, err)
+
+	policy := ReasoningEffortPolicy{Mappings: mappings, Max: "max"}
+	_, err = policy.Resolve("any", "MAX")
+	var denied *ReasoningEffortOverLimitError
+	require.ErrorAs(t, err, &denied)
+	require.EqualError(t, err, `reasoning effort "max" is not allowed in this group`)
+	effective, err := policy.Resolve("any", "high")
+	require.NoError(t, err)
+	require.Equal(t, "low", effective)
+}

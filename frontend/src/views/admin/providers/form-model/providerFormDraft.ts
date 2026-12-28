@@ -141,6 +141,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     // An empty management token leaves the saved credential intact on edit.
     upstreamUsageWalletAccessToken: ref(''), // Management access token input.
     upstreamUsageWalletUserId: ref(''), // Management account user identifier.
+    grokMediaEligibility: ref<'auto' | 'enabled' | 'disabled'>('auto'), // Image and video selection override.
     geminiMixedToolsEnabled: ref(true), // Allow Google Search alongside client functions.
     geminiProviderType: ref<GeminiProviderType>('official'), // Gemini endpoint source selection.
     geminiAIStudioTier: ref<'aistudio_free' | 'aistudio_paid'>('aistudio_free'), // Official AI Studio tier.

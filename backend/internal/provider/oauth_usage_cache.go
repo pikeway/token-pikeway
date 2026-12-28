@@ -34,6 +34,14 @@ type OAuthAPIUsageCache struct {
 type OAuthWindowStatsCache struct {
 	Stats     *WindowStats // optional local window totals
 	Timestamp time.Time    // local totals observation time
+	StartTime time.Time    // first instant counted by Stats
+}
+
+// OAuthWindowStatsKey separates the local totals of one provider by quota
+// window duration.
+type OAuthWindowStatsKey struct {
+	ProviderID int64
+	Duration   time.Duration
 }
 
 // OAuthAntigravityUsageCache retains one identity-associated Antigravity
@@ -108,8 +116,8 @@ func (c *OAuthUsageCache) StoreAPI(key int64, v *OAuthAPIUsageCache) {
 
 // LoadWindow returns copied local totals and their observation timestamp.
 // Missing, wrong-type, and typed-nil entries are misses; LocalUsageStatistics
-// applies its own age check before attaching those values to a display window.
-func (c *OAuthUsageCache) LoadWindow(key int64) (*OAuthWindowStatsCache, bool) {
+// applies its own age and start check before attaching those values to a display window.
+func (c *OAuthUsageCache) LoadWindow(key OAuthWindowStatsKey) (*OAuthWindowStatsCache, bool) {
 	raw, ok := c.windows.Load(key)
 	if !ok {
 		return nil, false
@@ -126,7 +134,7 @@ func (c *OAuthUsageCache) LoadWindow(key int64) (*OAuthWindowStatsCache, bool) {
 // StoreWindow copies the supplied scalar local totals entry before
 // publication. Nil is stored as a typed-nil miss; keep the input stable while
 // it is copied, then callers may edit their own result values.
-func (c *OAuthUsageCache) StoreWindow(key int64, v *OAuthWindowStatsCache) {
+func (c *OAuthUsageCache) StoreWindow(key OAuthWindowStatsKey, v *OAuthWindowStatsCache) {
 	if v == nil {
 		c.windows.Store(key, (*OAuthWindowStatsCache)(nil))
 		return

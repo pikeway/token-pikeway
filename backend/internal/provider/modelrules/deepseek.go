@@ -19,6 +19,11 @@ func (r *Resolution) applyDeepSeekEncoding(model string, hasReference bool, patc
 	if (t.usesCanonicalIdentity() || (hasReference && t.Platform != "deepseek")) && t.UpstreamProtocol == "openai_responses" {
 		return
 	}
+	if t.UpstreamProtocol == "openai_chat_completions" {
+		// DeepSeek accepts 2, but Alibaba Bailian serves the same models and
+		// rejects it. The sampling difference to 1.99 is negligible.
+		r.Rules.MaxTemperature = 1.99
+	}
 	if slices.Contains([]string{"deepseek-v4-pro", "deepseek-v4-flash", "deepseek-flash", "deepseek-v4-flash-vision-exp"}, model) {
 		// These sampling controls select opposite thinking states. Keep
 		// both conditions so ForRequest disables whichever parameter

@@ -31,6 +31,10 @@ const (
 
 	// Codex limits implicit gateway discovery to one MiB of response bytes.
 	codexDiscoveryLimit = 1 << 20
+
+	// longContextSuffix asks Claude Code for a 1M context window. Messages
+	// parsing removes it again before routing.
+	longContextSuffix = "[1m]"
 )
 
 // catalogMode selects the response format independently of Key authorization.
@@ -275,6 +279,28 @@ func (h *Handler) attachModelAttributes(ctx context.Context, groupID *int64, ite
 		items[i].attributes = attributes[item.target.ID].Attributes
 	}
 	return nil
+}
+
+// addLongContextModels lists the [1m] name after every Claude model whose
+// context reaches 1M tokens. Only Messages requests accept that suffix.
+func (l *modelList) addLongContextModels() {
+	seen := make(map[string]bool, len(l.items))
+	for _, item := range l.items {
+		seen[item.id] = true
+	}
+	items := make([]listedModel, 0, len(l.items))
+	for _, item := range l.items {
+		items = append(items, item)
+		name := strings.ToLower(item.id + " " + item.target.ID)
+		limit := item.attributes.Context
+		if !strings.Contains(name, "claude") || strings.Contains(name, longContextSuffix) || seen[item.id+longContextSuffix] ||
+			limit == nil || *limit < 1_000_000 || !slices.Contains(item.target.Protocols, protocol.ProtocolAnthropicMessages) {
+			continue
+		}
+		item.id += longContextSuffix
+		items = append(items, item)
+	}
+	l.items = items
 }
 
 // oversized short-circuits repeated templates without truncating either list.

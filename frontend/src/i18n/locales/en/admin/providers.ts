@@ -693,7 +693,7 @@ export default {
     tempUnschedulable: {
       title: 'Temp Unschedulable',
       statusTitle: 'Temp Unschedulable Status',
-      hint: 'Disable providers temporarily when error code and keyword both match.',
+      hint: 'Pause a model or a whole provider temporarily when error code and keyword both match.',
       notice: 'Rules are evaluated in order and require both error code and keyword match.',
       addRule: 'Add Rule',
       ruleOrder: 'Rule Order',
@@ -712,6 +712,10 @@ export default {
       keywordsPlaceholder: 'e.g. overloaded, too many requests',
       keywordsHint: 'Separate keywords with commas; any keyword match will trigger.',
       description: 'Description',
+      scope: 'Scope',
+      scopeAuto: 'Default (failing model; whole provider for 401)',
+      scopeModel: 'Only the failing model',
+      scopeProvider: 'Whole provider',
       descriptionPlaceholder: 'Optional note for this rule',
       rulesInvalid: 'Add at least one rule with error code, keywords, and duration.',
       viewDetails: 'View temp unschedulable details',
@@ -1063,6 +1067,20 @@ export default {
       testModeLegacyCompact: 'Legacy Compact endpoint test',
     },
     grok: {
+      mediaEligibility: {
+        title: 'Image and video generation',
+        options: {
+          auto: 'Automatic',
+          enabled: 'Always allow',
+          disabled: 'Never use',
+        },
+        hints: {
+          auto: 'Decided by the billing information of the account.',
+          enabled:
+            'Skips the automatic check. Use this only for accounts known to support image and video generation.',
+          disabled: 'Image and video requests never select this provider.',
+        },
+      },
       baseUrlHint: 'Grok OAuth providers forward to the official xAI API base URL.',
       apiKeyHint:
         'Grok subscription support uses OAuth refresh tokens; API keys are out of scope for this provider type.',
@@ -2297,6 +2315,7 @@ export default {
       tokens: 'Tokens',
       cost: 'Cost',
       userCost: 'Billed',
+      estimatedTotalCost: 'Est. full',
       period: {
         today: 'today',
         window: 'in the current window',
@@ -2306,6 +2325,8 @@ export default {
         tokens: 'Tokens consumed through this provider {period}',
         cost: 'Provider cost in USD {period}, using provider pricing times the provider rate multiplier',
         userCost: 'Site balance charged to users {period}, including group rate multipliers',
+        estimatedTotalCost:
+          'Estimated provider cost of the whole quota {period}: current cost divided by utilization',
       },
     },
     usageWindow: {
@@ -2337,6 +2358,10 @@ export default {
       grokLastStatus: 'Status {status}',
       grokLastProbe: 'Probe {time}',
       grokLastHeadersSeen: 'Headers {time}',
+      quotaRefreshFailedCached:
+        'Refresh failed. Showing an earlier reading; the remaining quota is unconfirmed.',
+      quotaRefreshFailedUnknown: 'Refresh failed. The current quota is unknown.',
+      quotaObservedAt: 'Observed {time}',
       passiveSampled: 'Passive',
       activeQuery: 'Query',
       quotaAutoPaused: 'Auto-paused',

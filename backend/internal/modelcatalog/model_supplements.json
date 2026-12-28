@@ -1667,6 +1667,26 @@
       "attachment": true
     }
   },
+  "jev-1.16.0": {
+    "provider": "typesafe",
+    "input_cost_per_token": 4.2e-08,
+    "output_cost_per_token": 0,
+    "source_url": "https://docs.typesafe.ai/models",
+    "verified_at": "2026-12-20",
+    "attributes": {
+      "display_name": "Jev 1.16",
+      "context": 64000,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "structured_output": true,
+      "attachment": true
+    }
+  },
   "gpt-image-2.5": {
     "provider": "openai",
     "mode": "image_generation",

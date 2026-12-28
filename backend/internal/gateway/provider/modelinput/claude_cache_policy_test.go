@@ -270,6 +270,23 @@ func TestApplyAnthropicCachePolicy_Matrix(t *testing.T) {
 		require.Equal(t, "ephemeral", gjson.GetBytes(out, "messages.0.content.0.cache_control.type").String())
 	})
 
+	t.Run("forced 1h writes a compaction at 5m", func(t *testing.T) {
+		const prompt = `CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\nSummarize`
+		ctx := withPolicy(routing.GroupAnthropicCacheBreakpointPolicyPassthrough, routing.GroupAnthropicCacheBreakpointModeExplicit, routing.GroupAnthropicCacheTTLPolicy1h, false)
+		for messages, ttl := range map[string]string{
+			`{"role":"user","content":"` + prompt + `"}`: "",
+			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t"},{"type":"text","text":"` + prompt + `"}]}`:          "",
+			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t"}]},{"role":"system","content":"` + prompt + `"}`:     "",
+			`{"role":"user","content":"` + prompt + `"},{"role":"assistant","content":"summary"},{"role":"user","content":"go on"}`: "1h",
+			`{"role":"user","content":"Quote: ` + prompt + `"}`:                                                                     "1h",
+		} {
+			body := []byte(`{"model":"claude-sonnet-4-6","system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral","ttl":"1h"}}],"messages":[` + messages + `]}`)
+			out := ApplyAnthropicCachePolicy(ctx, apiKeyTarget, body, AnthropicCachePolicyOptions{Origin: AnthropicCacheOriginNative, Models: []string{"claude-sonnet-4-6"}, EnforceLimit: true})
+			require.Equal(t, "ephemeral", gjson.GetBytes(out, "system.0.cache_control.type").String())
+			require.Equal(t, ttl, gjson.GetBytes(out, "system.0.cache_control.ttl").String(), messages)
+		}
+	})
+
 	t.Run("non-claude passback model stays untouched", func(t *testing.T) {
 		ctx := withPolicy(routing.GroupAnthropicCacheBreakpointPolicyRewrite, routing.GroupAnthropicCacheBreakpointModeExplicit, routing.GroupAnthropicCacheTTLPolicy1h, true)
 		glmBody := []byte(`{"model":"glm-5","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)

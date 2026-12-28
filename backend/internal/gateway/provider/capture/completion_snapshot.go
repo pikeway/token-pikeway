@@ -85,7 +85,7 @@ func ProjectCompletionProvider(v *provider.Record) *completion.ProviderSnapshot 
 		ResetForbiddenCounterOnSuccess: v.UsesCountedForbiddenPolicy(),
 		RequiresExplicitClaudePricing:  v.RequiresExplicitClaudePricing(),
 		OAuthLike:                      v.IsOpenAIOAuthLike(),
-		QuotaEligible:                  v.IsAPIKeyOrBedrock(),
+		QuotaEligible:                  v.SupportsQuota(),
 		HasQuotaLimit:                  v.HasAnyQuotaLimit(),
 		Notification:                   provideradapter.QuotaNotification(&provider.Record{ID: v.ID, Name: v.Name, Platform: v.Platform, Type: v.Type, Extra: v.Extra}),
 	}

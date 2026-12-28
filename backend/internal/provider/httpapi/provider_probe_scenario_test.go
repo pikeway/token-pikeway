@@ -680,7 +680,7 @@ func TestGrokBackgroundProbePreservesLimit(t *testing.T) {
 						"X-Ratelimit-Limit-Requests":     {"10"},
 						"X-Ratelimit-Remaining-Requests": {"7"},
 					},
-					Body: io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\"}\n\n")),
+					Body: io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n")),
 				}},
 			}
 			svc := providercore.NewTestService(grokTestTargetLoader{target: executor.Target(value)}, providercore.TestOptions{Now: time.Now})
@@ -736,7 +736,7 @@ func TestProviderTestService_TestProviderConnection_GrokUsesXAIResponses(t *test
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 		Body: io.NopCloser(strings.NewReader(
 			"data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n" +
-				"data: {\"type\":\"response.completed\"}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n",
 		)),
 	}}
 	svc := &provideradapter.GrokProviderTest{
@@ -786,7 +786,7 @@ func TestProviderTestService_TestProviderConnection_GrokUsesCustomTextPrompt(t *
 	upstream := &grokTestTransportFixture{resp: &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
-		Body:       io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\"}\n\n")),
+		Body:       io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n")),
 	}}
 	svc := &provideradapter.GrokProviderTest{
 		Store:     repo,
@@ -863,7 +863,7 @@ func TestGrokProbeRequiresModel(t *testing.T) {
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 		Body: io.NopCloser(strings.NewReader(
 			"data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n" +
-				"data: {\"type\":\"response.completed\"}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n",
 		)),
 	}}
 	svc := &provideradapter.GrokProviderTest{
@@ -971,7 +971,7 @@ func TestProviderTestServiceGrokAPIKeyUsesXAIResponses(t *testing.T) {
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 		Body: io.NopCloser(strings.NewReader(
 			"data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n" +
-				"data: {\"type\":\"response.completed\"}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n",
 		)),
 	}}
 	svc := &provideradapter.GrokProviderTest{Transport: upstream}
@@ -1007,7 +1007,7 @@ func TestProviderTestServiceGrokAPIKeyAllowsConfiguredHTTPWhenGlobalPolicyDoes(t
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 		Body: io.NopCloser(strings.NewReader(
 			"data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n" +
-				"data: {\"type\":\"response.completed\"}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n",
 		)),
 	}}
 	svc := &provideradapter.GrokProviderTest{OperatorValidator: (egress.OperatorURLPolicy{AllowInsecureHTTP: true}).Validate, Transport: upstream}
@@ -1665,7 +1665,7 @@ func TestProviderTestService_OpenAIExplicitTextTypeDoesNotInspectModelName(t *te
 		resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
-			Body:       io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\"}\n\n")),
+			Body:       io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n")),
 		},
 	}
 	svc := &provideradapter.OpenAIProviderTest{
@@ -1752,7 +1752,7 @@ func TestProviderTestService_OpenAISuccessPersistsSnapshotFromHeaders(t *testing
 	ctx, recorder := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}
 
 `))
 	resp.Header.Set("x-codex-primary-used-percent", "88")
@@ -1815,7 +1815,7 @@ func TestOpenAIProbeModelInstructions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _ := newTestContext()
 			upstream := &openAIProbeTransport{
-				resp: newJSONResponse(http.StatusOK, "data: {\"type\":\"response.completed\"}\n\n"),
+				resp: newJSONResponse(http.StatusOK, "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n"),
 			}
 			svc := &provideradapter.OpenAIProviderTest{
 				Attributes:  probeModelAttributes,
@@ -1854,7 +1854,7 @@ func TestProviderTestService_OpenAIOAuthTestDoesNotRedirectBareGPT56(t *testing.
 	ctx, _ := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}
 
 `))
 
@@ -1885,7 +1885,7 @@ func TestProviderTestService_OpenAIOAuthUsesConfiguredUserAgent(t *testing.T) {
 	ctx, _ := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}
 
 `))
 	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
@@ -1941,7 +1941,7 @@ func TestProviderTestService_OpenAIStreamEOFBeforeCompletedFails(t *testing.T) {
 // and recognized originator.
 func TestProviderTestService_RunTestBackgroundRequestOverridesHeader(t *testing.T) {
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}
 
 `))
 	provider := providercore.Record{
@@ -2172,7 +2172,7 @@ func TestProviderTestService_DeepSeekResponsesRoutesToOpenAIProbe(t *testing.T) 
 	ctx, _ := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\"}\n\n"))
+	resp.Body = io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}}\n\n"))
 	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
 	svc := &provideradapter.OpenAIProviderTest{
 		Attributes:  probeModelAttributes,
@@ -2744,7 +2744,7 @@ func TestProviderTestService_AutomaticOpenAIProbeRoutesChatCompletionsAndImages(
 		upstream := &openAIProbeTransport{resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
-			Body:       io.NopCloser(strings.NewReader("data: [DONE]\n\n")),
+			Body:       io.NopCloser(strings.NewReader("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")),
 		}}
 		cfg := &egress.OperatorURLPolicy{}
 		svc := newOpenAIAutomaticProbeTestService(t, []providercore.Record{provider}, upstream, router, nil, cfg)
@@ -3244,7 +3244,7 @@ func adaptiveTextAPIKeyResponsesTestResponse() *http.Response {
 		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 		Body: io.NopCloser(strings.NewReader(`data: {"type":"response.output_text.delta","delta":"responses ok"}
 
-data: {"type":"response.completed"}
+data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}
 
 `)),
 	}
@@ -3750,7 +3750,7 @@ func successfulOpenAIAutomaticProbeResponse() *http.Response {
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     make(http.Header),
-		Body: io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+		Body: io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}}
 
 `)),
 	}

@@ -145,8 +145,10 @@ type APIKeyCompositeGroup struct {
 	NormalizedPrefix string // lowercase prefix lookup text
 	SortOrder        int    // configured mapping order index
 	// UserGroupRPMOverride is payer-specific request data prefetched into the
-	// authentication snapshot. Nil requests a later override lookup for admission.
+	// authentication snapshot. Nil requests a later override lookup for admission
+	// unless RPMOverrideKnown reports that the pair has none.
 	UserGroupRPMOverride *int
+	RPMOverrideKnown     bool
 	Group                *routing.Group // hydrated target group configuration
 }
 

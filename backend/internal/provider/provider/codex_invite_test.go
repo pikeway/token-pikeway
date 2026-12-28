@@ -200,7 +200,7 @@ func TestCodexInviteResetServiceConsumeSendsRedeemRequestID(t *testing.T) {
 }
 
 // TestCodexInviteResetServiceConsumeAllowsAutomaticCreditSelection consumes a
-// credit without specifying its ID. The request must omit credit_id while
+// credit without specifying its ID while the credit list names none. The request must omit credit_id while
 // carrying a redemption identifier and returning the upstream reset count.
 func TestCodexInviteResetServiceConsumeAllowsAutomaticCreditSelection(t *testing.T) {
 	provider := &providercore.Record{
@@ -210,6 +210,7 @@ func TestCodexInviteResetServiceConsumeAllowsAutomaticCreditSelection(t *testing
 		Credentials: map[string]any{"access_token": "oauth-token"},
 	}
 	upstream := &codexInviteResetHTTPUpstreamStub{responses: []*http.Response{
+		codexInviteResetJSONResponse(`{"available_count":1,"credits":[]}`),
 		codexInviteResetJSONResponse(`{"code":"reset","windows_reset":1}`),
 	}}
 	svc := newCodexInviteForTest(codexInviteResetAdminServiceStub{provider: provider}, upstream, nil, nil, nil)
@@ -220,7 +221,7 @@ func TestCodexInviteResetServiceConsumeAllowsAutomaticCreditSelection(t *testing
 	require.Equal(t, 1, result.WindowsReset)
 
 	var payload map[string]any
-	require.NoError(t, json.Unmarshal([]byte(upstream.bodies[0]), &payload))
+	require.NoError(t, json.Unmarshal([]byte(upstream.bodies[len(upstream.bodies)-1]), &payload))
 	require.NotEmpty(t, payload["redeem_request_id"])
 	require.NotContains(t, payload, "credit_id")
 }

@@ -3,6 +3,7 @@ package provider
 import (
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
@@ -64,7 +65,7 @@ func IsOpenAIOAuthServableModel(requestedModel string) bool {
 	// Bare Kimi Code names lack the hyphenated family prefixes. Reject those
 	// precise IDs separately so the prefix filter cannot admit this known foreign
 	// family.
-	if model == "k3" || model == "k3-256k" {
+	if model == "k3" || model == "k3-256k" || modelrules.IsKimiK31(model) {
 		return false
 	}
 	for _, prefix := range oauthForeignModelPrefixes {

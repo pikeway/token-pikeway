@@ -20,6 +20,9 @@ func TestIsOpenAIOAuthServableModel(t *testing.T) {
 	require.False(t, IsOpenAIOAuthServableModel("k3"))
 	require.False(t, IsOpenAIOAuthServableModel("k3-256k"))
 	require.False(t, IsOpenAIOAuthServableModel("provider/k3"))
+	require.False(t, IsOpenAIOAuthServableModel("k3.1-pro"))
+	require.False(t, IsOpenAIOAuthServableModel("provider/K3.1-Pro-Highspeed"))
+	require.True(t, IsOpenAIOAuthServableModel("k3.1-pro-preview"))
 	require.True(t, IsOpenAIOAuthServableModel("my-k3-alias"))   // Custom aliases remain eligible.
 	require.True(t, IsOpenAIOAuthServableModel("deepseekcoder")) // The required hyphen distinguishes this name from the blocked prefix.
 }

@@ -724,6 +724,26 @@ func TestRateLimitService_HandleUpstreamError_ModelNotFoundUsesModelRateLimit(t 
 	}
 }
 
+// TestUnauthorizedRuleWithModelScope pauses one model for a matching 401 instead of
+// disabling the provider, in ordinary and pool mode.
+func TestUnauthorizedRuleWithModelScope(t *testing.T) {
+	for _, pool := range []bool{false, true} {
+		repo := &modelNotFoundProviderRepoStub{}
+		record := &providercore.Record{ID: 5, Type: capability.ProviderTypeAPIKey, Platform: capability.PlatformAnthropic, Credentials: map[string]any{
+			"pool_mode":                  pool,
+			"temp_unschedulable_enabled": true,
+			"temp_unschedulable_rules": []any{map[string]any{
+				"error_code": float64(401), "keywords": []any{"not entitled"}, "duration_minutes": float64(5), "scope": "model",
+			}},
+		}}
+		handled := newModelHealthObserver(repo).ApplyUpstreamError(t.Context(), record, healthTestObservation(t.Context(), http.StatusUnauthorized, http.Header{}, []byte(`{"error":{"message":"not entitled"}}`), "claude-opus-4-8")).StopScheduling
+		require.True(t, handled)
+		require.Zero(t, repo.tempCalls)
+		require.Len(t, repo.modelRateLimitCalls, 1)
+		require.Equal(t, "claude-opus-4-8", repo.modelRateLimitCalls[0].scope)
+	}
+}
+
 // TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause observes a
 // model-not-found response from a pool record. The bypass decision must leave
 // provider and model cooldown captures empty.

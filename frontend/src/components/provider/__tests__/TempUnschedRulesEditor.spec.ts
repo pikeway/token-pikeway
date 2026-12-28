@@ -34,6 +34,7 @@ const rule = (code: number): TempUnschedRuleForm => ({
   keywords: '',
   duration_minutes: 5,
   description: '',
+  scope: '',
 })
 
 // mountEditor mounts the supplied rule array and retains its wrapper for afterEach
@@ -68,7 +69,7 @@ describe('TempUnschedRulesEditor', () => {
     await findButton('admin.providers.tempUnschedulable.addRule').trigger('click')
 
     expect(lastEmitted()).toEqual([
-      { error_code: null, keywords: '', duration_minutes: 30, description: '' },
+      { error_code: null, keywords: '', duration_minutes: 30, description: '', scope: '' },
     ])
   })
 

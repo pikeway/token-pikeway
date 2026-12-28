@@ -47,12 +47,12 @@ func ApplyExecutionSchedulingThreshold(ctx context.Context, observer *providerad
 }
 
 // ObserveExecutionSessionWindow decodes the response headers and records a
-// nonempty session-window status through the health core. Empty observations
+// session-window status or quota sample through the health core. Empty observations
 // return before dependency access; a recognized observation requires a
 // configured observer and its Core.
 func ObserveExecutionSessionWindow(ctx context.Context, observer *provideradapter.UpstreamHealth, value *gatewayprovider.ExecutionProvider, headers http.Header) {
 	observation := provideradapter.SessionWindowObservation(headers)
-	if observation.Status == "" {
+	if observation.Status == "" && len(observation.Passive) == 0 {
 		return
 	}
 	observer.Core.UpdateSessionWindow(ctx, gatewayprovider.ExecutionRecord(value), observation)

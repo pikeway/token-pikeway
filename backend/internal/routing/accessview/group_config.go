@@ -213,7 +213,7 @@ type GroupModelsListConfig struct {
 // request-model scope.
 type ReasoningEffortMapping struct {
 	From string `json:"from"` // requested effort to match
-	To   string `json:"to"`   // mapped effort to apply
+	To   string `json:"to"`   // mapped effort to apply, or "deny" to reject the request
 	// MatchType scopes Model matching; normalization makes a populated model
 	// default to exact. An empty Model selects a global mapping regardless of the
 	// supplied match type.

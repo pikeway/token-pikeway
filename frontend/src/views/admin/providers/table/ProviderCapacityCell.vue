@@ -77,6 +77,7 @@ import { useI18n } from 'vue-i18n'
 import type { Provider } from '@/api/admin/providers.types'
 import CapacityBadge from '@/views/admin/providers/table/CapacityBadge.vue'
 import QuotaBadge from '@/views/admin/providers/table/QuotaBadge.vue'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 /**
  * ProviderCapacityCell.vue displays provider concurrency, Anthropic window-cost and session
@@ -272,12 +273,10 @@ const formatCost = (value: number | null | undefined) => {
 }
 
 /**
- * Local spending badges apply to API-key and Bedrock records, with each positive daily, weekly,
+ * Local spending badges apply to provider types with spending limits, with each positive daily, weekly,
  * monthly, or total limit displayed independently.
  */
-const isQuotaEligible = computed(
-  () => props.provider.type === 'apikey' || props.provider.type === 'bedrock',
-)
+const isQuotaEligible = computed(() => supportsProviderQuota(props.provider.type))
 
 const showDailyQuota = computed(
   () =>

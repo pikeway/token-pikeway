@@ -642,7 +642,8 @@ func isForeignOpenAIModel(model string) bool {
 		strings.HasPrefix(model, "glm-"),
 		strings.HasPrefix(model, "minimax-m"),
 		model == "k3",
-		model == "k3-256k":
+		model == "k3-256k",
+		modelrules.IsKimiK31(model):
 		return true
 	case strings.Contains(model, "-thinking") &&
 		(strings.HasPrefix(model, "qwen-") ||
@@ -690,6 +691,14 @@ func ApplyModelAttributeParameters(body []byte, result modelrules.Resolution) ([
 		body, _ = ollama.ClampMaxTokens(body, int64(*result.Attributes.OutputLimit))
 	}
 	var err error
+	if limit := result.Rules.MaxTemperature; limit > 0 {
+		if value := gjson.GetBytes(body, "temperature"); value.Type == gjson.Number && (value.Float() < 0 || value.Float() > limit) {
+			body, err = sjson.SetBytes(body, "temperature", min(max(value.Float(), 0), limit))
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	for _, field := range remove {
 		if gjson.GetBytes(body, field).Exists() {
 			body, err = sjson.DeleteBytes(body, field)
@@ -711,7 +720,7 @@ func ApplyModelAttributeParameters(body []byte, result modelrules.Resolution) ([
 	}
 	// A route with known unsupported none and no toggle cannot express disabled
 	// reasoning through these effort fields; remove that spelling before OpenAI forwarding.
-	if result.Target.Platform == "openai" && result.Target.ServiceID() == "" && !result.Attributes.HasReasoningOption("toggle") {
+	if (result.Target.Platform == "openai" && result.Target.ServiceID() == "" || modelrules.IsKimiK31(result.Target.Model)) && !result.Attributes.HasReasoningOption("toggle") {
 		if supported := result.Attributes.EffortSupport("none"); supported != nil && !*supported {
 			for _, path := range []string{"reasoning.effort", "reasoning_effort"} {
 				if gjson.GetBytes(body, path).String() == "none" {

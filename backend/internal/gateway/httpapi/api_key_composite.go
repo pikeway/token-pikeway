@@ -24,6 +24,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/systemone"
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
@@ -517,6 +518,10 @@ func MultipartModel(request *http.Request) (string, error) {
 		}
 		if nextErr != nil {
 			return "", infraerrors.BadRequest("INVALID_REQUEST_BODY", "Failed to parse multipart request body")
+		}
+		if protocol.AmbiguousMultipartName(part.Header.Values("Content-Disposition")) {
+			_ = part.Close()
+			return "", infraerrors.BadRequest("INVALID_REQUEST_BODY", "ambiguous multipart field name")
 		}
 		name := strings.TrimSpace(part.FormName())
 		fileName := strings.TrimSpace(part.FileName())

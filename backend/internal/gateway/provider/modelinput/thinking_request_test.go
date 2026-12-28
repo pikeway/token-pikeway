@@ -863,6 +863,18 @@ func TestNormalizeGLMOpenAIReasoningEffort(t *testing.T) {
 			wantUnchanged: true,
 		},
 		{
+			name:          "glm 5.3 flash native low unchanged",
+			model:         "glm-5.3-flash",
+			input:         `{"model":"glm-5.3-flash","reasoning_effort":"low","messages":[]}`,
+			wantUnchanged: true,
+		},
+		{
+			name:          "glm 5.4 native low unchanged",
+			model:         "glm-5.4",
+			input:         `{"model":"glm-5.4","reasoning_effort":"low","messages":[]}`,
+			wantUnchanged: true,
+		},
+		{
 			name:          "native max unchanged",
 			model:         "glm-5.2",
 			input:         `{"model":"glm-5.2","reasoning_effort":"max","messages":[]}`,

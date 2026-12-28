@@ -4,6 +4,9 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/compact"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/provider"
+	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
@@ -44,8 +47,31 @@ func (p compactAttemptModels) GlobalModel() string { return p.defaults.Default }
 // ResolveGlobalModel maps the configured fallback through this attempt's ordinary
 // OpenAI model policy. The compact flag is false because compact-specific mapping
 // has already been considered separately by ProviderModel.
+//
+// The setting names an OpenAI model, so providers of other platforms get it only
+// when they declare it themselves.
 func (p compactAttemptModels) ResolveGlobalModel(model string) string {
+	if p.target != nil && p.target.Record.Platform != capability.PlatformOpenAI && !declaresModel(&p.target.Record, model) {
+		return ""
+	}
 	return gatewayprovider.ExecutionModelPolicy(p.target).OpenAIUpstream(model, false)
+}
+
+// declaresModel reports whether the provider's own mapping or whitelist names
+// the model. A provider without either accepts any name, which does not say
+// that its upstream serves the model.
+func declaresModel(record *provider.Record, model string) bool {
+	defaults, rules := provideradapter.ModelDefaults(), provideradapter.ModelRules(record)
+	if !record.IsModelSupported(model, defaults, rules) {
+		return false
+	}
+	mapping := provider.ResolveModelMapping(record, defaults)
+	if _, mapped, _ := provider.ResolveMappedModelForEffort(mapping, nil, model, ""); mapped {
+		return true
+	}
+	whitelist, explicit := provider.ResolveFinalModelWhitelist(record.Platform, record.Credentials, mapping)
+	_, unrestricted := whitelist["*"]
+	return explicit && len(whitelist) > 0 && !unrestricted
 }
 
 // Recovery binds fallback model reads, OpenAI failure classification, and the

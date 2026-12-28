@@ -36,6 +36,7 @@ export interface Proxy {
   quality_grade?: string // Quality assessment grade.
   quality_summary?: string // Quality assessment explanation.
   quality_checked?: number // Quality check Unix seconds.
+  latency_checked_at?: string // Time of the last probe.
   expires_at: string | null // Record expiration timestamp.
   fallback_mode: 'none' | 'proxy' | 'direct' // Proxy expiration fallback policy.
   backup_proxy_id?: number | null // Backup proxy identifier.
@@ -73,6 +74,8 @@ export interface ProxyQualityCheckResult {
   exit_ip?: string // Proxy exit address.
   country?: string // Proxy exit country.
   country_code?: string // Country region code.
+  region?: string // Exit region name.
+  city?: string // Exit city name.
   base_latency_ms?: number // Baseline latency milliseconds.
   passed_count: number // Successful target count.
   warn_count: number // Warning target count.

@@ -79,7 +79,7 @@ func TestSystemUsageCompletionEvidence(t *testing.T) {
 // consumers. Every byte boundary must preserve the event name, final usage
 // and the optional last frame without an empty line or final newline.
 func TestSystemUsageMultilineFrames(t *testing.T) {
-	const receipt = `"response":{"usage":{"input_tokens":7,"output_tokens":1}}}`
+	const receipt = `"response":{"output":[{"content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":7,"output_tokens":1}}}`
 	for _, tc := range []struct {
 		name, wire, outcome string
 	}{
@@ -95,8 +95,7 @@ func TestSystemUsageMultilineFrames(t *testing.T) {
 			defer run.Cancel()
 			err := (TestStreamOutput{}).Preview(run, strings.NewReader(tc.wire), protocol.ProtocolOpenAIResponses)
 			require.Equal(t, tc.outcome == "success", err == nil)
-			require.Len(t, events, 1)
-			require.Equal(t, tc.outcome == "success", events[0].Success)
+			require.Equal(t, tc.outcome == "success", events[len(events)-1].Success)
 			body := []byte(tc.wire)
 			for split := 0; split <= len(body); split++ {
 				observer := systemUsageObserver{wire: protocol.ProtocolOpenAIResponses, sse: true}

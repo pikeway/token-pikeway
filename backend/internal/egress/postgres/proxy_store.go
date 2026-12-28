@@ -343,7 +343,7 @@ func (r *ProxyStore) List(ctx context.Context, params pagination.PaginationParam
 }
 
 // ListWithFilters returns a page and total matching exact protocol/status
-// filters and case-insensitive name search. Ordering uses normalized supported
+// filters and case-insensitive name or host search. Ordering uses normalized supported
 // fields with an ID tie-breaker; count and row retrieval are separate queries
 // and can observe concurrent changes.
 func (r *ProxyStore) ListWithFilters(ctx context.Context, params pagination.PaginationParams, protocol, status, search string) ([]egress.Proxy, *pagination.PaginationResult, error) {
@@ -355,7 +355,7 @@ func (r *ProxyStore) ListWithFilters(ctx context.Context, params pagination.Pagi
 		q = q.Where(proxy.StatusEQ(status))
 	}
 	if search != "" {
-		q = q.Where(proxy.NameContainsFold(search))
+		q = q.Where(proxy.Or(proxy.NameContainsFold(search), proxy.HostContainsFold(search)))
 	}
 
 	total, err := q.Count(ctx)
@@ -396,7 +396,7 @@ func (r *ProxyStore) ListWithFiltersAndProviderCount(ctx context.Context, params
 		q = q.Where(proxy.StatusEQ(status))
 	}
 	if search != "" {
-		q = q.Where(proxy.NameContainsFold(search))
+		q = q.Where(proxy.Or(proxy.NameContainsFold(search), proxy.HostContainsFold(search)))
 	}
 
 	total, err := q.Count(ctx)

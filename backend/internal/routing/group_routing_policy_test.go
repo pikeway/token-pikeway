@@ -115,6 +115,11 @@ func TestGroupPolicyAllowlistAndSnapshot(t *testing.T) {
 	require.False(t, view.IsModelRestricted("Claude-Sonnet-4.6"))
 	require.True(t, view.IsModelRestricted("claude-opus-4-6"))
 	require.False(t, view.IsModelRestricted("claude-sonnet-4-6"))
+	view.AllowedModels = []string{"GPT-*-codex", "*-mini"}
+	require.NoError(t, ValidateGroupRoutingPolicy(view.GroupRoutingPolicy))
+	for model, restricted := range map[string]bool{"gpt-5.5-Codex": false, "o4-mini": false, "gpt-codex": true, "gpt-5.5-codex-max": true} {
+		require.Equal(t, restricted, view.IsModelRestricted(model), model)
+	}
 	view.AllowedModels = nil
 	require.True(t, view.IsModelRestricted("anything"))
 	view.RestrictModels = false

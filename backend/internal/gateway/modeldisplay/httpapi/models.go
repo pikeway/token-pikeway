@@ -107,6 +107,11 @@ func (h *Handler) Models(c *gin.Context) {
 		gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, http.StatusServiceUnavailable, "api_error", "MODEL_ATTRIBUTES_UNAVAILABLE", err.Error(), false, false)
 		return
 	}
+	// The [1m] names only mean something to Anthropic clients, which send their
+	// API version with the list request.
+	if c.GetHeader("anthropic-version") != "" {
+		list.addLongContextModels()
+	}
 	if name != "" {
 		list.items = slices.DeleteFunc(list.items, func(item listedModel) bool { return item.id != name })
 		if len(list.items) == 0 {
