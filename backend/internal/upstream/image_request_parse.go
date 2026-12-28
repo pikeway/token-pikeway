@@ -78,7 +78,7 @@ func (r *ImageRequest) ModerationBody() []byte {
 		return nil
 	}
 	payload := map[string]any{}
-	if prompt := r.prompt(); prompt != "" {
+	if prompt := r.PromptText(); prompt != "" {
 		payload["prompt"] = prompt
 	}
 	images := r.moderationImages()
@@ -144,8 +144,8 @@ func (r *ImageRequest) Protocol() protocol.ProtocolID {
 	return protocol.ProtocolImagesGenerations
 }
 
-// prompt reads the single user instruction shared by Images encodings.
-func (r *ImageRequest) prompt() string {
+// PromptText reads the single user instruction shared by Images encodings.
+func (r *ImageRequest) PromptText() string {
 	return r.Messages[0].Parts[0].Text
 }
 
@@ -160,7 +160,7 @@ func (r *ImageRequest) StickySessionSeed() string {
 	if r == nil || r.Request == nil {
 		return ""
 	}
-	seed := strings.Join([]string{"openai-images", r.Endpoint, strings.TrimSpace(r.Model), r.Image.Size, r.prompt()}, "|")
+	seed := strings.Join([]string{"openai-images", r.Endpoint, strings.TrimSpace(r.Model), r.Image.Size, r.PromptText()}, "|")
 	if r.bodyHash != "" {
 		seed += "|body=" + r.bodyHash
 	}
@@ -462,7 +462,7 @@ func ParseImageRequest(path, contentType string, body []byte) (*ImageRequest, er
 	if err := NormalizeImageGIF(req.Image, req.Stream, req.Image.Mask != nil || req.Image.Markup != nil); err != nil {
 		return nil, err
 	}
-	if req.prompt() == "" {
+	if req.PromptText() == "" {
 		sum := sha256.Sum256(body)
 		req.bodyHash = hex.EncodeToString(sum[:8])
 	}

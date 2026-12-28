@@ -91,6 +91,9 @@ type ModerationPort interface {
 	// session blocking. The group pointer can be absent, and callers retain the
 	// returned error separately from scope eligibility.
 	CyberSessionBlockGroupInScope(context.Context, *int64) (bool, error)
+	// RecordImageSafety stores an image request that the upstream safety system
+	// refused. The refusal is already answered, so callers only log an error.
+	RecordImageSafety(context.Context, moderation.ImageSafetyRefusal) error
 }
 
 // GatewayModerationEndpoints reads the request route and forced platform.

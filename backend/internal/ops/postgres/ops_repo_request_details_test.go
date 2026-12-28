@@ -83,7 +83,7 @@ func TestListRequestDetailsReturnsProviderName(t *testing.T) {
 		id   int64
 		name any
 	}{{7, "Primary"}, {8, nil}} {
-		rows.AddRow("success", time.Now(), "", "openai", "m", nil, nil, nil, nil, nil, nil, nil, nil, provider.id, nil, false, provider.name)
+		rows.AddRow("success", time.Now(), "", "openai", "m", nil, nil, nil, nil, nil, nil, nil, nil, nil, provider.id, nil, false, provider.name)
 	}
 	mock.ExpectQuery(`FROM providers p WHERE p.id = combined.provider_id`).WillReturnRows(rows)
 
@@ -106,6 +106,7 @@ func emptyRequestDetailRows() *sqlmock.Rows {
 		"platform",
 		"model",
 		"duration_ms",
+		"ttft_ms",
 		"status_code",
 		"error_id",
 		"phase",

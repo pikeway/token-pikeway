@@ -45,6 +45,7 @@ func NewService(keys apikey.APIKeyRepository, users identity.UserRepository, gro
 			LookupConcurrency: cfg.APIKey.LookupConcurrency,
 			InvalidAbuse:      apikey.InvalidAuthAbuseConfig(cfg.APIKey.InvalidKeyAbuse),
 		}
+		options.MaxCreatesPerHour = cfg.APIKey.MaxCreatesPerHour
 		options.Default.APIKeyPrefix = cfg.APIKey.Prefix
 		options.Team.Enabled = cfg.Team.Enabled
 	} else {

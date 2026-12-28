@@ -8,12 +8,14 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
+	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
@@ -30,6 +32,9 @@ import (
 // Principal publication occurs through SetAccessPrincipal after the caller's
 // admission checks, so diagnostic ownership updates alone cannot establish an
 // authenticated request.
+
+// statusClientClosedRequest marks a request whose client left before the answer.
+const statusClientClosedRequest = 499
 
 // AuthenticationOptions supplies HTTP input readers, protocol choice and
 // rejection observations.
@@ -211,7 +216,7 @@ func Authenticate(c *gin.Context, auth *apikey.APIKeyService, o AuthenticationOp
 	}
 	var failure *apikey.AuthenticationFailure
 	if !errors.As(err, &failure) {
-		o.abort(c, 500, "INTERNAL_ERROR", "Failed to validate API key")
+		o.abortInternal(c, err, "Failed to validate API key")
 		return nil, false
 	}
 	switch failure.Kind {
@@ -229,7 +234,7 @@ func Authenticate(c *gin.Context, auth *apikey.APIKeyService, o AuthenticationOp
 			o.abort(c, 503, "API_KEY_AUTH_OVERLOADED", "API key authentication is temporarily unavailable")
 		default:
 			if !o.abortTeam(c, err) {
-				o.abort(c, 500, "INTERNAL_ERROR", "Failed to validate API key")
+				o.abortInternal(c, err, "Failed to validate API key")
 			}
 		}
 	case apikey.AuthenticationDisabled:
@@ -237,11 +242,11 @@ func Authenticate(c *gin.Context, auth *apikey.APIKeyService, o AuthenticationOp
 		o.abort(c, 401, "API_KEY_DISABLED", "API key is disabled")
 	case apikey.AuthenticationTeam:
 		if !o.abortTeam(c, err) {
-			o.abort(c, 500, "INTERNAL_ERROR", "Failed to validate team API key")
+			o.abortInternal(c, err, "Failed to validate team API key")
 		}
 	case apikey.AuthenticationMemberLimit:
 		if !o.abortTeam(c, err) {
-			o.abort(c, 500, "INTERNAL_ERROR", "Failed to validate team member limits")
+			o.abortInternal(c, err, "Failed to validate team member limits")
 		}
 	case apikey.AuthenticationIP:
 		o.business(c, "api_key_ip_restriction")
@@ -254,6 +259,20 @@ func Authenticate(c *gin.Context, auth *apikey.APIKeyService, o AuthenticationOp
 		o.abort(c, 401, "USER_INACTIVE", "User account is not active")
 	}
 	return nil, false
+}
+
+// abortInternal ends an authentication that failed for no known reason. When the
+// client has gone, the lookup error is only its cancelled context: the request
+// ends as 499 and is no server fault. Other causes are logged, without the
+// credential, before the generic 500 response.
+func (o AuthenticationOptions) abortInternal(c *gin.Context, err error, message string) {
+	ctx := c.Request.Context()
+	if ctx.Err() != nil {
+		c.AbortWithStatus(statusClientClosedRequest)
+		return
+	}
+	logging.FromContext(ctx).Warn("api key authentication failed", zap.Error(err))
+	o.abort(c, 500, "INTERNAL_ERROR", message)
 }
 
 // abortTeam writes a protocol-shaped response for recognized team errors and

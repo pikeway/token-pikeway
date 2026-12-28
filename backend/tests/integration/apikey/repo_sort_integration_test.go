@@ -57,6 +57,36 @@ func (s *APIKeyRepoSuite) TestListByUserID_SortByID() {
 	s.Require().Equal(first.ID, keys[1].ID)
 }
 
+// TestListByUserID_SortByGroup pages Keys by group name, whose order is the
+// opposite of the group IDs. Keys without a group stay last in both directions.
+func (s *APIKeyRepoSuite) TestListByUserID_SortByGroup() {
+	user := s.mustCreateUser("sort-group@example.com")
+	zulu := s.mustCreateGroup("sort-Zulu")
+	alpha := s.mustCreateGroup("sort-Alpha")
+	z := s.mustCreateApiKey(user.ID, "sk-group-1", "k1", &zulu.ID)
+	none := s.mustCreateApiKey(user.ID, "sk-group-2", "k2", nil)
+	a1 := s.mustCreateApiKey(user.ID, "sk-group-3", "k3", &alpha.ID)
+	a2 := s.mustCreateApiKey(user.ID, "sk-group-4", "k4", &alpha.ID)
+
+	for order, want := range map[string][]int64{
+		"asc":  {a1.ID, a2.ID, z.ID, none.ID},
+		"desc": {z.ID, a2.ID, a1.ID, none.ID},
+	} {
+		var got []int64
+		for page := 1; page <= 2; page++ {
+			keys, meta, err := s.repo.ListByUserID(s.ctx, user.ID, pagination.PaginationParams{
+				Page: page, PageSize: 2, SortBy: "group", SortOrder: order,
+			}, apikey.APIKeyListFilters{})
+			s.Require().NoError(err)
+			s.Require().Equal(int64(4), meta.Total)
+			for _, key := range keys {
+				got = append(got, key.ID)
+			}
+		}
+		s.Require().Equal(want, got, order)
+	}
+}
+
 // TestListByUserID_SortByUsagePaginatesInSQL inserts zero-usage and equal-usage
 // keys in PostgreSQL and verifies SQL-paged usage sorting, matching-direction
 // ID tie-breaking, total counts, and out-of-range empty pages.

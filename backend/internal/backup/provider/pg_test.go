@@ -109,3 +109,36 @@ esac
 	require.NoError(t, err)
 	require.NoError(t, reader.Close())
 }
+
+// TestDumpExcludesMigrationsUntilExit holds the migration lock from before
+// pg_dump starts until its reader is closed, and releases it when the start
+// fails. A refused lock starts no process.
+func TestDumpExcludesMigrationsUntilExit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	held, releases := false, 0
+	options := DatabaseOptions{DBName: "test", Port: 5432, LockMigrations: func(context.Context) (func(), error) {
+		held = true
+		return func() { held = false; releases++ }, nil
+	}}
+
+	_, err := NewPgDumper(options).Dump(t.Context(), backup.BackupDumpOptions{})
+	require.ErrorContains(t, err, "start pg_dump")
+	require.False(t, held)
+	require.Equal(t, 1, releases)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pg_dump"), []byte("#!/bin/sh\nprintf 'SELECT 1;'\n"), 0o755))
+	reader, err := NewPgDumper(options).Dump(t.Context(), backup.BackupDumpOptions{})
+	require.NoError(t, err)
+	_, err = io.ReadAll(reader)
+	require.NoError(t, err)
+	require.True(t, held)
+	require.NoError(t, reader.Close())
+	require.NoError(t, reader.Close())
+	require.False(t, held)
+	require.Equal(t, 2, releases)
+
+	options.LockMigrations = func(context.Context) (func(), error) { return nil, context.Canceled }
+	_, err = NewPgDumper(options).Dump(t.Context(), backup.BackupDumpOptions{})
+	require.ErrorIs(t, err, context.Canceled)
+}

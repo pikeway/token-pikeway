@@ -952,6 +952,11 @@ func (p *cyberTestPorts) CyberSessionBlockGroupInScope(context.Context, *int64) 
 	return p.scope, p.scopeErr
 }
 
+// RecordImageSafety is unused by the Cyber fixtures.
+func (p *cyberTestPorts) RecordImageSafety(context.Context, moderation.ImageSafetyRefusal) error {
+	return nil
+}
+
 // Find records session lookup and returns the configured blocked fixture key.
 func (p *cyberTestPorts) Find(context.Context, int64, *gin.Context, []byte) string {
 	p.events = append(p.events, "find")

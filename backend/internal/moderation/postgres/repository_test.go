@@ -87,6 +87,13 @@ func TestBuildContentModerationLogWhere_HitExcludesAllBlockActions(t *testing.T)
 	require.Contains(t, sql, "l.action NOT IN ('block', 'keyword_block', 'hash_block')")
 }
 
+// TestImageSafetyRowsAreNotErrors keeps upstream image refusals out of the
+// failed-review filter.
+func TestImageSafetyRowsAreNotErrors(t *testing.T) {
+	where, _ := buildContentModerationLogWhere(moderation.ContentModerationLogFilter{Result: "error"})
+	require.Contains(t, strings.Join(where, " AND "), "l.error <> '' AND l.action <> 'image_safety'")
+}
+
 // TestContentModerationRepositoryCreateLog_PersistsMatchedKeyword supplies
 // attribution, timing, keyword, and decision values to a SQL mock. It checks
 // argument positions, matched keyword, returned identity/time, and commit
@@ -404,14 +411,14 @@ func TestContentModerationRepositoryGetMediaContentReturnsBinary(t *testing.T) {
 }
 
 // TestContentModerationRepositoryCountFlaggedByUserSince_ExcludesHashBlock
-// matches the count query against its hash-block exclusion clause. It checks
+// matches the count query against its exclusion of hash blocks and image refusals. It checks
 // actor and cutoff arguments plus the supplied mock count; the predicate is not
 // executed against stored history here.
 func TestContentModerationRepositoryCountFlaggedByUserSince_ExcludesHashBlock(t *testing.T) {
 	db, mock := newSQLMock(t)
 	repo := newTestModerationRepository(db)
 	since := time.Now().Add(-time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action <> 'hash_block'")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action NOT IN ('hash_block', 'image_safety')")).
 		WithArgs(int64(1001), since).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 

@@ -19,7 +19,7 @@ import (
 // users and administrators while neutralizing spreadsheet formula prefixes.
 // User and administrator exports project different column sets from the same
 // UsageLog snapshot: regular users receive 19 customer-facing columns with
-// 8-decimal charges, whereas administrators receive 38 operational columns with
+// 8-decimal charges, whereas administrators receive 40 operational columns with
 // outbound model diagnostics, provider multipliers, 6-decimal costs, and
 // serialized request-timing observations.
 //
@@ -137,6 +137,8 @@ func usageExportHeaders(scope, locale, balanceUnit string) []string {
 				"Cache Creation Tokens",
 				"Input Cost (USD)",
 				"Output Cost (USD)",
+				"Image Input Cost (USD)",
+				"Image Output Cost (USD)",
 				"Cache Read Cost (USD)",
 				"Cache Creation Cost (USD)",
 				"Rate",
@@ -178,6 +180,8 @@ func usageExportHeaders(scope, locale, balanceUnit string) []string {
 			"缓存创建 Token",
 			"输入费用 (USD)",
 			"输出费用 (USD)",
+			"图片输入费用 (USD)",
+			"图片输出费用 (USD)",
 			"缓存读取费用 (USD)",
 			"缓存创建费用 (USD)",
 			"倍率",
@@ -284,7 +288,7 @@ func (w *usageExportCSVWriter) fillUserRow(log *UsageLog) {
 	w.recordBuf[18] = formatOptionalTPS(log.Timings.TPS(log.OutputTokens))
 }
 
-// fillAdminRow populates the 38 administrator CSV columns into w.recordBuf.
+// fillAdminRow populates the 40 administrator CSV columns into w.recordBuf.
 func (w *usageExportCSVWriter) fillAdminRow(log *UsageLog) {
 	userEmail := ""
 	if log.User != nil {
@@ -335,24 +339,26 @@ func (w *usageExportCSVWriter) fillAdminRow(log *UsageLog) {
 	w.recordBuf[17] = strconv.Itoa(log.CacheCreationTokens)
 	w.recordBuf[18] = fmt.Sprintf("%.6f", log.InputCost)
 	w.recordBuf[19] = fmt.Sprintf("%.6f", log.OutputCost)
-	w.recordBuf[20] = fmt.Sprintf("%.6f", log.CacheReadCost)
-	w.recordBuf[21] = fmt.Sprintf("%.6f", log.CacheCreationCost)
-	w.recordBuf[22] = formatSignificantFour(log.RateMultiplier)
-	w.recordBuf[23] = formatSignificantFour(providerRate)
-	w.recordBuf[24] = fmt.Sprintf("%.6f", log.TotalCost)
-	w.recordBuf[25] = fmt.Sprintf("%.6f", log.ActualCost)
-	w.recordBuf[26] = formatAdminProviderBilled(log, providerRate, costState)
-	w.recordBuf[27] = formatOptionalInt(log.Timings.TTFTMs())
-	w.recordBuf[28] = formatTimingModeLabel(log.Timings, w.locale)
-	w.recordBuf[29] = formatOptionalInt(log.DurationMs)
-	w.recordBuf[30] = formatOptionalTPS(log.Timings.TPS(log.OutputTokens))
-	w.recordBuf[31] = formatDetailedTimingForExport(log.Timings)
-	w.recordBuf[32] = sanitizeSpreadsheetCell(log.RequestID)
-	w.recordBuf[33] = sanitizeSpreadsheetCell(optionalString(log.UpstreamRequestID))
-	w.recordBuf[34] = formatRequestSourceLabel(log.EffectiveRequestSource(), w.locale)
-	w.recordBuf[35] = sanitizeSpreadsheetCell(costState)
-	w.recordBuf[36] = sanitizeSpreadsheetCell(optionalString(log.UserAgent))
-	w.recordBuf[37] = sanitizeSpreadsheetCell(optionalString(log.IPAddress))
+	w.recordBuf[20] = fmt.Sprintf("%.6f", log.ImageInputCost)
+	w.recordBuf[21] = fmt.Sprintf("%.6f", log.ImageOutputCost)
+	w.recordBuf[22] = fmt.Sprintf("%.6f", log.CacheReadCost)
+	w.recordBuf[23] = fmt.Sprintf("%.6f", log.CacheCreationCost)
+	w.recordBuf[24] = formatSignificantFour(log.RateMultiplier)
+	w.recordBuf[25] = formatSignificantFour(providerRate)
+	w.recordBuf[26] = fmt.Sprintf("%.6f", log.TotalCost)
+	w.recordBuf[27] = fmt.Sprintf("%.6f", log.ActualCost)
+	w.recordBuf[28] = formatAdminProviderBilled(log, providerRate, costState)
+	w.recordBuf[29] = formatOptionalInt(log.Timings.TTFTMs())
+	w.recordBuf[30] = formatTimingModeLabel(log.Timings, w.locale)
+	w.recordBuf[31] = formatOptionalInt(log.DurationMs)
+	w.recordBuf[32] = formatOptionalTPS(log.Timings.TPS(log.OutputTokens))
+	w.recordBuf[33] = formatDetailedTimingForExport(log.Timings)
+	w.recordBuf[34] = sanitizeSpreadsheetCell(log.RequestID)
+	w.recordBuf[35] = sanitizeSpreadsheetCell(optionalString(log.UpstreamRequestID))
+	w.recordBuf[36] = formatRequestSourceLabel(log.EffectiveRequestSource(), w.locale)
+	w.recordBuf[37] = sanitizeSpreadsheetCell(costState)
+	w.recordBuf[38] = sanitizeSpreadsheetCell(optionalString(log.UserAgent))
+	w.recordBuf[39] = sanitizeSpreadsheetCell(optionalString(log.IPAddress))
 }
 
 // sanitizeSpreadsheetCell neutralizes spreadsheet formula prefixes in untrusted

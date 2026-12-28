@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -18,16 +20,15 @@ import (
 
 // setup_connections.go probes setup database and Redis connections and
 // initializes the target schema and administrator.
-// Setup tests the PostgreSQL maintenance database before accessing a target
-// that may not exist. It checks for the target name, creates the database when
-// absent, closes the maintenance pool, and opens the target to verify its
-// access separately. Creation survives a later target connection failure
-// because these steps are not one transaction.
+// Setup tests the target database first. Only when the server reports that it
+// does not exist does setup connect to the maintenance database, create the
+// target, and probe it again. Creation survives a later target connection
+// failure because these steps are not one transaction.
 //
-// Maintenance work and target verification each have a fresh five-second
-// context. Setup migration and administrator creation use their own temporary
-// pools and operation budgets. These adapters close acquired pools on return,
-// with close errors either logged or discarded as stated by their entry
+// Every connection attempt has its own five-second context. Setup migration and
+// administrator creation use their own temporary pools and operation budgets.
+// These adapters close acquired pools on return, with close errors either logged
+// or discarded as stated by their entry
 // points. HTTP and CLI setup validate the host, port, user, database name, and
 // SSL mode before probing; automatic setup passes its environment values directly.
 // Callers provide a valid database identifier and libpq-compatible field text
@@ -81,95 +82,74 @@ func BuildPostgresDSN(cfg *SetupDatabaseConfig, dbName string) string {
 	)
 }
 
-// BuildDatabaseConnectionDSNs returns maintenance and target DSNs using the
-// same credentials. The first names postgres so setup can check or create
-// cfg.DBName; the second names that configured target for its independent
-// connectivity probe.
-func BuildDatabaseConnectionDSNs(cfg *SetupDatabaseConfig) (bootstrapDSN, targetDSN string) {
-	return BuildPostgresDSN(cfg, "postgres"), BuildPostgresDSN(cfg, cfg.DBName)
+// openSetupDatabase opens dbName and verifies it within five seconds. The
+// caller closes the returned pool; a failed ping closes it here.
+func openSetupDatabase(cfg *SetupDatabaseConfig, dbName string) (*sql.DB, error) {
+	db, err := postgresinfra.Open(BuildPostgresDSN(cfg, dbName), false)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 
-// TestSetupDatabaseConnection probes maintenance access, creates cfg.DBName
-// when absent, then probes target access. Callers validate the target
-// identifier before CREATE DATABASE interpolation; this function performs no
-// identifier validation.
+// TestSetupDatabaseConnection probes the target database and creates it when the
+// server reports that it does not exist. Callers validate the target identifier;
+// this function performs no identifier validation.
 //
-// Maintenance ping, existence lookup, and creation share one five-second
-// context. The target pool receives a separate five-second probe after the
-// maintenance pool is closed. A database successfully created before a later
+// Only a missing target needs the maintenance database "postgres", which managed
+// servers often refuse to ordinary users. A database created before a later
 // failure remains present. Pool-close errors are logged and do not replace the
 // connectivity or creation result returned to setup.
 func TestSetupDatabaseConnection(cfg *SetupDatabaseConfig) error {
-	// The target can be absent during first setup. Probe the maintenance
-	// database before its existence query and creation, using separate target access afterward.
-	defaultDSN, targetDSN := BuildDatabaseConnectionDSNs(cfg)
+	return testSetupDatabaseConnection(cfg, openSetupDatabase)
+}
 
-	db, err := postgresinfra.Open(defaultDSN, false)
-	if err != nil {
-		return fmt.Errorf("failed to connect to PostgreSQL: %w", err)
-	}
-
-	// Retain maintenance-pool ownership until return or the explicit close clears
-	// db. Deferred close failures are logged while the probe result remains authoritative.
-	defer func() {
-		if db == nil {
-			return
-		}
+// testSetupDatabaseConnection runs the probe with a replaceable opener.
+func testSetupDatabaseConnection(cfg *SetupDatabaseConfig, open func(*SetupDatabaseConfig, string) (*sql.DB, error)) error {
+	closeDB := func(db *sql.DB) {
 		if err := db.Close(); err != nil {
 			logger.LegacyPrintf("setup", "failed to close postgres connection: %v", err)
 		}
-	}()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := db.PingContext(ctx); err != nil {
-		return fmt.Errorf("ping failed: %w", err)
 	}
-
-	var exists bool
-	row := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1)", cfg.DBName)
-	if err := row.Scan(&exists); err != nil {
-		return fmt.Errorf("failed to check database existence: %w", err)
+	target, err := open(cfg, cfg.DBName)
+	if err == nil {
+		closeDB(target)
+		return nil
 	}
-
-	if !exists {
-		// Quote the identifier with pq.QuoteIdentifier in addition to upstream setup
-		// validation so DDL construction remains safe against arbitrary characters.
-		_, err := db.ExecContext(ctx, fmt.Sprintf("CREATE DATABASE %s", pq.QuoteIdentifier(cfg.DBName)))
-		if err != nil {
-			return fmt.Errorf("failed to create database '%s': %w", cfg.DBName, err)
-		}
-		logger.LegacyPrintf("setup", "Database '%s' created successfully", cfg.DBName)
-	}
-
-	// Release maintenance access before acquiring the target pool, then verify
-	// target connectivity independently. Close failures are logged while target probing proceeds.
-	if err := db.Close(); err != nil {
-		logger.LegacyPrintf("setup", "failed to close postgres connection: %v", err)
-	}
-	db = nil
-
-	targetDB, err := postgresinfra.Open(targetDSN, false)
-	if err != nil {
+	var pgErr *pq.Error
+	if !errors.As(err, &pgErr) || pgErr.Code != "3D000" { // invalid_catalog_name
 		return fmt.Errorf("failed to connect to database '%s': %w", cfg.DBName, err)
 	}
 
-	// The target pool belongs to this independent connectivity probe. Close it
-	// on every return, logging failures while retaining the probe's result.
-	defer func() {
-		if err := targetDB.Close(); err != nil {
-			logger.LegacyPrintf("setup", "failed to close postgres connection: %v", err)
+	maintenance, err := open(cfg, "postgres")
+	if err != nil {
+		return fmt.Errorf("database '%s' does not exist, and connecting to 'postgres' to create it failed: %w", cfg.DBName, err)
+	}
+	defer closeDB(maintenance)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// Quote the identifier in addition to upstream setup validation so DDL
+	// construction remains safe against arbitrary characters. Another setup
+	// request may have created the database meanwhile (duplicate_database).
+	if _, err := maintenance.ExecContext(ctx, "CREATE DATABASE "+pq.QuoteIdentifier(cfg.DBName)); err != nil {
+		if !errors.As(err, &pgErr) || pgErr.Code != "42P04" {
+			return fmt.Errorf("failed to create database '%s': %w", cfg.DBName, err)
 		}
-	}()
-
-	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel2()
-
-	if err := targetDB.PingContext(ctx2); err != nil {
-		return fmt.Errorf("ping target database failed: %w", err)
+	} else {
+		logger.LegacyPrintf("setup", "Database '%s' created successfully", cfg.DBName)
 	}
 
+	target, err = open(cfg, cfg.DBName)
+	if err != nil {
+		return fmt.Errorf("failed to connect to database '%s': %w", cfg.DBName, err)
+	}
+	closeDB(target)
 	return nil
 }
 

@@ -305,6 +305,7 @@ func defaultConfig() Config {
 	cfg.APIKey.AuthCache.JitterPercent = 10
 	cfg.APIKey.AuthCache.Singleflight = true
 	cfg.APIKey.LookupConcurrency = 64
+	cfg.APIKey.MaxCreatesPerHour = 60
 	cfg.APIKey.InvalidKeyAbuse.Enabled = true
 	cfg.APIKey.InvalidKeyAbuse.Threshold = 120
 	cfg.APIKey.InvalidKeyAbuse.WindowSeconds = 60
@@ -385,8 +386,8 @@ func defaultConfig() Config {
 	cfg.Gateway.OpenAI.ResponsesWS.MinIdlePerProvider = 4
 	cfg.Gateway.OpenAI.ResponsesWS.MaxIdlePerProvider = 12
 	cfg.Gateway.OpenAI.ResponsesWS.DynamicMaxConnsByProviderConcurrencyEnabled = true
-	cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor = 1.0
-	cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor = 1.0
+	cfg.Gateway.OpenAI.ResponsesWS.OAuthMaxConnsFactor = 5.0
+	cfg.Gateway.OpenAI.ResponsesWS.APIKeyMaxConnsFactor = 5.0
 	cfg.Gateway.OpenAI.ResponsesWS.DialTimeoutSeconds = 10
 	cfg.Gateway.OpenAI.ResponsesWS.ReadTimeoutSeconds = 900
 	cfg.Gateway.OpenAI.ResponsesWS.WriteTimeoutSeconds = 120

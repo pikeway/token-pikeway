@@ -193,7 +193,7 @@
         <DataTable
           column-order-storage-key="admin-users-column-order"
           :columns="columns"
-          :data="sortedUsers"
+          :data="users"
           :loading="loading"
           row-key="id"
           selectable
@@ -413,7 +413,7 @@
             }}</span>
           </template>
 
-          <!-- Usage headers open a metric menu because these cells sort the current page locally; their columns keep DataTable server sorting disabled. -->
+          <!-- Usage headers open a metric menu because one column sorts by two periods; their columns keep the DataTable sort control disabled. -->
           <template
             v-for="usageKey in USAGE_COLUMN_KEYS"
             :key="usageKey"
@@ -486,7 +486,7 @@
                     <div
                       class="mt-1 border-t border-gray-100 px-2.5 py-1 text-xs normal-case tracking-normal text-gray-400 dark:border-dark-700 dark:text-dark-500"
                     >
-                      {{ t('admin.users.sortCurrentPageOnly') }}
+                      {{ t('admin.users.sortAllMatchingUsers') }}
                     </div>
                   </div>
                 </MotionTransition>
@@ -834,8 +834,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 
 // UsersView.vue manages administrator user listing, configurable columns and filters,
 // row actions, and bulk selection. The server orders and paginates user rows, while an
-// optional usage sort reorders the loaded page after secondary usage data arrives.
-// Equal usage values keep their current server order through an index tie-breaker.
+// optional usage sort replaces the column sort in the list request.
 //
 // Column preferences use versioned additions so newly hidden usage columns can be
 // applied to existing saved settings. The primary list request owns cancellation, and
@@ -1087,7 +1086,7 @@ const loadInitialSortState = (): {
   }
 }
 // sortState starts from the validated browser preference and supplies server ordering
-// independently of current-page usage sorting.
+// unless a usage sort is selected.
 const sortState = reactive(loadInitialSortState())
 
 // Load one catalog on demand. Only the key-binding filter may offer inactive
@@ -1221,7 +1220,7 @@ function loadSavedFilters() {
 }
 
 // usageStats holds batch usage keyed by user identity for aggregate/platform cells and
-// optional current-page cost sorting.
+// deferred loading.
 const usageStats = ref<Record<string, BatchUserUsageStats>>({})
 // usageStatus distinguishes an in-flight batch from a successful batch with no
 // usage and an unavailable batch. Previously loaded per-user data stays usable.
@@ -1231,22 +1230,22 @@ const usageStatus = ref<'idle' | 'pending' | 'ready' | 'unavailable'>('idle')
 const getPlatformUsage = (userId: number, platform: string | null) =>
   usageStats.value[userId]?.by_platform?.find((p) => p.platform === platform)
 
-// UsageMetric selects today or total cost for current-page sorting.
+// UsageMetric selects today or total cost for sorting.
 type UsageMetric = 'today' | 'total'
-// UsageSortState records a local cost ordering, with null selecting the server row
-// order.
+// UsageSortState records a cost ordering, which the server applies before
+// pagination and which takes precedence over sortState; null selects sortState.
 type UsageSortState = {
   key: string // selected column key
   metric: UsageMetric // selected cost period
   order: 'asc' | 'desc' // selected ordering direction
 } | null
-// Usage-sort storage and its single open metric menu remain separate from server
+// Usage-sort storage and its single open metric menu remain separate from column
 // sorting and column visibility preferences.
 const USAGE_SORT_STORAGE_KEY = 'admin-users-usage-sort'
 const openUsageSortMenu = ref<string | null>(null)
 
 // loadInitialUsageSort restores a recognized usage-column sort or returns null. Unknown
-// keys and unreadable storage disable local sorting; recognized entries default to
+// keys and unreadable storage disable usage sorting; recognized entries default to
 // today's metric and descending order unless supported alternatives are stored.
 const loadInitialUsageSort = (): UsageSortState => {
   try {
@@ -1262,15 +1261,14 @@ const loadInitialUsageSort = (): UsageSortState => {
     const order: 'asc' | 'desc' = parsed.order === 'asc' ? 'asc' : 'desc'
     return { key: parsed.key, metric, order }
   } catch {
-    // Malformed or unavailable saved usage sorting disables local ordering so the
+    // Malformed or unavailable saved usage sorting disables usage ordering so the
     // server page can still be rendered in its returned order.
     return null
   }
 }
-// usageSort holds the restored current-page cost ordering, or null when the loaded
-// server row order applies.
+// usageSort holds the restored cost ordering, or null when sortState applies.
 const usageSort = ref<UsageSortState>(loadInitialUsageSort())
-// persistUsageSort writes the current local usage sort or removes its stored key.
+// persistUsageSort writes the current usage sort or removes its stored key.
 // Storage errors are logged while in-memory sorting remains active, allowing the
 // current table order to follow the selection.
 const persistUsageSort = () => {
@@ -1286,7 +1284,7 @@ const persistUsageSort = () => {
     console.error('Failed to persist usage sort:', e)
   }
 }
-// clearUsageSort clears local usage ordering and its menu before updating storage. With
+// clearUsageSort clears usage ordering and its menu before updating storage. With
 // no active usage sort it returns immediately, allowing server sort handlers to call it
 // unconditionally before loading rows.
 const clearUsageSort = () => {
@@ -1296,7 +1294,7 @@ const clearUsageSort = () => {
   persistUsageSort()
 }
 
-// isUsageSortActive reports whether the selected column and metric match local sorting.
+// isUsageSortActive reports whether the selected column and metric are sorted.
 const isUsageSortActive = (key: string, metric: UsageMetric) =>
   !!usageSort.value && usageSort.value.key === key && usageSort.value.metric === metric
 // getUsageSortOrder returns the active direction for a matching column and metric. It
@@ -1307,7 +1305,7 @@ const getUsageSortOrder = (key: string, metric: UsageMetric): 'asc' | 'desc' | n
 
 // toggleUsageSort cycles the selected column and metric through descending, ascending,
 // and off. Choosing a different pair starts descending; the resulting preference is
-// persisted and the metric menu closes after selection.
+// persisted, the metric menu closes and the first page is loaded in the new order.
 const toggleUsageSort = (key: string, metric: UsageMetric) => {
   const cur = usageSort.value
   if (cur && cur.key === key && cur.metric === metric) {
@@ -1317,6 +1315,8 @@ const toggleUsageSort = (key: string, metric: UsageMetric) => {
   }
   persistUsageSort()
   openUsageSortMenu.value = null
+  pagination.page = 1
+  void loadUsers()
 }
 
 // toggleUsageSortMenu toggles one column's metric menu without changing the selected
@@ -1324,47 +1324,6 @@ const toggleUsageSort = (key: string, metric: UsageMetric) => {
 const toggleUsageSortMenu = (key: string) => {
   openUsageSortMenu.value = openUsageSortMenu.value === key ? null : key
 }
-
-// getUsageValue reads the selected aggregate or platform cost for a user. Missing user
-// or platform data becomes zero, and the metric selects today's cost or the returned
-// total used by local sorting.
-const getUsageValue = (userId: number, key: string, metric: UsageMetric): number => {
-  const stats = usageStats.value[userId]
-  // A user with no loaded usage contributes zero to local cost sorting until its
-  // secondary response supplies an observed value.
-  if (!stats) return 0
-  const platform = USAGE_COLUMN_PLATFORMS[key]
-  if (platform === null) {
-    return metric === 'today' ? (stats.today_actual_cost ?? 0) : (stats.total_actual_cost ?? 0)
-  }
-  const p = stats.by_platform?.find((x) => x.platform === platform)
-  // An absent platform entry contributes zero for this column so users can still be
-  // compared while platform-specific observations are missing.
-  if (!p) return 0
-  return metric === 'today' ? (p.today_actual_cost ?? 0) : (p.total_actual_cost ?? 0)
-}
-
-// sortedUsers applies the selected usage ordering to the currently loaded user page.
-// With no local sort it returns the server array directly; active sorting copies the
-// array before comparing costs. Usage values are obtained from the latest secondary
-// data and missing observations count as zero. Original row indices break equal-cost
-// ties, keeping the server's relative order for those users while new usage values
-// arrive.
-const sortedUsers = computed(() => {
-  const s = usageSort.value
-  if (!s) return users.value
-  // Sort a copied page and use original indices to break equal-cost ties so
-  // asynchronous usage values cannot arbitrarily shuffle equal rows.
-  return [...users.value]
-    .map((row, index) => ({ row, index }))
-    .sort((a, b) => {
-      const av = getUsageValue(a.row.id, s.key, s.metric)
-      const bv = getUsageValue(b.row.id, s.key, s.metric)
-      if (av !== bv) return s.order === 'asc' ? av - bv : bv - av
-      return a.index - b.index
-    })
-    .map((x) => x.row)
-})
 
 // The selection composable retains user identifiers across page changes and clears them
 // explicitly after successful bulk updates.
@@ -1374,7 +1333,7 @@ const {
   setSelectedIds,
   clear: clearSelection,
 } = useTableSelection<AdminUser>({
-  rows: sortedUsers,
+  rows: users,
   getId: (user) => user.id,
 })
 
@@ -1709,8 +1668,10 @@ const loadUsers = async () => {
         api_key_group_id: filters.apiKeyGroup ?? undefined,
         attributes: Object.keys(attributes).length ? attributes : undefined,
         include_subscriptions: true,
-        sort_by: sortState.sort_by,
-        sort_order: sortState.sort_order,
+        sort_by: usageSort.value
+          ? `${usageSort.value.key}_${usageSort.value.metric}`
+          : sortState.sort_by,
+        sort_order: usageSort.value?.order ?? sortState.sort_order,
       },
       { signal },
     )
@@ -1801,7 +1762,7 @@ const handlePageSizeChange = (pageSize: number) => {
   loadUsers()
 }
 
-// handleSort clears local usage ordering before applying a server sort and reloading.
+// handleSort clears usage ordering before applying a server sort and reloading.
 // This restores server row order as the table's active ordering and resets pagination
 // to the first matching page.
 const handleSort = (key: string, order: 'asc' | 'desc') => {

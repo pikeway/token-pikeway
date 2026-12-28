@@ -142,6 +142,7 @@ WITH combined AS (
     ul.platform AS platform,
     ul.model AS model,
     ul.duration_ms AS duration_ms,
+    ` + usageTTFTSQL("ul") + ` AS ttft_ms,
     NULL::INT AS status_code,
     NULL::BIGINT AS error_id,
     NULL::TEXT AS phase,
@@ -165,6 +166,7 @@ WITH combined AS (
     COALESCE(NULLIF(o.platform, ''), 'unknown') AS platform,
     o.model AS model,
     o.duration_ms AS duration_ms,
+    NULL::BIGINT AS ttft_ms,
     ops_client_http_status(o.client_status_code, o.status_code, o.legacy_client_status) AS status_code,
     o.id AS error_id,
     o.error_phase AS phase,
@@ -203,6 +205,8 @@ WITH combined AS (
 			// default
 		case "duration_desc":
 			sort = "ORDER BY duration_ms DESC NULLS LAST, created_at DESC"
+		case "ttft_desc":
+			sort = "ORDER BY ttft_ms DESC NULLS LAST, created_at DESC"
 		default:
 			return nil, 0, fmt.Errorf("invalid sort")
 		}
@@ -217,6 +221,7 @@ SELECT
   platform,
   model,
   duration_ms,
+  ttft_ms,
   status_code,
   error_id,
   phase,
@@ -270,6 +275,7 @@ LIMIT $%d OFFSET $%d
 			model     sql.NullString
 
 			durationMs sql.NullInt64
+			ttftMs     sql.NullInt64
 			statusCode sql.NullInt64
 			errorID    sql.NullInt64
 
@@ -294,6 +300,7 @@ LIMIT $%d OFFSET $%d
 			&platform,
 			&model,
 			&durationMs,
+			&ttftMs,
 			&statusCode,
 			&errorID,
 			&phase,
@@ -317,6 +324,7 @@ LIMIT $%d OFFSET $%d
 			Model:     strings.TrimSpace(model.String),
 
 			DurationMs: toIntPtr(durationMs),
+			TTFTMs:     toIntPtr(ttftMs),
 			StatusCode: toIntPtr(statusCode),
 			ErrorID:    toInt64Ptr(errorID),
 			Phase:      phase.String,

@@ -1295,14 +1295,17 @@ func parseIdentityUserSearchID(search string) (int64, bool) {
 
 // IdentityUserListOrder returns the selected field order with an ID tie break
 // in the same direction. Unknown fields select ID; last_active_at and personal
-// recharge rates place nulls last in either direction. Last_used_at delegates
-// its activity-specific ordering.
+// recharge rates place nulls last in either direction. Last_used_at and the
+// usage costs delegate their ordering to usage queries.
 func IdentityUserListOrder(params pagination.PaginationParams) []func(*entsql.Selector) {
 	sortBy := strings.ToLower(strings.TrimSpace(params.SortBy))
 	sortOrder := params.NormalizedSortOrder(pagination.SortOrderDesc)
 
 	if sortBy == "last_used_at" {
 		return usagequery.IdentityUserLastUsedAtOrder(sortOrder)
+	}
+	if order, ok := usagequery.IdentityUserUsageOrder(sortBy, sortOrder); ok {
+		return order
 	}
 
 	var field string

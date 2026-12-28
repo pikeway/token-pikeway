@@ -23,6 +23,7 @@ export interface ApiResponse<T = unknown> {
 export interface PaginatedResponse<T> {
   items: T[] // Current result page.
   total: number // Total matching records.
+  total_is_lower_bound?: boolean // True when total only proves that more records exist.
   page: number // Current page number.
   page_size: number // Records per page.
   pages: number // Total page count.

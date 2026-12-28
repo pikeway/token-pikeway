@@ -45,6 +45,10 @@ type DatabaseOptions struct {
 	// User is the database login name; Password is its supplied credential value;
 	// DBName identifies the target database; SSLMode supplies the PostgreSQL transport policy.
 	User, Password, DBName, SSLMode string
+	// LockMigrations keeps schema migrations out while pg_dump runs: a migration
+	// would wait for the dump's table locks, or change tables it is reading. Nil
+	// starts the dump without that protection.
+	LockMigrations func(context.Context) (release func(), err error)
 }
 
 // PgDumper implements database export and restore through pg_dump and psql.
@@ -63,6 +67,7 @@ type cmdReadCloser struct {
 	stderr        *limitedBuffer // bounded stderr captured until cmd.Wait returns
 	once          sync.Once      // one close and wait guard
 	closeErr      error          // cached command exit failure
+	release       func()         // ends migration exclusion after process exit
 }
 
 // limitedBuffer retains up to limit bytes while discarding excess writes without error
@@ -83,7 +88,8 @@ func NewPgDumper(cfg DatabaseOptions) backup.DBDumper {
 // Dump starts pg_dump and returns its stdout as a streaming archive reader.
 // ExcludeTableData omits selected table rows while keeping schema definitions;
 // callers close the returned reader to wait for the process and report exit
-// failure, including when they stop consuming its output early.
+// failure, including when they stop consuming its output early. Migrations stay
+// excluded until that Close returns.
 func (d *PgDumper) Dump(ctx context.Context, opts backup.BackupDumpOptions) (io.ReadCloser, error) {
 	args := []string{
 		"-h", d.cfg.Host,
@@ -109,18 +115,29 @@ func (d *PgDumper) Dump(ctx context.Context, opts backup.BackupDumpOptions) (io.
 		cmd.Env = append(cmd.Environ(), "PGSSLMODE="+d.cfg.SSLMode)
 	}
 
+	release := func() {}
+	if d.cfg.LockMigrations != nil {
+		unlock, err := d.cfg.LockMigrations(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("exclude migrations: %w", err)
+		}
+		release = unlock
+	}
+
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		release()
 		return nil, fmt.Errorf("create stdout pipe: %w", err)
 	}
 	stderr := &limitedBuffer{limit: pgDumpStderrMaxBytes}
 	cmd.Stderr = stderr
 
 	if err := cmd.Start(); err != nil {
+		release()
 		return nil, fmt.Errorf("start pg_dump: %w", err)
 	}
 
-	return &cmdReadCloser{ReadCloser: stdout, cmd: cmd, stderr: stderr}, nil
+	return &cmdReadCloser{ReadCloser: stdout, cmd: cmd, stderr: stderr, release: release}, nil
 }
 
 // Restore prefixes archive SQL with removal of usage_user_activity and supplies
@@ -200,6 +217,7 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 // EOF alone does not establish successful process exit; that result is checked here.
 func (c *cmdReadCloser) Close() error {
 	c.once.Do(func() {
+		defer c.release()
 		// Close the read side before waiting so an abandoned output stream can stop
 		// the exporter; retain the process result as the error shared by later Close callers.
 		_ = c.ReadCloser.Close()

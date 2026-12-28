@@ -135,6 +135,8 @@ type APIKeyConfig struct {
 	InvalidKeyAbuse InvalidAuthAbuseConfig `yaml:"invalid_key_abuse"` // api key invalid key abuse settings
 	// authentication lookup admission limit
 	LookupConcurrency int `yaml:"lookup_concurrency"`
+	// Keys one user may create per hour, zero for unlimited
+	MaxCreatesPerHour int `yaml:"max_creates_per_hour"`
 	// generated API-key text prefix
 	Prefix string `yaml:"prefix"`
 }
@@ -242,9 +244,12 @@ func (c *Config) normalizeWebAuthn() {
 	}
 }
 
-// validateAPIKeyAbuse checks invalid-key abuse thresholds and window bounds when
-// abuse tracking is enabled.
+// validateAPIKeyAbuse checks the key creation limit, and invalid-key abuse
+// thresholds and window bounds when abuse tracking is enabled.
 func (c *Config) validateAPIKeyAbuse() error {
+	if c.APIKey.MaxCreatesPerHour < 0 {
+		return fmt.Errorf("api_key.max_creates_per_hour must be non-negative")
+	}
 	// Apply the configured abuse observation limits when tracking is enabled. Its
 	// threshold, observation window, block interval, and capacity determine the
 	// process-local invalid-auth counter behavior.

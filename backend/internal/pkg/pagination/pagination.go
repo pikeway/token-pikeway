@@ -38,6 +38,9 @@ type PaginationResult struct {
 	Page     int   // requested one-based page number
 	PageSize int   // effective rows per page
 	Pages    int   // computed page count
+	// TotalIsLowerBound is set when one extra row proved that more rows exist but
+	// the query did not count all of them.
+	TotalIsLowerBound bool
 }
 
 // Offset returns the row offset using the effective limit and a minimum page of

@@ -1122,7 +1122,7 @@ export default {
       validationEasyPayCustomMethodTypeInvalid:
         '易支付自定义支付方式只能包含小写字母、数字、下划线和短横线',
       validationEasyPayCustomMethodUpstreamTypeInvalid:
-        '易支付上游 type 只能包含小写字母、数字、下划线和短横线',
+        '易支付上游 type 只能包含小写字母、数字、句点、下划线和短横线',
       validationEasyPayCustomMethodReserved: '易支付自定义支付方式不能使用内置的 alipay 或 wxpay',
       validationEasyPayCustomMethodPrefixReserved:
         '易支付自定义支付方式不能以 alipay 或 wxpay 开头',

@@ -73,20 +73,23 @@ func TestHistoricalRequestQueriesKeepSavedDimensions(t *testing.T) {
 		platform   string // saved execution platform name
 		tokenScale int    // multiplier for four token categories
 		duration   int    // recorded duration in milliseconds
+		ttft       any    // nullable first-output delay in milliseconds
 	}{
-		{"usage-current", providerIDs[0], groupIDs[0], "openai", 1, 90},
-		{"usage-retired", providerIDs[1], groupIDs[1], "openai", 10, 120},
-		{"usage-null-group", providerIDs[0], nil, "anthropic", 100, 0},
+		{"usage-current", providerIDs[0], groupIDs[0], "openai", 1, 90, 30},
+		{"usage-retired", providerIDs[1], groupIDs[1], "openai", 10, 120, 80},
+		{"usage-null-group", providerIDs[0], nil, "anthropic", 100, 0, nil},
 	} {
 		_, err := integrationDB.ExecContext(ctx, `
 INSERT INTO usage_logs (
   user_id, billing_user_id, api_key_id, provider_id, group_id, request_id,
   platform, model, input_tokens, output_tokens, cache_creation_tokens,
-  cache_read_tokens, duration_ms, created_at
-) VALUES ($1, $1, $2, $3, $4, $5, $6, 'saved-model', $7, $8, $9, $10, $11, $12)`,
+  cache_read_tokens, duration_ms, created_at, timings
+) VALUES ($1, $1, $2, $3, $4, $5, $6, 'saved-model', $7, $8, $9, $10, $11, $12,
+  CASE WHEN $13::bigint IS NOT NULL THEN jsonb_build_object('upstream_stream', true, 'values',
+    jsonb_build_object('upstream_started_ms', 5, 'upstream_first_output_ms', 5 + $13::bigint)) END)`,
 			userID, keyID, row.providerID, row.groupID, row.requestID, row.platform,
 			row.tokenScale, 2*row.tokenScale, 3*row.tokenScale, 4*row.tokenScale,
-			row.duration, start.Add(time.Duration(i+1)*time.Minute))
+			row.duration, start.Add(time.Duration(i+1)*time.Minute), row.ttft)
 		require.NoError(t, err)
 	}
 	for i, row := range []struct {
@@ -145,6 +148,12 @@ VALUES('error-exclusive-end', 'openai', 'request', 'api_error', 503, $1)`, end)
 	after, total, err := repo.ListRequestDetails(ctx, filter)
 	require.NoError(t, err)
 	require.Equal(t, beforeTotal, total)
+	// Names are read from the provider, so a deleted provider leaves only its ID.
+	for _, item := range before {
+		if item.RequestID == "error-deleted" {
+			item.ProviderName = ""
+		}
+	}
 	require.Equal(t, before, after)
 	requestIDs := make([]string, 0, len(after))
 	for _, item := range after {
@@ -166,6 +175,9 @@ VALUES('error-exclusive-end', 'openai', 'request', 'api_error', 503, $1)`, end)
 	require.Nil(t, after[5].GroupID)
 	require.NotNil(t, after[5].DurationMs)
 	require.Zero(t, *after[5].DurationMs)
+	require.Nil(t, after[5].TTFTMs)
+	require.Equal(t, 80, *after[6].TTFTMs)
+	require.Equal(t, 30, *after[7].TTFTMs)
 
 	for _, check := range []struct {
 		name   string                     // selection case display name
@@ -185,6 +197,7 @@ VALUES('error-exclusive-end', 'openai', 'request', 'api_error', 503, $1)`, end)
 		{"current-platform", ops.OpsRequestDetailFilter{Platform: "gemini"}, []*ops.OpsRequestDetail{}, 0},
 		{"unknown-platform", ops.OpsRequestDetailFilter{Platform: "unknown"}, []*ops.OpsRequestDetail{after[1]}, 1},
 		{"duration", ops.OpsRequestDetailFilter{Sort: "duration_desc"}, []*ops.OpsRequestDetail{after[3], after[6], after[7], after[2], after[0], after[5], after[1], after[4]}, 8},
+		{"ttft", ops.OpsRequestDetailFilter{Sort: "ttft_desc"}, []*ops.OpsRequestDetail{after[6], after[7], after[0], after[1], after[2], after[3], after[4], after[5]}, 8},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			check.filter.StartTime = &start

@@ -65,6 +65,7 @@ func provideKeys(
 			InvalidAbuse:       apikey.InvalidAuthAbuseConfig(cfg.APIKey.InvalidKeyAbuse),
 		},
 		GroupFastPolicy:       keyGroupFastPolicy,
+		MaxCreatesPerHour:     cfg.APIKey.MaxCreatesPerHour,
 		HeaderIdentityHashKey: apikey.DeriveHeaderIdentityHashKey(cfg.Auth.JWT.Secret),
 	}
 	options.Default.APIKeyPrefix = cfg.APIKey.Prefix

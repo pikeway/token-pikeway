@@ -222,7 +222,11 @@ func ResolveRedeemCodeExpiresAt(expiresAt *int64, expiresInDays *int) (*time.Tim
 
 	// Absolute input represents whole seconds since the epoch and is returned in
 	// UTC.
-	expires := time.Unix(*expiresAt, 0).UTC()
+	expires, err := response.UnixTime(*expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	expires = expires.UTC()
 	if !expires.After(now) {
 		return nil, apperror.BadRequest("REDEEM_CODE_EXPIRES_AT_INVALID", "expires_at must be in the future")
 	}
@@ -332,7 +336,11 @@ func (h *AdminRedeemHandler) Update(c *gin.Context) {
 		// Convert positive Unix seconds after recording presence separately; an
 		// explicit zero therefore reaches the service as a clear rather than
 		// omission.
-		t := time.Unix(*req.ExpiresAt, 0)
+		t, err := response.UnixTime(*req.ExpiresAt)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
 		input.ExpiresAt = &t
 	}
 

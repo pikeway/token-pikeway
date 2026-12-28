@@ -101,3 +101,25 @@ func TestImageFailureStatusEvidence(t *testing.T) {
 		}
 	}
 }
+
+// TestIsOpenAIImagesSafetyRefusal separates content refusals from parameter
+// errors, which can name the moderation parameter, and from provider failures.
+func TestIsOpenAIImagesSafetyRefusal(t *testing.T) {
+	for name, test := range map[string]struct {
+		err  *OpenAIImagesUpstreamError
+		want bool
+	}{
+		"nil":                     {},
+		"code":                    {&OpenAIImagesUpstreamError{StatusCode: 400, Code: "moderation_blocked"}, true},
+		"code with parameter":     {&OpenAIImagesUpstreamError{StatusCode: 400, Code: "content_filter", Param: "prompt"}, true},
+		"message":                 {&OpenAIImagesUpstreamError{StatusCode: 400, Message: "Your request was rejected by the Safety System."}, true},
+		"chinese message":         {&OpenAIImagesUpstreamError{StatusCode: 400, Message: "提示词包含违规内容"}, true},
+		"moderation value":        {&OpenAIImagesUpstreamError{StatusCode: 400, Param: "moderation", Message: "content policy value is wrong"}, false},
+		"unknown parameter":       {&OpenAIImagesUpstreamError{StatusCode: 400, Message: "Unrecognized request argument supplied: content_filter"}, false},
+		"ordinary bad request":    {&OpenAIImagesUpstreamError{StatusCode: 400, Message: "size is wrong"}, false},
+		"provider server error":   {&OpenAIImagesUpstreamError{StatusCode: 502, Code: "content_policy_violation"}, false},
+		"local result validation": {&OpenAIImagesUpstreamError{StatusCode: 400, Code: "content_filter", ResultFailure: &upstream.ImageFailure{}}, false},
+	} {
+		t.Run(name, func(t *testing.T) { require.Equal(t, test.want, IsOpenAIImagesSafetyRefusal(test.err)) })
+	}
+}

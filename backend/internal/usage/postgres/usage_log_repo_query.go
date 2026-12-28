@@ -359,8 +359,8 @@ func (r *Store) listUsageLogsWithPaginationFrom(ctx context.Context, source, whe
 // one additional row beyond the requested limit.
 //
 // That extra row establishes hasMore and is removed from the returned page. With
-// more rows, Total is offset plus limit plus one; otherwise it is offset plus
-// the observed length. The result describes pagination progress, so callers
+// more rows, Total is offset plus limit plus one and marked as a lower bound;
+// otherwise it is offset plus the observed length. The result describes pagination progress, so callers
 // needing the full matching cardinality choose the counted path instead.
 func (r *Store) listUsageLogsWithFastPaginationFrom(ctx context.Context, source, whereClause string, args []any, params pagination.PaginationParams) ([]usage.UsageLog, *pagination.PaginationResult, error) {
 	limit := params.Limit()
@@ -376,20 +376,19 @@ func (r *Store) listUsageLogsWithFastPaginationFrom(ctx context.Context, source,
 		return nil, nil, err
 	}
 
-	hasMore := false
-	if len(logs) > limit {
-		hasMore = true
+	logs, page := trimUsageLogLookahead(logs, params)
+	return logs, page, nil
+}
+
+// trimUsageLogLookahead removes the extra row that was read to see whether another
+// page exists. With that row the total is a lower bound, otherwise it is exact.
+func trimUsageLogLookahead(logs []usage.UsageLog, params pagination.PaginationParams) ([]usage.UsageLog, *pagination.PaginationResult) {
+	page := pagination.ResultFromTotal(int64(params.Offset())+int64(len(logs)), params)
+	if limit := params.Limit(); len(logs) > limit {
+		page.TotalIsLowerBound = true
 		logs = logs[:limit]
 	}
-
-	total := int64(offset) + int64(len(logs))
-	if hasMore {
-		// The extra row proves another page exists; the total is a lower bound,
-		// avoiding a full COUNT(*).
-		total = int64(offset) + int64(limit) + 1
-	}
-
-	return logs, pagination.ResultFromTotal(total, params), nil
+	return logs, page
 }
 
 // usageLogOrderBy returns sorting SQL from allowed pagination columns and

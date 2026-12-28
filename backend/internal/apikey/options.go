@@ -73,6 +73,9 @@ type Options struct {
 	Default struct {
 		APIKeyPrefix string // ordinary generated credential prefix
 	}
+	// MaxCreatesPerHour bounds the Keys one user may create per hour; zero means
+	// unlimited.
+	MaxCreatesPerHour int
 	// Team supplies the team access switch read by lifecycle and scope
 	// methods. Callers finish configuring these retained values before concurrent service use.
 	Team struct {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -384,6 +385,10 @@ func parseOpsTokenStatsFilter(c *gin.Context) (*ops.OpsTokenStatsFilter, error) 
 			return nil, fmt.Errorf("invalid page_size")
 		}
 		filter.PageSize = pageSize
+	}
+	// The store computes (page-1)*pageSize itself; keep that within int.
+	if filter.Page > math.MaxInt/filter.PageSize {
+		return nil, fmt.Errorf("invalid page")
 	}
 	return filter, nil
 }

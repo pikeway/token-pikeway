@@ -113,6 +113,9 @@ type GroupStoreOptions struct {
 	// succeeds.
 	// scheduler event insertion callback
 	Enqueue func(context.Context, postgresinfra.Executor, *int64) error
+	// Deleted removes other modules' references to a group inside its deletion
+	// transaction; an error rolls the deletion back. Nil removes nothing.
+	Deleted func(context.Context, postgresinfra.Executor, int64) error
 }
 
 // GroupStore persists routing groups and coordinates their cross-module
@@ -1052,6 +1055,12 @@ func (r *GroupStore) DeleteCascade(ctx context.Context, id int64) error {
 	// the normal soft-delete hook retains the row with its removed associations.
 	if _, err := txClient.Group.Delete().Where(group.IDEQ(id)).Exec(ctx); err != nil {
 		return err
+	}
+
+	if r.options.Deleted != nil {
+		if err := r.options.Deleted(ctx, exec, id); err != nil {
+			return err
+		}
 	}
 
 	// Complete an owned cascade transaction before the separate notification

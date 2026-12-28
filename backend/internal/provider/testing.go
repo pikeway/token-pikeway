@@ -211,12 +211,23 @@ type TestOptions struct {
 	// Now is required by background test methods and sampled around the whole Test
 	// call. Its owner supports concurrent calls when tests share this service.
 	Now func() time.Time
-	// Error receives service validation and sanitized load failure messages before
-	// their error event is emitted. Nil skips that diagnostic callback.
-	Error func(string)
+	// Failed observes each failed test once, after its execution ended. Nil skips
+	// that diagnostic callback.
+	Failed func(context.Context, TestFailure)
 	// WriteError receives failure of the error-event emission performed by fail.
 	// Nil skips reporting; Test still exposes the guard's retained error.
 	WriteError func(error)
+}
+
+// TestFailure attributes one failed provider test for diagnostics.
+type TestFailure struct {
+	ProviderID int64  // requested provider identifier
+	Platform   string // loaded provider platform, empty when loading failed
+	Type       string // loaded provider credential type
+	Model      string // requested model identifier
+	Mode       string // requested execution mode
+	Automatic  bool   // background probe indicator
+	Err        error  // combined failure, which can quote an upstream response
 }
 
 // TestService prepares provider tests and combines execution outcomes with
@@ -346,6 +357,17 @@ func NewTestService(loader TestLoader, options TestOptions) *TestService {
 // error into the returned chain; a matching target result is returned unchanged.
 // @project-doc docs/operations/provider_maintenance.md#provider_test_completion
 func (s *TestService) Test(ctx context.Context, request TestRequest, sink TestEventSink) error {
+	var info TestTargetInfo
+	err := s.test(ctx, request, sink, &info)
+	if err != nil && s.options.Failed != nil {
+		s.options.Failed(ctx, TestFailure{ProviderID: request.ProviderID, Platform: info.Platform, Type: info.Type, Model: request.Model, Mode: request.Mode, Automatic: request.Automatic, Err: err})
+	}
+	return err
+}
+
+// test runs one request for Test and stores the loaded provider metadata in
+// info as soon as it is known.
+func (s *TestService) test(ctx context.Context, request TestRequest, sink TestEventSink, info *TestTargetInfo) error {
 	if _, exists := usage.SystemRequestFromContext(ctx); !exists {
 		source := request.RequestSource
 		if source == "" {
@@ -367,7 +389,7 @@ func (s *TestService) Test(ctx context.Context, request TestRequest, sink TestEv
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	guarded := &testGuardedSink{next: sink, cancel: cancel}
-	err := s.execute(runCtx, request, guarded)
+	err := s.execute(runCtx, request, guarded, info)
 	// A nil execution error alone says nothing about the provider's terminal.
 	// Only a successful, delivered completion may restore a provider.
 	guarded.mu.Lock()
@@ -406,7 +428,7 @@ func (s *TestService) Test(ctx context.Context, request TestRequest, sink TestEv
 // probes validate the exact endpoint for the requested model and retain its
 // protocol pair in the execution context. Target execution receives the
 // original borrowed payload storage.
-func (s *TestService) execute(ctx context.Context, request TestRequest, sink TestEventSink) error {
+func (s *TestService) execute(ctx context.Context, request TestRequest, sink TestEventSink, loaded *TestTargetInfo) error {
 	if request.Protocol != "" && TestProtocolID(request.Protocol) == "" {
 		return s.fail(ctx, sink, "Invalid test protocol")
 	}
@@ -429,6 +451,7 @@ func (s *TestService) execute(ctx context.Context, request TestRequest, sink Tes
 		return s.fail(ctx, sink, "Provider not found")
 	}
 	info := target.Information()
+	*loaded = info
 	if request.ProtocolRoute != (TestProtocolRoute{}) {
 		if request.Protocol != "" || mode != ProviderTestModeDefault || !request.ProtocolRoute.SupportsProvider(info.ProviderSnapshot, request.Model) {
 			return s.fail(ctx, sink, fmt.Sprintf("Provider test cannot execute route %s -> %s", request.ProtocolRoute.ClientProtocol, request.ProtocolRoute.UpstreamProtocol))
@@ -566,13 +589,10 @@ func testProtocolAllowed(info TestTargetInfo, native []protocolcore.ProtocolID, 
 	return false
 }
 
-// fail reports a service failure, emits its error event, and returns a new error
+// fail emits a service failure as an error event and returns a new error
 // with message. Optional WriteError observes emission failure; the guarded sink
 // retains that output error for Test to combine with this service message.
 func (s *TestService) fail(ctx context.Context, sink TestEventSink, message string) error {
-	if s.options.Error != nil {
-		s.options.Error(message)
-	}
 	// Report failure to deliver this diagnostic through WriteError while returning
 	// the service message. Test reads the guard separately to retain both errors.
 	if err := sink.Emit(ctx, TestEvent{Type: "error", Error: message}); err != nil && s.options.WriteError != nil {

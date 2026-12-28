@@ -383,6 +383,7 @@ const latencyRows = computed(() => [
     key: 'duration',
     title: t('admin.ops.latencyDuration'),
     detailTitle: t('admin.ops.latencyDuration'),
+    detailSort: 'duration_desc' as const,
     hint: t('admin.ops.tooltips.latency'),
     values: overview.value?.duration,
   },
@@ -390,6 +391,7 @@ const latencyRows = computed(() => [
     key: 'ttft',
     title: 'TTFT',
     detailTitle: t('admin.ops.ttftLabel'),
+    detailSort: 'ttft_desc' as const,
     hint: t('admin.ops.tooltips.ttft'),
     values: overview.value?.ttft,
   },
@@ -713,7 +715,7 @@ function handleToolbarRefresh() {
                     type="button"
                     class="inline-flex items-center gap-1 hover:text-ink"
                     :aria-label="t('admin.ops.metricDetails', { metric: row.title })"
-                    @click="openDetails({ title: row.detailTitle, sort: 'duration_desc' })"
+                    @click="openDetails({ title: row.detailTitle, sort: row.detailSort })"
                     >{{ row.title }}<Icon name="chevronRight" size="xs" class="text-ink-secondary"
                   /></button>
                   <HelpTooltip

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/TokenFlux/TokenRouter/internal/app/lifecycle"
 	"github.com/TokenFlux/TokenRouter/internal/config"
 	"github.com/TokenFlux/TokenRouter/internal/egress"
@@ -15,6 +17,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	catalogprovider "github.com/TokenFlux/TokenRouter/internal/modelcatalog/provider"
+	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	protocolcore "github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	providerhttp "github.com/TokenFlux/TokenRouter/internal/provider/httpapi"
@@ -152,10 +155,25 @@ func provideProviderTests(store *providerpostgres.ProviderStore, geminiToken *pr
 			return ctx
 		}
 		return routing.WithModelAttributes(ctx, modelAttributes)
-	}, Error: func(message string) {
-		logging.LegacyPrintf("service.provider_test", "Provider test error: %s", message)
-	}, WriteError: func(err error) { logging.LegacyPrintf("service.provider_test", "failed to write SSE event: %v", err) }})
+	}, Failed: logProviderTestFailure, WriteError: func(err error) { logging.LegacyPrintf("service.provider_test", "failed to write SSE event: %v", err) }})
 	return core
+}
+
+// logProviderTestFailure records which provider, platform and model a failed test
+// used. The message can quote an upstream response, so credentials are redacted
+// before the length is cut: a cut credential would no longer be recognized.
+func logProviderTestFailure(ctx context.Context, failure provider.TestFailure) {
+	message := logredact.TruncateUTF8(logredact.RedactText(failure.Err.Error(), "api_key", "authorization"), 2048)
+	logging.FromContext(ctx).Warn("provider test failed",
+		zap.String("component", "service.provider_test"),
+		zap.Int64("provider_id", failure.ProviderID),
+		zap.String("platform", failure.Platform),
+		zap.String("provider_type", failure.Type),
+		zap.String("model", failure.Model),
+		zap.String("mode", failure.Mode),
+		zap.Bool("automatic", failure.Automatic),
+		zap.String("error", message),
+	)
 }
 
 // provideProviderTestHTTP exposes the shared test service with successful-test

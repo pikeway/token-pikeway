@@ -102,9 +102,10 @@ func (*authInvalidationCacheStub) IncrementCreateAttemptCount(context.Context, i
 	return nil
 }
 
-// DeleteCreateAttemptCount acknowledges unrelated creation-counter cleanup in
-// the delivery fixture.
-func (*authInvalidationCacheStub) DeleteCreateAttemptCount(context.Context, int64) error { return nil }
+// IncrementCreateCount reports one creation, so no limit is reached.
+func (*authInvalidationCacheStub) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	return 1, nil
+}
 
 // IncrementDailyUsage accepts unrelated daily-usage calls while retaining no
 // counter data.

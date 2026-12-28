@@ -1636,9 +1636,8 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription) (nee
 }
 
 // GetSubscriptionProgress reads a grant by ID, mapping any lookup error to
-// ErrSubscriptionNotFound. User-presentation context localizes a shallow outer
-// copy and its plan; CalculateProgress then supplies display observations,
-// with authorization owned by its HTTP caller.
+// ErrSubscriptionNotFound, and clears windows that are due for a reset on a copy,
+// like the subscription lists do. Authorization is owned by its HTTP caller.
 func (s *SubscriptionService) GetSubscriptionProgress(ctx context.Context, subscriptionID int64) (*SubscriptionProgress, error) {
 	sub, err := s.userSubRepo.GetByID(ctx, subscriptionID)
 	// Map every progress lookup failure to subscription-not-found, keeping
@@ -1647,15 +1646,21 @@ func (s *SubscriptionService) GetSubscriptionProgress(ctx context.Context, subsc
 	if err != nil {
 		return nil, ErrSubscriptionNotFound
 	}
-	// Localize user presentation on a shallow outer copy and a localized plan
-	// value. Retained quota and other optional grant pointers still follow
-	// repository conversion sharing.
+	rows := []UserSubscription{*sub}
+	normalizeExpiredWindows(rows, s.clock.calendar())
+	return s.ProgressForSubscription(ctx, &rows[0]), nil
+}
+
+// ProgressForSubscription builds the progress of a grant the caller already read
+// and normalized, so both show the same windows. User-presentation context
+// localizes the plan on a shallow copy of the grant.
+func (s *SubscriptionService) ProgressForSubscription(ctx context.Context, sub *UserSubscription) *SubscriptionProgress {
 	if locale.UserPresentation(ctx) {
 		localized := *sub
 		localized.Plan = LocalizePlan(sub.Plan, locale.FromContext(ctx))
 		sub = &localized
 	}
-	return s.CalculateProgress(sub), nil
+	return s.CalculateProgress(sub)
 }
 
 // CalculateProgress builds lifetime/status and optional quota detail for a

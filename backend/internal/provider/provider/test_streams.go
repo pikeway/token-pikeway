@@ -312,11 +312,10 @@ func (s TestStreamOutput) SendEvent(c *TestRun, event providercore.TestEvent) {
 	}
 }
 
-// Error logs and emits the supplied probe failure, then returns an error with
+// Error emits the supplied probe failure, then returns an error with
 // that message. A sink failure stays in TestRun for final Result handling
 // rather than replacing this diagnostic message.
 func (s TestStreamOutput) Error(c *TestRun, errorMsg string) error {
-	logging.LegacyPrintf("provider.test_streams", "Provider test error: %s", errorMsg)
 	s.SendEvent(c, providercore.TestEvent{Type: "error", Error: errorMsg})
 	return fmt.Errorf("%s", errorMsg)
 }

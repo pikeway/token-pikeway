@@ -402,6 +402,18 @@ func TestAutoSetupEnabledNormalizesBooleanText(t *testing.T) {
 	}
 }
 
+// TestGenerateAdminEmailIsRandomAndUsable checks that generated login names differ and
+// pass the installer's own validation.
+func TestGenerateAdminEmailIsRandomAndUsable(t *testing.T) {
+	first, err := generateAdminEmail()
+	require.NoError(t, err)
+	second, err := generateAdminEmail()
+	require.NoError(t, err)
+	require.NotEqual(t, first, second)
+	require.True(t, validateEmail(first))
+	require.Regexp(t, `^admin-[0-9a-f]{12}@tokenrouter\.local$`, first)
+}
+
 // TestAutoSetupFromEnvValidatesBeforeProbingOrWriting ensures AutoSetupFromEnv
 // delegates through Install's validation and rejects invalid environment inputs
 // (or already-installed state) without writing config.yaml or .installed.
@@ -417,6 +429,7 @@ func TestAutoSetupFromEnvValidatesBeforeProbingOrWriting(t *testing.T) {
 		{name: "invalid server mode", env: map[string]string{"SERVER_MODE": "staging"}, want: "Invalid server mode"},
 		{name: "invalid database name", env: map[string]string{"DATABASE_DBNAME": "bad;drop"}, want: "Invalid database name"},
 		{name: "invalid totp encryption key", env: map[string]string{"TOTP_ENCRYPTION_KEY": "not-hex"}, want: "TOTP encryption key"},
+		{name: "admin email that cannot log in", env: map[string]string{"ADMIN_EMAIL": "admin@localhost"}, want: "Invalid admin email"},
 		{name: "short admin password", env: map[string]string{"ADMIN_PASSWORD": "   "}, want: "at least 8 characters"},
 	}
 	for _, tc := range cases {

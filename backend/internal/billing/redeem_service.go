@@ -27,10 +27,10 @@ import (
 // have their own suppression rules and do not establish transaction rollback.
 
 const (
-	// redeemMaxErrorsPerHour is the saved failed-attempt count ceiling used by
+	// redeemMaxFailedAttempts is the failed-attempt count ceiling used by
 	// admission. Counter timing belongs to the cache implementation, whose Redis
-	// lease is twenty-four hours.
-	redeemMaxErrorsPerHour = 20
+	// adapter uses a fixed ten-minute window.
+	redeemMaxFailedAttempts = 20
 
 	// redeemLockDuration bounds the advisory code exclusion key at ten seconds.
 	// The database transaction separately locks and updates durable redemption
@@ -307,8 +307,7 @@ func (s *RedeemService) BatchUpdate(ctx context.Context, input *RedeemCodeBatchU
 
 // checkRedeemRateLimit rejects a saved failure count at or above twenty. An
 // absent cache or read error permits progress; the cache implementation owns
-// the count's expiry period, which the Redis adapter renews for twenty-four
-// hours.
+// the count's fixed ten-minute window.
 func (s *RedeemService) checkRedeemRateLimit(ctx context.Context, userID int64) error {
 	if s.cache == nil {
 		return nil
@@ -321,9 +320,9 @@ func (s *RedeemService) checkRedeemRateLimit(ctx context.Context, userID int64) 
 		return nil
 	}
 
-	// The saved count reaches this admission ceiling; expiry and renewal of that
-	// count are owned by the configured cache.
-	if count >= redeemMaxErrorsPerHour {
+	// The saved count reaches this admission ceiling; the window of that
+	// count is owned by the configured cache.
+	if count >= redeemMaxFailedAttempts {
 		return ErrRedeemRateLimited
 	}
 

@@ -62,6 +62,8 @@
 
 `backend/migrations/*.sql` 经 `go:embed` 编入二进制，文件名即身份，通过固定 PostgreSQL advisory lock 按字典序串行执行。`schema_migrations` 记录去首尾空白的 SHA-256 与执行时间；校验和不匹配即拒启动（runner 显式历史兼容项除外）。
 
+内置备份在 `pg_dump` 期间持有同一把锁：有待执行迁移的实例会等待备份结束，无待执行迁移的实例直接启动。
+
 | 模式 | 文件命名 | 执行与约束 |
 | --- | --- | --- |
 | 事务迁移 | `<编号>_<描述>.sql` | 单事务执行，SQL 与 `schema_migrations` 记录一起提交或回滚 |

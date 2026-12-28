@@ -3362,7 +3362,7 @@ func executeGrokProviderTest(t *testing.T, executor *provideradapter.GrokProvide
 	if executor.Attributes == nil {
 		executor.Attributes = probeModelAttributes
 	}
-	core := providercore.NewTestService(grokTestTargetLoader{target: executor.Target(value)}, providercore.TestOptions{Now: time.Now, Error: func(string) {}, WriteError: func(error) {}})
+	core := providercore.NewTestService(grokTestTargetLoader{target: executor.Target(value)}, providercore.TestOptions{Now: time.Now, WriteError: func(error) {}})
 	request := providercore.TestRequest{ProviderID: value.ID, Model: model, Prompt: prompt, Mode: mode}
 	if len(types) > 0 {
 		request.Type = &types[0]
@@ -3677,7 +3677,7 @@ func openAIProbeCore(executor *provideradapter.OpenAIProviderTest) *providercore
 		panic("OpenAI probe dispatch fixture requires a provider reader")
 	}
 	targets := &provideradapter.TestTargets{Read: reader.GetByID, OpenAI: executor, Native: &provideradapter.NativeProtocolTest{Transport: executor.Transport, Store: executor.Store, ValidateURL: executor.ValidateURL, Responses: executor}}
-	return providercore.NewTestService(targets, providercore.TestOptions{Now: time.Now, Error: func(string) {}, WriteError: func(error) {}})
+	return providercore.NewTestService(targets, providercore.TestOptions{Now: time.Now, WriteError: func(error) {}})
 }
 
 // executeOpenAIProbeRequest passes model, prompt and mode through store-backed
@@ -3740,7 +3740,7 @@ func newTextAPIKeyProtocolTestCore(read func(context.Context, int64) (*providerc
 	openaiExecutor := &provideradapter.OpenAIProviderTest{Attributes: probeModelAttributes, Transport: transport, ValidateURL: policy.Validate}
 	configureOpenAIProbe(openaiExecutor)
 	targets := &provideradapter.TestTargets{Read: read, Native: &provideradapter.NativeProtocolTest{Transport: transport, ValidateURL: policy.Validate, Responses: openaiExecutor}}
-	return providercore.NewTestService(targets, providercore.TestOptions{Now: time.Now, Error: func(string) {}, WriteError: func(error) {}})
+	return providercore.NewTestService(targets, providercore.TestOptions{Now: time.Now, WriteError: func(error) {}})
 }
 
 // successfulOpenAIAutomaticProbeResponse constructs a fresh successful stream
@@ -3942,7 +3942,6 @@ func executeQoderTest(t *testing.T, output *qoderTestOutputFixture, executor *pr
 	attachQoderHTTPFixtureCatalog(value)
 	core := providercore.NewTestService(qoderTargetFixture{target: executor.Target(value)}, providercore.TestOptions{
 		Now:        time.Now,
-		Error:      func(message string) { log.Printf("Provider test error: %s", message) },
 		WriteError: func(err error) { log.Printf("failed to write SSE event: %v", err) },
 	})
 	return core.Test(output.Context, providercore.TestRequest{ProviderID: value.ID, Model: model, Prompt: prompt, Mode: mode}, NewTestEventSink(output.recorder))

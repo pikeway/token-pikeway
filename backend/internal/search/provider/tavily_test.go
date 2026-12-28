@@ -2,6 +2,9 @@ package provider
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,9 +13,14 @@ import (
 )
 
 // Tavily fixtures check JSON field names and decoded result values
-// independently of a network exchange. They serialize a request value and
-// manually construct the common snippet representation, so their assertions
-// cover these shapes rather than a live Tavily Search invocation.
+// independently of a network exchange. The request test uses a recording
+// transport; the others decode stored supplier responses.
+
+// roundTripFunc answers requests without a network.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+// RoundTrip calls the function.
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 // TestTavilyProvider_Name constructs a Tavily adapter using the default client.
 // Its name matches the expected supplier identifier; the test makes no HTTP
@@ -22,25 +30,19 @@ func TestTavilyProvider_Name(t *testing.T) {
 	require.Equal(t, "tavily", p.Name())
 }
 
-// TestTavilyProvider_Search_RequestConstruction serializes a tavilyRequest
-// fixture with credentials, query, count, and basic depth. Decoded JSON exposes
-// the expected field values without invoking the provider's HTTP Search method.
+// TestTavilyProvider_Search_RequestConstruction drives Search through a
+// recording transport. The key is sent only as a Bearer token, and the body
+// carries the query, count, and basic depth.
 func TestTavilyProvider_Search_RequestConstruction(t *testing.T) {
-	req := tavilyRequest{
-		APIKey:      "test-key",
-		Query:       "golang",
-		MaxResults:  3,
-		SearchDepth: tavilySearchDepthBasic,
-	}
-	data, err := json.Marshal(req)
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, "Bearer test-key", req.Header.Get("Authorization"))
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		require.Equal(t, map[string]any{"query": "golang", "max_results": float64(3), "search_depth": "basic"}, body)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"results":[]}`))}, nil
+	})}
+	_, err := NewTavilyProvider("test-key", client).Search(t.Context(), contract.SearchRequest{Query: "golang", MaxResults: 3})
 	require.NoError(t, err)
-
-	var parsed map[string]any
-	require.NoError(t, json.Unmarshal(data, &parsed))
-	require.Equal(t, "test-key", parsed["api_key"])
-	require.Equal(t, "golang", parsed["query"])
-	require.Equal(t, float64(3), parsed["max_results"])
-	require.Equal(t, "basic", parsed["search_depth"])
 }
 
 // TestTavilyProvider_Search_ResponseParsing decodes a stored result fixture and

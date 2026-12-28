@@ -3,6 +3,7 @@ package httpx
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -710,6 +711,24 @@ func TestParsePagination(t *testing.T) {
 			wantPage:     1,
 			wantPageSize: 20,
 		},
+		{
+			name:         "huge page is capped so the offset stays positive",
+			query:        "page=9223372036854775807&page_size=100",
+			wantPage:     math.MaxInt / 100,
+			wantPageSize: 100,
+		},
+		{
+			name:         "page beyond uint64 does not wrap to 2",
+			query:        "page=18446744073709551618",
+			wantPage:     1,
+			wantPageSize: 20,
+		},
+		{
+			name:         "page_size beyond uint64 does not wrap to 21",
+			query:        "page_size=18446744073709551637",
+			wantPage:     1,
+			wantPageSize: 20,
+		},
 	}
 
 	for _, tt := range tests {
@@ -726,8 +745,8 @@ func TestParsePagination(t *testing.T) {
 
 // Test_parseInt
 // supplies ASCII digits, empty text, signs, separators, and mixed characters.
-// The tested inputs must return their expected integer or zero with nil error;
-// these fixtures establish their values without exercising native-int overflow.
+// Valid digits return their integer; every other input, including a number beyond
+// the native int range, returns zero with an error.
 func Test_parseInt(t *testing.T) {
 	tests := []struct {
 		name    string // fixture case for subtest output
@@ -763,37 +782,43 @@ func Test_parseInt(t *testing.T) {
 			name:    "包含字母_返回0",
 			input:   "abc",
 			wantVal: 0,
-			wantErr: false,
+			wantErr: true,
 		},
 		{
 			name:    "数字开头接字母_返回0",
 			input:   "12a",
 			wantVal: 0,
-			wantErr: false,
+			wantErr: true,
 		},
 		{
 			name:    "包含负号_返回0",
 			input:   "-1",
 			wantVal: 0,
-			wantErr: false,
+			wantErr: true,
 		},
 		{
 			name:    "包含小数点_返回0",
 			input:   "1.5",
 			wantVal: 0,
-			wantErr: false,
+			wantErr: true,
 		},
 		{
 			name:    "包含空格_返回0",
 			input:   "1 2",
 			wantVal: 0,
-			wantErr: false,
+			wantErr: true,
+		},
+		{
+			name:    "超出 int 范围",
+			input:   "18446744073709551618",
+			wantVal: 0,
+			wantErr: true,
 		},
 		{
 			name:    "空字符串",
 			input:   "",
 			wantVal: 0,
-			wantErr: false,
+			wantErr: true,
 		},
 	}
 

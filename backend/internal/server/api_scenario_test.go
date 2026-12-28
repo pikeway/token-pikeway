@@ -1422,8 +1422,8 @@ func TestAPIContracts(t *testing.T) {
 									"min_idle_per_provider": 4,
 									"max_idle_per_provider": 12,
 									"dynamic_max_conns_by_provider_concurrency_enabled": true,
-									"oauth_max_conns_factor": 1,
-									"apikey_max_conns_factor": 1,
+									"oauth_max_conns_factor": 5,
+									"apikey_max_conns_factor": 5,
 									"queue_limit_per_conn": 64,
 									"pool_target_utilization": 0.7,
 									"prewarm_cooldown_ms": 300,
@@ -1798,8 +1798,8 @@ func TestAPIContracts(t *testing.T) {
 									"min_idle_per_provider": 4,
 									"max_idle_per_provider": 12,
 									"dynamic_max_conns_by_provider_concurrency_enabled": true,
-									"oauth_max_conns_factor": 1,
-									"apikey_max_conns_factor": 1,
+									"oauth_max_conns_factor": 5,
+									"apikey_max_conns_factor": 5,
 									"queue_limit_per_conn": 64,
 									"pool_target_utilization": 0.7,
 									"prewarm_cooldown_ms": 300,
@@ -2405,10 +2405,9 @@ func (stubApiKeyCache) IncrementCreateAttemptCount(ctx context.Context, userID i
 	return nil
 }
 
-// DeleteCreateAttemptCount accepts counter clearing and leaves the stateless
-// fixture unchanged.
-func (stubApiKeyCache) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	return nil
+// IncrementCreateCount reports one creation, so no limit is reached.
+func (stubApiKeyCache) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	return 1, nil
 }
 
 // IncrementDailyUsage accepts daily usage tracking and leaves the stateless

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing"
+	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/pagination"
 )
 
@@ -266,7 +267,7 @@ func (s *UserAdmin) AdminEnsureNotLastAdmin(ctx context.Context) error {
 	}
 	// This role-only count needs another record before admitting administrator demotion.
 	if result == nil || result.Total <= 1 {
-		return errors.New("cannot demote the last admin user")
+		return apperror.BadRequest("LAST_ADMIN_DEMOTE_FORBIDDEN", "cannot demote the last admin user")
 	}
 	return nil
 }
@@ -336,7 +337,7 @@ func (s *UserAdmin) UpdateUser(ctx context.Context, id int64, input *UpdateUserI
 	}
 
 	if user.Role == RoleAdmin && input.Status == StatusDisabled {
-		return nil, errors.New("cannot disable admin user")
+		return nil, apperror.BadRequest("ADMIN_DISABLE_FORBIDDEN", "cannot disable admin user; change the role to user first")
 	}
 
 	oldConcurrency := user.Concurrency

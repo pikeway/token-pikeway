@@ -61,6 +61,7 @@ type adminUsageRepoCapture struct {
 	trendQueries             []usage.PerformanceTrendQuery // calls surviving the service cache
 	statsFilters             usage.UsageLogFilters         // captured usage statistics selectors
 	logs                     []usage.UsageLog              // configured shared usage record rows
+	lowerBound               bool                          // list total is a lower bound
 }
 
 // searchUsersAdminStub captures account suggestion filters and supplies
@@ -585,6 +586,8 @@ func (s *adminUsageRepoCapture) ListWithFilters(ctx context.Context, params pagi
 		Page:     params.Page,
 		PageSize: params.PageSize,
 		Pages:    0,
+
+		TotalIsLowerBound: s.lowerBound,
 	}, nil
 }
 
@@ -733,6 +736,22 @@ func TestAdminUsageListExactTotalTrue(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.True(t, repo.listFilters.ExactTotal)
+}
+
+// TestAdminUsageListMarksLowerBoundTotal lists with a total that only proves another
+// page, and with a counted one, which carries no mark.
+func TestAdminUsageListMarksLowerBoundTotal(t *testing.T) {
+	repo := &adminUsageRepoCapture{lowerBound: true}
+	router := newAdminUsageRequestTypeTestRouter(repo)
+	get := func() string {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/usage", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+	require.Contains(t, get(), `"total_is_lower_bound":true`)
+	repo.lowerBound = false
+	require.NotContains(t, get(), "total_is_lower_bound")
 }
 
 // TestAdminUsageListRequestIDFilter supplies request identity surrounded by

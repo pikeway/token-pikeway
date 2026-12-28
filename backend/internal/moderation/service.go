@@ -64,6 +64,8 @@ const (
 	// partially completed audit without a confirmed hit.
 	ContentModerationActionIncomplete = "incomplete"
 	ContentModerationActionError      = "error" // failed audit record action
+	// image content refused by the upstream safety system, recorded as evidence only.
+	ContentModerationActionImageSafety = "image_safety"
 
 	// The keyword category gives local substring blocks a named score observation
 	// separate from external category evaluation.

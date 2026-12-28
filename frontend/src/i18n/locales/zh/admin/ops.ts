@@ -484,6 +484,7 @@ export default {
         model: '模型',
         provider: '提供商',
         duration: '耗时',
+        ttft: '首 Token',
         status: '客户端状态码',
         requestId: '请求ID',
         actions: '操作',

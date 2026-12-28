@@ -406,6 +406,7 @@ func assignContentModerationNullableIDs(item *moderation.ContentModerationLog, u
 
 // CountFlaggedByUserSince counts ordinary flagged actor rows at or after since,
 // strictly after the latest stored auto-ban. It excludes hash_block actions and
+// upstream image refusals, which are evidence only, and
 // returns zero for nonpositive IDs; the service adds the current yet-unwritten
 // hit outside this read.
 func (r *Store) CountFlaggedByUserSince(ctx context.Context, userID int64, since time.Time) (int, error) {
@@ -423,7 +424,7 @@ SELECT COUNT(*)
 FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
-  AND action <> 'hash_block'
+  AND action NOT IN ('hash_block', 'image_safety')
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since).Scan(&count)
@@ -1150,7 +1151,8 @@ func buildContentModerationLogWhere(filter moderation.ContentModerationLogFilter
 	case "pass", "allow":
 		where = append(where, "l.flagged = FALSE AND l.error = ''")
 	case "error":
-		where = append(where, "l.error <> ''")
+		// An image refusal keeps the upstream message here, but its review did not fail.
+		where = append(where, "l.error <> '' AND l.action <> 'image_safety'")
 	}
 	if filter.GroupID != nil {
 		add("l.group_id = $%d", *filter.GroupID)

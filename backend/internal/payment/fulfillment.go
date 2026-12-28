@@ -254,7 +254,7 @@ func (s *Fulfillment) ConfirmPayment(ctx context.Context, o *Order, tradeNo stri
 	// Compare the reported gateway quantity at the order currency's tolerance
 	// after checking the report is finite positive. That tolerance comes from
 	// currency precision and does not validate the stored expected amount.
-	if math.Abs(paid-o.PayAmount) > PaymentAmountToleranceForCurrency(PaymentOrderCurrency(o)) {
+	if amountDiffers(paid, o.PayAmount, PaymentAmountToleranceForCurrency(PaymentOrderCurrency(o))) {
 		s.runtime.Audit(ctx, o.ID, "PAYMENT_AMOUNT_MISMATCH", pk, map[string]any{"expected": o.PayAmount, "paid": paid, "tradeNo": tradeNo})
 		return fmt.Errorf("amount mismatch: expected %s, got %s", strconv.FormatFloat(o.PayAmount, 'f', -1, 64), strconv.FormatFloat(paid, 'f', -1, 64))
 	}

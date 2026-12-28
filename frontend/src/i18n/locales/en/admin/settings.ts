@@ -1223,7 +1223,7 @@ export default {
       validationEasyPayCustomMethodTypeInvalid:
         'Custom EasyPay payment types may only contain lowercase letters, digits, underscores, and hyphens',
       validationEasyPayCustomMethodUpstreamTypeInvalid:
-        'EasyPay upstream types may only contain lowercase letters, digits, underscores, and hyphens',
+        'EasyPay upstream types may only contain lowercase letters, digits, periods, underscores, and hyphens',
       validationEasyPayCustomMethodReserved:
         'Custom EasyPay payment types cannot use built-in alipay or wxpay',
       validationEasyPayCustomMethodPrefixReserved:

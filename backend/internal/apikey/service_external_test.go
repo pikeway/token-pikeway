@@ -100,14 +100,13 @@ type apiKeyRepoStub struct {
 	touchedUsedAts []time.Time                                                 // captured touch write timestamps
 }
 
-// apiKeyCacheStub records creator-counter and authentication deletion attempts
+// apiKeyCacheStub records creations and authentication deletion attempts
 // while acknowledging other cache operations.
 type apiKeyCacheStub struct {
-	// invalidated and deleteAuthKeys record optional cleanup intent for sequential
-	// service scenarios. Captures remain in local slices and do not change shared
-	// storage.
-	invalidated    []int64  // captured creator counter cleanup identifiers
-	deleteAuthKeys []string // captured hashed credential deletion identities
+	creates   int64 // counted creations
+	createErr error // failure of the creation counter
+	// deleteAuthKeys captures the hashed credential identities to delete.
+	deleteAuthKeys []string
 }
 
 // apiKeyNameSanitizeRepoStub captures shallow creation and update records for
@@ -1084,8 +1083,7 @@ func TestApiKeyService_Delete_OwnerMismatch(t *testing.T) {
 
 	err := svc.Delete(context.Background(), 10, 2) // Key 10 belongs to user 1; user 2 attempts deletion.
 	require.ErrorIs(t, err, identity.ErrInsufficientPerms)
-	require.Empty(t, repo.deletedIDs)   // No deletion attempted
-	require.Empty(t, cache.invalidated) // No creation-counter invalidation
+	require.Empty(t, repo.deletedIDs) // No deletion attempted
 	require.Empty(t, cache.deleteAuthKeys)
 }
 
@@ -1100,7 +1098,6 @@ func TestApiKeyService_Delete_NotFound(t *testing.T) {
 	err := svc.Delete(context.Background(), 99, 1)
 	require.ErrorIs(t, err, billing.ErrAPIKeyNotFound)
 	require.Empty(t, repo.deletedIDs)
-	require.Empty(t, cache.invalidated)
 	require.Empty(t, cache.deleteAuthKeys)
 }
 
@@ -1160,7 +1157,6 @@ func TestApiKeyService_Delete_DeleteFails(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorContains(t, err, "delete api key")
 	require.Equal(t, []int64{3}, repo.deletedIDs) // DeleteWithAudit was attempted
-	require.Empty(t, cache.invalidated)           // No creation-counter cleanup attempt
 	require.Empty(t, cache.deleteAuthKeys)        // No authentication deletion attempt
 }
 
@@ -1186,6 +1182,33 @@ func TestAPIKeyService_Create_EscapesNameBeforePersist(t *testing.T) {
 	require.Equal(t, "&lt;img src=x onerror=alert(1)&gt;", created.Name)
 	require.Len(t, repo.created, 1)
 	require.Equal(t, "&lt;img src=x onerror=alert(1)&gt;", repo.created[0].Name)
+}
+
+// TestAPIKeyService_Create_LimitsCreationsPerHour creates generated keys above the
+// hourly limit; a failing counter blocks nobody.
+func TestAPIKeyService_Create_LimitsCreationsPerHour(t *testing.T) {
+	repo := &apiKeyNameSanitizeRepoStub{}
+	cache := &apiKeyCacheStub{}
+	cfg := &config.Config{}
+	cfg.APIKey.MaxCreatesPerHour = 2
+	svc := newAPIKeyTestService(apiKeyTestDependencies{
+		apiKeyRepo: repo,
+		groupRepo:  &compositeGroupRepoStub{groups: map[int64]*routing.Group{1: {ID: 1, Status: billing.StatusActive, Hydrated: true}}},
+		userRepo:   &userRepoStub{user: &identity.User{ID: 7, Status: billing.StatusActive, Role: identity.RoleUser}},
+		cache:      cache,
+		cfg:        cfg,
+	})
+	create := func() error {
+		_, err := svc.Create(context.Background(), 7, apikey.CreateAPIKeyRequest{GroupID: sanitizeFixtureGroupID(), Name: "key"})
+		return err
+	}
+	require.NoError(t, create())
+	require.NoError(t, create())
+	require.ErrorIs(t, create(), apikey.ErrAPIKeyCreateRateLimited)
+	require.Len(t, repo.created, 2)
+
+	cache.createErr = errors.New("redis down")
+	require.NoError(t, create())
 }
 
 // takenKeyRepoStub reports a custom secret as taken, by the lookup or only by the
@@ -2210,11 +2233,10 @@ func (s *apiKeyCacheStub) IncrementCreateAttemptCount(ctx context.Context, userI
 	return nil
 }
 
-// DeleteCreateAttemptCount records the creator identifier requested for counter
-// cleanup.
-func (s *apiKeyCacheStub) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	s.invalidated = append(s.invalidated, userID)
-	return nil
+// IncrementCreateCount counts the creations of all users together.
+func (s *apiKeyCacheStub) IncrementCreateCount(context.Context, int64, time.Duration) (int64, error) {
+	s.creates++
+	return s.creates, s.createErr
 }
 
 // IncrementDailyUsage acknowledges daily-counter requests while retaining no

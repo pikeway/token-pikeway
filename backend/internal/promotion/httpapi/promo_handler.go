@@ -166,7 +166,11 @@ func (h *PromoHandler) Create(c *gin.Context) {
 
 	if req.ExpiresAt != nil {
 		// The API deadline is expressed in whole Unix seconds.
-		t := time.Unix(*req.ExpiresAt, 0)
+		t, err := httpx.UnixTime(*req.ExpiresAt)
+		if err != nil {
+			httpx.ErrorFrom(c, err)
+			return
+		}
 		input.ExpiresAt = &t
 	}
 
@@ -217,7 +221,11 @@ func (h *PromoHandler) Update(c *gin.Context) {
 			input.ExpiresAt = &time.Time{}
 		} else {
 			// Nonzero API deadline values represent whole Unix seconds.
-			t := time.Unix(*req.ExpiresAt, 0)
+			t, err := httpx.UnixTime(*req.ExpiresAt)
+			if err != nil {
+				httpx.ErrorFrom(c, err)
+				return
+			}
 			input.ExpiresAt = &t
 		}
 	}

@@ -126,11 +126,11 @@ func TestExportRateVisibility(t *testing.T) {
 	records, err = csv.NewReader(&buf).ReadAll()
 	require.NoError(t, err)
 	require.Len(t, records, 5)
-	require.Equal(t, "2.500", records[2][22])
+	require.Equal(t, "2.500", records[2][24])
 }
 
 // TestUsageExportCSVWriterAdminColumnsAndDetailedTiming verifies that admin CSV
-// output emits 38 Chinese headers, formats 4-significant-digit multipliers,
+// output emits 40 Chinese headers, formats 4-significant-digit multipliers,
 // serializes Detailed Timing in DTO field order, and suppresses Provider billed
 // when SystemUsage.CostState is unknown.
 func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
@@ -195,6 +195,8 @@ func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
 			OutputTokens:             50,
 			InputCost:                0.15,
 			OutputCost:               0.05,
+			ImageInputCost:           0.02,
+			ImageOutputCost:          0.12,
 			TotalCost:                0.2,
 			ActualCost:               0.3,
 			RateMultiplier:           1.5,
@@ -222,7 +224,7 @@ func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
 	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(raw, utf8BOM))).ReadAll()
 	require.NoError(t, err)
 	require.Len(t, records, 3)
-	require.Len(t, records[0], 38)
+	require.Len(t, records[0], 40)
 
 	first := records[1]
 	require.Equal(t, "2026-04-16T08:00:00+08:00", first[0])
@@ -231,28 +233,30 @@ func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
 	require.Equal(t, "是", first[7])
 	require.Equal(t, "XHigh", first[8])
 	require.Equal(t, "High", first[9])
-	require.Equal(t, "1.500", first[22])
-	require.Equal(t, "0.8500", first[23])
-	require.Equal(t, "0.170000", first[26])
-	require.Equal(t, "100", first[27])
-	require.Equal(t, "首包", first[28])
-	require.Equal(t, "100.0", first[30])
-	require.Contains(t, first[31], "upstream_stream=true; upstream_complete=true; usage_complete=true")
-	require.Contains(t, first[31], "upstream_started_ms=50ms")
-	require.Contains(t, first[31], "attempt_number=1")
-	require.Contains(t, first[31], "upstream_request_original_bytes=2000")
-	require.Contains(t, first[31], "upstream_request_bytes=700")
-	require.Contains(t, first[31], "upstream_request_zstd_level=3")
-	require.Contains(t, first[31], "upstream_request_compressed=1")
-	require.Contains(t, first[31], "upstream_request_compression_status=compressed")
-	require.Contains(t, first[31], "upstream_request_compression_ms=0ms")
-	require.Contains(t, first[31], "upstream_connection_reused=true")
-	require.Equal(t, "'@malicious-agent", first[36])
+	require.Equal(t, []string{"图片输入费用 (USD)", "图片输出费用 (USD)"}, records[0][20:22])
+	require.Equal(t, []string{"0.020000", "0.120000", "0.000000"}, first[20:23])
+	require.Equal(t, "1.500", first[24])
+	require.Equal(t, "0.8500", first[25])
+	require.Equal(t, "0.170000", first[28])
+	require.Equal(t, "100", first[29])
+	require.Equal(t, "首包", first[30])
+	require.Equal(t, "100.0", first[32])
+	require.Contains(t, first[33], "upstream_stream=true; upstream_complete=true; usage_complete=true")
+	require.Contains(t, first[33], "upstream_started_ms=50ms")
+	require.Contains(t, first[33], "attempt_number=1")
+	require.Contains(t, first[33], "upstream_request_original_bytes=2000")
+	require.Contains(t, first[33], "upstream_request_bytes=700")
+	require.Contains(t, first[33], "upstream_request_zstd_level=3")
+	require.Contains(t, first[33], "upstream_request_compressed=1")
+	require.Contains(t, first[33], "upstream_request_compression_status=compressed")
+	require.Contains(t, first[33], "upstream_request_compression_ms=0ms")
+	require.Contains(t, first[33], "upstream_connection_reused=true")
+	require.Equal(t, "'@malicious-agent", first[38])
 
 	second := records[2]
-	require.Equal(t, "", second[26])
-	require.Equal(t, "手动提供商测试", second[34])
-	require.Equal(t, "unknown", second[35])
+	require.Equal(t, "", second[28])
+	require.Equal(t, "手动提供商测试", second[36])
+	require.Equal(t, "unknown", second[37])
 }
 
 // TestPersistentCSVLabel checks the value shared by personal and administrator

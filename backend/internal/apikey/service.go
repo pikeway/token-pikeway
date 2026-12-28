@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dgraph-io/ristretto"
 	"golang.org/x/sync/singleflight"
@@ -84,6 +85,7 @@ var (
 	ErrAPIKeyLimitInvalid            = infraerrors.BadRequest("API_KEY_LIMIT_INVALID", "api key limits must be finite, non-negative, and less than 1000000000000")
 	ErrAPIKeyExpiryInvalid           = infraerrors.BadRequest("API_KEY_EXPIRY_INVALID", "expires_in_days must be greater than zero")
 	ErrAPIKeyRateLimited             = infraerrors.TooManyRequests("API_KEY_RATE_LIMITED", "too many failed attempts, please try again later")
+	ErrAPIKeyCreateRateLimited       = infraerrors.TooManyRequests("API_KEY_CREATE_RATE_LIMITED", "too many api keys created recently, please try again later")
 	ErrAPIKeyAuthOverloaded          = infraerrors.ServiceUnavailable("API_KEY_AUTH_OVERLOADED", "api key authentication is temporarily overloaded")
 	ErrInvalidIPPattern              = infraerrors.BadRequest("INVALID_IP_PATTERN", "invalid IP or CIDR pattern")
 	ErrInvalidAPIKeyFastModePolicy   = infraerrors.BadRequest("INVALID_API_KEY_FAST_MODE_POLICY", "invalid API key fast mode policy")
@@ -261,11 +263,10 @@ type APIKeyCache interface {
 	// to the adapter's counter lifetime. The production Redis adapter refreshes a
 	// 24-hour expiry, and the service suppresses optional cache write failures.
 	IncrementCreateAttemptCount(ctx context.Context, userID int64) error
-	// DeleteCreateAttemptCount removes a creator's custom-secret failure counter.
-	// Status updates invoke it before Key persistence; deletion invokes it after
-	// successful storage. Service callers suppress cleanup errors, and an update
-	// can clear the count even when its later write fails.
-	DeleteCreateAttemptCount(ctx context.Context, userID int64) error
+	// IncrementCreateCount counts one Key creation of userID and returns the total
+	// of the current fixed window, which starts with the first creation. Changing
+	// or deleting a Key gives no creation back.
+	IncrementCreateCount(ctx context.Context, userID int64, window time.Duration) (int64, error)
 	// IncrementDailyUsage increments the exact date-named counter supplied by the
 	// service. The configured calendar chooses its name, and an increment error is
 	// returned before the service attempts expiry refresh.
@@ -398,8 +399,7 @@ type UpdateAPIKeyRequest struct {
 	// persistence.
 	CompositeGroups *[]APIKeyCompositeGroupInput `json:"composite_groups"` // optional complete binding replacement
 	// Status replaces the saved lifecycle value when present. Requesting active on
-	// an owner-disabled team Key rejects, and supplied status also attempts
-	// creator-counter cleanup before persistence.
+	// an owner-disabled team Key rejects.
 	Status *string `json:"status"` // optional credential lifecycle state
 	// IPWhitelist and IPBlacklist leave their saved lists unchanged when nil.
 	// Supplied empty slices clear the selected list, and accepted replacements
@@ -820,6 +820,25 @@ func (s *APIKeyService) KeyCheckAPIKeyRateLimit(ctx context.Context, userID int6
 	return nil
 }
 
+// checkCreateRate counts one accepted Key creation of userID and rejects it once
+// the configured number per hour is used up. Generated and custom secrets count
+// alike. Without a limit, without a cache or when the counter cannot be read the
+// creation continues.
+func (s *APIKeyService) checkCreateRate(ctx context.Context, userID int64) error {
+	if s.cfg == nil || s.cfg.MaxCreatesPerHour <= 0 || s.cache == nil {
+		return nil
+	}
+	count, err := s.cache.IncrementCreateCount(ctx, userID, time.Hour)
+	if err != nil {
+		slog.Warn("api key creation counter failed", "user_id", userID, "error", err)
+		return nil
+	}
+	if count > int64(s.cfg.MaxCreatesPerHour) {
+		return ErrAPIKeyCreateRateLimited
+	}
+	return nil
+}
+
 // rejectTakenCustomKey counts a custom secret that another key already uses and
 // returns the same answer as for a malformed one. The secret may belong to someone
 // else, so the client is not told that it exists; syntax failures are not counted.
@@ -1164,6 +1183,10 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
+	if err := s.checkCreateRate(ctx, userID); err != nil {
+		return nil, err
+	}
+
 	fallbackWhenGroupUnavailable := true
 	if req.FallbackWhenGroupUnavailable != nil {
 		fallbackWhenGroupUnavailable = *req.FallbackWhenGroupUnavailable
@@ -1326,7 +1349,9 @@ func (s *APIKeyService) GetByID(ctx context.Context, id int64) (*APIKey, error) 
 // direct storage reload. The operation count remains held through all lookup
 // and reconstruction paths so shutdown waits before closing caches.
 func (s *APIKeyService) GetByKey(ctx context.Context, key string) (*APIKey, error) {
-	if key == "" || len(key) > MaxAPIKeyCredentialBytes {
+	// PostgreSQL rejects a parameter that is not valid UTF-8, and stored keys are
+	// ASCII, so such a credential cannot match any key.
+	if key == "" || len(key) > MaxAPIKeyCredentialBytes || !utf8.ValidString(key) {
 		return nil, billing.ErrAPIKeyNotFound
 	}
 	if s == nil {
@@ -1354,7 +1379,9 @@ func (s *APIKeyService) GetByKey(ctx context.Context, key string) (*APIKey, erro
 		value, err, _ := s.authGroup.Do(cacheKey, func() (any, error) {
 			return s.KeyLoadAuthCacheEntry(ctx, key, cacheKey)
 		})
-		if err != nil {
+		// The shared load ends when its first caller disconnects. Callers that are
+		// still connected then read directly below.
+		if err != nil && (ctx.Err() != nil || !errors.Is(err, context.Canceled)) {
 			return nil, err
 		}
 		entry, _ := value.(*APIKeyAuthCacheEntry)
@@ -1788,12 +1815,6 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		}
 		apiKey.Status = *req.Status
 		fields.Status = true
-		// Clear the custom-secret failure counter when status is supplied, before
-		// persistence; a later Key write failure can leave the optional counter
-		// cleared.
-		if s.cache != nil {
-			_ = s.cache.DeleteCreateAttemptCount(ctx, apiKey.UserID)
-		}
 	}
 
 	// Quota and expiry replacements can promote their exhausted or expired state
@@ -1929,12 +1950,9 @@ func (s *APIKeyService) Delete(ctx context.Context, id int64, userID int64) erro
 		return fmt.Errorf("delete api key: %w", err)
 	}
 
-	// After deletion succeeds, attempt counter cleanup and secret invalidation
-	// before discarding the local touch deadline; optional cache failure leaves
-	// the deletion accepted.
-	if s.cache != nil {
-		_ = s.cache.DeleteCreateAttemptCount(ctx, userID)
-	}
+	// After deletion succeeds, invalidate the secret and discard the local touch
+	// deadline. The creation counters stay, otherwise deleting a Key would reset
+	// the limits on creating and guessing Keys.
 	s.InvalidateAuthCacheByKey(ctx, existing.Key)
 	s.lastUsedTouchL1.Delete(id)
 

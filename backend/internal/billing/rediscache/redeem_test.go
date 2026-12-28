@@ -3,7 +3,10 @@ package rediscache
 import (
 	"math"
 	"testing"
+	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,22 +22,22 @@ func TestRedeemRateLimitKey(t *testing.T) {
 		{
 			name:     "normal_user_id",
 			userID:   123,
-			expected: "redeem:ratelimit:123",
+			expected: "redeem:ratelimit:v2:123",
 		},
 		{
 			name:     "zero_user_id",
 			userID:   0,
-			expected: "redeem:ratelimit:0",
+			expected: "redeem:ratelimit:v2:0",
 		},
 		{
 			name:     "negative_user_id",
 			userID:   -1,
-			expected: "redeem:ratelimit:-1",
+			expected: "redeem:ratelimit:v2:-1",
 		},
 		{
 			name:     "max_int64",
 			userID:   math.MaxInt64,
-			expected: "redeem:ratelimit:9223372036854775807",
+			expected: "redeem:ratelimit:v2:9223372036854775807",
 		},
 	}
 
@@ -78,4 +81,26 @@ func TestRedeemLockKey(t *testing.T) {
 			require.Equal(t, tc.expected, got)
 		})
 	}
+}
+
+// TestRedeemAttemptWindowIsFixed records failures over most of one window. The
+// later failure must not extend it, so the user is admitted again when the
+// window of the first failure ends.
+func TestRedeemAttemptWindowIsFixed(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	cache := NewRedeemCache(client)
+
+	require.NoError(t, cache.IncrementRedeemAttemptCount(t.Context(), 7))
+	server.FastForward(redeemRateLimitWindow - time.Minute)
+	require.NoError(t, cache.IncrementRedeemAttemptCount(t.Context(), 7))
+	count, err := cache.GetRedeemAttemptCount(t.Context(), 7)
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+
+	server.FastForward(time.Minute)
+	count, err = cache.GetRedeemAttemptCount(t.Context(), 7)
+	require.NoError(t, err)
+	require.Zero(t, count)
 }

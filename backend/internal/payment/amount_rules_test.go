@@ -90,3 +90,31 @@ func TestRechargeCreditRoundingAndStorageBounds(t *testing.T) {
 	require.True(t, IsValidPaymentAmount(0.001))
 	require.True(t, IsValidPaymentAmount(999999999999.999))
 }
+
+// TestAmountToleranceComparesDecimals uses offsets of exactly the tolerance, whose
+// float64 difference is above it, and offsets that really exceed it.
+func TestAmountToleranceComparesDecimals(t *testing.T) {
+	for _, tc := range []struct {
+		paid, expected float64
+		currency       string
+		differs        bool
+	}{
+		{20, 20, "CNY", false},
+		{20.01, 20, "CNY", false},
+		{19.99, 20, "CNY", false},
+		{100.01, 100, "USD", false},
+		{20.02, 20, "CNY", true},
+		{19.98, 20, "CNY", true},
+		{10.0005, 10, "KWD", false},
+		{10.001, 10, "KWD", true},
+		{math.NaN(), 20, "CNY", true},
+		{20, math.Inf(1), "CNY", true},
+	} {
+		require.Equal(t, tc.differs, amountDiffers(tc.paid, tc.expected, PaymentAmountToleranceForCurrency(tc.currency)), "%v vs %v %s", tc.paid, tc.expected, tc.currency)
+	}
+	require.False(t, amountExceeds(20.01, 20, ProviderAmountTolerance))
+	require.True(t, amountExceeds(20.02, 20, ProviderAmountTolerance))
+	require.False(t, amountExceeds(10, 20, ProviderAmountTolerance))
+	// One cent above the full amount still refunds the whole charge with its fee.
+	require.Equal(t, 20.4, CalculateGatewayRefundAmount(20, 20.4, 20.01, "CNY"))
+}

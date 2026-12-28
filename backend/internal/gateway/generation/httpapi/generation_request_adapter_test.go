@@ -30,11 +30,13 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
+	"github.com/TokenFlux/TokenRouter/internal/moderation"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // TestEndImagesAfterHeartbeatRecordsFailure exhausts provider selection after
@@ -88,6 +90,49 @@ func TestEndImagesAfterHeartbeatRecordsFailure(t *testing.T) {
 			})
 		}
 	}
+}
+
+// imageSafetySpy keeps recorded refusals; other moderation calls are not used.
+type imageSafetySpy struct {
+	gatewayhttp.ModerationPort
+	refusals []moderation.ImageSafetyRefusal
+	ctxErr   error
+}
+
+// RecordImageSafety keeps the refusal and the state of the write context.
+func (s *imageSafetySpy) RecordImageSafety(ctx context.Context, refusal moderation.ImageSafetyRefusal) error {
+	s.refusals, s.ctxErr = append(s.refusals, refusal), ctx.Err()
+	return nil
+}
+
+// TestImageSafetyRefusalIsRecorded records an upstream content refusal with the
+// caller and prompt even when the client has left, and ignores other image errors.
+func TestImageSafetyRefusalIsRecorded(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/images/generations", nil)
+	parsed, err := upstream.ParseImageRequest("/v1/images/generations", "application/json", []byte(`{"model":"gpt-image-2","prompt":"draw"}`))
+	require.NoError(t, err)
+	spy := &imageSafetySpy{}
+	h := &Handler{Operation: gatewayhttp.Operation{Resources: &gatewayhttp.AttemptResources{Moderation: spy}}}
+	adapter := &generationRequestAdapter{h: h, c: c, parsed: parsed, requestModel: "gpt-image-2", apiKey: &apikey.APIKey{ID: 3}, subject: authctx.AuthSubject{UserID: 4}, reqLog: zap.NewNop()}
+	observe := func(code string) {
+		adapter.ObserveGeneration(gatewaygeneration.GenerationEvent{Kind: "image_error", Selection: gatewaygeneration.GenerationSelection{Provider: provider.ProviderSnapshot{Platform: "openai"}}, Outcome: gatewaygeneration.GenerationOutcome{Err: fmt.Errorf("forward: %w", &openai.OpenAIImagesUpstreamError{StatusCode: 400, Code: code, Message: "refused"})}})
+	}
+	observe("invalid_size")
+	require.Empty(t, spy.refusals)
+	observe("moderation_blocked")
+	require.Len(t, spy.refusals, 1)
+	require.NoError(t, spy.ctxErr)
+	refusal := spy.refusals[0]
+	require.Equal(t, "draw", refusal.Prompt)
+	require.Equal(t, "moderation_blocked", refusal.Code)
+	require.Equal(t, int64(4), refusal.Request.UserID)
+	require.Equal(t, int64(3), refusal.Request.APIKeyID)
+	require.Equal(t, "openai", refusal.Request.Provider)
+	require.Equal(t, "gpt-image-2", refusal.Request.Model)
+	require.Equal(t, "/v1/images/generations", refusal.Request.Endpoint)
 }
 
 // TestImagesRetryKeepsMixedCandidatePool selects Grok and then OpenAI for one

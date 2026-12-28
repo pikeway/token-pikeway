@@ -32,6 +32,7 @@ import (
 const (
 	ApiKeyRateLimitKeyPrefix   = "apikey:ratelimit:"
 	ApiKeyRateLimitDuration    = 24 * time.Hour
+	apiKeyCreateCountKeyPrefix = "apikey:create_count:"
 	ApiKeyAuthCachePrefix      = "apikey:auth:"
 	AuthCacheInvalidateChannel = "auth:cache:invalidate"
 )
@@ -91,11 +92,18 @@ func (c *ApiKeyCache) IncrementCreateAttemptCount(ctx context.Context, userID in
 	return err
 }
 
-// DeleteCreateAttemptCount removes the user's recorded creation-failure counter
-// from Redis storage.
-func (c *ApiKeyCache) DeleteCreateAttemptCount(ctx context.Context, userID int64) error {
-	key := ApiKeyRateLimitKey(userID)
-	return c.rdb.Del(ctx, key).Err()
+// IncrementCreateCount counts one Key creation in a window that starts with the
+// first creation; later creations never extend it. Both commands run in one
+// transaction, so a counter cannot stay without an expiry.
+func (c *ApiKeyCache) IncrementCreateCount(ctx context.Context, userID int64, window time.Duration) (int64, error) {
+	key := fmt.Sprintf("%s%d", apiKeyCreateCountKeyPrefix, userID)
+	pipe := c.rdb.TxPipeline()
+	count := pipe.Incr(ctx, key)
+	pipe.ExpireNX(ctx, key, window)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0, err
+	}
+	return count.Val(), nil
 }
 
 // IncrementDailyUsage increments the exact counter name supplied by its service

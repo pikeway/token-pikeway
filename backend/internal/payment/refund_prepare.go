@@ -150,7 +150,7 @@ func (s *RefundWorkflow) PrepareRefund(ctx context.Context, oid int64, amt float
 	if o.OrderType == OrderTypeSubscription {
 		amountTolerance = PaymentAmountToleranceForCurrency(PaymentOrderAmountCurrency(o))
 	}
-	if amt-o.Amount > amountTolerance {
+	if amountExceeds(amt, o.Amount, amountTolerance) {
 		return nil, nil, infraerrors.BadRequest("REFUND_AMOUNT_EXCEEDED", "refund amount exceeds recharge")
 	}
 	ga := o.PayAmount

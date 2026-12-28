@@ -1,39 +1,74 @@
 package bootstrap
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/lib/pq"
+	"github.com/stretchr/testify/require"
 )
 
-// Database creation requires a maintenance connection before the target
-// exists. This fixture gives setup a distinct target name and checks the two
-// DSNs, keeping maintenance access on postgres and the later verification
-// connection on the requested database.
+// setupServer is a database that only runs statements without a result. It is its
+// own driver, connector and connection.
+type setupServer struct {
+	execErr error     // result of every statement
+	execs   *[]string // received statements
+}
 
-// TestBuildDatabaseConnectionDSNsUsesPostgresForBootstrap supplies a target
-// database name with shared credentials. The maintenance DSN must name
-// postgres, exclude the target name, and leave the target DSN pointing at the
-// configured database.
-func TestBuildDatabaseConnectionDSNsUsesPostgresForBootstrap(t *testing.T) {
-	cfg := &SetupDatabaseConfig{
-		Host:     "db",
-		Port:     5432,
-		User:     "tokenrouter",
-		Password: "secret",
-		DBName:   "tokenrouter",
-		SSLMode:  "disable",
-	}
+func (s *setupServer) Connect(context.Context) (driver.Conn, error) { return s, nil }
+func (s *setupServer) Driver() driver.Driver                        { return s }
+func (s *setupServer) Open(string) (driver.Conn, error)             { return s, nil }
+func (s *setupServer) Close() error                                 { return nil }
+func (s *setupServer) Begin() (driver.Tx, error)                    { return nil, errors.ErrUnsupported }
+func (s *setupServer) Prepare(string) (driver.Stmt, error)          { return nil, errors.ErrUnsupported }
 
-	bootstrapDSN, targetDSN := BuildDatabaseConnectionDSNs(cfg)
+// ExecContext records the statement and returns the configured result.
+func (s *setupServer) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	*s.execs = append(*s.execs, query)
+	return driver.ResultNoRows, s.execErr
+}
 
-	if !strings.Contains(bootstrapDSN, "dbname=postgres") {
-		t.Fatalf("bootstrap DSN = %q, want default postgres database", bootstrapDSN)
-	}
-	if strings.Contains(bootstrapDSN, "dbname=tokenrouter") {
-		t.Fatalf("bootstrap DSN = %q, should not connect to target database before checking/creating it", bootstrapDSN)
-	}
-	if !strings.Contains(targetDSN, "dbname=tokenrouter") {
-		t.Fatalf("target DSN = %q, want configured database", targetDSN)
+// TestSetupDatabaseConnectionPrefersTarget lists the databases opened for each
+// outcome of the first target connection. Only a missing target may use the
+// maintenance database, which restricted managed servers refuse.
+func TestSetupDatabaseConnectionPrefersTarget(t *testing.T) {
+	cfg := &SetupDatabaseConfig{DBName: "custom"}
+	for name, tc := range map[string]struct {
+		first     error    // result of the first target connection
+		createErr error    // result of CREATE DATABASE
+		opened    []string // expected connections in order
+		wantErr   bool
+	}{
+		"target exists":     {opened: []string{"custom"}},
+		"wrong password":    {first: &pq.Error{Code: "28P01"}, opened: []string{"custom"}, wantErr: true},
+		"target missing":    {first: &pq.Error{Code: "3D000"}, opened: []string{"custom", "postgres", "custom"}},
+		"created meanwhile": {first: &pq.Error{Code: "3D000"}, createErr: &pq.Error{Code: "42P04"}, opened: []string{"custom", "postgres", "custom"}},
+		"may not create":    {first: &pq.Error{Code: "3D000"}, createErr: &pq.Error{Code: "42501"}, opened: []string{"custom", "postgres"}, wantErr: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var opened, execs []string
+			err := testSetupDatabaseConnection(cfg, func(_ *SetupDatabaseConfig, dbName string) (*sql.DB, error) {
+				opened = append(opened, dbName)
+				if len(opened) == 1 && tc.first != nil {
+					return nil, fmt.Errorf("ping: %w", tc.first)
+				}
+				db := sql.OpenDB(&setupServer{execErr: tc.createErr, execs: &execs})
+				t.Cleanup(func() { require.ErrorContains(t, db.Ping(), "closed") })
+				return db, nil
+			})
+			require.Equal(t, tc.wantErr, err != nil, "%v", err)
+			require.Equal(t, tc.opened, opened)
+			if len(tc.opened) > 1 {
+				require.Equal(t, []string{`CREATE DATABASE "custom"`}, execs)
+			} else {
+				require.Empty(t, execs)
+			}
+		})
 	}
 }
 

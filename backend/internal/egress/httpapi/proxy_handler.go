@@ -233,7 +233,11 @@ func (h *ProxyHandler) Create(c *gin.Context) {
 	h.ExecuteAdminIdempotentJSON(c, "admin.proxies.create", req, h.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		var expiresAt *time.Time
 		if req.ExpiresAt != nil && *req.ExpiresAt > 0 {
-			t := time.Unix(*req.ExpiresAt, 0).UTC()
+			t, err := response.UnixTime(*req.ExpiresAt)
+			if err != nil {
+				return nil, err
+			}
+			t = t.UTC()
 			expiresAt = &t
 		}
 		proxy, err := h.adminService.CreateProxy(ctx, &egress.CreateProxyInput{
@@ -282,7 +286,12 @@ func (h *ProxyHandler) Update(c *gin.Context) {
 
 	var expiresAt *time.Time
 	if seconds := req.ExpiresAt.Value; seconds != nil && *seconds > 0 {
-		t := time.Unix(*seconds, 0).UTC()
+		t, err := response.UnixTime(*seconds)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		t = t.UTC()
 		expiresAt = &t
 	}
 	for _, credential := range []*string{req.Username, req.Password} {
