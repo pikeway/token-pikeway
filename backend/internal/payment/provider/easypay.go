@@ -693,7 +693,7 @@ func (e *EasyPay) VerifyNotification(ctx context.Context, rawBody string, _ map[
 			return nil, fmt.Errorf("missing notify param: %s", key)
 		}
 	}
-	if !payment.ConfigEasyPayCustomMethodCodePattern.MatchString(params["type"]) {
+	if !payment.ConfigEasyPayUpstreamTypePattern.MatchString(params["type"]) {
 		return nil, fmt.Errorf("invalid notify param: type")
 	}
 	if params["pid"] != strings.TrimSpace(e.config["pid"]) {

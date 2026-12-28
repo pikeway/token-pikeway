@@ -153,16 +153,9 @@ func (h *SubscriptionHandler) GetActive(c *gin.Context) {
 	response.Success(c, out)
 }
 
-// GetProgress returns listed active grant views paired with individually
-// fetched progress for the authenticated user. Missing identity yields
-// unauthorized, and failure of the initial list uses the shared error
-// response. Individual progress failures omit that item while other grants
-// remain in the result.
-//
-// The list view and progress query are separate observations joined by
-// subscription ID, so the pair need not represent one atomic stored snapshot.
-// The subscription portion uses request-language mapping, while the service
-// constructs progress from its own current read.
+// GetProgress returns listed active grant views paired with progress computed
+// from the same rows for the authenticated user. Missing identity yields
+// unauthorized, and failure of the list uses the shared error response.
 // GET /api/v1/subscriptions/progress
 func (h *SubscriptionHandler) GetProgress(c *gin.Context) {
 	subject, ok := authctx.GetAuthSubjectFromContext(c)
@@ -180,16 +173,9 @@ func (h *SubscriptionHandler) GetProgress(c *gin.Context) {
 	result := make([]SubscriptionProgressInfo, 0, len(subscriptions))
 	for i := range subscriptions {
 		sub := &subscriptions[i]
-		progress, err := h.subscriptionService.GetSubscriptionProgress(c.Request.Context(), sub.ID)
-		if err != nil {
-			// A failed progress read omits this pair while keeping other successfully
-			// read grant/progress items, so one unavailable detail does not fail the
-			// complete active list.
-			continue
-		}
 		result = append(result, SubscriptionProgressInfo{
 			Subscription: UserSubscriptionFromService(sub, locale.FromContext(c.Request.Context())),
-			Progress:     progress,
+			Progress:     h.subscriptionService.ProgressForSubscription(c.Request.Context(), sub),
 		})
 	}
 

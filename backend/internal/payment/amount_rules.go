@@ -139,7 +139,7 @@ func CalculateGatewayRefundAmount(orderAmount, payAmount, refundAmount float64, 
 	// Compare refundAmount and orderAmount using the two-decimal entitlement
 	// credit tolerance rather than the settlement currency's tolerance (e.g.
 	// 3-decimal KWD or 0-decimal JPY), since both operands are credited points.
-	if math.Abs(refundAmount-orderAmount) <= ProviderAmountTolerance {
+	if !amountDiffers(refundAmount, orderAmount, ProviderAmountTolerance) {
 		return decimal.NewFromFloat(payAmount).Round(fractionDigits).InexactFloat64()
 	}
 	// Scale the original channel charge by the entitlement refund fraction
@@ -150,6 +150,22 @@ func CalculateGatewayRefundAmount(orderAmount, payAmount, refundAmount float64, 
 		Div(decimal.NewFromFloat(orderAmount)).
 		Round(fractionDigits).
 		InexactFloat64()
+}
+
+// amountDiffers reports whether two amounts are more than tolerance apart. It
+// compares decimals, because a float64 difference of exactly one cent, such as
+// 20.01 - 20, can come out above 0.01. Nonfinite amounts always differ.
+func amountDiffers(a, b, tolerance float64) bool {
+	return amountExceeds(a, b, tolerance) || amountExceeds(b, a, tolerance)
+}
+
+// amountExceeds reports whether amount is more than tolerance above limit, with the
+// decimal comparison of amountDiffers.
+func amountExceeds(amount, limit, tolerance float64) bool {
+	if math.IsNaN(amount-limit) || math.IsInf(amount-limit, 0) {
+		return true
+	}
+	return decimal.NewFromFloat(amount).Sub(decimal.NewFromFloat(limit)).GreaterThan(decimal.NewFromFloat(tolerance))
 }
 
 // PaymentAmountToleranceForCurrency returns the comparison margin for

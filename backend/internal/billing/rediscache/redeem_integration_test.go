@@ -45,10 +45,10 @@ func (s *RedeemCacheSuite) TestGetRedeemAttemptCount_Missing() {
 
 // TestIncrementAndGetRedeemAttemptCount records one attempt and reads its
 // stored counter. It checks count one and a positive remaining TTL bounded by
-// twenty-four hours.
+// the ten-minute window.
 func (s *RedeemCacheSuite) TestIncrementAndGetRedeemAttemptCount() {
 	userID := int64(1)
-	key := fmt.Sprintf("%s%d", "redeem:ratelimit:", userID)
+	key := fmt.Sprintf("%s%d", "redeem:ratelimit:v2:", userID)
 
 	require.NoError(s.T(), s.cache.IncrementRedeemAttemptCount(s.Ctx, userID), "IncrementRedeemAttemptCount")
 	count, err := s.cache.GetRedeemAttemptCount(s.Ctx, userID)
@@ -57,7 +57,7 @@ func (s *RedeemCacheSuite) TestIncrementAndGetRedeemAttemptCount() {
 
 	ttl, err := s.RDB.TTL(s.Ctx, key).Result()
 	require.NoError(s.T(), err, "TTL")
-	s.AssertTTLWithin(ttl, 1*time.Second, (24 * time.Hour))
+	s.AssertTTLWithin(ttl, 1*time.Second, redeemRateLimitWindow)
 }
 
 // TestMultipleIncrements records three attempts for one user through the Redis

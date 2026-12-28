@@ -1078,7 +1078,7 @@ func TestEasyPayCustomMethodsUseConfiguredUpstreamType(t *testing.T) {
 		"notifyUrl":     "https://example.com/notify",
 		"returnUrl":     "https://example.com/return",
 		"paymentMode":   paymentModePopup,
-		"customMethods": `[{"type":"ldc","upstreamType":"epay","displayName":"LDC"},{"type":"usdt_trc20","upstreamType":"usdt","displayName":"USDT-TRC20"}]`,
+		"customMethods": `[{"type":"ldc","upstreamType":"epay","displayName":"LDC"},{"type":"usdt_trc20","upstreamType":"usdt.trc20","displayName":"USDT-TRC20"}]`,
 	})
 	if err != nil {
 		t.Fatalf("NewEasyPay: %v", err)
@@ -1097,8 +1097,28 @@ func TestEasyPayCustomMethodsUseConfiguredUpstreamType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse pay url: %v", err)
 	}
-	if got := payURL.Query().Get("type"); got != "usdt" {
-		t.Fatalf("pay url type = %q, want usdt (%s)", got, resp.PayURL)
+	if got := payURL.Query().Get("type"); got != "usdt.trc20" {
+		t.Fatalf("pay url type = %q, want usdt.trc20 (%s)", got, resp.PayURL)
+	}
+
+	// The callback repeats the upstream type, so its period must be accepted too.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"code":1,"status":1,"money":"10.20","trade_no":"UPSTREAM123","out_trade_no":"ORDER123"}`))
+	}))
+	t.Cleanup(server.Close)
+	callback := newTestEasyPay(t, server.URL)
+	values := easyPayTestNotificationValues()
+	values.Set("money", "10.20")
+	values.Set("pid", "pid-1")
+	values.Set("type", "usdt.trc20")
+	params := make(map[string]string, len(values))
+	for key := range values {
+		params[key] = values.Get(key)
+	}
+	values.Set("sign", easyPaySign(params, callback.config["pkey"]))
+	notification, err := callback.VerifyNotification(context.Background(), values.Encode(), nil)
+	if err != nil || notification == nil || notification.OrderID != "ORDER123" {
+		t.Fatalf("VerifyNotification = %+v, %v", notification, err)
 	}
 }
 

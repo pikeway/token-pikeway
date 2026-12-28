@@ -10,9 +10,8 @@ import (
 
 // redeem.go stores failed redemption counts and temporary code locks in Redis.
 // Redemption failures are counted by user, while a separate key excludes
-// concurrent attempts for one exact code string. Each failed-attempt increment
-// also renews its twenty-four-hour expiry through a pipeline, so the counter
-// lifetime follows the latest successful expiry command.
+// concurrent attempts for one exact code string. The first failed attempt opens a
+// fixed ten-minute window; later attempts count in it without extending it.
 //
 // The code lock stores a fixed value and has no owner token. Acquire uses
 // SETNX with the supplied duration, while release deletes the current key
@@ -24,12 +23,10 @@ const (
 	// Redemption key prefixes keep user failure counts separate from exact-code
 	// advisory locks, allowing each identity to use its independent expiry and
 	// release rules.
-	redeemRateLimitKeyPrefix = "redeem:ratelimit:"
+	redeemRateLimitKeyPrefix = "redeem:ratelimit:v2:" // v2 leaves out counters of the former renewing 24-hour window
 	redeemLockKeyPrefix      = "redeem:lock:"
-	// redeemRateLimitDuration sets the failed-attempt counter lifetime to
-	// twenty-four hours, renewed by the expiry command after each recorded
-	// increment attempt.
-	redeemRateLimitDuration = 24 * time.Hour
+	// redeemRateLimitWindow is the fixed lifetime of a failed-attempt counter.
+	redeemRateLimitWindow = 10 * time.Minute
 )
 
 // RedeemCache stores user failure counters and advisory code locks through a
@@ -72,17 +69,14 @@ func (c *RedeemCache) GetRedeemAttemptCount(ctx context.Context, userID int64) (
 	return count, err
 }
 
-// IncrementRedeemAttemptCount increments the user counter and renews its
-// twenty-four-hour expiry through a pipeline. INCR and EXPIRE are separate
-// commands, so errors can leave partial effects and callers cannot infer
-// whether the counter advanced from the error alone.
+// IncrementRedeemAttemptCount increments the user counter. The transaction sets
+// the window's expiry only when the key has none, so repeated failures do not
+// extend it. After an error the counter may or may not have advanced.
 func (c *RedeemCache) IncrementRedeemAttemptCount(ctx context.Context, userID int64) error {
 	key := redeemRateLimitKey(userID)
-	// Increment precedes the expiry command in this pipeline; partial or retried
-	// execution can affect the saved counter before the caller sees an error.
-	pipe := c.rdb.Pipeline()
+	pipe := c.rdb.TxPipeline()
 	pipe.Incr(ctx, key)
-	pipe.Expire(ctx, key, redeemRateLimitDuration)
+	pipe.ExpireNX(ctx, key, redeemRateLimitWindow)
 	_, err := pipe.Exec(ctx)
 	return err
 }

@@ -89,9 +89,12 @@ var (
 	}
 
 	// ConfigEasyPayCustomMethodCodePattern accepts nonempty lowercase ASCII
-	// letters, digits, underscores and hyphens for method and upstream mapping
-	// codes.
+	// letters, digits, underscores and hyphens for local method codes.
 	ConfigEasyPayCustomMethodCodePattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+	// ConfigEasyPayUpstreamTypePattern accepts the codes an EasyPay platform uses
+	// for its methods, which may also contain periods, such as usdt.trc20.
+	ConfigEasyPayUpstreamTypePattern = regexp.MustCompile(`^[a-z0-9_.-]+$`)
 )
 
 // ProviderInstanceResponse carries administrator instance fields with
@@ -442,8 +445,8 @@ func ConfigValidateEasyPayCustomMethods(config map[string]string, supportedTypes
 		if !ConfigEasyPayCustomMethodCodePattern.MatchString(method.Type) {
 			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods type may only contain lowercase letters, digits, underscores, and hyphens")
 		}
-		if !ConfigEasyPayCustomMethodCodePattern.MatchString(method.UpstreamType) {
-			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods upstreamType may only contain lowercase letters, digits, underscores, and hyphens")
+		if !ConfigEasyPayUpstreamTypePattern.MatchString(method.UpstreamType) {
+			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods upstreamType may only contain lowercase letters, digits, periods, underscores, and hyphens")
 		}
 		if ConfigEasyPayCustomMethodTypeConflictsWithBuiltin(method.Type) {
 			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods type cannot start with alipay or wxpay")
