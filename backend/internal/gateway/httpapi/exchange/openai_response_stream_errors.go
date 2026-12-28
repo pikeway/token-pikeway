@@ -404,7 +404,7 @@ func (p *OpenAIResponseOutput) terminalEffects(c *gin.Context, provider *gateway
 		// A permission error needs structured provider-failure evidence before
 		// credential or scheduling effects can be attributed to the selected provider.
 		if !openai.OpenAIStream403ProviderFailure(payload, message) {
-			return statusCode, false
+			return statusCode, p.applyStreamTempRules(c, provider, failure, canonicalModel...)
 		}
 		fallthrough
 	case http.StatusUnauthorized, http.StatusTooManyRequests, 529:
@@ -434,8 +434,40 @@ func (p *OpenAIResponseOutput) terminalEffects(c *gin.Context, provider *gateway
 			}
 			return statusCode, health.ApplyOpenAIResponseHealth(ctx, p.Health, provider, statusCode, headers, payload, false, requeststate.FirstNonEmpty(canonicalModel...)).StopScheduling
 		}
-		return statusCode, false
+		return statusCode, p.applyStreamTempRules(c, provider, failure, canonicalModel...)
 	}
+}
+
+// applyStreamTempRules evaluates the administrator's temporary suspension rules
+// for a stream failure without a built-in policy, as the same failure sent as an
+// HTTP status would. Rules see the status the event reports, or else the inferred
+// one, and only the error fields, never response output or instructions.
+func (p *OpenAIResponseOutput) applyStreamTempRules(c *gin.Context, provider *gatewayprovider.ExecutionProvider, failure openai.StreamFailure, models ...string) bool {
+	if p.Health == nil || provider == nil {
+		return false
+	}
+	ctx := context.Background()
+	if c != nil && c.Request != nil {
+		ctx = context.WithoutCancel(c.Request.Context())
+	}
+	status := failure.EventStatus
+	if status == 0 {
+		status = failure.Status
+	}
+	if health.IsRequestScopedProviderFailure(provider, status, failure.Payload) || health.IsContentPolicyRejection(failure.Payload) {
+		return false
+	}
+	return p.Health.ApplyTempRules(ctx, provider.View(), status, streamErrorFields(failure), requeststate.HealthModel(ctx, []string{requeststate.FirstNonEmpty(models...)}))
+}
+
+// streamErrorFields returns the error object of a failed stream event.
+func streamErrorFields(failure openai.StreamFailure) []byte {
+	for _, path := range []string{"response.error", "error"} {
+		if value := gjson.GetBytes(failure.Payload, path); value.IsObject() {
+			return []byte(`{"error":` + value.Raw + `}`)
+		}
+	}
+	return []byte(failure.Message)
 }
 
 // ApplyStreamFailurePolicy classifies once for health, recovery, and delivery.

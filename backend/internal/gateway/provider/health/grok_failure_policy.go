@@ -11,7 +11,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
-	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
 
@@ -33,7 +32,7 @@ import (
 // GrokContentPolicyClientMessage extracts and sanitizes upstream text before
 // applying Grok content-refusal wording.
 func GrokContentPolicyClientMessage(responseBody []byte) string {
-	return grok.GrokContentPolicyClientMessage(logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(responseBody))))
+	return grok.GrokContentPolicyClientMessage(logredact.SanitizeUpstreamQueries(strings.TrimSpace(grok.ErrorMessage(responseBody))))
 }
 
 // ShouldFailoverGrokResponse classifies response eligibility for another

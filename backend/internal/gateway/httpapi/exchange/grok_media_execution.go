@@ -532,7 +532,7 @@ func (s *GrokExecutor) handleGrokMediaErrorResponse(
 	// Apply health policy before final client rules so rewritten presentation cannot
 	// alter the pool observation, cooldown or retry decision derived from this response.
 	decision := health.ApplyGrokExecutionHealth(ctx, s.Health, provider, resp.StatusCode, resp.Header, body, "", requestedModel)
-	upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(body)))
+	upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(grok.ErrorMessage(body)))
 	if upstreamMsg == "" {
 		upstreamMsg = fmt.Sprintf("xAI upstream returned status %d", resp.StatusCode)
 	}
@@ -548,6 +548,8 @@ func (s *GrokExecutor) handleGrokMediaErrorResponse(
 		upstreamDetail = logredact.TruncateUTF8(string(body), maxBytes)
 	}
 	gatewayhttp.SetOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	// Administrator and generic responses hide the upstream code.
+	code := logredact.SanitizeUpstreamQueries(grok.ErrorCode(body))
 	return nil, gatewaygeneration.ResolveGrokFailure(resp.StatusCode, upstreamMsg, gatewaygeneration.GrokFailurePorts{
 		ContentRejection: func() (bool, string) {
 			if !grok.IsGrokContentPolicyRejection(resp.StatusCode, body) {
@@ -555,7 +557,13 @@ func (s *GrokExecutor) handleGrokMediaErrorResponse(
 			}
 			return true, health.GrokContentPolicyClientMessage(body)
 		},
-		Generic: decision.ShouldReturnGenericError,
+		Generic: func() bool {
+			generic := decision.ShouldReturnGenericError()
+			if generic {
+				code = ""
+			}
+			return generic
+		},
 		Failover: func() *failover.UpstreamFailoverError {
 			failure := health.GrokFailure(provider, resp.StatusCode, resp.Header, body, decision)
 			return failure
@@ -575,11 +583,14 @@ func (s *GrokExecutor) handleGrokMediaErrorResponse(
 		},
 		Rewrite: func() (gatewaygeneration.ErrorResponse, bool) {
 			status, typ, message, matched := gatewayhttp.ApplyErrorPassthroughRule(c, provider.Record.Platform, resp.StatusCode, body, resp.StatusCode, "upstream_error", "Upstream request failed")
+			if matched {
+				code = ""
+			}
 			return gatewaygeneration.ErrorResponse{Status: status, Type: typ, Message: message}, matched
 		},
 		Write: func(response gatewaygeneration.ErrorResponse) {
 			gatewayhttp.MarkResponseCommitted(c)
-			gatewayhttp.WriteGrokMediaErrorResponse(c, response.Status, response.Type, response.Message)
+			gatewayhttp.WriteGrokMediaErrorResponse(c, response.Status, response.Type, response.Message, code)
 		},
 	})
 }

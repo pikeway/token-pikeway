@@ -13,19 +13,22 @@ import (
 
 // grok_media_response.go serves video headers, resource paths and Grok API errors.
 
-// WriteGrokMediaErrorResponse writes trimmed error fields when the response
+// WriteGrokMediaErrorResponse writes trimmed error fields, with the code only
+// when one is known, when the response
 // is still uncommitted. Missing context or writer, or any prior commitment,
 // skips presentation so an existing media response stays intact.
-func WriteGrokMediaErrorResponse(c *gin.Context, statusCode int, errType, message string) {
+func WriteGrokMediaErrorResponse(c *gin.Context, statusCode int, errType, message, code string) {
 	if c == nil || c.Writer == nil || c.Writer.Written() {
 		return
 	}
-	c.JSON(statusCode, gin.H{
-		"error": gin.H{
-			"type":    strings.TrimSpace(errType),
-			"message": strings.TrimSpace(message),
-		},
-	})
+	payload := gin.H{
+		"type":    strings.TrimSpace(errType),
+		"message": strings.TrimSpace(message),
+	}
+	if code != "" {
+		payload["code"] = code
+	}
+	c.JSON(statusCode, gin.H{"error": payload})
 }
 
 // WriteGrokMediaContentResponse copies a video download with range and

@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -181,7 +182,7 @@ func (p *OpenAIResponseOutput) ConvertedOptions(
 		RequestContext:       c.Request.Context(),
 		RequestBodyLen:       requestBodyLen,
 		CodexFailureTerminal: provider != nil && provider.View().IsOpenAIOAuthLike(),
-		NativeOpenAI:         provider != nil && provider.Record.Platform == capability.PlatformOpenAI && source != protocol.ProtocolOpenAIChatCompletions,
+		FailEmptyCompleted:   provider != nil && (provider.Record.Platform == capability.PlatformOpenAI || provider.Record.Platform == capability.PlatformGrok) && source != protocol.ProtocolOpenAIChatCompletions,
 		AppendDoneOnCyber:    source == protocol.ProtocolOpenAIChatCompletions,
 		DefaultErrorType:     defaultErrType,
 		Scanner:              func(r io.Reader) *bufio.Scanner { return p.Scanner(r) },
@@ -231,13 +232,10 @@ func (p *OpenAIResponseOutput) ConvertedOptions(
 			)
 		},
 		BufferedReadFailure: func(err error) error {
-			if source == protocol.ProtocolAnthropicMessages {
-				if readErr, ok := err.(*openai.CompatBufferedReadError); ok && readErr != nil {
-					return readErr.Unwrap()
-				}
-				return err
+			if readErr, ok := errors.AsType[*openai.CompatBufferedReadError](err); ok {
+				return p.streamReadFailover(c, provider, resp, requestID, upstreamModel, readErr.Unwrap(), err)
 			}
-			return p.BufferedReadFailure(c, provider, resp, requestID, err)
+			return err
 		},
 		ObserveTerminalUsage: func(final *wire.ResponsesResponse, usage *wire.ForwardUsage, terminalEvent string, clientDisconnected bool) error {
 			if source == protocol.ProtocolAnthropicMessages {
@@ -262,11 +260,12 @@ func (p *OpenAIResponseOutput) ConvertedOptions(
 			return gatewayhttp.NewOpenAIResponsesEmptyCompletedFailoverError(c, ExecutionErrorProvider(provider), reqID)
 		},
 		RecordMissingTerminal: func(message string) {
-			if source == protocol.ProtocolAnthropicMessages {
-				p.RecordMessagesStreamError(c, provider, requestID, "stream_missing_terminal", message)
-			}
+			p.RecordMessagesStreamError(c, provider, requestID, "stream_missing_terminal", message)
 		},
-		ReadFailure:    openai.NewUpstreamStreamReadError,
+		ReadFailure: openai.NewUpstreamStreamReadError,
+		StreamReadFailover: func(err error) error {
+			return p.streamReadFailover(c, provider, resp, requestID, upstreamModel, errors.Unwrap(err), err)
+		},
 		CyberForwarded: gatewayexecution.ErrCyberPolicyForwarded,
 		MarkCyber: func(value openai.CyberObservation) {
 			gatewayhttp.MarkOpsCyberPolicy(c, moderationflow.Mark{
@@ -294,7 +293,7 @@ func (p *OpenAIResponseOutput) ConvertedOptions(
 	return opts
 }
 
-// RecordMessagesStreamError stores sanitized Messages stream failure evidence
+// RecordMessagesStreamError stores sanitized converted stream failure evidence
 // in request Ops. Nil context skips observation; a selected provider supplies
 // its platform and identity, while missing provider metadata uses the OpenAI
 // platform default.

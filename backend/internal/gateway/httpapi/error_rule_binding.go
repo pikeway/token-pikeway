@@ -7,7 +7,9 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
 
 // error_rule_binding.go binds administrator error rules to requests and
@@ -165,6 +167,9 @@ func SelectFailure(c *gin.Context, rules ErrorRuleMatcher, platform string, stat
 	var message string
 	if rule.PassthroughBody {
 		message = upstream.ExtractErrorMessage(body)
+		if message == "" && platform == capability.PlatformGrok {
+			message = grok.ErrorMessage(body)
+		}
 	}
 	return rule.Resolve(status, message, fallback), rule
 }

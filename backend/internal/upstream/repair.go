@@ -16,6 +16,9 @@ const (
 	RepairEndpoint
 	RepairEncrypted
 	RepairCompact
+	// RepairConnection replays an unchanged request after its established
+	// connection was reset before any output.
+	RepairConnection
 )
 
 // RepairKind represents a change to the request or credential that can make

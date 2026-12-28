@@ -14,54 +14,31 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
-// output_openai_chat_completions.go converts eligible buffered Chat read
-// failures into classified failover errors.
-// Buffered Chat conversion can lose its upstream stream before a complete
-// client response exists. Only eligible transport interruptions enter stream
-// policy: scanner-line limits, excluded body-size errors and request
-// cancellation keep their existing error path. Request context therefore
-// participates in deciding whether the read failure can trigger failover.
-//
-// Stream policy can replace a failure body with a generic envelope while
-// recording health and retry evidence. The adapter restores the classified
-// transport payload after that call so final error rules and client output can
-// still identify the transport code after retry exhaustion.
+// output_openai_chat_completions.go turns converted-stream read failures that
+// happen before any client content into provider failover evidence.
 
-// BufferedReadFailure converts eligible buffered-stream transport interruptions
-// into policy failover evidence. It returns unrelated errors, scanner-line
-// limits, request cancellation and excluded body-size errors unchanged; a
-// missing request leaves classification without request-cancellation evidence.
+// streamReadFailover converts an upstream interruption before client content
+// into policy failover evidence. Scanner-line limits, request cancellation and
+// excluded body-size errors return original: another provider cannot fix them.
 //
-// Response headers accompany the classified error when available. Stream
-// policy performs its health and retry handling before the adapter restores
-// the safe transport payload, because that policy can otherwise substitute a
-// generic envelope that drops the transport code needed by final error rules.
-func (p *OpenAIResponseOutput) BufferedReadFailure(
+// Stream policy applies health and retry handling for upstreamModel and may
+// substitute a generic envelope. The classified transport payload is restored
+// afterward so final error rules and clients still see the stable code.
+func (p *OpenAIResponseOutput) streamReadFailover(
 	c *gin.Context,
 	provider *gatewayprovider.ExecutionProvider,
 	resp *http.Response,
-	requestID string,
-	err error,
+	requestID, upstreamModel string,
+	cause, original error,
 ) error {
-	var readErr *openai.CompatBufferedReadError
-	if !errors.As(err, &readErr) || readErr == nil || errors.Is(readErr.Unwrap(), bufio.ErrTooLong) {
-		return err
-	}
 	var requestContext context.Context
 	if c != nil && c.Request != nil {
 		requestContext = c.Request.Context()
 	}
-	// Keep cancellation and excluded read limits in their existing failure path;
-	// policy failover here is reserved for eligible upstream transport
-	// interruptions.
-	if !openai.ShouldClassifyUpstreamStreamReadError(readErr.Unwrap(), httpclient.ErrResponseBodyTooLarge, requestContext) {
-		return err
+	if errors.Is(cause, bufio.ErrTooLong) || !openai.ShouldClassifyUpstreamStreamReadError(cause, httpclient.ErrResponseBodyTooLarge, requestContext) {
+		return original
 	}
-	classifiedErr := openai.NewUpstreamStreamReadError(readErr.Unwrap())
-	code, message, ok := openai.OpenAIUpstreamStreamReadErrorDetails(classifiedErr)
-	if !ok {
-		return err
-	}
+	code, message := openai.ClassifyUpstreamStreamReadError(cause)
 	payload, _ := json.Marshal(gin.H{
 		"error": gin.H{
 			"type":    "upstream_error",
@@ -73,10 +50,9 @@ func (p *OpenAIResponseOutput) BufferedReadFailure(
 	if resp != nil {
 		responseHeaders = resp.Header
 	}
-	failoverErr := p.NewStreamPolicyFailure(
-		c, provider, false, requestID, responseHeaders, payload, message,
+	failoverErr := p.NewStreamPolicyFailureWithModel(
+		c, provider, false, requestID, responseHeaders, payload, message, nil, upstreamModel,
 	)
-	// Keep transport error codes stable after retry exhaustion so clients and passthrough rules can classify them.
 	failoverErr.ResponseBody = payload
 	return failoverErr
 }

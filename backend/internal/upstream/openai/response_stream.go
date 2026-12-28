@@ -117,6 +117,10 @@ type StreamOptions struct {
 	// ClearDisconnect clears caller disconnect policy when terminal evidence exists
 	// and no failed-event flag is set, including a scan error after that terminal.
 	ClearDisconnect func()
+	// ReplayReset, when set, may claim a read failure that ended the stream
+	// before client output. The reader then returns ErrStreamReplay without
+	// touching provider health, and the caller sends the request again.
+	ReplayReset func(error) bool
 	// RecordDisconnect records incomplete post-output transport evidence;
 	// cancellation and known client sink failure use their separate returned-error
 	// paths.
@@ -656,6 +660,9 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 			return resultWithUsage(), scanErr, true
 		}
 		if !options.ClientOutputStarted(clientOutputStarted) && !eventShouldFlush {
+			if !clientDisconnected && options.ReplayReset != nil && options.ReplayReset(scanErr) {
+				return nil, ErrStreamReplay, true
+			}
 			msg := "OpenAI stream disconnected before completion"
 			if errText := strings.TrimSpace(scanErr.Error()); errText != "" {
 				msg += ": " + errText
@@ -829,10 +836,10 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 			if startsClientOutput && !wire.OpenAIStreamEventTypeIsTerminal(eventType) {
 				responsesSemanticOutputSeen = true
 			}
-			// Native empty completion before content is a recoverable missing-output
+			// An empty OpenAI or Grok completion before content is a recoverable missing-output
 			// outcome; output, usage, error, or prior accepted content keeps it out of
 			// this classification.
-			if options.NativeOpenAI &&
+			if (options.NativeOpenAI || options.GrokIdlePolicy) &&
 				(eventType == "response.completed" || eventType == "response.done") &&
 				!lifecycle.sawFailedEvent && !responsesSemanticOutputSeen && !clientOutputStarted &&
 				wire.OpenAIResponsesCompletedEventIsEmpty(dataBytes, usage) {

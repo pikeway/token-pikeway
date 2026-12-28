@@ -12,12 +12,17 @@ func AlphaEndpointUnsupported(apiKey bool, statusCode int) bool {
 
 // AlphaProviderErrorSideEffects reports whether search status handling
 // permits provider-health effects. Authentication status 401 and
-// missing/unsupported endpoint statuses 404 and 405 suppress those effects;
-// other codes permit them.
-func AlphaProviderErrorSideEffects(statusCode int) bool {
+// missing/unsupported endpoint statuses 404 and 405 suppress those effects. A
+// 403 counts only as an account or workspace access-state error; otherwise the
+// search tool refused this request, for example a search kind outside the plan,
+// and every provider tried for it would be paused in turn. Other codes permit
+// effects.
+func AlphaProviderErrorSideEffects(statusCode int, accessState bool) bool {
 	switch statusCode {
 	case 401, 404, 405:
 		return false
+	case 403:
+		return accessState
 	default:
 		return true
 	}

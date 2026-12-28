@@ -16,6 +16,7 @@ import (
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
@@ -139,13 +140,14 @@ type httpAttemptReadOutcome struct {
 	retryBody        []byte                        // adopted replacement payload when retry is true
 	retryModel       string                        // adopted replacement model when retry is true
 	retryCompactOnce bool                          // requests another exchange iteration with spent Compact budget
+	replay           bool                          // requests the unchanged request again after a connection reset
 }
 
 // readHTTPAttemptResponse wraps, reads, and closes one successful HTTP response
 // body within a single exchange iteration. Both streaming and buffered Compact
 // reader failures share the same recovery, diagnostic, failover, and terminal
 // error classification sequence before closing the iteration body on return.
-func readHTTPAttemptResponse(ctx context.Context, resp *http.Response, body []byte, upstreamModel string, compactRetried bool, input HTTPInput, o HTTPOptions) httpAttemptReadOutcome {
+func readHTTPAttemptResponse(ctx context.Context, resp *http.Response, body []byte, upstreamModel string, compactRetried bool, replayReset func(error) bool, input HTTPInput, o HTTPOptions) httpAttemptReadOutcome {
 	defer func() {
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()
@@ -181,6 +183,7 @@ func readHTTPAttemptResponse(ctx context.Context, resp *http.Response, body []by
 	}
 	if input.Stream && !upstream.JSONResponse(resp) {
 		streamOpts := o.StreamOptions()
+		streamOpts.ReplayReset = replayReset
 		priorOnResponseID := streamOpts.OnResponseID
 		streamOpts.OnResponseID = func(id string) {
 			if priorOnResponseID != nil {
@@ -190,6 +193,9 @@ func readHTTPAttemptResponse(ctx context.Context, resp *http.Response, body []by
 		}
 		streamResult, err := openai.ReadStreamingResponse(ctx, resp, upstream.NewOutputContext(o.Sink), streamOpts, input.StartedAt, input.OriginalModel, upstreamModel, input.ReasoningEffortValue)
 		readErr = err
+		if errors.Is(readErr, openai.ErrStreamReplay) {
+			return httpAttemptReadOutcome{replay: true}
+		}
 		performance = timing.PerformanceFromContext(ctx)
 		if streamResult != nil {
 			usage = streamResult.Usage
@@ -358,6 +364,25 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 	defaultInstructions := input.DefaultInstructions
 	encryptedRetried, compactRetried, agentRetried := false, false, false
 	rejected := openai.NewOpenAIResponsesRejectedFieldRetryState(body)
+	// A reset connection fails every request sharing it while the provider may
+	// still execute and charge them. One replay on the same provider recovers
+	// the request without blaming its credential.
+	replayed := false
+	replayReset := func(err error) bool {
+		if replayed || !httpclient.ConnectionReset(err) || !upstream.TakeRepair(ctx, upstream.RepairConnection) {
+			return false
+		}
+		replayed = true
+		logHTTPRecovery(o.Log, "[OpenAI] Retrying once after a connection reset before output (provider: %s): %s", input.ProviderName, logredact.SanitizeUpstreamQueries(err.Error()))
+		return true
+	}
+	exchange := o.Exchange
+	exchange.TransportError = func(err error) error {
+		if replayReset(err) {
+			return openai.ErrStreamReplay
+		}
+		return o.Exchange.TransportError(err)
+	}
 	for {
 		// A Compact recovery can come from an HTTP status or a response reader.
 		// Both return here, where only the gateway's prompt is replaced once.
@@ -369,7 +394,10 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 			body = retryBody
 			defaultInstructions = ""
 		}
-		resp, err := openai.ExchangeHTTP(ctx, body, o.Exchange)
+		resp, err := openai.ExchangeHTTP(ctx, body, exchange)
+		if errors.Is(err, openai.ErrStreamReplay) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -451,7 +479,10 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 			}
 			return nil, o.ErrorResponse(resp, body, input.BillingModel)
 		}
-		outcome := readHTTPAttemptResponse(ctx, resp, body, upstreamModel, compactRetried, input, o)
+		outcome := readHTTPAttemptResponse(ctx, resp, body, upstreamModel, compactRetried, replayReset, input, o)
+		if outcome.replay {
+			continue
+		}
 		if outcome.retryCompactOnce {
 			body = outcome.retryBody
 			upstreamModel = outcome.retryModel

@@ -36,6 +36,10 @@ const (
 // a terminal signal, which otherwise carries no transport error for response classification.
 var ErrOpenAIUpstreamStreamTruncated = errors.New("upstream stream ended before any terminal chunk")
 
+// ErrStreamReplay asks the exchange runner to send the same request again after
+// its connection was reset before any client output.
+var ErrStreamReplay = errors.New("upstream connection reset before output")
+
 // UpstreamStreamReadError retains the cause and classified client details for
 // interrupted output.
 type UpstreamStreamReadError struct {

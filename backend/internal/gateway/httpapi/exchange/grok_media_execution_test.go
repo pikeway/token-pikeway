@@ -1787,3 +1787,32 @@ func TestVideoCompletedBeforeDownloadFailure(t *testing.T) {
 		t.Error("lost completion evidence")
 	}
 }
+
+// TestForwardGrokMediaFlatErrorReachesClient reads xAI's flat error document,
+// whose error member is a plain string beside its code.
+func TestForwardGrokMediaFlatErrorReachesClient(t *testing.T) {
+	grok.ConfigureOverrides(grok.Overrides{AllowUnsafeURLOverrides: true})
+	t.Cleanup(func() { grok.ConfigureOverrides(grok.Overrides{}) })
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	body := []byte(`{"model":"grok-imagine","prompt":"draw a cat"}`)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+		LoadLocation: time.LoadLocation, ID: 66, Platform: capability.PlatformGrok, Type: capability.ProviderTypeAPIKey, Concurrency: 1,
+		Credentials: map[string]any{"api_key": "api-key", "base_url": "https://xai.test/v1"},
+	}}
+	svc := newResponsesFixture(responsesFixtureInputs{transport: &auxiliaryHTTPRecorder{resp: &http.Response{
+		StatusCode: http.StatusBadRequest,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"code":"invalid-argument","error":"The prompt was rejected"}`)),
+	}}, providers: &grokQuotaProviderRepo{}})
+	svc.Grok.Attributes = grokMediaFixtureAttributes()
+	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesGenerationsEndpoint, "application/json", body)
+	require.NoError(t, err)
+	_, err = svc.Grok.ForwardGrokMedia(imagePlan(context.Background(), parsed), c, provider, grok.GrokMediaEndpointImagesGenerations, "", parsed, body, "application/json")
+	require.Error(t, err)
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.Equal(t, "The prompt was rejected", gjson.Get(recorder.Body.String(), "error.message").String())
+	require.Equal(t, "invalid-argument", gjson.Get(recorder.Body.String(), "error.code").String())
+}
