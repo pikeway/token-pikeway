@@ -472,8 +472,8 @@
                 {{ (row.rate_multiplier ?? 1).toFixed(2) }}x
               </span>
             </template>
-            <template #cell-priority="{ value }">
-              <span class="text-sm text-gray-700 dark:text-gray-300">{{ value }}</span>
+            <template #cell-priority="{ row }">
+              <ProviderPriorityCell :provider="row" @updated="handleProviderUpdated" />
             </template>
             <template #header-scheduler_score="{ column }">
               <div class="flex items-center">
@@ -579,7 +579,7 @@
       :proxies="proxies"
       :groups="groups"
       @close="closeActiveModal"
-      @created="reload"
+      @created="handleProvidersCreated"
     />
     <EditProviderModal
       :show="activeModal?.kind === 'edit'"
@@ -726,7 +726,7 @@ import { useProviderUsage } from './useProviderUsage'
 import { useProviderSelection, type ProviderBulkEditTarget } from './useProviderSelection'
 
 import MotionTransition from '@/components/common/MotionTransition.vue'
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
@@ -766,6 +766,7 @@ import ProviderUsageCell from '@/views/admin/providers/table/ProviderUsageCell.v
 import { resolveAntigravityPlanType } from '@/views/admin/providers/table/providerUsagePresentation'
 import ProviderTodayStatsCell from '@/views/admin/providers/table/ProviderTodayStatsCell.vue'
 import ProviderGroupsCell from '@/views/admin/providers/table/ProviderGroupsCell.vue'
+import ProviderPriorityCell from '@/views/admin/providers/table/ProviderPriorityCell.vue'
 import ProviderCapacityCell from '@/views/admin/providers/table/ProviderCapacityCell.vue'
 import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
 import ProviderUserOffBadge from '@/components/pikeway/ProviderUserOffBadge.vue' // Pikeway
@@ -847,6 +848,29 @@ const scheduledToolsOnly = computed(() => {
   return plan.options.length > 0 && !hasNonToolTestProtocol(plan)
 })
 const scheduleModelOptions = ref<SelectOption[]>([])
+
+// loadProxies refreshes the proxy choices with the number of providers using each. A slow
+// older reply never replaces a newer one, and a failure keeps the previous list.
+let proxiesRequested = 0
+let proxiesApplied = 0
+const loadProxies = async () => {
+  const sequence = ++proxiesRequested
+  try {
+    const loaded = await adminAPI.proxies.getAllWithCount()
+    if (sequence < proxiesApplied) return
+    proxiesApplied = sequence
+    proxies.value = loaded
+  } catch (error) {
+    console.error('Failed to load proxies:', error)
+  }
+}
+// The counts change with every provider edit, so each dialog that offers proxies reloads them.
+watch(
+  () => activeModal.value?.kind,
+  (kind) => {
+    if (kind === 'create' || kind === 'edit' || kind === 'bulkEdit') void loadProxies()
+  },
+)
 
 // closeActiveModal dismisses the active page dialog and clears its bound target.
 const closeActiveModal = () => {
@@ -1681,13 +1705,14 @@ const handleBulkResetStatus = async () => {
 }
 // handleBulkRefreshToken confirms credential refresh and invalidates selected
 // upstream observations before requesting it. Complete success clears
-// selection; partial failure retains it, and either reported result triggers a
-// list reload.
+// selection; partial failure keeps only the failed providers selected for a
+// retry, and either reported result triggers a list reload.
 const handleBulkRefreshToken = async () => {
   if (!confirm(t('common.confirm'))) return
   try {
-    for (const providerID of selIds.value) invalidateUpstreamUsageCache(providerID)
-    const result = await adminAPI.providers.batchRefresh(selIds.value)
+    const providerIds = [...selIds.value]
+    for (const providerID of providerIds) invalidateUpstreamUsageCache(providerID)
+    const result = await adminAPI.providers.batchRefresh(providerIds)
     if (result.failed > 0) {
       appStore.showError(
         t('admin.providers.bulkActions.partialSuccess', {
@@ -1695,6 +1720,8 @@ const handleBulkRefreshToken = async () => {
           failed: result.failed,
         }),
       )
+      const failedIds = result.errors?.map((failure) => failure.provider_id) ?? []
+      setSelectedIds(failedIds.length > 0 ? failedIds : providerIds)
     } else {
       appStore.showSuccess(
         t('admin.providers.bulkActions.refreshTokenSuccess', { count: result.success }),
@@ -2059,6 +2086,12 @@ const patchProviderInList = (updatedProvider: Provider) => {
   nextProviders[index] = mergedProvider
   providers.value = nextProviders
   syncProviderRefs(mergedProvider)
+}
+// handleProvidersCreated also refreshes the proxy counts, because a partly successful batch
+// keeps the create dialog open for the remaining entries.
+const handleProvidersCreated = () => {
+  void reload()
+  void loadProxies()
 }
 // handleProviderUpdated invalidates an updated provider observation before
 // patching its visible row. It then starts the silent refresh window so
@@ -2425,15 +2458,10 @@ const handleClickOutside = (event: MouseEvent) => {
 // installing page listeners and resuming interval refresh.
 onMounted(async () => {
   load()
-  const [proxiesResult, groupsResult] = await Promise.allSettled([
-    adminAPI.proxies.getAll(),
+  const [, groupsResult] = await Promise.allSettled([
+    loadProxies(),
     adminAPI.groups.getAllIncludingInactive(),
   ])
-  if (proxiesResult.status === 'fulfilled') {
-    proxies.value = proxiesResult.value
-  } else {
-    console.error('Failed to load proxies:', proxiesResult.reason)
-  }
   if (groupsResult.status === 'fulfilled') {
     groups.value = groupsResult.value
   } else {

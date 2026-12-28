@@ -2,9 +2,13 @@ import { getCurrentInstance, onUnmounted, reactive, ref, toRaw } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { adminAPI } from '@/api/admin'
 import type { Provider } from '@/api/admin/providers.types'
+import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
 import { SEARCH_DEBOUNCE_MS } from '@/constants/ui'
 import { isAbortError } from '@/utils/abortError'
-import { buildGrokUsageRefreshKey, buildOpenAIUsageRefreshKey } from '@/utils/providerUsageRefresh'
+import {
+  buildGrokUsageRefreshKey,
+  buildProviderUsageRefreshKey,
+} from '@/utils/providerUsageRefresh'
 import { normalizeTablePageSize } from '@/utils/tablePreferences'
 import { supportsUpstreamUsageQuery } from '@/utils/upstreamUsage'
 
@@ -91,6 +95,16 @@ export function useProviderList(options: ProviderListOptions) {
   // PROVIDER_SORT_STORAGE_KEY identifies the shared browser setting read here and
   // written by the table sorting control.
   const PROVIDER_SORT_STORAGE_KEY = 'provider-table-sort'
+  const PROVIDER_FILTER_STORAGE_KEY = 'provider-table-filters'
+  // PROVIDER_FILTER_STATUSES mirrors the choices of the status filter control.
+  const PROVIDER_FILTER_STATUSES = [
+    'active',
+    'inactive',
+    'error',
+    'rate_limited',
+    'temp_unschedulable',
+    'unschedulable',
+  ]
 
   // ProviderSortState pairs the active table column key with its requested
   // direction.
@@ -112,6 +126,33 @@ export function useProviderList(options: ProviderListOptions) {
     'created_at',
     'expires_at',
   ])
+
+  // loadInitialProviderFilters restores the platform and status filter from browser storage.
+  // Values that are no longer offered, for example after an update, are dropped.
+  const loadInitialProviderFilters = (): Pick<ProviderListParams, 'platform' | 'status'> => {
+    const filters = { platform: '', status: '' }
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROVIDER_FILTER_STORAGE_KEY) || '{}')
+      if (CONCRETE_PLATFORM_OPTIONS.some(({ value }) => value === saved?.platform))
+        filters.platform = saved.platform
+      if (PROVIDER_FILTER_STATUSES.includes(saved?.status)) filters.status = saved.status
+    } catch {
+      // Unreadable browser preferences leave the list unfiltered.
+    }
+    return filters
+  }
+
+  // saveProviderFilters remembers the platform and status filter for the next visit.
+  const saveProviderFilters = () => {
+    try {
+      localStorage.setItem(
+        PROVIDER_FILTER_STORAGE_KEY,
+        JSON.stringify({ platform: params.platform, status: params.status }),
+      )
+    } catch {
+      // Filtering must keep working when browser storage is unavailable.
+    }
+  }
 
   // loadInitialProviderSortState restores a supported sort key from browser
   // storage. Missing, malformed, or unsupported saved values use name ascending;
@@ -242,9 +283,8 @@ export function useProviderList(options: ProviderListOptions) {
   const providers = ref<Provider[]>([])
   const loading = ref(false)
   const params = reactive<ProviderListParams>({
-    platform: '',
+    ...loadInitialProviderFilters(),
     type: '',
-    status: '',
     privacy_mode: '',
     group: '',
     search: '',
@@ -413,6 +453,7 @@ export function useProviderList(options: ProviderListOptions) {
   // while the timer is pending, and explicit loads or unmount cancel the timer.
   const debouncedReload = () => {
     if (isUnmounted) return
+    saveProviderFilters()
     options.clearSelection()
     queryGeneration += 1
     syncProviderListDerivedParams()
@@ -517,7 +558,7 @@ export function useProviderList(options: ProviderListOptions) {
       current.temp_unschedulable_until !== next.temp_unschedulable_until ||
       current.proxy?.updated_at !== next.proxy?.updated_at ||
       upstreamConnectionChanged ||
-      buildOpenAIUsageRefreshKey(current) !== buildOpenAIUsageRefreshKey(next) ||
+      buildProviderUsageRefreshKey(current) !== buildProviderUsageRefreshKey(next) ||
       buildGrokUsageRefreshKey(current) !== buildGrokUsageRefreshKey(next)
     )
   }

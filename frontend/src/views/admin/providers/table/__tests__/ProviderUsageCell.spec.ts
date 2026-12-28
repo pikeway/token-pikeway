@@ -2206,4 +2206,43 @@ describe('ProviderUsageCell', () => {
     expect(wrapper.text()).not.toContain('5h|12')
     wrapper.unmount()
   })
+
+  // A list refresh replaces the row with newer header samples. The cell reloads without
+  // hiding the values it already shows.
+  it('reloads Claude usage when the sampled windows change', async () => {
+    getUsage.mockResolvedValue({ source: 'passive', five_hour: { utilization: 10 } })
+    const provider = (sampled: string) =>
+      makeProvider({
+        id: 4100,
+        platform: 'anthropic',
+        type: 'oauth',
+        extra: { passive_usage_sampled_at: sampled },
+      })
+    const wrapper = mount(ProviderUsageCell, {
+      props: { provider: provider('2026-07-03T10:00:00Z') },
+      global: {
+        stubs: {
+          UsageProgressBar: {
+            props: ['label', 'utilization'],
+            template: '<i>{{ label }}|{{ utilization }}</i>',
+          },
+          ProviderQuotaInfo: true,
+        },
+      },
+    })
+    await flushPromises()
+    const calls = getUsage.mock.calls.length
+    await wrapper.setProps({ provider: provider('2026-07-03T10:00:00Z') })
+    expect(getUsage).toHaveBeenCalledTimes(calls)
+
+    let resolve!: (value: unknown) => void
+    getUsage.mockImplementationOnce(() => new Promise((done) => (resolve = done)))
+    await wrapper.setProps({ provider: provider('2026-07-03T10:05:00Z') })
+    expect(getUsage).toHaveBeenCalledTimes(calls + 1)
+    expect(wrapper.text()).toContain('5h|10')
+    resolve({ source: 'passive', five_hour: { utilization: 20 } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('5h|20')
+    wrapper.unmount()
+  })
 })

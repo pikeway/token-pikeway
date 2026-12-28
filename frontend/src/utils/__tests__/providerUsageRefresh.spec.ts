@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildGrokUsageRefreshKey, buildOpenAIUsageRefreshKey } from '../providerUsageRefresh'
+import {
+  buildProviderUsageRefreshKey,
+  buildGrokUsageRefreshKey,
+  buildOpenAIUsageRefreshKey,
+} from '../providerUsageRefresh'
 
 /**
  * providerUsageRefresh.spec.ts checks the comparison keys used to refresh
@@ -239,5 +243,20 @@ describe('buildGrokUsageRefreshKey', () => {
         extra: { grok_usage_snapshot: { subscription_tier: 'SuperGrok' } },
       } as any),
     ).toBe('')
+  })
+
+  // Claude header samples and Gemini usage times change their keys, so a list refresh
+  // reloads exactly the cells whose windows moved.
+  it('tracks Claude samples and Gemini usage', () => {
+    const provider = (platform: string, fields: object) =>
+      buildProviderUsageRefreshKey({ id: 1, platform, type: 'oauth', ...fields } as any)
+    expect(provider('anthropic', { extra: { passive_usage_7d_utilization: 10 } })).not.toBe(
+      provider('anthropic', { extra: { passive_usage_7d_utilization: 11 } }),
+    )
+    expect(provider('gemini', { last_used_at: '2026-03-07T10:00:00Z' })).not.toBe(
+      provider('gemini', { last_used_at: '2026-03-07T10:05:00Z' }),
+    )
+    expect(provider('gemini', { name: 'a' })).toBe(provider('gemini', { name: 'b' }))
+    expect(provider('kimi', { last_used_at: '2026-03-07T10:00:00Z' })).toBe('')
   })
 })
