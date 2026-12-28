@@ -89,13 +89,19 @@
           >
             {{ t('admin.providers.usageWindow.passiveSampled') }}
           </span>
-          <ProviderUsageQueryButton :loading="activeQueryLoading" @click="loadActiveUsage" />
+          <!-- Pikeway: the reset count shares the row with the query button. -->
+          <ClaudeResetCreditsCell :provider="provider" @redeemed="loadActiveUsage">
+            <template #pre-actions>
+              <ProviderUsageQueryButton :loading="activeQueryLoading" @click="loadActiveUsage" />
+            </template>
+          </ClaudeResetCreditsCell>
         </div>
       </div>
 
       <!-- No data yet -->
       <div v-else class="space-y-1">
         <div class="text-xs text-gray-400">-</div>
+        <ClaudeResetCreditsCell :provider="provider" @redeemed="loadActiveUsage" />
         <!-- Render the probe component in the empty observation branch; its own platform predicate decides whether an explicit quota probe applies. -->
         <GrokQuotaProbeCell :provider="provider" />
       </div>
@@ -739,6 +745,7 @@ import {
 } from './providerUsagePresentation'
 import UsageProgressBar from './UsageProgressBar.vue'
 import ProviderQuotaInfo from './ProviderQuotaInfo.vue'
+import ClaudeResetCreditsCell from '@/components/pikeway/ClaudeResetCreditsCell.vue' // Pikeway
 import OpenAIQuotaResetCell from './OpenAIQuotaResetCell.vue'
 import GrokQuotaProbeCell from './GrokQuotaProbeCell.vue'
 import OllamaCloudUsageCell from './OllamaCloudUsageCell.vue'

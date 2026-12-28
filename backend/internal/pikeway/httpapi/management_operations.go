@@ -55,4 +55,16 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Method:      "PUT", Path: "/api/v1/admin/conversations/settings", Sensitive: true, Response: "json", BrowserPath: "/admin/conversations",
 		Input: adminapi.Arguments("/api/v1/admin/conversations/settings", nil, (*conversationSettingsInput)(nil)),
 	}),
+	"providers.claude.reset_credits.list": adminapi.Define(adminapi.Operation{
+		ID: "providers.claude.reset_credits.list", Module: "providers", Title: "Read Claude limit resets",
+		Description: "Asks Anthropic how many limit resets a Claude OAuth provider holds and whether one can be used now. Consumes nothing.",
+		Method:      "GET", Path: "/api/v1/admin/providers/:id/claude/reset-credits", ReadOnly: true, Response: "json", BrowserPath: "/admin/providers",
+		Input: adminapi.Arguments("/api/v1/admin/providers/:id/claude/reset-credits", nil, nil),
+	}),
+	"providers.claude.reset_credits.redeem.create": adminapi.Define(adminapi.Operation{
+		ID: "providers.claude.reset_credits.redeem.create", Module: "providers", Title: "Use a Claude limit reset",
+		Description: "Irreversibly consumes the next limit reset of a Claude OAuth provider. Repeating the same operation_key returns the first outcome and consumes nothing more.",
+		Method:      "POST", Path: "/api/v1/admin/providers/:id/claude/reset-credits/redeem", Sensitive: true, Response: "json", BrowserPath: "/admin/providers",
+		Input: adminapi.Arguments("/api/v1/admin/providers/:id/claude/reset-credits/redeem", nil, (*claudeResetRedeemInput)(nil)),
+	}),
 }

@@ -8,6 +8,7 @@ import team from './team'
 import requests from './requests'
 import plugins from './plugins'
 import pikewayPoolStatus from './pikewayPoolStatus' // Pikeway
+import pikewayClaudeReset from './pikewayClaudeReset' // Pikeway
 import pikewayConversations from './pikewayConversations' // Pikeway
 
 // index.ts assembles the Simplified Chinese interface catalog from domain
@@ -97,5 +98,6 @@ export default {
   ...misc,
   ...team,
   ...pikewayPoolStatus, // Pikeway
+  ...pikewayClaudeReset, // Pikeway
   ...pikewayConversations, // Pikeway
 }

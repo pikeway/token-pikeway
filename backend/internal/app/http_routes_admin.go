@@ -94,6 +94,7 @@ func provideAdminRouteMount(eAdminTLSFingerprintProfile *routeegress.TLSFingerpr
 	eSearch *routesearch.Handler,
 	ePikewayPool *pikewayhttp.PoolStatusHandler, // Pikeway
 	ePikewayConversations *pikewayhttp.ConversationHandler, // Pikeway
+	ePikewayClaudeReset *pikewayhttp.ClaudeResetHandler, // Pikeway
 ) adminRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity, protocolCatalog gin.HandlerFunc) {
 		admin := v1.Group("/admin")
@@ -124,6 +125,7 @@ func provideAdminRouteMount(eAdminTLSFingerprintProfile *routeegress.TLSFingerpr
 				routerouting.RegisterGroupRoutes(admin, eAdminGroup)
 				pikewayhttp.RegisterAdminRoutes(admin, ePikewayPool)                 // Pikeway
 				pikewayhttp.RegisterConversationRoutes(admin, ePikewayConversations) // Pikeway
+				pikewayhttp.RegisterClaudeResetRoutes(admin, ePikewayClaudeReset)    // Pikeway
 			}
 
 			// Provider management.

@@ -11,6 +11,8 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/app/lifecycle"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
+	"github.com/TokenFlux/TokenRouter/internal/idempotency"
+	redisinfra "github.com/TokenFlux/TokenRouter/internal/infra/redis"
 	"github.com/TokenFlux/TokenRouter/internal/moderation"
 	"github.com/TokenFlux/TokenRouter/internal/pikeway"
 	pikewayhttp "github.com/TokenFlux/TokenRouter/internal/pikeway/httpapi"
@@ -33,6 +35,8 @@ var pikewayAssemblyProviders = wire.NewSet(
 	pikewayhttp.NewPoolStatusHandler,
 	providePikewayConversationLog,
 	pikewayhttp.NewConversationHandler,
+	providePikewayClaudeReset,
+	pikewayhttp.NewClaudeResetHandler,
 )
 
 // providePikewayPoolStatus takes the plan sync because the page shows the plan:
@@ -98,4 +102,11 @@ func capturePikewayConversation(c *gin.Context, input moderation.ContentModerati
 		r.GroupID = *input.GroupID
 	}
 	pikewayhttp.CaptureConversation(c, r)
+}
+
+func providePikewayClaudeReset(
+	providers *providerpostgres.ProviderStore, tokens *provider.ClaudeTokenSource,
+	coordinator *idempotency.IdempotencyCoordinator, records idempotency.IdempotencyRepository, locks *redisinfra.LeaderLock,
+) *pikeway.ClaudeResetService {
+	return pikeway.NewClaudeResetService(providers, tokens.GetAccessToken, anthropic.SendOAuthRequest, coordinator, records, locks)
 }
