@@ -912,6 +912,11 @@ func PreparePaymentConfigWithCurrent(req UpdatePaymentConfigRequest, current map
 		if math.IsNaN(*req.BalanceRechargeMultiplier) || math.IsInf(*req.BalanceRechargeMultiplier, 0) || *req.BalanceRechargeMultiplier <= 0 {
 			return nil, infraerrors.BadRequest("INVALID_BALANCE_RECHARGE_MULTIPLIER", "balance recharge multiplier must be greater than 0")
 		}
+		// Reject extra digits: silent rounding would credit a different amount
+		// than the administrator entered.
+		if rounded, _ := strconv.ParseFloat(formatBalanceRechargeMultiplier(*req.BalanceRechargeMultiplier), 64); rounded != *req.BalanceRechargeMultiplier {
+			return nil, infraerrors.BadRequest("INVALID_BALANCE_RECHARGE_MULTIPLIER", "balance recharge multiplier supports at most 6 decimal places")
+		}
 	}
 	prevBase := DefaultPaymentCurrency
 	if current != nil {
@@ -983,7 +988,7 @@ func PreparePaymentConfigWithCurrent(req UpdatePaymentConfigRequest, current map
 		m[SettingBalancePayDisabled] = ConfigFormatBoolOrEmpty(req.BalanceDisabled)
 	}
 	if req.BalanceRechargeMultiplier != nil {
-		m[SettingBalanceRechargeMult] = ConfigFormatPositiveFloat(req.BalanceRechargeMultiplier)
+		m[SettingBalanceRechargeMult] = formatBalanceRechargeMultiplier(*req.BalanceRechargeMultiplier)
 	}
 	if req.BaseCurrency != nil {
 		m[SettingPaymentBaseCurrency] = normalizedBase
@@ -1058,16 +1063,14 @@ func ConfigFormatBoolOrEmpty(v *bool) string {
 	return strconv.FormatBool(*v)
 }
 
-// ConfigFormatPositiveFloat returns empty for nil/nonpositive values,
-// otherwise two-decimal float text. Clearing selects the owning parser's
-// default; this helper does not reject nonfinite input, and a small positive
-// value can round to zero text.
-func ConfigFormatPositiveFloat(v *float64) string {
-	if v == nil || *v <= 0 {
-		return ""
+// formatBalanceRechargeMultiplier keeps up to six decimals and at least two, so
+// a rate such as 0.140845 survives storage while 1.5 stays "1.50".
+func formatBalanceRechargeMultiplier(v float64) string {
+	text := strings.TrimRight(strconv.FormatFloat(v, 'f', 6, 64), "0")
+	for len(text)-strings.IndexByte(text, '.') <= 2 {
+		text += "0"
 	}
-	// Serialize ordinary money settings at two decimal places.
-	return strconv.FormatFloat(*v, 'f', 2, 64)
+	return text
 }
 
 // configFormatPositiveCurrencyAmount formats a positive currency bound at the

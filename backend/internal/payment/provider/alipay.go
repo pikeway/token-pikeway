@@ -49,6 +49,13 @@ const (
 	alipayFundChangeYes = "Y"
 	// missing trade diagnostic marker.
 	alipayErrTradeNotExist = "ACQ.TRADE_NOT_EXIST"
+	// completed refund status marker.
+	alipayRefundStatusSuccess = "REFUND_SUCCESS"
+	// separator between the order number and timestamp in refund request numbers.
+	alipayRefundRequestSeparator = "-refund-"
+	// alipayRefundNotFoundGrace delays treating an absent refund as failed. A query
+	// sent soon after submission can miss a refund that later succeeds.
+	alipayRefundNotFoundGrace = 10 * time.Minute
 )
 
 // Alipay operation variables delegate to pinned SDK calls and let package
@@ -64,12 +71,16 @@ var (
 	alipayTradePagePay = func(client *alipay.Client, param alipay.TradePagePay) (*url.URL, error) {
 		return client.TradePagePay(param)
 	}
+	alipayTradeRefundQuery = func(ctx context.Context, client *alipay.Client, param alipay.TradeFastPayRefundQuery) (*alipay.TradeFastPayRefundQueryRsp, error) {
+		return client.TradeFastPayRefundQuery(ctx, param)
+	}
 
-	// These assertions check Alipay's provider, cancellation and
+	// These assertions check Alipay's provider, cancellation, refund query and
 	// merchant-metadata method sets at compile time. Runtime construction still
 	// performs its separate configuration presence and lazy-client checks.
 	_ payment.Provider                 = (*Alipay)(nil)
 	_ payment.CancelableProvider       = (*Alipay)(nil)
+	_ payment.RefundQueryProvider      = (*Alipay)(nil)
 	_ payment.MerchantIdentityProvider = (*Alipay)(nil)
 )
 
@@ -462,8 +473,7 @@ func (a *Alipay) VerifyNotification(ctx context.Context, rawBody string, _ map[s
 //
 // FundChange Y maps to success and other successful replies remain pending.
 // The adapter returns the merchant refund request number even after an
-// ambiguous submission. Alipay queries require manual verification here, so
-// the stored request number identifies the operation at the provider.
+// ambiguous submission, so QueryRefund can later look up the same operation.
 func (a *Alipay) Refund(ctx context.Context, req payment.RefundRequest) (*payment.RefundResponse, error) {
 	client, err := a.getClient()
 	if err != nil {
@@ -472,7 +482,7 @@ func (a *Alipay) Refund(ctx context.Context, req payment.RefundRequest) (*paymen
 
 	// Retain this merchant refund request number even if the response is lost
 	// so operators can reconcile the operation at Alipay without resubmitting.
-	refundID := fmt.Sprintf("%s-refund-%d", req.OrderID, time.Now().UnixNano())
+	refundID := fmt.Sprintf("%s%s%d", req.OrderID, alipayRefundRequestSeparator, time.Now().UnixNano())
 	result, err := client.TradeRefund(ctx, alipay.TradeRefund{
 		OutTradeNo:   req.OrderID,
 		RefundAmount: req.Amount,
@@ -504,6 +514,44 @@ func (a *Alipay) Refund(ctx context.Context, req payment.RefundRequest) (*paymen
 		RefundID: refundID,
 		Status:   refundStatus,
 	}, nil
+}
+
+// QueryRefund looks up a submitted refund by its merchant request number.
+// REFUND_SUCCESS is final. Alipay omits the record when it never accepted the
+// refund or the refund failed; that absence counts as failed only after the
+// grace period from RequestedAt. Query errors are returned so the refund stays
+// pending, and refunds stored without such a request number need manual
+// verification.
+func (a *Alipay) QueryRefund(ctx context.Context, req payment.RefundQueryRequest) (*payment.RefundResponse, error) {
+	orderID, requestNo := strings.TrimSpace(req.OrderID), strings.TrimSpace(req.RefundID)
+	if orderID == "" || !strings.HasPrefix(requestNo, orderID+alipayRefundRequestSeparator) {
+		return nil, errors.New("alipay refund has no queryable request number")
+	}
+	client, err := a.getClient()
+	if err != nil {
+		return nil, err
+	}
+	result, err := alipayTradeRefundQuery(ctx, client, alipay.TradeFastPayRefundQuery{OutTradeNo: orderID, OutRequestNo: requestNo})
+	if err != nil {
+		return nil, fmt.Errorf("alipay query refund: %w", err)
+	}
+	if result == nil {
+		return nil, errors.New("alipay query refund: empty response")
+	}
+	// The SDK returns signed business failures without an error. Their empty
+	// fields must not be read as a missing refund.
+	if result.IsFailure() {
+		return nil, fmt.Errorf("alipay query refund: %w", result.Error)
+	}
+	status := payment.ProviderStatusPending
+	switch {
+	case strings.TrimSpace(result.RefundStatus) == alipayRefundStatusSuccess:
+		status = payment.ProviderStatusSuccess
+	case strings.TrimSpace(result.OutRequestNo) == "" && strings.TrimSpace(result.RefundAmount) == "" &&
+		!req.RequestedAt.IsZero() && time.Since(req.RequestedAt) >= alipayRefundNotFoundGrace:
+		status = payment.ProviderStatusFailed
+	}
+	return &payment.RefundResponse{RefundID: requestNo, Status: status}, nil
 }
 
 // alipayRefundDefinitelyRejected recognizes validation and authorization failures

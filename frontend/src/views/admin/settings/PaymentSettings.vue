@@ -150,8 +150,8 @@
               id="payment-balance-recharge-multiplier"
               :value="form.payment_balance_recharge_multiplier || ''"
               type="number"
-              step="0.01"
-              min="0.01"
+              step="0.000001"
+              min="0.000001"
               class="input"
               @input="
                 form.payment_balance_recharge_multiplier =
@@ -169,7 +169,9 @@
               {{
                 t('admin.settings.payment.balanceRechargePreview', {
                   baseCurrency: paymentBaseCurrency,
-                  amount: (Number(form.payment_balance_recharge_multiplier) || 1).toFixed(2),
+                  amount: formatRechargeMultiplier(
+                    Number(form.payment_balance_recharge_multiplier) || 1,
+                  ),
                   unitName: previewBalanceUnitName,
                 })
               }}
@@ -723,6 +725,7 @@ import RuleListEditor from '@/components/common/RuleListEditor.vue'
 import PaymentProviderList from '@/components/admin/payment/PaymentProviderList.vue'
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import { formatPaymentAmount, paymentCurrencyFractionDigits } from '@/utils/payment/currency'
+import { formatRechargeMultiplier } from '@/utils/payment/rechargeCredit'
 import type { usePaymentSettings, PaymentSettingsForm } from './usePaymentSettings'
 
 /**

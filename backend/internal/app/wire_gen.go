@@ -184,7 +184,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	}
 	defaultLoadBalancer := providePaymentLoadBalancer(instanceStore, encryptionKey)
 	configService := providePaymentConfigCore(instanceStore, store, encryptionKey, plans)
-	runtime := providePaymentRuntime(client, registry, defaultLoadBalancer, redeemService, subscriptionService, affiliateService, notificationEmailService, instanceStore, groupStore, userStore, configService, encryptionKey, oAuthSettings, tasks, calendar, cfg)
+	runtime := providePaymentRuntime(client, registry, defaultLoadBalancer, redeemService, subscriptionService, affiliateService, notificationEmailService, instanceStore, groupStore, userStore, configService, encryptionKey, oAuthSettings, tasks, calendar, cfg, eligibility)
 	weChatPaymentHandler := provideWeChatPaymentHTTP(authenticationHandler, runtime)
 	appAuthRouteMount := provideAuthRouteMount(passkeyHandler, authenticationHandler, weChatPaymentHandler)
 	userHandler := providePromotionUserHTTP(affiliateService)

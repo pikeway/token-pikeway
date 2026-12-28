@@ -53,6 +53,18 @@ export function calculateRechargeCredit(principal: number, multiplier: number): 
   return Number(cents) / 100
 }
 
+/**
+ * formatRechargeMultiplier shows a recharge rate with two to six decimals, the
+ * precision accepted by the payment settings: 0.140845 stays exact and 1 is "1.00".
+ */
+export function formatRechargeMultiplier(value: number): string {
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+    useGrouping: false,
+  })
+}
+
 /** isValidRechargeCredit reports whether rounded credits fit positive wallet storage. */
 export function isValidRechargeCredit(amount: number): boolean {
   return Number.isFinite(amount) && amount > 0 && amount < BALANCE_CREDIT_CEILING

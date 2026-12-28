@@ -454,8 +454,8 @@
                       <span class="sr-only">{{
                         t('payment.personalRechargeRateAccessible', {
                           currency: baseCurrency,
-                          amount: balanceRechargeMultiplier.toFixed(2),
-                          defaultAmount: defaultBalanceRechargeMultiplier.toFixed(2),
+                          amount: formatRechargeMultiplier(balanceRechargeMultiplier),
+                          defaultAmount: formatRechargeMultiplier(defaultBalanceRechargeMultiplier),
                           unitName: balanceUnitName,
                         })
                       }}</span>
@@ -471,12 +471,12 @@
                             v-if="balanceRechargeMultiplier !== defaultBalanceRechargeMultiplier"
                             class="mr-1 tabular-nums"
                             data-test="default-recharge-rate"
-                            >{{ defaultBalanceRechargeMultiplier.toFixed(2) }}</s
+                            >{{ formatRechargeMultiplier(defaultBalanceRechargeMultiplier) }}</s
                           >
                           <span
                             class="font-semibold tabular-nums text-gray-900 dark:text-dark-100"
                             data-test="personal-recharge-rate"
-                            >{{ balanceRechargeMultiplier.toFixed(2) }}</span
+                            >{{ formatRechargeMultiplier(balanceRechargeMultiplier) }}</span
                           >
                         </template>
                         <template #unitName>{{ balanceUnitName }}</template>
@@ -485,7 +485,7 @@
                     <template v-else>{{
                       t('payment.rechargeRatePreview', {
                         currency: baseCurrency,
-                        amount: balanceRechargeMultiplier.toFixed(2),
+                        amount: formatRechargeMultiplier(balanceRechargeMultiplier),
                         unitName: balanceUnitName,
                       })
                     }}</template>
@@ -619,7 +619,11 @@ import Collapse from '@/components/common/Collapse.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
-import { calculateRechargeCredit, isValidRechargeCredit } from '@/utils/payment/rechargeCredit'
+import {
+  calculateRechargeCredit,
+  formatRechargeMultiplier,
+  isValidRechargeCredit,
+} from '@/utils/payment/rechargeCredit'
 import { useRoute } from 'vue-router'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'

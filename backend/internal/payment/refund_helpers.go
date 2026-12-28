@@ -151,6 +151,13 @@ func (s *RefundWorkflow) RefundFinalizePlan(o *Order, detail RefundPendingDetail
 		return p
 	}
 
+	if detail.BalanceHold {
+		p.BalanceHold = true
+		p.DeductionType = DeductionTypeBalance
+		p.BalanceToDeduct = detail.BalanceDeducted
+		return p
+	}
+
 	// Pending compensation restored the earlier deduction only when recorded as
 	// successful. Recover rights again on final success when that flag and the
 	// stored deduction intent both apply.

@@ -46,7 +46,7 @@ type paymentRefundRights struct {
 // fulfillment background effects use the supplied services and task tracker.
 // The configured signing key and configured encryption key are resolved into
 // payment resume keys.
-func providePaymentRuntime(client *dbent.Client, registry *payment.Registry, balancer payment.LoadBalancer, redeem *billing.RedeemService, subscriptions *billing.SubscriptionService, affiliate *promotion.AffiliateService, notification *notificationcore.NotificationEmailService, instances *paymentpostgres.InstanceStore, routingGroups *routingpostgres.GroupStore, identityUsers *identitypostgres.UserStore, coreConfig *payment.ConfigService, key payment.EncryptionKey, settings *identity.OAuthSettings, tasks *lifecycle.Tasks, calendar timezone.Calendar, cfg *config.Config) *payment.Runtime {
+func providePaymentRuntime(client *dbent.Client, registry *payment.Registry, balancer payment.LoadBalancer, redeem *billing.RedeemService, subscriptions *billing.SubscriptionService, affiliate *promotion.AffiliateService, notification *notificationcore.NotificationEmailService, instances *paymentpostgres.InstanceStore, routingGroups *routingpostgres.GroupStore, identityUsers *identitypostgres.UserStore, coreConfig *payment.ConfigService, key payment.EncryptionKey, settings *identity.OAuthSettings, tasks *lifecycle.Tasks, calendar timezone.Calendar, cfg *config.Config, eligibility *billing.Eligibility) *payment.Runtime {
 	bindings := payment.NewProviderBindings(instances, registry, balancer, payment.BindingRuntime{Factory: paymentadapter.CreateProvider, RegistryFactory: paymentadapter.CreateProvider, Warn: slog.Warn}, false)
 	store := paymentpostgres.NewRefundStore(client, func(tx *dbent.Tx) payment.RefundRights {
 		return newPaymentRefundRights(tx, billingGroups{Repository: routingGroups}, billing.DateRuntime{Now: time.Now, Calendar: &calendar})
@@ -61,7 +61,7 @@ func providePaymentRuntime(client *dbent.Client, registry *payment.Registry, bal
 	orders := paymentpostgres.NewOrderStore(client, paymentpostgres.OrderStoreRuntime{Rebates: func(*dbent.Tx) paymentpostgres.OrderRebates { return affiliate }, Audit: audit})
 	queries := payment.NewOrderQueries(orders, time.Now, bindings.GetOrderProvider)
 
-	workflow := payment.NewRefundWorkflow(store, payment.RefundRuntime{Instance: bindings.GetRefundOrderProviderInstance, User: func(ctx context.Context, id int64) (*payment.RefundUser, error) {
+	workflow := payment.NewRefundWorkflow(refundBalanceStore{RefundStore: store, invalidate: eligibility.InvalidateUserBalance}, payment.RefundRuntime{Instance: bindings.GetRefundOrderProviderInstance, User: func(ctx context.Context, id int64) (*payment.RefundUser, error) {
 		u, e := identityUsers.GetByID(ctx, id)
 		if u == nil {
 			return nil, e
@@ -201,4 +201,52 @@ func (p paymentRefundRights) ResolveSubscriptionHold(ctx context.Context, id int
 // under the bound transaction before recording a previously completed revocation.
 func (p paymentRefundRights) VerifyRevokedSubscription(ctx context.Context, userID, orderID, id int64) error {
 	return p.mutations.VerifyRevokedRefundSubscription(ctx, userID, orderID, id)
+}
+
+// refundBalanceStore drops the cached balance after each committed refund step.
+// Otherwise the gateway keeps admitting requests against money that was taken back,
+// or refuses money that was returned, until the cache entry expires.
+type refundBalanceStore struct {
+	payment.RefundStore
+	invalidate func(context.Context, int64) error
+}
+
+// changed ignores the error, which the cache already reports: the refund itself
+// is committed.
+func (s refundBalanceStore) changed(ctx context.Context, userID int64) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_ = s.invalidate(ctx, userID)
+}
+
+func (s refundBalanceStore) PrepareRefund(ctx context.Context, p *payment.RefundPlan, apply payment.RefundMutation) (*payment.RefundReceipt, error) {
+	receipt, err := s.RefundStore.PrepareRefund(ctx, p, apply)
+	if err == nil {
+		s.changed(ctx, p.Order.UserID)
+	}
+	return receipt, err
+}
+
+func (s refundBalanceStore) CompleteRefund(ctx context.Context, p *payment.RefundPlan, r *payment.RefundReceipt, apply payment.RefundMutation) (*payment.RefundResult, error) {
+	result, err := s.RefundStore.CompleteRefund(ctx, p, r, apply)
+	if err == nil {
+		s.changed(ctx, p.Order.UserID)
+	}
+	return result, err
+}
+
+func (s refundBalanceStore) CompensateRefund(ctx context.Context, p *payment.RefundPlan, r *payment.RefundReceipt, refundID, failure string, apply payment.RefundMutation) error {
+	err := s.RefundStore.CompensateRefund(ctx, p, r, refundID, failure, apply)
+	if err == nil {
+		s.changed(ctx, p.Order.UserID)
+	}
+	return err
+}
+
+func (s refundBalanceStore) FailPendingRefund(ctx context.Context, o *payment.Order, claim payment.RefundPendingDetail, failure string) (*payment.Order, error) {
+	order, err := s.RefundStore.FailPendingRefund(ctx, o, claim, failure)
+	if err == nil {
+		s.changed(ctx, o.UserID)
+	}
+	return order, err
 }

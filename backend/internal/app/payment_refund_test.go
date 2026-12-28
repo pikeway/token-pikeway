@@ -236,6 +236,55 @@ func (s paymentOAuthSettingsFixture) GetMultiple(_ context.Context, keys []strin
 // remain nil.
 func newWeChatPaymentCheckout(values map[string]string, key []byte) *payment.Checkout {
 	settings := identity.NewOAuthSettings(paymentOAuthSettingsFixture(values), nil, nil)
-	runtime := providePaymentRuntime(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, payment.EncryptionKey(key), settings, nil, timezone.NewCalendar(time.UTC), &config.Config{})
+	runtime := providePaymentRuntime(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, payment.EncryptionKey(key), settings, nil, timezone.NewCalendar(time.UTC), &config.Config{}, nil)
 	return runtime.Checkout
+}
+
+// refundSteps commits every step, or none.
+type refundSteps struct {
+	payment.RefundStore
+	err error
+}
+
+func (s refundSteps) PrepareRefund(context.Context, *payment.RefundPlan, payment.RefundMutation) (*payment.RefundReceipt, error) {
+	return nil, s.err
+}
+
+func (s refundSteps) CompleteRefund(context.Context, *payment.RefundPlan, *payment.RefundReceipt, payment.RefundMutation) (*payment.RefundResult, error) {
+	return nil, s.err
+}
+
+func (s refundSteps) CompensateRefund(context.Context, *payment.RefundPlan, *payment.RefundReceipt, string, string, payment.RefundMutation) error {
+	return s.err
+}
+
+func (s refundSteps) FailPendingRefund(context.Context, *payment.Order, payment.RefundPendingDetail, string) (*payment.Order, error) {
+	return nil, s.err
+}
+
+// TestRefundStepsDropCachedBalance checks that every committed step, and no
+// failed one, lets the gateway read the new balance.
+func TestRefundStepsDropCachedBalance(t *testing.T) {
+	order := &payment.Order{UserID: 7}
+	plan := &payment.RefundPlan{Order: order}
+	for _, failure := range []error{nil, context.DeadlineExceeded} {
+		dropped := 0
+		store := refundBalanceStore{RefundStore: refundSteps{err: failure}, invalidate: func(_ context.Context, id int64) error {
+			if id == 7 {
+				dropped++
+			}
+			return nil
+		}}
+		_, _ = store.PrepareRefund(t.Context(), plan, nil)
+		_, _ = store.CompleteRefund(t.Context(), plan, nil, nil)
+		_ = store.CompensateRefund(t.Context(), plan, nil, "", "", nil)
+		_, _ = store.FailPendingRefund(t.Context(), order, payment.RefundPendingDetail{}, "")
+		want := 4
+		if failure != nil {
+			want = 0
+		}
+		if dropped != want {
+			t.Fatalf("failure %v: dropped %d times, want %d", failure, dropped, want)
+		}
+	}
 }

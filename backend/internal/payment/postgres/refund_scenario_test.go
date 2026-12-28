@@ -464,11 +464,11 @@ func TestValidateRefundProviderResponseAcceptsPending(t *testing.T) {
 	require.Error(t, payment.ValidateRefundProviderResponse(nil))
 }
 
-// TestFinishRefundPendingMarksOrderPendingAndRollsBackDeduction seeds
-// preparation and supplies a pending channel response with a compensation
-// counter. It expects recorded compensation, cleared plan quantity, pending
-// local state and one pending audit with no success audit.
-func TestFinishRefundPendingMarksOrderPendingAndRollsBackDeduction(t *testing.T) {
+// TestFinishRefundPendingKeepsDeduction seeds preparation and supplies a
+// pending channel response with a compensation counter. It expects the wallet
+// deduction to stay in effect, since returned funds could be spent before the
+// refund succeeds, with pending local state and one pending audit.
+func TestFinishRefundPendingKeepsDeduction(t *testing.T) {
 	ctx := context.Background()
 	client := sqlitetest.NewClient(t)
 
@@ -525,8 +525,11 @@ func TestFinishRefundPendingMarksOrderPendingAndRollsBackDeduction(t *testing.T)
 	require.NotNil(t, result)
 	require.False(t, result.Success)
 	require.Contains(t, result.Warning, "pending confirmation")
-	require.Equal(t, 40.0, rolledBack)
-	require.Zero(t, plan.BalanceToDeduct)
+	require.Zero(t, rolledBack)
+	detail := pendingDetailForTest(t, ctx, client, order.ID)
+	require.True(t, detail.BalanceHold)
+	require.False(t, detail.DeductionRollbackOK)
+	require.Equal(t, 40.0, detail.BalanceDeducted)
 
 	reloaded, err := client.PaymentOrder.Get(ctx, order.ID)
 	require.NoError(t, err)
@@ -670,6 +673,71 @@ func TestQueryAndFinalizeRefundFinalizesProviderStatuses(t *testing.T) {
 				require.Contains(t, audit.Detail, fmt.Sprintf(`"balanceDeducted":%v`, tc.wantDeduct))
 			}
 
+			reloaded, err := client.PaymentOrder.Get(ctx, order.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantStatus, reloaded.Status)
+		})
+	}
+}
+
+// TestQueryAndFinalizeRefundResolvesHeldBalance settles a pending refund whose
+// wallet deduction was kept. Success must not deduct again, failure must return
+// the deduction once, and a failed return must leave the order pending.
+func TestQueryAndFinalizeRefundResolvesHeldBalance(t *testing.T) {
+	returnErr := errors.New("balance write failed")
+	for _, tc := range []struct {
+		name         string  // held refund outcome
+		status       string  // supplied channel refund status
+		returnErr    error   // supplied compensation error
+		wantStatus   string  // expected persisted order state
+		wantReturned float64 // expected returned balance points
+	}{
+		{name: "held success", status: payment.ProviderStatusSuccess, wantStatus: payment.OrderStatusPartiallyRefunded},
+		{name: "held failure", status: payment.ProviderStatusFailed, wantStatus: payment.OrderStatusRefundFailed, wantReturned: 40},
+		{name: "held return error", status: payment.ProviderStatusFailed, returnErr: returnErr, wantStatus: payment.OrderStatusRefundPending, wantReturned: 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := sqlitetest.NewClient(t)
+			order := createPendingRefundOrderForTest(t, ctx, client, tc.name, true)
+			_, err := client.PaymentAuditLog.Delete().Exec(ctx)
+			require.NoError(t, err)
+			order, err = client.PaymentOrder.UpdateOneID(order.ID).SetStatus(payment.OrderStatusRefunding).Save(ctx)
+			require.NoError(t, err)
+
+			var deducted, returned float64
+			query := &refundQueryProviderTestDouble{refundResponse: &payment.RefundResponse{RefundID: "rf_test", Status: tc.status}}
+			svc := newRefundWorkflowFixture(client, &refundBalanceFixture{
+				updateBalanceFn: func(_ context.Context, id int64, amount float64) error {
+					require.Equal(t, order.UserID, id)
+					returned += amount
+					return tc.returnErr
+				},
+				deductBalanceResultFn: func(_ context.Context, _ int64, amount float64) (float64, error) {
+					deducted += amount
+					return amount, nil
+				},
+			}, &paymenttestkit.CaptureLoadBalancer{}, func(string, string, map[string]string) (payment.Provider, error) { return query, nil })
+			plan := &payment.RefundPlan{
+				OrderID: order.ID, Order: paymentpostgres.OrderFromEntity(order), RefundAmount: 40, GatewayAmount: 40,
+				Reason: "held", DeductBalance: true, DeductionType: payment.DeductionTypeBalance, BalanceToDeduct: 40,
+			}
+			recordPreparedRefundForTest(t, ctx, client, plan)
+			_, err = svc.FinishRefund(ctx, plan, preparedReceiptForTest(t, ctx, client, order.ID), &payment.RefundResponse{RefundID: "rf_test", Status: payment.ProviderStatusPending})
+			require.NoError(t, err)
+
+			result, err := svc.QueryAndFinalizeRefundWithReference(ctx, order.ID, "")
+			if tc.returnErr != nil {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.status == payment.ProviderStatusSuccess, result.Success)
+			}
+			if result != nil && result.Success {
+				require.Equal(t, 40.0, result.BalanceDeducted)
+			}
+			require.Zero(t, deducted)
+			require.Equal(t, tc.wantReturned, returned)
 			reloaded, err := client.PaymentOrder.Get(ctx, order.ID)
 			require.NoError(t, err)
 			require.Equal(t, tc.wantStatus, reloaded.Status)

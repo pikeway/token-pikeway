@@ -1047,7 +1047,7 @@ export default {
       dailyLimitHint: '每位用户每天可支付的总额，按 UTC 零点重置。留空或填 0 表示不限。',
       balanceRechargeMultiplier: '余额充值倍率',
       balanceRechargeMultiplierHint:
-        '按计价基准币种充值本金计算到账 {unitName}，跨币种渠道折算收款时到账额度保持一致。',
+        '按计价基准币种充值本金计算到账 {unitName}，跨币种渠道折算收款时到账额度保持一致。最多 6 位小数。',
       balanceRechargePreview: '例如充值 1 {baseCurrency}，到账 {amount} {unitName}。',
       subscriptionUsdToCnyRate: '订阅 CNY 换算汇率',
       subscriptionUsdToCnyRateHint:

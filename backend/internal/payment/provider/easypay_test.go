@@ -1659,3 +1659,30 @@ func newEasyPayMapiStub(t *testing.T, basePath, body string) (*EasyPay, string) 
 	}
 	return provider, server.URL
 }
+
+// TestEasyPayQueryAcceptsStringAndNumberFields returns the same paid order with
+// its status, money and trade number as JSON strings or numbers, at the top
+// level or nested, and expects the payment to be recognized each time.
+func TestEasyPayQueryAcceptsStringAndNumberFields(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"strings":        `{"code":"1","status":"1","money":"10.50","trade_no":"20260001"}`,
+		"numbers":        `{"code":1,"status":1,"money":10.50,"trade_no":20260001}`,
+		"nested strings": `{"code":1,"status":null,"money":null,"data":{"status":"1","money":10.5,"trade_no":"20260001"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := newTestEasyPay(t, "https://pay.example.com").parseQueryResponse(http.StatusOK, []byte(body), "order-123")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status != payment.ProviderStatusPaid || got.Amount != 10.5 || got.TradeNo != "20260001" {
+				t.Fatalf("unexpected query result: %+v", got)
+			}
+		})
+	}
+	if _, err := newTestEasyPay(t, "https://pay.example.com").parseQueryResponse(http.StatusOK,
+		[]byte(`{"code":1,"status":true,"money":"10.50","trade_no":"20260001"}`), "order-123"); err == nil {
+		t.Fatal("boolean status was accepted")
+	}
+}

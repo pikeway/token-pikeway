@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/smartwalle/alipay/v3"
 
@@ -489,5 +490,55 @@ func TestParseAlipayAmount(t *testing.T) {
 
 	if _, err := parseAlipayAmount("", "not-a-number"); err == nil {
 		t.Fatal("expected error when no valid amount field exists")
+	}
+}
+
+// TestAlipayQueryRefund substitutes the SDK refund query. It expects success
+// only for a completed refund, an absent record to fail only after the grace
+// period, and business failures to stay errors so the refund remains pending.
+func TestAlipayQueryRefund(t *testing.T) {
+	original := alipayTradeRefundQuery
+	t.Cleanup(func() { alipayTradeRefundQuery = original })
+
+	const requestNo = "order-1-refund-100"
+	ok := alipay.Error{Code: alipay.CodeSuccess}
+	for _, tc := range []struct {
+		name     string                             // provider observation
+		response *alipay.TradeFastPayRefundQueryRsp // substituted SDK response
+		err      error                              // substituted SDK error
+		age      time.Duration                      // time since submission
+		want     string                             // expected status, empty for an error
+	}{
+		{name: "completed", response: &alipay.TradeFastPayRefundQueryRsp{Error: ok, OutRequestNo: requestNo, RefundStatus: "REFUND_SUCCESS"}, want: payment.ProviderStatusSuccess},
+		{name: "in progress", response: &alipay.TradeFastPayRefundQueryRsp{Error: ok, OutRequestNo: requestNo}, age: time.Hour, want: payment.ProviderStatusPending},
+		{name: "absent too soon", response: &alipay.TradeFastPayRefundQueryRsp{Error: ok}, age: time.Minute, want: payment.ProviderStatusPending},
+		{name: "absent after grace", response: &alipay.TradeFastPayRefundQueryRsp{Error: ok}, age: time.Hour, want: payment.ProviderStatusFailed},
+		{name: "business failure", response: &alipay.TradeFastPayRefundQueryRsp{Error: alipay.Error{Code: "40004", SubCode: "ACQ.SYSTEM_ERROR"}}, age: time.Hour},
+		{name: "transport failure", err: errors.New("connection reset"), age: time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			alipayTradeRefundQuery = func(_ context.Context, _ *alipay.Client, param alipay.TradeFastPayRefundQuery) (*alipay.TradeFastPayRefundQueryRsp, error) {
+				if param.OutTradeNo != "order-1" || param.OutRequestNo != requestNo {
+					t.Fatalf("unexpected query: %+v", param)
+				}
+				return tc.response, tc.err
+			}
+			got, err := (&Alipay{client: &alipay.Client{}}).QueryRefund(context.Background(), payment.RefundQueryRequest{
+				OrderID: "order-1", RefundID: requestNo, RequestedAt: time.Now().Add(-tc.age),
+			})
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("expected an error, got %+v", got)
+				}
+				return
+			}
+			if err != nil || got.Status != tc.want || got.RefundID != requestNo {
+				t.Fatalf("got %+v, %v; want status %s", got, err, tc.want)
+			}
+		})
+	}
+
+	if _, err := (&Alipay{client: &alipay.Client{}}).QueryRefund(context.Background(), payment.RefundQueryRequest{OrderID: "order-1", RefundID: "2026trade"}); err == nil {
+		t.Fatal("refund without a request number was queried")
 	}
 }

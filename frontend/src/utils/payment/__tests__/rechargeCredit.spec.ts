@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { calculateRechargeCredit, isValidRechargeCredit } from '../rechargeCredit'
+import {
+  calculateRechargeCredit,
+  formatRechargeMultiplier,
+  isValidRechargeCredit,
+} from '../rechargeCredit'
 
 // rechargeCredit.spec.ts checks decimal recharge previews against known backend
 // rounding results and wallet storage boundaries. The fixtures include half-cent
@@ -37,5 +41,15 @@ describe('recharge credits', () => {
     }
     expect(calculateRechargeCredit(-1, 18)).toBeNaN()
     expect(calculateRechargeCredit(1, Infinity)).toBeNaN()
+  })
+
+  // Rates such as exchange-rate multipliers must not look rounded to two decimals.
+  it.each([
+    [0.140845, '0.140845'],
+    [0.5, '0.50'],
+    [1, '1.00'],
+    [1234.5, '1234.50'],
+  ])('formats rate %s as %s', (rate, expected) => {
+    expect(formatRechargeMultiplier(rate)).toBe(expected)
   })
 })

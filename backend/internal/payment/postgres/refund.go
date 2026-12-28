@@ -492,6 +492,10 @@ func (s *RefundStore) CompensateRefund(ctx context.Context, p *payment.RefundPla
 	} else {
 		update.SetStatus(payment.OrderStatusRefundPending).SetRefundAmount(p.RefundAmount).SetRefundReason(p.Reason).ClearRefundAt().SetForceRefund(p.Force).ClearFailedAt().ClearFailedReason()
 		action = "REFUND_PENDING"
+		balanceReturned := p.BalanceToDeduct
+		if p.BalanceHold {
+			balanceReturned = 0
+		}
 		detail = map[string]any{
 			"refundID":            refundID,
 			"refundAmount":        p.RefundAmount,
@@ -502,9 +506,10 @@ func (s *RefundStore) CompensateRefund(ctx context.Context, p *payment.RefundPla
 			"balanceDeducted":     p.BalanceToDeduct,
 			"subDaysDeducted":     p.SubDaysToDeduct,
 			"subscriptionID":      p.SubscriptionID,
-			"balanceRolledBack":   p.BalanceToDeduct,
+			"balanceRolledBack":   balanceReturned,
 			"subDaysRolledBack":   p.SubDaysToDeduct,
-			"deductionRollbackOK": !r.SubscriptionHold,
+			"deductionRollbackOK": !r.SubscriptionHold && !p.BalanceHold,
+			"balanceHold":         p.BalanceHold,
 			"subscriptionHold":    r.SubscriptionHold,
 			"operationID":         r.OperationID,
 			"version":             r.Version,
@@ -528,8 +533,8 @@ func (s *RefundStore) CompensateRefund(ctx context.Context, p *payment.RefundPla
 // conflict.
 //
 // The transaction locks and rereads the order first. Matching status/time
-// triggers identity verification, failure fields and a mandatory audit before
-// commit. If the row changed, it is returned as the current observation after
+// triggers identity verification, return of held rights, failure fields and a
+// mandatory audit before commit. If the row changed, it is returned as the current observation after
 // the transaction commits, allowing the workflow to recognize a competing
 // success instead of overwriting it. Early errors retain rollback cleanup.
 func (s *RefundStore) FailPendingRefund(ctx context.Context, o *payment.Order, claim payment.RefundPendingDetail, failure string) (*payment.Order, error) {
@@ -555,6 +560,13 @@ func (s *RefundStore) FailPendingRefund(ctx context.Context, o *payment.Order, c
 	if current.Status == o.Status && current.UpdatedAt.Equal(o.UpdatedAt) {
 		if err = matchPendingRefundIdentity(txctx, tx.Client(), o.ID, claim.OperationID, claim.RefundID); err != nil {
 			return nil, err
+		}
+		// Return a held wallet deduction together with the failed state, so a
+		// retried refund deducts it exactly once again.
+		if claim.BalanceHold && claim.BalanceDeducted > 0 {
+			if err = s.rights(tx).CompensateBalance(txctx, current.UserID, claim.BalanceDeducted); err != nil {
+				return nil, fmt.Errorf("return held refund deduction: %w", err)
+			}
 		}
 		// Release only a verified operation-owned hold. Legacy subscription
 		// deductions without successful compensation need an operator to
@@ -704,6 +716,9 @@ func (s *RefundStore) PendingDetail(ctx context.Context, id int64) (payment.Refu
 	}
 	if d.SubscriptionHold && (d.OperationID == "" || fields["version"] == nil || d.DeductionRollbackOK) {
 		return d, payment.RefundRecoveryRequired("pending subscription hold is inconsistent")
+	}
+	if d.BalanceHold && (d.OperationID == "" || fields["version"] == nil || d.DeductionRollbackOK || !d.DeductBalance || d.DeductionType != payment.DeductionTypeBalance) {
+		return d, payment.RefundRecoveryRequired("pending balance hold is inconsistent")
 	}
 	d.ObservedAt = log.CreatedAt
 	// A supplied operation ID binds pending deductions to preparation quantities
