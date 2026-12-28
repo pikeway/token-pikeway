@@ -618,3 +618,44 @@ func TestEntryFailoverPreservesGroupMappingOnCurrentTurnRetry(t *testing.T) {
 	require.Equal(t, []string{"mapped-turn-two", "mapped-turn-two"}, entry.reportedModels)
 	require.NotNil(t, entry.closedFailover)
 }
+
+// continuationEntry records how entry selects a provider for a continuation.
+type continuationEntry struct {
+	*keyLimitEntry
+	sticky, canMove, missing bool
+	released                 int
+}
+
+// Select reports whether the continuation belongs to the returned provider.
+func (p *continuationEntry) Select(_ context.Context, _ string, _ string, _ string, _ map[int64]struct{}, _ bool, canMove bool, _ string) (*EntrySelection, EntryDecision, error) {
+	p.canMove = canMove
+	return &EntrySelection{Provider: &EntryProvider{ProviderSnapshot: provider.ProviderSnapshot{ID: 1, Concurrency: 1, Type: "apikey"}}, Acquired: true, ReleaseFunc: func() { p.released++ }, Target: p.target}, EntryDecision{StickyPreviousHit: p.sticky}, nil
+}
+
+// PreviousResponseMissing records the error event sent to the client.
+func (p *continuationEntry) PreviousResponseMissing(context.Context) { p.missing = true }
+
+// TestEntryContinuationNeedsOwningProvider continues a response with and
+// without a provider binding. OpenAI must refuse an unknown continuation;
+// other platforms still continue without the anchor.
+func TestEntryContinuationNeedsOwningProvider(t *testing.T) {
+	for _, tt := range []struct {
+		platform string
+		sticky   bool
+		attempts int
+	}{{"openai", true, 1}, {"openai", false, 0}, {"grok", false, 1}} {
+		base := &keyLimitEntry{t: t, mode: "local_warmup"}
+		base.target = &keyLimitTarget{root: base}
+		p := &continuationEntry{keyLimitEntry: base, sticky: tt.sticky}
+		RunEntry(t.Context(), p, EntryInput{Platform: tt.platform, Key: &EntryKey{ID: 1}}, []byte(`{"type":"response.create","model":"test","previous_response_id":"resp_1","input":[{"type":"message","role":"user","content":"next"}]}`))
+		require.Equal(t, tt.attempts, base.attempts, tt.platform)
+		require.Equal(t, tt.platform != "openai", p.canMove, tt.platform)
+		require.Equal(t, tt.attempts == 0, p.missing, tt.platform)
+		require.Equal(t, 1, p.released, tt.platform)
+		require.Zero(t, base.active)
+		if p.missing {
+			require.Equal(t, 1008, base.closed)
+			require.Equal(t, "previous_response_not_found", base.closeReason)
+		}
+	}
+}

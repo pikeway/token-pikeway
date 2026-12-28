@@ -28,6 +28,7 @@ type wsIngressAdapter struct {
 	RecoverAcquireFn func(context.Context) error                                                                                                             // Agent Identity recovery operation
 	ParseFn          func(raw []byte, replace bool, turn int) (gatewayws.ClientPayload, error)                                                               // client turn normalization operation
 	ReadFn           func() ([]byte, error)                                                                                                                  // next client frame read operation
+	ExecutionHashFn  func(body []byte) string                                                                                                                // thread scope hash operation
 	GenerateHashFn   func(body []byte) string                                                                                                                // session affinity hash operation
 	StoreDisabledFn  func(body []byte) bool                                                                                                                  // disabled-store affinity policy operation
 	ShouldBridgeFn   func(payload gatewayws.ClientPayload) bool                                                                                              // HTTP bridge transport selection
@@ -49,6 +50,7 @@ type wsIngressAdapter struct {
 // wsIngressLease exposes pool lease operations to the core while the adapter retains transport access.
 type wsIngressLease struct {
 	lease *openaiws.WSConnLease /* retained pool transport lease */
+	codex bool                  // the target is the Codex endpoint, which needs list input
 }
 
 // wsReplayCodec calls upstream payload algorithms; the gateway chooses when and how often to replay.
@@ -75,6 +77,9 @@ func (p *wsIngressAdapter) ReadClient() ([]byte, error) { return p.ReadFn() }
 // GenerateHash derives the session affinity hash using the bound request
 // operation.
 func (p *wsIngressAdapter) GenerateHash(body []byte) string { return p.GenerateHashFn(body) }
+
+// ExecutionHash derives the thread scope through the execution binding.
+func (p *wsIngressAdapter) ExecutionHash(body []byte) string { return p.ExecutionHashFn(body) }
 
 // StoreDisabled reports whether the bound provider's request uses
 // disabled-store affinity rules.
@@ -247,6 +252,12 @@ func (l *wsIngressLease) Release() { l.lease.Release() }
 // guard, letting the core skip a ping that needs an active frame reader.
 func (l *wsIngressLease) SupportsIdlePingWithoutReader() bool {
 	return l.lease.SupportsIdlePingWithoutReader()
+}
+
+// InitializedWithoutWebSearch reports a Codex socket whose first request
+// declared no web search.
+func (l *wsIngressLease) InitializedWithoutWebSearch() bool {
+	return l.codex && l.lease.InitializedWithoutWebSearch()
 }
 
 // PingWithTimeout probes the active lease using the supplied budget. Released

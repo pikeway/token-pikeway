@@ -142,6 +142,8 @@ type WSConn struct {
 	createdAtNano     atomic.Int64 // Unix nanoseconds
 	lastUsedNano      atomic.Int64 // Unix nanoseconds
 	awaitingFirstTurn atomic.Bool  // background prewarm awaiting first turn write
+	withoutWebSearch  atomic.Bool  // the first request declared no web search
+	firstRequestSent  bool         // guarded by writeMu
 }
 
 // codexFingerprintMode aliases the provider's supplied fingerprint mode

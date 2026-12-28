@@ -69,6 +69,9 @@ func (l *streamReplayTestLease) MarkBroken() { l.broken = true }
 // Release performs no external cleanup on in-memory unit-test leases.
 func (*streamReplayTestLease) Release() {}
 
+// InitializedWithoutWebSearch reports false because no test switches sockets for search.
+func (*streamReplayTestLease) InitializedWithoutWebSearch() bool { return false }
+
 // SupportsIdlePingWithoutReader reports false because idle pings are unused in unit tests.
 func (*streamReplayTestLease) SupportsIdlePingWithoutReader() bool { return false }
 
@@ -115,6 +118,9 @@ func (streamReplayNoopImages) Sizes() []string { return nil }
 
 // AddEvent ignores output items in outbound-request unit tests.
 func (streamReplayNoopCollector) AddEvent(string, []byte) {}
+
+// AllItems returns nil because these fixtures retain no output.
+func (streamReplayNoopCollector) AllItems() []json.RawMessage { return nil }
 
 // Items returns nil retained replay items when continuation history is unused.
 func (streamReplayNoopCollector) Items() []json.RawMessage { return nil }
@@ -591,4 +597,33 @@ func (*partialUsagePort) ShouldParseUsage(event string) bool {
 
 func (*partialUsagePort) ParseUsage(data []byte, usage *wire.ForwardUsage) protocol.UsageState {
 	return wire.ObserveWSUsage(data, usage)
+}
+
+// missingPreviousPort passes a bare previous_response_not_found error through to the client.
+type missingPreviousPort struct{ *streamReplayTestPort }
+
+// ErrorDecision forwards the error instead of moving the request.
+func (missingPreviousPort) ErrorDecision(context.Context, string, map[string][]string, []byte) ErrorPolicy {
+	return ErrorPolicy{}
+}
+
+// ClassifyError recognizes the missing continuation.
+func (missingPreviousPort) ClassifyError(code, _, _ string) (string, bool) {
+	return IngressStagePreviousResponseNotFound, code == IngressStagePreviousResponseNotFound
+}
+
+// TestRelayTurnEndsOnMissingPreviousResponse receives the error without a
+// terminal event. The turn must end and give up the socket instead of waiting
+// for the read timeout.
+func TestRelayTurnEndsOnMissingPreviousResponse(t *testing.T) {
+	event := []byte(`{"type":"error","status":400,"error":{"type":"invalid_request_error","code":"previous_response_not_found","message":"not found"}}`)
+	body := []byte(`{"type":"response.create","model":"gpt-5.4","previous_response_id":"resp_gone","input":[]}`)
+	lease := &streamReplayTestLease{events: [][]byte{event}}
+	port := missingPreviousPort{&streamReplayTestPort{dialect: ir.Dialect{ReplayScheme: ir.SchemeOpenAI, ProviderID: 1}}}
+	result, err := RelayTurn(t.Context(), port, lease, ClientPayload{PayloadRaw: body, PayloadBytes: len(body), OriginalModel: "gpt-5.4", RoutingModel: "gpt-5.4", PreviousResponseID: "resp_gone"}, 2,
+		StreamOptions{ProviderID: 1, WriteTimeout: time.Second, ReadTimeout: time.Second, PreviousRecovery: true}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "error", result.UpstreamTerminalEvent)
+	require.Equal(t, [][]byte{event}, port.clientWrites)
+	require.True(t, lease.broken)
 }

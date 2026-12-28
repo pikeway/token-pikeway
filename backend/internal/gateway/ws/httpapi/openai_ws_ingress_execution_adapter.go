@@ -159,7 +159,11 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 	debugEnabled := transport.IsOpenAIWSModeDebugEnabled()
 	isCodexCLI := clientmeta.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")) || (s.Options != nil && s.Requests.Options.ForceCLI)
 
-	state := &gatewayws.IngressState{TurnState: strings.TrimSpace(c.GetHeader(protocolopenai.CodexTurnStateHeader))}
+	state := &gatewayws.IngressState{
+		TurnState:    strings.TrimSpace(c.GetHeader(protocolopenai.CodexTurnStateHeader)),
+		TurnMetadata: strings.TrimSpace(c.GetHeader(clientmeta.CodexTurnMetadataHeader)),
+		WindowID:     strings.TrimSpace(c.GetHeader(codexWindowIDHeader)),
+	}
 
 	decoder := hooks.UsageDecoder(isCodexCLI)
 	normalizer := &gatewayws.RequestNormalizer{
@@ -388,8 +392,8 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		// session affinity and cloned future headers before any subsequent acquisition.
 		if handshakeTurnState := strings.TrimSpace(lease.HandshakeHeader(protocolopenai.CodexTurnStateHeader)); handshakeTurnState != "" {
 			state.TurnState = handshakeTurnState
-			if stateStore != nil && state.SessionHash != "" {
-				stateStore.BindSessionTurnState(groupID, state.SessionHash, handshakeTurnState, s.Selection.SessionStickyTTL())
+			if stateStore != nil && state.ExecutionHash != "" {
+				stateStore.BindSessionTurnState(groupID, state.ExecutionHash, handshakeTurnState, s.Selection.SessionStickyTTL())
 			}
 			updatedHeaders := upstream.CloneHeader(baseAcquireReq.Headers)
 			if updatedHeaders == nil {
@@ -410,7 +414,10 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 
 	port := &wsIngressAdapter{
 		ParseFn: parseClientPayload, ReadFn: readClientMessage,
-		GenerateHashFn:  func(body []byte) string { return gatewayhttp.GenerateOpenAISessionHash(c, body) },
+		GenerateHashFn: func(body []byte) string { return gatewayhttp.GenerateOpenAISessionHash(c, body) },
+		ExecutionHashFn: func(body []byte) string {
+			return resolveWSExecutionScope(c, body, gatewayhttp.APIKeyIDFromContext(c)).hash
+		},
 		StoreDisabledFn: func(body []byte) bool { return s.isOpenAIWSStoreDisabledInRequestRaw(body, provider) },
 		ShouldBridgeFn: func(payload gatewayws.ClientPayload) bool {
 			return forceHTTPBridge || (responsesWSHTTPBridgeAllowed(c, provider) && s.shouldBridgeOpenAIWSHTTP(provider, payload.PayloadBytes, payload.PreviousResponseID))
@@ -438,6 +445,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 				ImageSizeTier:     input.ImageSizeTier,
 				ImageInputSize:    input.ImageInputSize,
 				GrokCacheIdentity: identity,
+				NativeParent:      input.NativeParent,
 				Turn:              turn,
 				WriteClient:       writeClientMessage,
 				RouterMatch:       []egress.TLSFingerprintRouterMatchResult{tlsRouterMatch},
@@ -460,7 +468,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 			if err != nil || lease == nil {
 				return nil, err
 			}
-			return &wsIngressLease{lease}, nil
+			return &wsIngressLease{lease: lease, codex: provider.View().UsesOpenAICodexProtocol()}, nil
 		},
 		RelayFn: func(turn int, lease gatewayws.ConnLease, input gatewayws.ClientPayload) (*gatewayexecution.Observation, error) {
 			turnCtx := ctx
@@ -499,7 +507,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		UpdateHeadersFn: func(nextPayload gatewayws.ClientPayload, turnState string) {
 			nextRoutingFields := gjson.GetManyBytes(nextPayload.PayloadRaw, "model", "service_tier")
 			if nextPayload.PromptCacheKey != "" {
-				updatedHeaders, _, err := s.buildOpenAIWSHeaders(ctx, c, provider, token, wsDecision, isCodexCLI, turnState, strings.TrimSpace(c.GetHeader(clientmeta.CodexTurnMetadataHeader)), nextPayload.PromptCacheKey, nextRoutingFields[0].String(), nextRoutingFields[1].String(), tlsRouterMatch)
+				updatedHeaders, _, err := s.buildOpenAIWSHeaders(ctx, c, provider, token, wsDecision, isCodexCLI, turnState, state.TurnMetadata, nextPayload.PromptCacheKey, nextRoutingFields[0].String(), nextRoutingFields[1].String(), tlsRouterMatch)
 				// Keep prior handshake headers if identity rebuilding fails, while the
 				// routing hint below still follows this accepted frame's model and tier.
 				if err != nil {

@@ -275,6 +275,9 @@ type EntryPorts interface {
 	// boolean reports a usable refreshed value; false leaves the attempt's last
 	// accepted policy available to ResolveFastModePolicy.
 	RefreshFast(context.Context) (string, bool)
+	// PreviousResponseMissing sends the previous_response_not_found error event
+	// for a continuation that no provider of this group owns.
+	PreviousResponseMissing(context.Context)
 	// CloseFailover presents the exhausted provider failure and closes the client
 	// socket.
 	CloseFailover(*failover.UpstreamFailoverError)

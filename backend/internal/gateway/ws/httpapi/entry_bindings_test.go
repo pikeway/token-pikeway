@@ -488,3 +488,29 @@ func TestFailoverPresentationAndEntryErrorPassthrough(t *testing.T) {
 	require.Equal(t, "gpt-5-high-mapped", target.MappedModel(highCtx, "gpt-5"))
 	require.Equal(t, "gpt-5-default", target.MappedModel(context.Background(), "gpt-5"))
 }
+
+// TestTurnPriceKey reprices an open connection. Only a changed price of the
+// same group reaches later turns.
+func TestTurnPriceKey(t *testing.T) {
+	groupID, otherID := int64(7), int64(8)
+	connection := &apikey.APIKey{ID: 1, GroupID: &groupID, Group: &routing.Group{ID: 7, RateMultiplier: 1}}
+	adapter := &openAIWSEntryAdapter{key: connection}
+	require.Same(t, connection, adapter.billingKey())
+
+	for name, tt := range map[string]struct {
+		key      apikey.APIKey
+		repriced bool
+	}{
+		"price":    {apikey.APIKey{ID: 1, GroupID: &groupID, Group: &routing.Group{ID: 7, RateMultiplier: 3}}, true},
+		"group":    {apikey.APIKey{ID: 1, GroupID: &otherID, Group: &routing.Group{ID: 8, RateMultiplier: 3}}, false},
+		"no group": {apikey.APIKey{ID: 1}, false},
+	} {
+		adapter.priceKey.Store(turnPriceKey(connection, &tt.key))
+		if tt.repriced {
+			require.Equal(t, 3.0, adapter.billingKey().Group.RateMultiplier, name)
+			require.Equal(t, 1.0, connection.Group.RateMultiplier)
+		} else {
+			require.Same(t, connection, adapter.billingKey(), name)
+		}
+	}
+}

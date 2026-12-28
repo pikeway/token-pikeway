@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
 	coderws "github.com/coder/websocket"
 	"github.com/tidwall/sjson"
@@ -97,12 +96,6 @@ func (p *wsRequestAdapter) RequestedEffort(body []byte, model string) *string {
 // spelling rules.
 func (p *wsRequestAdapter) ClassifyPrevious(id string) string {
 	return protocolopenai.ClassifyOpenAIPreviousResponseIDKind(id)
-}
-
-// TurnMetadata returns the trimmed inbound Codex turn metadata header for
-// normalization.
-func (p *wsRequestAdapter) TurnMetadata() string {
-	return strings.TrimSpace(p.request.GetHeader(clientmeta.CodexTurnMetadataHeader))
 }
 
 // ImagePolicy returns current group image permission, explicit-tool action and
@@ -212,7 +205,7 @@ func (p *wsRequestAdapter) ImageDeniedMessage() string {
 // routing-model inspection body. Resolution errors stop normalization;
 // successful labels are retained separately from the actual upstream text
 // model for result accounting.
-func (p *wsRequestAdapter) ImageBilling(body []byte, model string) (gatewayws.ImageBilling, error) {
+func (p *wsPassthroughAdapter) ImageBilling(body []byte, model string) (gatewayws.ImageBilling, error) {
 	ctx := p.attributeContext
 	if ctx == nil {
 		ctx = p.request.Request.Context()

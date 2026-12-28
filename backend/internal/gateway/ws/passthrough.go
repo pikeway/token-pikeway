@@ -628,6 +628,9 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 		}
 	}
 
+	// The relay's upstream worker serializes event and turn callbacks, so the
+	// open turn's image evidence needs no lock.
+	turnImages := wire.NewOpenAIImageOutputCounter()
 	relayResult, relayExit := p.RunRelay(RelayInput{
 		Ctx:                ctx,
 		ClientConn:         policyClientConn,
@@ -665,6 +668,7 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 				))
 			},
 			OnUpstreamEvent: func(eventType string, payload []byte) {
+				turnImages.AddSSEData(payload)
 				warning := p.Warning(eventType, payload)
 				if warning != nil && hooks != nil && hooks.OnUpstreamError != nil {
 					turnNo := max(int(completedTurns.Load())+1, 1)
@@ -690,16 +694,9 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 					turnOriginalModel = turn.RequestModel
 				}
 				turnResult := &gatewayexecution.Observation{
-					RequestID:  turn.RequestID,
-					UsageState: turn.UsageState,
-					Usage: wire.ForwardUsage{
-						InputTokens:              turn.Usage.InputTokens,
-						OutputTokens:             turn.Usage.OutputTokens,
-						CacheCreationInputTokens: turn.Usage.CacheCreationInputTokens,
-						CacheWriteDetails:        turn.Usage.CacheWriteDetails,
-						CacheReadInputTokens:     turn.Usage.CacheReadInputTokens,
-						ImageOutputTokens:        turn.Usage.ImageOutputTokens,
-					},
+					RequestID:          turn.RequestID,
+					UsageState:         turn.UsageState,
+					Usage:              turn.Usage,
 					ModelIdentity:      gatewayexecution.ModelIdentity{Model: turnOriginalModel, UpstreamModel: turnPayload.UpstreamModel, UpstreamResponseModel: turn.UpstreamResponseModel},
 					ConversationResult: gatewayexecution.ConversationResult{UpstreamResponseServiceTier: p.NormalizeTier(turn.ResponseServiceTier), ServiceTier: turnPayload.ServiceTier, ReasoningEffort: turnPayload.ReasoningEffort, RequestedReasoningEffort: turnPayload.RequestedReasoningEffort, OpenAIWSMode: true, UpstreamTerminalEvent: settledTerminal(p, turn.TerminalEventType)},
 					Stream:             true,
@@ -709,6 +706,8 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 					ProtocolConversion: telemetry.ProtocolConversionFromContext(turnContext(turnNo)),
 					ClientDisconnect:   turn.Timings != nil && turn.Timings.Values["client_disconnected"] == 1,
 				}
+				applyTurnImages(p, turnResult, turnImages, turnPayload)
+				turnImages = wire.NewOpenAIImageOutputCounter()
 				p.Log(fmt.Sprintf(
 					"relay_turn_completed provider_id=%d turn=%d request_id=%s terminal_event=%s duration_ms=%d input_tokens=%d output_tokens=%d cache_read_tokens=%d",
 					o.ProviderID,
@@ -782,7 +781,16 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 				if routingModel == "" {
 					routingModel = loadCapturedModel(&capturedSessionRoutingModel)
 				}
-				return p.BeforeWrite(ctx, routingModel, payload, wroteDownstream, handshakeHeaders)
+				err := p.BeforeWrite(ctx, routingModel, payload, wroteDownstream, handshakeHeaders)
+				var closeErr *ClientCloseError
+				if err == nil || completedTurns.Load() == 0 || errors.As(err, &closeErr) {
+					return err
+				}
+				// Earlier turns exist only on this connection, so the entry layer cannot
+				// replay it elsewhere. The hidden failover cause makes it close instead,
+				// and the client reconnects to another provider with its full context.
+				return NewClientCloseError(1013, "upstream provider unavailable; please reconnect",
+					fmt.Errorf("later passthrough turn rejected before output: %v", err))
 			},
 
 			OnTrace: func(event RelayTraceEvent) {
@@ -819,16 +827,9 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 	}
 
 	result := &gatewayexecution.Observation{
-		RequestID:  relayResult.RequestID,
-		UsageState: relayResult.UsageState,
-		Usage: wire.ForwardUsage{
-			InputTokens:              relayResult.Usage.InputTokens,
-			OutputTokens:             relayResult.Usage.OutputTokens,
-			CacheCreationInputTokens: relayResult.Usage.CacheCreationInputTokens,
-			CacheWriteDetails:        relayResult.Usage.CacheWriteDetails,
-			CacheReadInputTokens:     relayResult.Usage.CacheReadInputTokens,
-			ImageOutputTokens:        relayResult.Usage.ImageOutputTokens,
-		},
+		RequestID:          relayResult.RequestID,
+		UsageState:         relayResult.UsageState,
+		Usage:              relayResult.Usage,
 		ModelIdentity:      gatewayexecution.ModelIdentity{Model: relayResult.RequestModel, UpstreamResponseModel: relayResult.UpstreamResponseModel},
 		ConversationResult: gatewayexecution.ConversationResult{UpstreamResponseServiceTier: p.NormalizeTier(relayResult.ResponseServiceTier), ServiceTier: usageMeta.ServiceTier.Load(), ReasoningEffort: usageMeta.ReasoningEffort.Load(), RequestedReasoningEffort: usageMeta.RequestedReasoningEffort.Load(), OpenAIWSMode: true, UpstreamTerminalEvent: settledTerminal(p, relayResult.TerminalEventType)},
 		Stream:             true,
@@ -855,6 +856,7 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 		// completion callback consumed it.
 		if turnCount == 0 && hooks != nil && hooks.AfterTurn != nil {
 			turnPayload := turnPayloads.Pop()
+			applyTurnImages(p, result, turnImages, turnPayload)
 			hooks.AfterTurn(TurnCapture{
 				Turn:               1,
 				StartedAt:          turnPayload.StartedAt,

@@ -2464,3 +2464,41 @@ func TestRelayEvidencePerTurn(t *testing.T) {
 		require.Equal(t, protocol.UsageValid, state.usageState)
 	}
 }
+
+// TestRelay_SecondTurnStartsWithoutDownstreamOutput runs two turns on one
+// connection. The write gate must see each turn's own output, and image tokens
+// must reach the turn's usage.
+func TestRelay_SecondTurnStartsWithoutDownstreamOutput(t *testing.T) {
+	t.Parallel()
+	create := []byte(`{"type":"response.create","model":"gpt-5.3-codex","input":[]}`)
+	completed := []byte(`{"type":"response.completed","response":{"id":"r","usage":{"input_tokens":9,"output_tokens":7,"input_tokens_details":{"image_tokens":5},"output_tokens_details":{"image_tokens":6}}}}`)
+	clientConn := newPassthroughTestFrameConn(nil, false)
+	upstreamConn := newPassthroughTestFrameConn(nil, false)
+	turns := make(chan RelayTurnResult, 2)
+	written := make(chan bool, 4)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = Relay(ctx, clientConn, upstreamConn, create, RelayOptions{
+			OnTurnComplete:    func(turn RelayTurnResult) { turns <- turn },
+			BeforeWriteClient: func(_ coderws.MessageType, _ []byte, wrote bool) error { written <- wrote; return nil },
+		})
+	}()
+	delta := []byte(`{"type":"response.output_text.delta","delta":"x"}`)
+	for turn := range 2 {
+		if turn > 0 {
+			clientConn.readCh <- passthroughTestFrame{msgType: coderws.MessageText, payload: create}
+		}
+		require.Eventually(t, func() bool { return len(upstreamConn.Writes()) == turn+1 }, time.Second, time.Millisecond)
+		upstreamConn.readCh <- passthroughTestFrame{msgType: coderws.MessageText, payload: delta}
+		upstreamConn.readCh <- passthroughTestFrame{msgType: coderws.MessageText, payload: completed}
+		result := <-turns
+		require.Equal(t, 5, result.Usage.ImageInputTokens)
+		require.Equal(t, 6, result.Usage.ImageOutputTokens)
+		require.False(t, <-written)
+		require.True(t, <-written)
+	}
+	cancel()
+	<-done
+}

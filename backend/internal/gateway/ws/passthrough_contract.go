@@ -11,6 +11,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -92,6 +93,13 @@ type outboundEffortStripper interface {
 	// fields removed when the provider enabled effort_model_mapping_strip_effort
 	// and an effort-scoped model override matched routingModel.
 	StripOutboundEffort(ctx context.Context, routingModel string, body []byte) []byte
+}
+
+// imageBillingResolver optionally supplies image billing labels for passthrough
+// turns that produced images.
+type imageBillingResolver interface {
+	// ImageBilling resolves the image model and size labels of an outbound body.
+	ImageBilling(body []byte, model string) (ImageBilling, error)
 }
 
 // nativeReplayDialectResolver optionally resolves the target convert.Dialect
@@ -294,6 +302,27 @@ func stripOutboundEffort(ctx context.Context, port any, routingModel string, bod
 		return body
 	}
 	return stripper.StripOutboundEffort(ctx, routingModel, body)
+}
+
+// applyTurnImages records the images one passthrough turn delivered, with the
+// same labels as pooled turns, so that image pricing sees them.
+func applyTurnImages(port any, result *gatewayexecution.Observation, images *wire.OpenAIImageOutputCounter, turn TurnPayload) {
+	if images.Count() == 0 {
+		return
+	}
+	result.ImageCount = images.Count()
+	result.ImageFrameCount = images.FrameCount()
+	result.ImageOutputSizes = images.Sizes()
+	resolver, ok := port.(imageBillingResolver)
+	if !ok || len(turn.RequestBody) == 0 {
+		return
+	}
+	// The images exist already: a failed label lookup must not drop the turn.
+	if labels, err := resolver.ImageBilling(turn.RequestBody, turn.RoutingModel); err == nil {
+		result.BillingModel = labels.Model
+		result.ImageSize = labels.SizeTier
+		result.ImageInputSize = labels.InputSize
+	}
 }
 
 // prepareOutboundNativeReplay unpacks matching trc1 continuity envelopes or

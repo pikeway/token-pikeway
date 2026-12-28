@@ -1591,6 +1591,39 @@ func TestOpenAIWSConnPool_BackgroundPingSweep_EvictsDeadIdleConn(t *testing.T) {
 	require.False(t, exists, "后台 ping 失败的空闲连接应被回收")
 }
 
+// leasedDuringPingConn lets a turn lease the connection before its probe fails.
+type leasedDuringPingConn struct {
+	openAIWSPingFailConn
+	lease func()
+}
+
+// Ping leases the connection, then reports the probe's failure.
+func (c *leasedDuringPingConn) Ping(context.Context) error {
+	c.lease()
+	return errors.New("ping failed")
+}
+
+// TestOpenAIWSConnPool_BackgroundPingSweep_KeepsLeasedConn leases a connection
+// while its idle probe is running. The failed probe must not close the socket
+// under the turn that uses it now.
+func TestOpenAIWSConnPool_BackgroundPingSweep_KeepsLeasedConn(t *testing.T) {
+	pool := newStartedWSConnPoolForTest(&WSPoolOptions{MaxConnsPerProvider: 1})
+	ap := pool.getOrCreateProviderPool(301)
+	socket := &leasedDuringPingConn{}
+	conn := NewWSConn("leased", 301, socket, nil, nil, "")
+	socket.lease = func() { require.True(t, conn.tryAcquire()) }
+	ap.mu.Lock()
+	ap.conns[conn.id] = conn
+	ap.mu.Unlock()
+
+	pool.runBackgroundPingSweep()
+
+	ap.mu.Lock()
+	defer ap.mu.Unlock()
+	require.Contains(t, ap.conns, conn.id)
+	require.False(t, conn.isClosed())
+}
+
 // TestOpenAIWSConnPool_BackgroundCleanupSweep_WithoutAcquire supplies an
 // over-age idle socket and runs cleanup directly. The socket leaves provider
 // state even when no new acquisition triggers foreground retirement.

@@ -102,3 +102,17 @@ func TestOpenAIWSRawPayloadVideoToolContinuation(t *testing.T) {
 	combined := CombineOpenAIWSReplayItems(sanitized, items)
 	require.True(t, OpenAIWSRawItemsHaveToolCallContextForOutputs(combined))
 }
+
+// TestCodexWSListInput turns text input into the list the Codex endpoint requires.
+func TestCodexWSListInput(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"input":"hello"}`: `{"input":[{"type":"message","role":"user","content":"hello"}]}`,
+		`{"input":" "}`:     `{"input":[]}`,
+		`{"input":[1]}`:     `{"input":[1]}`,
+		`{"model":"m"}`:     `{"model":"m"}`,
+	} {
+		out, err := CodexWSListInput([]byte(body))
+		require.NoError(t, err)
+		require.JSONEq(t, want, string(out))
+	}
+}

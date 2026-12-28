@@ -64,6 +64,8 @@ type FrameConn interface {
 type Usage struct {
 	CacheWriteDetails        *openai.CacheWriteTokensDetails // validated lifetime details
 	InputTokens              int                             // upstream input tokens
+	ImageInputTokens         int                             // image subset of input tokens
+	ImageCacheReadTokens     int                             // image subset of cache read tokens
 	OutputTokens             int                             // upstream output tokens
 	CacheCreationInputTokens int                             // reported cache creation tokens
 	CacheReadInputTokens     int                             // reported cache read tokens
@@ -269,9 +271,12 @@ type relayState struct {
 	// pendingTurnStart transfers one copied start from the client worker to the
 	// upstream observer; later stores replace an unconsumed value.
 	pendingTurnStart atomic.Pointer[relayPerformanceStart]
-	consumedStart    *relayPerformanceStart // observer-owned accepted start evidence
-	modeReader       func() string          // runtime mode at turn dispatch
-	clock            func() time.Time       // relay monotonic observation clock
+	// turnWroteDownstream reports output delivered since the last accepted
+	// response.create, so a later turn can still be recovered before its output.
+	turnWroteDownstream atomic.Bool
+	consumedStart       *relayPerformanceStart // observer-owned accepted start evidence
+	modeReader          func() string          // runtime mode at turn dispatch
+	clock               func() time.Time       // relay monotonic observation clock
 	// lastResponseID changes on a nonblank settled terminal ID; an ID-less error
 	// can retain the previously completed response identity.
 	lastResponseID string
@@ -530,6 +535,8 @@ func Relay(
 			// immediately arriving response bind timing to that request instead of its
 			// arrival.
 			state.setPendingTurnStartedAt(turnStartedAt)
+			// Reset before the write so an immediate upstream reply sees the new turn.
+			state.turnWroteDownstream.Store(false)
 		}
 		return writeUpstream(msgType, payload)
 	}
@@ -864,7 +871,7 @@ func runUpstreamToClient(
 		// Run policy rejection before feeding usage and timing state; rejected bytes
 		// cannot create a billed observation or terminal callback in this worker.
 		if beforeWriteClient != nil {
-			if err := beforeWriteClient(msgType, payload, wroteDownstream); err != nil {
+			if err := beforeWriteClient(msgType, payload, state.turnWroteDownstream.Load()); err != nil {
 				emitRelayTrace(onTrace, RelayTraceEvent{
 					Stage:           "upstream_message_rejected",
 					Direction:       "upstream_to_client",
@@ -976,6 +983,7 @@ func runUpstreamToClient(
 		// reading; failed writes never reach the post-write hook or forwarded-frame
 		// increment.
 		wroteDownstream = true
+		state.turnWroteDownstream.Store(true)
 		if afterWriteClient != nil {
 			afterWriteClient(msgType, payload)
 		}
@@ -1606,12 +1614,9 @@ func parseUsageAndAccumulate(
 	if !cachedResult.Exists() {
 		cachedResult = usageResult.Get("prompt_tokens_details.cached_tokens")
 	}
-	// Image details use zero as alias fallback, so a present zero or a conversion
-	// yielding zero can expose Chat's image counter.
-	imageTokens := usageResult.Get("output_tokens_details.image_tokens").Int()
-	if imageTokens == 0 {
-		imageTokens = usageResult.Get("completion_tokens_details.image_tokens").Int()
-	}
+	// Image details follow the HTTP Responses reader, including its fallback to
+	// the usage the hosted image tool reports beside the main snapshot.
+	imageUsage := openai.ImageUsageFromResponse(message, usageResult)
 
 	requireTotals := isTerminalEvent(strings.TrimSpace(eventType)) && state.turnUsage.CacheWriteDetails == nil
 	inputTokens, inputOK := parseUsageIntField(inputResult, requireTotals)
@@ -1667,10 +1672,12 @@ func parseUsageAndAccumulate(
 	parsedUsage := Usage{
 		CacheWriteDetails:        cacheWriteDetails,
 		InputTokens:              inputTokens,
+		ImageInputTokens:         imageUsage.ImageInputTokens,
+		ImageCacheReadTokens:     imageUsage.ImageCacheReadTokens,
 		OutputTokens:             outputTokens,
 		CacheCreationInputTokens: cacheWrites,
 		CacheReadInputTokens:     cachedTokens,
-		ImageOutputTokens:        int(imageTokens),
+		ImageOutputTokens:        imageUsage.ImageOutputTokens,
 	}
 
 	// Terminal selection uses one whole snapshot so zero counterpart counters can
@@ -1693,12 +1700,12 @@ func parseUsageAndAccumulate(
 	return parsedUsage
 }
 
-// relayUsageHasTokens reports whether any of the five usage counters or nested
+// relayUsageHasTokens reports whether any of the usage counters or nested
 // cache-write lifetime details is positive.
 func relayUsageHasTokens(usage Usage) bool {
 	return usage.InputTokens > 0 || usage.OutputTokens > 0 ||
 		usage.CacheCreationInputTokens > 0 || usage.CacheWriteDetails.HasTokens() ||
-		usage.CacheReadInputTokens > 0 || usage.ImageOutputTokens > 0
+		usage.CacheReadInputTokens > 0 || usage.ImageInputTokens > 0 || usage.ImageOutputTokens > 0
 }
 
 // mergeRelayUsageNonZero merges positive source counters into the destination
@@ -1729,6 +1736,12 @@ func mergeRelayUsageNonZero(dst *Usage, src Usage) {
 	}
 	if src.CacheReadInputTokens > 0 {
 		dst.CacheReadInputTokens = src.CacheReadInputTokens
+	}
+	if src.ImageInputTokens > 0 {
+		dst.ImageInputTokens = src.ImageInputTokens
+	}
+	if src.ImageCacheReadTokens > 0 {
+		dst.ImageCacheReadTokens = src.ImageCacheReadTokens
 	}
 	if src.ImageOutputTokens > 0 {
 		dst.ImageOutputTokens = src.ImageOutputTokens
@@ -1763,6 +1776,8 @@ func finalizeRelayTurnUsage(state *relayState) Usage {
 		state.usage.CacheCreationInputTokens += turnUsage.CacheCreationInputTokens
 	}
 	state.usage.CacheReadInputTokens += turnUsage.CacheReadInputTokens
+	state.usage.ImageInputTokens += turnUsage.ImageInputTokens
+	state.usage.ImageCacheReadTokens += turnUsage.ImageCacheReadTokens
 	state.usage.ImageOutputTokens += turnUsage.ImageOutputTokens
 	state.usageState = max(state.usageState, state.turnState)
 	state.turnState = protocol.UsageMissing

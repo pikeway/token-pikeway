@@ -140,11 +140,11 @@ func EntryLocalRoutingCause(err error) error {
 	return fmt.Errorf("%w: %w", ErrEntryLocalRoutingRejected, err)
 }
 
-// EntryShouldReportFailure excludes nil, local routing, session preemption, and
+// EntryShouldReportFailure excludes nil, local routing and history limits, session preemption, and
 // non-provider faults from provider feedback. RunEntry combines this
 // classification with its separate clean-client-close handling.
 func EntryShouldReportFailure(err error) bool {
-	if err == nil || errors.Is(err, ErrEntryLocalRoutingRejected) || IsSessionPreemptedError(err) {
+	if err == nil || errors.Is(err, ErrEntryLocalRoutingRejected) || errors.Is(err, ErrBridgeHistoryUnavailable) || IsSessionPreemptedError(err) {
 		return false
 	}
 	return failover.IsProviderFault(err, 0)

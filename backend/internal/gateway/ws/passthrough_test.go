@@ -396,3 +396,50 @@ func TestPassthroughSession_PrepareNativeReplay(t *testing.T) {
 
 // ClientFailure preserves the original event in replay tests.
 func (*passthroughReplayTestPort) ClientFailure(body []byte) []byte { return body }
+
+// passthroughImagePort reports one delivered image on every turn and rejects a
+// second turn's first frame like a provider failure before output.
+type passthroughImagePort struct {
+	passthroughReplayTestPort
+	rejected error
+}
+
+func (p *passthroughImagePort) BeforeWrite(context.Context, string, []byte, bool, map[string][]string) error {
+	return errors.New("switch provider")
+}
+
+func (*passthroughImagePort) ImageBilling([]byte, string) (ImageBilling, error) {
+	return ImageBilling{Model: "gpt-image-2", SizeTier: "2K"}, nil
+}
+
+func (p *passthroughImagePort) RunRelay(in RelayInput) (RelayResult, *RelayExit) {
+	image := []byte(`{"type":"response.output_item.done","item":{"id":"ig_1","type":"image_generation_call","result":"aGk=","size":"1024x1024"}}`)
+	err := in.Options.BeforeWriteClient(TextFrame, image, false)
+	in.Options.OnUpstreamEvent("response.output_item.done", image)
+	in.Options.OnTurnComplete(RelayTurnResult{RequestID: "r", TerminalEventType: "response.completed"})
+	p.rejected = in.Options.BeforeWriteClient(TextFrame, image, false)
+	in.Options.OnTurnComplete(RelayTurnResult{RequestID: "r2", TerminalEventType: "response.completed"})
+	return RelayResult{}, &RelayExit{Stage: err.Error(), Graceful: true, WroteDownstream: true}
+}
+
+// TestPassthroughSession_ImagesAndLaterTurnFailure attributes images to the
+// turn that produced them, and turns a failure of a later turn into a
+// reconnect close: replaying the first request elsewhere would be wrong.
+func TestPassthroughSession_ImagesAndLaterTurnFailure(t *testing.T) {
+	port := &passthroughImagePort{passthroughReplayTestPort: passthroughReplayTestPort{upstream: &passthroughReplayUpstreamConn{}}}
+	var turns []TurnCapture
+	sess := PassthroughSession{
+		Port:    port,
+		Options: PassthroughOptions{WriteTimeout: time.Second, IdleTimeout: time.Minute, InterTurnIdleTimeout: time.Minute},
+		Hooks:   &PassthroughHooks{IngressHooks: &IngressHooks{AfterTurn: func(c TurnCapture) { turns = append(turns, c) }}},
+	}
+	require.NoError(t, sess.Run(t.Context(), &passthroughReplayClientSocket{}, []byte(`{"type":"response.create","model":"gpt-5.4","input":[]}`)))
+	require.Len(t, turns, 2)
+	require.Equal(t, 1, turns[0].Result.ImageCount)
+	require.Equal(t, "gpt-image-2", turns[0].Result.BillingModel)
+	require.Equal(t, "2K", turns[0].Result.ImageSize)
+	require.Zero(t, turns[1].Result.ImageCount)
+	var closeErr *ClientCloseError
+	require.ErrorAs(t, port.rejected, &closeErr)
+	require.Equal(t, 1013, closeErr.Status)
+}

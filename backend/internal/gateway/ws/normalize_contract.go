@@ -71,10 +71,6 @@ type RequestPort interface {
 	// ClassifyPrevious labels response versus message ID spellings for
 	// continuation validation.
 	ClassifyPrevious(string) string
-	// TurnMetadata returns the inbound turn metadata header for this connection's
-	// request normalization. Empty leaves payload metadata untouched; a nonempty
-	// result is written to client_metadata after model attributes are applied.
-	TurnMetadata() string
 	// ScopeIdentity rewrites identity metadata into the selected provider
 	// namespace and reports whether bytes changed. Normalize saves pre-scope
 	// request bytes separately so replacement-provider replay can rebuild identity

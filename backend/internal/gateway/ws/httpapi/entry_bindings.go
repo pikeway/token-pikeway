@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	coderws "github.com/coder/websocket"
@@ -115,7 +116,9 @@ type openAIWSEntryAdapter struct {
 	// requestKey changes only after successful reauthentication and funding checks.
 	// AcquireKey prefers this view for later allowance reservations over key.
 	requestKey *apikey.APIKey
-	subject    authctx.AuthSubject // initial user admission subject
+	// priceKey is read by completion callbacks that can run beside the reader.
+	priceKey atomic.Pointer[apikey.APIKey]
+	subject  authctx.AuthSubject // initial user admission subject
 	// subscription is loaded from Gin for initial funding and completion capture.
 	// Later reauthorization checks current funding without replacing this retained reference.
 	subscription *billing.UserSubscription // initial loaded funding subscription
@@ -298,11 +301,16 @@ func (p *openAIWSEntryAdapter) AcquireKey(ctx context.Context) (context.Context,
 	return admitted, release, nil
 }
 
-// AcquireUser attempts the initial subject's user slot for this connection
+// wsUserSlotWait bounds how long a WebSocket turn waits for user capacity. It
+// exceeds the HTTP wait because the client has already uploaded the whole
+// request, and stays below the Codex stream idle timeout of five minutes.
+const wsUserSlotWait = 60 * time.Second
+
+// AcquireUser waits for the initial subject's user slot for this connection
 // Key. Its release callback belongs to the gateway turn lifecycle, which
 // returns the slot after that turn finishes or is rejected.
 func (p *openAIWSEntryAdapter) AcquireUser(ctx context.Context) (func(), bool, error) {
-	return p.bindings.Resources.Concurrency.TryAcquireUserSlotForAPIKey(ctx, p.subject.UserID, p.subject.Concurrency, p.key.ID)
+	return p.bindings.Resources.Concurrency.AcquireUserSlotForAPIKeyWithWait(ctx, p.subject.UserID, p.subject.Concurrency, p.key.ID, wsUserSlotWait)
 }
 
 // AcquireProvider attempts the supplied provider's concurrent request slot
@@ -357,7 +365,33 @@ func (p *openAIWSEntryAdapter) AuthorizeTurn(ctx context.Context) error {
 		return err
 	}
 	p.requestKey = key
+	p.priceKey.Store(turnPriceKey(p.key, key))
 	return nil
+}
+
+// turnPriceKey returns the connection Key with the current group, so a price
+// change reaches later turns of an open socket. A Key moved to another group is
+// not a price change: the connection keeps the snapshot that selected its
+// provider.
+func turnPriceKey(connection, current *apikey.APIKey) *apikey.APIKey {
+	if connection == nil || connection.Group == nil || connection.GroupID == nil || current == nil || current.Group == nil || current.GroupID == nil {
+		return connection
+	}
+	if current.ID != connection.ID || *current.GroupID != *connection.GroupID || current.Group.ID != connection.Group.ID {
+		return connection
+	}
+	key := *connection
+	key.Group = current.Group
+	return &key
+}
+
+// billingKey returns the Key snapshot that prices the current turn. The first
+// turn uses the connection snapshot authenticated just before it.
+func (p *openAIWSEntryAdapter) billingKey() *apikey.APIKey {
+	if key := p.priceKey.Load(); key != nil {
+		return key
+	}
+	return p.key
 }
 
 // SessionHash derives request affinity from normal explicit session and content
@@ -480,6 +514,12 @@ func (p *openAIWSEntryAdapter) CloseFailover(failure *failover.UpstreamFailoverE
 	CloseResponsesWSFailure(p.c, p.conn, failure)
 }
 
+// PreviousResponseMissing tells the client that its continuation cannot be
+// resolved, before the socket closes, so it reconnects with full input.
+func (p *openAIWSEntryAdapter) PreviousResponseMissing(ctx context.Context) {
+	writeEntryError(ctx, p.conn, "evt_previous_response_not_found", http.StatusBadRequest, "invalid_request_error", "previous_response_not_found", "Previous response not found; reconnect with full input history.")
+}
+
 // Close sends the supplied WebSocket status and reason through the HTTP close
 // helper.
 func (p *openAIWSEntryAdapter) Close(status int, reason string) {
@@ -573,7 +613,8 @@ func (t *openAIWSEntryTarget) ResolveRouting(ctx context.Context, model string, 
 	if err != nil {
 		return "", err
 	}
-	billingModel, resolved, err := gatewayexchange.ResolveTextModelPricing(ctx, t.root.bindings.Pricing, t.root.key, t.provider, model, mapped, nil, protocol.ProtocolResponsesWebSocket)
+	key := t.root.billingKey()
+	billingModel, resolved, err := gatewayexchange.ResolveTextModelPricing(ctx, t.root.bindings.Pricing, key, t.provider, model, mapped, nil, protocol.ProtocolResponsesWebSocket)
 	if err != nil {
 		gatewayhttp.MarkOpsClientBusinessLimited(t.root.c, gatewayhttp.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 		return "", err
@@ -589,7 +630,7 @@ func (t *openAIWSEntryTarget) ResolveRouting(ctx context.Context, model string, 
 			}
 			sub = funding.Subscription
 		}
-		if err = gatewayexchange.CheckWSGenerationCost(ctx, guard, t.root.bindings.Pricing, t.provider, mapped, admission.APICostGuardInput{RequestID: telemetry.RequestIDValue(ctx), Key: t.root.key, Subscription: sub, ResolvedPricing: resolved, BillingModel: billingModel, Body: payload}); err != nil {
+		if err = gatewayexchange.CheckWSGenerationCost(ctx, guard, t.root.bindings.Pricing, t.provider, mapped, admission.APICostGuardInput{RequestID: telemetry.RequestIDValue(ctx), Key: key, Subscription: sub, ResolvedPricing: resolved, BillingModel: billingModel, Body: payload}); err != nil {
 			status, _, _, _ := gatewayhttp.BillingErrorDetails(err)
 			if status < http.StatusInternalServerError {
 				gatewayhttp.MarkOpsClientBusinessLimited(t.root.c, gatewayhttp.OpsClientBusinessLimitedReasonLocalPolicyDenied)
@@ -660,7 +701,7 @@ func (t *openAIWSEntryTarget) PrepareCompletion(ctx context.Context, result *gat
 	}
 	captureContext = telemetry.CopyRequestCapture(captureContext, ctx)
 	return gatewaycapture.CaptureOpenAI(captureContext, &gatewaycapture.OpenAICapture{
-		Result: result, APIKey: p.key, User: p.key.User, Provider: gatewayprovider.ExecutionCompletionRecord(t.provider), Subscription: p.subscription,
+		Result: result, APIKey: p.billingKey(), User: p.key.User, Provider: gatewayprovider.ExecutionCompletionRecord(t.provider), Subscription: p.subscription,
 		InboundEndpoint: gatewayhttp.GetInboundEndpoint(p.c), UpstreamEndpoint: gatewayhttp.ResolveOpenAIUpstreamEndpoint(p.c, t.provider, result), UserAgent: p.userAgent, IPAddress: p.clientIP,
 		RequestPayloadHash: billing.HashUsageRequestPayload(body), RequestBody: append([]byte(nil), body...), PricingAt: capture.StartedAt, APIKeyService: p.bindings.Resources.Quota,
 		ClientSessionID: gatewayhttp.ExtractClientSessionID(p.c), PricingUsageFields: mapping.ToUsageFields(model, result.UpstreamModel), CyberBlocked: cyber,

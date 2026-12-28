@@ -2,9 +2,12 @@ package ws
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 // codexNormalizePort supplies the minimal RequestPort callbacks needed to test
@@ -43,9 +46,6 @@ func (codexNormalizePort) ModelAttributes(_ context.Context, _ int, _ string, bo
 	return body, nil
 }
 
-// TurnMetadata returns empty so client_metadata stays untouched.
-func (codexNormalizePort) TurnMetadata() string { return "" }
-
 // ScopeIdentity reports no identity mutation.
 func (codexNormalizePort) ScopeIdentity(body []byte) ([]byte, bool, error) {
 	return body, false, nil
@@ -62,6 +62,11 @@ func (codexNormalizePort) ImageIntent(_, _ string, body []byte) ([]byte, bool, b
 // FastPolicy returns the frame unchanged with no policy block.
 func (codexNormalizePort) FastPolicy(_ context.Context, _ int, _ string, body []byte, _ bool) ([]byte, *PolicyBlocked, error) {
 	return body, nil, nil
+}
+
+// Mutate sets one JSON field of the frame.
+func (codexNormalizePort) Mutate(body []byte, path, value string) ([]byte, error) {
+	return sjson.SetBytes(body, path, value)
 }
 
 // Log discards normalization diagnostic strings.
@@ -92,4 +97,27 @@ func TestRequestNormalizerCodexStandaloneFollowupTurn(t *testing.T) {
 	plainPayload, err := plainNorm.Normalize(context.Background(), frame, true, 2)
 	require.NoError(t, err)
 	require.Contains(t, string(plainPayload.PayloadRaw), `"function_call_output"`)
+}
+
+// TestRequestNormalizerTurnMetadata checks that a frame keeps the metadata it
+// declares and inherits the latest one only within the same context window.
+func TestRequestNormalizerTurnMetadata(t *testing.T) {
+	const handshake = `{"turn_id":"t1","window_id":"thread:0"}`
+	const second = `{"turn_id":"t2","window_id":"thread:1"}`
+	normalizer := &RequestNormalizer{
+		State:   &IngressState{TurnMetadata: handshake},
+		Options: NormalizeOptions{ProviderID: 1, Codex: true},
+		Port:    codexNormalizePort{},
+	}
+	metadata := func(clientMetadata string) string {
+		payload, err := normalizer.Normalize(t.Context(), []byte(`{"type":"response.create","model":"gpt-6.2-astra","input":[],"client_metadata":`+clientMetadata+`}`), true, 2)
+		require.NoError(t, err)
+		return gjson.GetBytes(payload.PayloadRaw, "client_metadata.x-codex-turn-metadata").String()
+	}
+	require.Equal(t, handshake, metadata(`{}`))
+	require.Equal(t, handshake, metadata(`{"x-codex-window-id":"thread:0"}`))
+	require.Equal(t, second, metadata(`{"x-codex-turn-metadata":`+strconv.Quote(second)+`}`))
+	require.Equal(t, second, metadata(`{}`))
+	require.Empty(t, metadata(`{"x-codex-window-id":"thread:2"}`))
+	require.Empty(t, metadata(`{}`))
 }

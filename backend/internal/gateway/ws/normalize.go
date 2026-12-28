@@ -160,10 +160,17 @@ func (s *RequestNormalizer) Normalize(ctx context.Context, raw []byte, applyUser
 			nil,
 		)
 	}
-	// Copy the inbound turn header into the payload metadata expected by WS
-	// forwarding, so each normalized request carries the same client turn
-	// association.
-	if turnMetadata := p.TurnMetadata(); turnMetadata != "" {
+	// A frame without its own turn metadata continues the latest known one, at
+	// first the handshake header. Never replace what the frame declares: the
+	// handshake describes only the turn that opened the connection.
+	turnMetadata := payloadString(normalized, "client_metadata.x-codex-turn-metadata")
+	if turnMetadata == "" {
+		turnMetadata = s.State.TurnMetadata
+		if frameWindow := payloadString(normalized, "client_metadata.x-codex-window-id"); frameWindow != "" && frameWindow != metadataWindowID(turnMetadata) {
+			turnMetadata = ""
+		}
+	}
+	if turnMetadata != "" {
 		next, setErr := p.Mutate(normalized, "client_metadata.x-codex-turn-metadata", turnMetadata)
 		if setErr != nil {
 			return ClientPayload{}, NewClientCloseError(1008, "invalid websocket request payload", setErr)
@@ -276,6 +283,7 @@ func (s *RequestNormalizer) Normalize(ctx context.Context, raw []byte, applyUser
 	// succeeds; a rejected frame therefore leaves the previously usable default
 	// intact.
 	s.State.OriginalModel = originalModel
+	s.State.TurnMetadata = turnMetadata
 
 	return ClientPayload{
 		PayloadRaw:               normalized,

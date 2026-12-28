@@ -38,6 +38,11 @@ type ClientPayload struct {
 	ImageInputSize           string  // image request size label
 	PayloadBytes             int     // normalized payload byte count
 	RequestedReasoningEffort *string // client effort before policy
+	// PreviousRecoverable reports that ingress holds the whole conversation, so a
+	// missing previous response can be answered by replaying it.
+	PreviousRecoverable bool
+	// NativeParent is a previous response the HTTP provider resolves itself.
+	NativeParent string
 }
 
 // TurnCapture associates a turn outcome with its accepted request and logical
@@ -82,6 +87,10 @@ type IngressState struct {
 	OriginalModel string // last accepted client model
 	TurnState     string // current opaque continuation header
 	SessionHash   string // derived session affinity hash
+	// ExecutionHash scopes turn state and connection affinity to one thread.
+	ExecutionHash string
+	WindowID      string // context window named by the handshake
+	TurnMetadata  string // latest Codex turn metadata, initially from the handshake
 	// PreferredConnID starts from response or session affinity and then tracks the
 	// held connection. Strict store-disabled continuation can force that
 	// connection rather than allowing ordinary pool selection.
@@ -109,6 +118,9 @@ type ConnLease interface {
 	// retirement policy. Ingress owns release for its held session lease and
 	// stops using that lease after cleanup or recovery resets the reference.
 	Release()
+	// InitializedWithoutWebSearch reports a Codex connection whose first request
+	// declared no web search. Its endpoint refuses search on later requests.
+	InitializedWithoutWebSearch() bool
 	// SupportsIdlePingWithoutReader reports whether an idle connection can be
 	// pinged safely between turns.
 	SupportsIdlePingWithoutReader() bool
@@ -254,6 +266,9 @@ type IngressPort interface {
 	// GenerateHash derives the session affinity key from the normalized hashing
 	// input.
 	GenerateHash([]byte) string
+	// ExecutionHash derives the scope of one execution thread, or empty when the
+	// client declares no thread or session.
+	ExecutionHash([]byte) string
 	// StoreDisabled reports whether the current request uses store-disabled
 	// connection affinity rules.
 	StoreDisabled([]byte) bool
