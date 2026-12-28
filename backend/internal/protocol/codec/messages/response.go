@@ -242,10 +242,12 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 
 	content := make([]jsontext.Value, 0, len(resp.Parts))
 	hasToolUse := false
+	refused := false
 	toolSeq := 0
 
 	for idx, p := range resp.Parts {
 		pPath := fmt.Sprintf("parts[%d]", idx)
+		refused = refused || p.Kind == ir.PartRefusal
 		switch p.Kind {
 		case ir.PartText, ir.PartRefusal:
 			if p.ID != "" {
@@ -428,7 +430,7 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 		}
 	}
 
-	stopReason, stopSeq := encodeStopReason(resp.Finish, hasToolUse)
+	stopReason, stopSeq := encodeStopReason(resp.Finish, hasToolUse, refused)
 	out := wireResponseWrite{
 		ID:           id,
 		Type:         messagesTypeMessage,

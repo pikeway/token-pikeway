@@ -3,6 +3,7 @@ package modelinput
 import (
 	"bytes"
 	"context"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -275,9 +276,39 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 		AllowBillingHeader:  upstream == protocol.ProtocolQoderChat,
 		PlaceholderToken:    placeholderToken,
 
+		NativeToolSearch:     platform == "openai" && (providerType == "oauth" || providerType == "setup-token") && codexSearchesTools(routeTarget.Model),
+		LeadingSystemOnly:    upstream == protocol.ProtocolOpenAIChatCompletions && routeTarget.ServiceID() != "openai",
+		ReasoningPlaceholder: upstream == protocol.ProtocolOpenAIChatCompletions && servedByDeepSeek(routeTarget, platform),
+
 		GoogleSearchStandaloneOnly: upstream == protocol.ProtocolGeminiGenerateContent && platform == capability.PlatformGemini && googleSearchStandaloneOnly(target, shortModel),
 		PreserveSearchToolMode:     upstream == protocol.ProtocolGeminiGenerateContent && (platform == capability.PlatformAntigravity || platform == capability.PlatformOpenCode),
 	}
+}
+
+// codexSearchesTools lists the Codex models whose published description says
+// they support tool_search. Others keep all tools declared as functions.
+func codexSearchesTools(model string) bool {
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra":
+		return true
+	}
+	return false
+}
+
+// servedByDeepSeek reports whether DeepSeek's own API answers the request:
+// directly, or through OpenCode, which forwards its deepseek models there.
+func servedByDeepSeek(target modelrules.Target, platform string) bool {
+	if target.ServiceID() == "deepseek" {
+		return true
+	}
+	if platform != capability.PlatformOpenCode {
+		u, err := url.Parse(strings.TrimSpace(target.BaseURL))
+		if err != nil || !strings.EqualFold(u.Hostname(), "opencode.ai") {
+			return false
+		}
+	}
+	model := strings.ToLower(target.Model)
+	return strings.HasPrefix(model[strings.LastIndex(model, "/")+1:], "deepseek")
 }
 
 // PrepareNativeReplay unpacks matching trc1 continuity envelopes or strips

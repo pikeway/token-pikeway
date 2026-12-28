@@ -83,7 +83,12 @@ func decodeStopReason(rawReason string, stopSeq *string, hasToolUse bool) ir.Fin
 // encodeStopReason maps a canonical ir.Finish value onto Anthropic Messages'
 // stop_reason string and optional stop_sequence pointer. Blank Finish.Reason
 // values infer "tool_use" when hasToolUse is true and "end_turn" otherwise.
-func encodeStopReason(finish ir.Finish, hasToolUse bool) (string, *string) {
+// A refusal part is only text in Messages, so refused reports "refusal" for an
+// answer that ended normally.
+func encodeStopReason(finish ir.Finish, hasToolUse, refused bool) (string, *string) {
+	if refused && (finish.Reason == "" || finish.Reason == ir.FinishStop || finish.Reason == ir.FinishToolCalls) {
+		return "refusal", nil
+	}
 	switch finish.Reason {
 	case "":
 		if hasToolUse {

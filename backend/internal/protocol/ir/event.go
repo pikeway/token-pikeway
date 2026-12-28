@@ -45,6 +45,7 @@ type ResponseMeta struct {
 type Delta struct {
 	Text      string `json:"text,omitzero"`      // text, refusal, or reasoning fragment
 	Arguments string `json:"arguments,omitzero"` // function or custom tool argument fragment
+	Segment   int    `json:"-"`                  // reasoning summary part the text belongs to
 }
 
 // StreamError describes a protocol or transport failure that terminates a stream.

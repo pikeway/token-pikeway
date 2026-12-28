@@ -85,6 +85,7 @@ type Exchange struct {
 	upstreamBytes  []byte     // cached deterministic upstream request JSON bytes
 	upstreamErr    error      // cached error from upstream request preparation
 	toolMap        *ToolMap   // lowered ToolMap produced during request preparation
+	nativeSearch   bool       // whether the client's ToolSearch became a native tool_search
 	mu             sync.Mutex // guards both IR slices and wire retry counts
 	requestLosses  []ir.Loss  // request-stage Loss records in original coordinates
 	responseLosses []ir.Loss  // cumulative response-stage Loss records
@@ -340,9 +341,15 @@ func (x *Exchange) ReencodeUpstreamLosses(mutate func(req *ir.Request, dialect *
 	}
 	coords := newSourceCoords(work)
 	var pipelineLosses []ir.Loss
+	restoreChatThinking(work, coords, x.route)
 	carrierLosses, recalledSlots := openCarriers(work, coords, x.route, x.calls)
 	pipelineLosses = append(pipelineLosses, carrierLosses...)
 	pipelineLosses = append(pipelineLosses, stripClientMarkers(work, coords, x.route)...)
+	if err := mergeMessageTools(work, coords, x.route); err != nil {
+		return nil, nil, false, err
+	}
+	_, searchLosses := useNativeToolSearch(work, coords, x.route)
+	pipelineLosses = append(pipelineLosses, searchLosses...)
 	_, toolLosses, err := lowerTools(work, coords, x.route, x.inheritedMap)
 	if err != nil {
 		return nil, nil, false, err
@@ -524,8 +531,14 @@ func (x *Exchange) Response(upstreamBody []byte) ([]byte, error) {
 	}
 	filterServerSearchCalls(resp, x.route)
 	tagUpstreamResponseTokens(resp, x.route.Dialect)
+	newReasoningJoiner(x.route).response(resp)
 	mapUpstreamResponseToolNames(resp, x.mapUpstreamToolName)
 	raiseResponseTools(resp, x.toolMap)
+	for _, part := range resp.Parts {
+		if x.nativeSearch && part.Kind == ir.PartToolCall {
+			restoreSearchCall(part.Call)
+		}
+	}
 
 	var respLosses []ir.Loss
 	outPartToOrig, err := sealResponseCarriers(resp, x.route, x.calls, x.runtime, &respLosses)
@@ -572,11 +585,19 @@ func (x *Exchange) ensureUpstreamPrepared() {
 		coords := newSourceCoords(work)
 
 		var pipelineLosses []ir.Loss
+		restoreChatThinking(work, coords, x.route)
 		carrierLosses, recalledSlots := openCarriers(work, coords, x.route, x.calls)
 		pipelineLosses = append(pipelineLosses, carrierLosses...)
 
 		markerLosses := stripClientMarkers(work, coords, x.route)
 		pipelineLosses = append(pipelineLosses, markerLosses...)
+		if x.upstreamErr = mergeMessageTools(work, coords, x.route); x.upstreamErr != nil {
+			return
+		}
+
+		nativeSearch, searchLosses := useNativeToolSearch(work, coords, x.route)
+		x.nativeSearch = nativeSearch
+		pipelineLosses = append(pipelineLosses, searchLosses...)
 
 		tm, toolLosses, err := lowerTools(work, coords, x.route, x.inheritedMap)
 		if err != nil {

@@ -302,6 +302,7 @@ type wireResponseMessage struct {
 	Role             string              `json:"role"`                       // literal "assistant" speaker role
 	Content          jsontext.Value      `json:"content"`                    // string or explicit null
 	ReasoningContent string              `json:"reasoning_content,omitzero"` // optional plaintext reasoning text
+	ReasoningDetails []ReasoningDetail   `json:"reasoning_details,omitzero"` // signed Claude thinking blocks
 	Refusal          string              `json:"refusal,omitzero"`           // optional safety refusal text
 	ToolCalls        []wireToolCallWrite `json:"tool_calls,omitzero"`        // optional assistant tool call list
 	FunctionCall     *wireFunctionCall   `json:"function_call,omitzero"`     // legacy function call on decode
@@ -380,6 +381,7 @@ type wireDeltaWrite struct {
 	Role             string              `json:"role,omitzero"`              // "assistant" on initial chunk
 	Content          *string             `json:"content,omitzero"`           // visible text fragment
 	ReasoningContent *string             `json:"reasoning_content,omitzero"` // reasoning text fragment
+	ReasoningDetails []ReasoningDetail   `json:"reasoning_details,omitzero"` // complete signed Claude thinking block
 	Refusal          *string             `json:"refusal,omitzero"`           // safety refusal fragment
 	ToolCalls        []wireToolCallWrite `json:"tool_calls,omitzero"`        // indexed tool call fragments
 }

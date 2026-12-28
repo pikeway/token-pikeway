@@ -23,6 +23,7 @@ type Buffer struct {
 	raiser   *toolStreamRaiser    // stateful lowered tool identity restorer
 	sealer   *streamCarrierSealer // stateful trc1 continuity envelope sealer
 	searches serverSearchFilter   // upstream-run search calls of the attempt
+	joiner   *reasoningJoiner     // blank lines between reasoning summary parts
 	acc      ir.Accumulator       // canonical event-to-Response accumulator
 	tracker  summaryTracker       // accumulated metadata, usage, usage state, and content flags
 	lateRevs []lateToolSignature  // late tool-call signatures applied before encoding
@@ -35,6 +36,7 @@ func newBuffer(ex *Exchange) *Buffer {
 	return &Buffer{
 		exchange: ex,
 		decoder:  ex.upCodec.NewStreamDecoder(),
+		joiner:   newReasoningJoiner(ex.route),
 		raiser:   newToolStreamRaiser(ex.toolMap),
 		sealer:   newStreamCarrierSealer(ex.route, ex.calls, ex.runtime),
 	}
@@ -125,8 +127,9 @@ func (b *Buffer) foldEvents(events []ir.Event) (bool, error) {
 	}
 	b.searches.filter(events, b.exchange.route)
 	tagUpstreamEventTokens(events, b.exchange.route.Dialect)
+	events = b.joiner.events(events)
 	mapped := mapUpstreamEventToolNames(events, b.exchange.mapUpstreamToolName)
-	raised := b.raiser.Raise(mapped)
+	raised := restoreSearchEvents(b.raiser.Raise(mapped), b.exchange.nativeSearch)
 	sealed, err := b.sealer.sealEvents(raised, &b.losses)
 	if err != nil {
 		return false, err

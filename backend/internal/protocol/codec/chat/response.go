@@ -233,6 +233,7 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 
 	var orderEntries []partGroupOrder
 	var reasoningBuf strings.Builder
+	var details []ReasoningDetail
 	var contentBuf strings.Builder
 	var refusalBuf strings.Builder
 	sawRefusal := false
@@ -245,7 +246,9 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 			recordPartMetadataLosses(p, pPath, true, &losses)
 			_ = restoreOrDropExtra(p.Extra, pPath, &losses)
 			if p.Reasoning != nil {
-				if p.Reasoning.Token != nil {
+				if detail, ok := reasoningDetail(p.Reasoning, len(details)); ok {
+					details = append(details, detail)
+				} else if p.Reasoning.Token != nil {
 					losses = append(losses, ir.Loss{Kind: ir.LossReplayTokenDropped, Path: pPath})
 				}
 				joined := strings.Join(p.Reasoning.Segments, "")
@@ -365,6 +368,7 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 				Role:             "assistant",
 				Content:          contentVal,
 				ReasoningContent: reasoningBuf.String(),
+				ReasoningDetails: details,
 				Refusal:          refusalBuf.String(),
 				ToolCalls:        toolCalls,
 			},

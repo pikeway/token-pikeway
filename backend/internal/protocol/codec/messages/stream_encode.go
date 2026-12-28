@@ -31,6 +31,7 @@ type StreamEncoder struct {
 	started         bool             // whether message_start has been emitted
 	terminated      bool             // whether message_stop or error has been emitted
 	hasToolUse      bool             // whether at least one callable tool_use block opened
+	refused         bool             // whether a refusal part was started
 	nextBlockIdx    int              // next zero-based wire content_block index
 	toolSeq         int              // monotonic counter for fallback toolu_ IDs
 	openBlockIdx    int              // active wire block index, or -1 when no block is open
@@ -196,6 +197,7 @@ func (e *StreamEncoder) handlePartStart(ev ir.Event, frames *[]sse.Frame, losses
 	p := *ev.Part
 	pPath := fmt.Sprintf("parts[%d]", ev.Index)
 	e.openKind = p.Kind
+	e.refused = e.refused || p.Kind == ir.PartRefusal
 	if p.Cache != nil {
 		cp := *p.Cache
 		cp.Extra = p.Cache.Extra.Clone()
@@ -754,7 +756,7 @@ func (e *StreamEncoder) handleResponseEnd(ev ir.Event, frames *[]sse.Frame) erro
 	if ev.Finish != nil {
 		fin = *ev.Finish
 	}
-	stopReason, stopSeq := encodeStopReason(fin, e.hasToolUse)
+	stopReason, stopSeq := encodeStopReason(fin, e.hasToolUse, e.refused)
 
 	rawDelta, err := marshalDeterministic(wireMessageDeltaWrite{
 		Type: "message_delta",

@@ -186,13 +186,7 @@
     },
     {
       "fixture": "wire/anthropic_messages/stream/legacy_history.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/max_tokens.sse",
@@ -200,67 +194,27 @@
     },
     {
       "fixture": "wire/anthropic_messages/stream/reasoning_carrier_native.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/reasoning_carrier_roundtrip.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/reasoning_encrypted_only.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/reasoning_summary.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/reasoning_token_foreign.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/reasoning_tool_replay.sse",
-      "kind": "stream",
-      "losses": [
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[0]"
-        },
-        {
-          "kind": "replay_token_dropped",
-          "path": "parts[1]"
-        }
-      ]
+      "kind": "stream"
     },
     {
       "fixture": "wire/anthropic_messages/stream/refusal.sse",

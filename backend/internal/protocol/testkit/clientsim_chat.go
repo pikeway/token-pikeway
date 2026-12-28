@@ -34,8 +34,9 @@ type simChatCall struct {
 //
 // Streamed chunks in ResponseFrames fold by tool_calls index and populate empty
 // argument strings with "{}" when a zero-argument call finishes. Under
-// SimVariantChatDropUnknown, reasoning_content and reasoning fields are removed
-// from the assistant turn before appending role="tool" result messages.
+// SimVariantChatDropUnknown, reasoning_content, reasoning, and reasoning_details
+// fields are removed from the assistant turn before appending role="tool"
+// result messages.
 //
 // Missing tool outputs fail unless SynthesizeMissingOutputs is enabled on in.
 func SimulateChatNextTurn(in TurnInput) ([]byte, error) {
@@ -66,6 +67,7 @@ func SimulateChatNextTurn(in TurnInput) ([]byte, error) {
 	if in.Variant == SimVariantChatDropUnknown {
 		delete(asstMsg.objVal, "reasoning_content")
 		delete(asstMsg.objVal, "reasoning")
+		delete(asstMsg.objVal, "reasoning_details")
 	}
 
 	msgsArr = append(msgsArr, asstMsg)
@@ -149,6 +151,7 @@ func reconstructChatMessageFromJSON(body []byte) (jsonNode, []*simChatCall, erro
 func reconstructChatMessageFromSSE(frames []sse.Frame) (jsonNode, []*simChatCall, error) {
 	var contentBuf, reasoningBuf, refusalBuf strings.Builder
 	sawReasoning := false
+	var reasoningDetails []jsonNode
 	byIdx := make(map[int64]*simChatCall)
 
 	for i, f := range frames {
@@ -181,6 +184,9 @@ func reconstructChatMessageFromSSE(frames []sse.Frame) (jsonNode, []*simChatCall
 		} else if rAlt, hasAlt, okAlt := nodeStringField(deltaObj, "reasoning"); hasAlt && okAlt {
 			sawReasoning = true
 			_, _ = reasoningBuf.WriteString(rAlt)
+		}
+		if details, hasDetails, okDetails := nodeArrayField(deltaObj, "reasoning_details"); hasDetails && okDetails {
+			reasoningDetails = append(reasoningDetails, details...)
 		}
 		if refStr, hasRef, okRef := nodeStringField(deltaObj, "refusal"); hasRef && okRef {
 			_, _ = refusalBuf.WriteString(refStr)
@@ -236,6 +242,9 @@ func reconstructChatMessageFromSSE(frames []sse.Frame) (jsonNode, []*simChatCall
 	}
 	if sawReasoning {
 		msgObj["reasoning_content"] = makeStringNode(reasoningBuf.String())
+	}
+	if len(reasoningDetails) > 0 {
+		msgObj["reasoning_details"] = jsonNode{kind: nodeArray, arrVal: reasoningDetails}
 	}
 	if refusalBuf.Len() > 0 {
 		msgObj["refusal"] = makeStringNode(refusalBuf.String())

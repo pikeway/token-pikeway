@@ -39,6 +39,8 @@ type StreamEncoder struct {
 	openEmittedArgs strings.Builder // raw tool argument bytes already streamed for open PartToolCall
 	openHostedSkip  bool            // true when current open tool_call is a skipped hosted call
 	usage           *ir.Usage       // latest cumulative Usage snapshot for optional tail chunk
+	// reasoningDetails counts the signed thinking blocks already emitted.
+	reasoningDetails int // next reasoning_details index
 }
 
 // NewStreamEncoder constructs a client-facing Chat Completions StreamEncoder
@@ -371,14 +373,21 @@ func (e *StreamEncoder) handlePartEnd(ev ir.Event, frames *[]sse.Frame, losses *
 		recordPartMetadataLosses(p, pPath, true, losses)
 		_ = restoreOrDropExtra(p.Extra, pPath, losses)
 		if p.Reasoning != nil {
-			if p.Reasoning.Token != nil {
-				*losses = append(*losses, ir.Loss{Kind: ir.LossReplayTokenDropped, Path: pPath})
-			}
 			joined := strings.Join(p.Reasoning.Segments, "")
 			if len(joined) > e.openEmittedLen {
 				if err := e.emitReasoningDelta(joined[e.openEmittedLen:], frames); err != nil {
 					return err
 				}
+			}
+			if detail, ok := reasoningDetail(p.Reasoning, e.reasoningDetails); ok {
+				e.reasoningDetails++
+				raw, err := e.marshalDeltaChunk(wireDeltaWrite{ReasoningDetails: []ReasoningDetail{detail}}, nil)
+				if err != nil {
+					return err
+				}
+				*frames = append(*frames, sse.Frame{Data: raw, Semantic: true})
+			} else if p.Reasoning.Token != nil {
+				*losses = append(*losses, ir.Loss{Kind: ir.LossReplayTokenDropped, Path: pPath})
 			}
 		}
 

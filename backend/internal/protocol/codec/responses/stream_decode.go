@@ -1133,7 +1133,7 @@ func (d *StreamDecoder) handleReasoningDelta(ev wireStreamEvent, summary bool) (
 		_, _ = slot.emittedBuf.WriteString(*ev.Delta)
 		out = append(out, d.pushSlot(slot.seqKey, ir.Event{
 			Kind:  ir.EventPartDelta,
-			Delta: &ir.Delta{Text: *ev.Delta},
+			Delta: &ir.Delta{Text: *ev.Delta, Segment: derefIndex(ev.SummaryIndex)},
 		})...)
 	}
 	return out, nil
@@ -1364,13 +1364,20 @@ func (d *StreamDecoder) completeSlotFromSnapshot(slot *streamOutputItemSlot, out
 		finalJoined := strings.Join(endPart.Reasoning.Segments, "")
 		emitted := slot.emittedBuf.String()
 		if strings.HasPrefix(finalJoined, emitted) && len(finalJoined) > len(emitted) {
-			suffix := finalJoined[len(emitted):]
-			_, _ = slot.emittedBuf.WriteString(suffix)
+			sent := len(emitted)
+			for i, segment := range endPart.Reasoning.Segments {
+				skip := min(sent, len(segment))
+				sent -= skip
+				if segment = segment[skip:]; segment == "" {
+					continue
+				}
+				_, _ = slot.emittedBuf.WriteString(segment)
+				out = append(out, d.pushSlot(slot.seqKey, ir.Event{
+					Kind:  ir.EventPartDelta,
+					Delta: &ir.Delta{Text: segment, Segment: i},
+				})...)
+			}
 			emitted = slot.emittedBuf.String()
-			out = append(out, d.pushSlot(slot.seqKey, ir.Event{
-				Kind:  ir.EventPartDelta,
-				Delta: &ir.Delta{Text: suffix},
-			})...)
 		}
 		if emitted != "" && !strings.HasPrefix(finalJoined, emitted) {
 			// Preserve already-streamed delta text when a malformed done snapshot

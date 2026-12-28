@@ -181,7 +181,7 @@ func CollectOpenAIResponsesToolNameFields(reqBody map[string]any) []CodexToolNam
 				continue
 			}
 			typ := strings.ToLower(strings.TrimSpace(FirstNonEmptyString(item["type"])))
-			if typ == "additional_tools" {
+			if typ == "additional_tools" || typ == "tool_search_output" {
 				collectTools(item["tools"])
 			}
 			if typ == "function_call" {

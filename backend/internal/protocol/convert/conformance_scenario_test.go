@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/chat"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	protocolqoder "github.com/TokenFlux/TokenRouter/internal/protocol/qoder"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
@@ -316,9 +317,14 @@ func TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams(t *testing.T) {
 						})
 					} else {
 						// Law S4: Normal stream output reconciles ResponseEssence against reported losses.
-						_, srcResp := decodeRawStreamToResponse(t, spec.route.Upstream, sFix.Data)
+						srcEvents, _ := decodeRawStreamToResponse(t, spec.route.Upstream, sFix.Data)
+						srcResp, err := ir.Accumulate(newReasoningJoiner(spec.route).events(srcEvents))
+						require.NoError(t, err)
 						tagUpstreamResponseTokens(srcResp, ex.route.Dialect)
 						raiseResponseTools(srcResp, exchangeToolMap(ex))
+						if spec.route.Client == protocol.ProtocolOpenAIChatCompletions && ex.route.Dialect.ReplayScheme == ir.SchemeAnthropic {
+							requireChatThinkingDetails(t, srcResp, outFrames)
+						}
 
 						_, dstResp := decodeRawStreamToResponse(t, spec.route.Client, formatSSEFrames(outFrames))
 						essDiffs, vErr := testkit.VerifyEssence(ir.ResponseEssence(srcResp), ir.ResponseEssence(dstResp), streamLosses(stream))
@@ -693,6 +699,40 @@ func (r *chunkedReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+// requireChatThinkingDetails checks that frames return every Claude thinking token
+// of src in reasoning_details, then takes them out of src: the Chat decoder of the
+// Essence comparison reads only the standard fields.
+func requireChatThinkingDetails(t *testing.T, src *ir.Response, frames []sse.Frame) {
+	t.Helper()
+	var want, got []string
+	src.Parts = slices.DeleteFunc(src.Parts, func(p ir.Part) bool {
+		if p.Kind != ir.PartReasoning || p.Reasoning == nil || p.Reasoning.Token == nil {
+			return false
+		}
+		want = append(want, p.Reasoning.Token.Data)
+		p.Reasoning.Token = nil
+		return len(p.Reasoning.Segments) == 0
+	})
+	for _, frame := range frames {
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Details jsontext.Value `json:"reasoning_details"` // signed thinking
+				} `json:"delta"` // streamed fields
+			} `json:"choices"` // first choice only is used
+		}
+		if json.Unmarshal(frame.Data, &chunk) != nil || len(chunk.Choices) == 0 {
+			continue
+		}
+		for _, detail := range chat.DecodeReasoningDetails(chunk.Choices[0].Delta.Details) {
+			carrier, ok := ir.ParseCarrier(detail.Data)
+			require.True(t, ok)
+			got = append(got, carrier.Data)
+		}
+	}
+	require.Equal(t, want, got)
+}
+
 // verifyLawS5ChunkAndDeltaInvariance checks 1-byte and 7-byte SSE chunking plus
 // adjacent text delta merging and single-rune splitting.
 func verifyLawS5ChunkAndDeltaInvariance(
@@ -731,6 +771,7 @@ func verifyLawS5ChunkAndDeltaInvariance(
 
 	// Also verify merging and splitting adjacent text deltas before client StreamEncoder.
 	rawEvents, _ := decodeRawStreamToResponse(t, spec.route.Upstream, rawSSE)
+	rawEvents = newReasoningJoiner(spec.route).events(rawEvents)
 	mergedEvents := mergeAdjacentTextDeltas(rawEvents)
 	splitEvents := splitTextDeltasByRune(rawEvents)
 
@@ -1879,6 +1920,7 @@ func expectedWireFrameOutputMeaning(clientProto protocol.ProtocolID, f sse.Frame
 							Arguments string `json:"arguments"`
 						} `json:"function"`
 					} `json:"tool_calls"`
+					ReasoningDetails []jsontext.Value `json:"reasoning_details"`
 				} `json:"delta"`
 			} `json:"choices"`
 		}
@@ -1908,7 +1950,7 @@ func expectedWireFrameOutputMeaning(clientProto protocol.ProtocolID, f sse.Frame
 					hasToolArgs = true
 				}
 			}
-			if ch.Delta.ReasoningContent != "" || ch.Delta.Reasoning != "" {
+			if ch.Delta.ReasoningContent != "" || ch.Delta.Reasoning != "" || len(ch.Delta.ReasoningDetails) > 0 {
 				hasReasoning = true
 			}
 			if ch.Delta.Refusal != "" {

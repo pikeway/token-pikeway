@@ -222,7 +222,86 @@ func legalizeMessages(req *ir.Request, dialect ir.Dialect, losses *[]ir.Loss) ([
 		stages = append(stages, st)
 	}
 
+	if dialect.LeadingSystemOnly {
+		stages = leadSystemStages(stages, losses)
+	}
+	if dialect.ReasoningPlaceholder && req.Reasoning != nil &&
+		(req.Reasoning.Mode == "disabled" || strings.EqualFold(strings.TrimSpace(req.Reasoning.Effort), "none")) {
+		dialect.ReasoningPlaceholder = false
+	}
 	return pairAndEncodeStages(stages, dialect, losses)
+}
+
+// leadSystemStages joins the system and developer turns at the start into one
+// system turn and gives later ones the user role at their original position.
+func leadSystemStages(stages []stageTurn, losses *[]ir.Loss) []stageTurn {
+	instructs := func(st stageTurn) bool { return st.role == ir.RoleSystem || st.role == ir.RoleDeveloper }
+	relocated := func(st stageTurn) {
+		if st.path != "" {
+			*losses = append(*losses, ir.Loss{Kind: ir.LossSystemRelocated, Path: st.path})
+		}
+	}
+	leading := 0
+	for leading < len(stages) && instructs(stages[leading]) {
+		leading++
+	}
+	for i := leading; i < len(stages); i++ {
+		if instructs(stages[i]) {
+			relocated(stages[i])
+			stages[i].role = ir.RoleUser
+		}
+	}
+	if leading == 0 {
+		return stages
+	}
+	if stages[0].role != ir.RoleSystem {
+		relocated(stages[0])
+		stages[0].role = ir.RoleSystem
+	}
+	if leading == 1 {
+		return stages
+	}
+	merged := stageTurn{role: ir.RoleSystem}
+	for i, st := range stages[:leading] {
+		if i > 0 {
+			relocated(st)
+		}
+		merged.mergedMeta = append(merged.mergedMeta, stageTurnMeta{path: st.path, id: st.id, extra: st.extra})
+		merged.parts = append(merged.parts, st.parts...)
+	}
+	return append([]stageTurn{merged}, stages[leading:]...)
+}
+
+// encodeMergedSystemStage writes the joined leading instructions as one string.
+// Instructions that are not plain text keep their separate content parts.
+func encodeMergedSystemStage(st stageTurn, losses *[]ir.Loss) (wireOutMessage, error) {
+	var unknown map[string]jsontext.Value
+	for _, meta := range st.mergedMeta {
+		if meta.id != "" && meta.path != "" {
+			*losses = append(*losses, ir.Loss{Kind: ir.LossIDRewritten, Path: meta.path + ".id"})
+		}
+		unknown = mergeUnknownMaps(unknown, restoreOrDropExtra(meta.extra, meta.path, losses))
+	}
+	content, err := encodeRolePartsContent(st.role, st.parts, losses)
+	if err != nil {
+		return wireOutMessage{}, err
+	}
+	var texts []string
+	for _, tp := range st.parts {
+		if tp.part.Kind != ir.PartText {
+			texts = nil
+			break
+		}
+		if text := strings.TrimSpace(tp.part.Text); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	if len(texts) > 0 {
+		if content, err = marshalDeterministic(strings.Join(texts, "\n\n")); err != nil {
+			return wireOutMessage{}, err
+		}
+	}
+	return wireOutMessage{Role: string(ir.RoleSystem), Content: content, Unknown: unknown}, nil
 }
 
 // prepareAssistantToolCall validates and normalizes one assistant PartToolCall
@@ -499,6 +578,9 @@ func claimToolReply(stages []stageTurn, startIdx int, callID string, losses *[]i
 // wireOutMessage. Non-empty IR message IDs record LossIDRewritten because Chat
 // request messages have no wire id field.
 func encodeStandardStageTurn(st stageTurn, losses *[]ir.Loss) (wireOutMessage, error) {
+	if len(st.mergedMeta) > 0 {
+		return encodeMergedSystemStage(st, losses)
+	}
 	if st.id != "" && st.path != "" {
 		*losses = append(*losses, ir.Loss{Kind: ir.LossIDRewritten, Path: st.path + ".id"})
 	}
@@ -980,6 +1062,9 @@ func encodeAssistantStageTurn(
 	if len(reasoningSegments) > 0 {
 		joined := strings.Join(reasoningSegments, "\n")
 		reasoningPtr = &joined
+	} else if dialect.ReasoningPlaceholder {
+		placeholder := " "
+		reasoningPtr = &placeholder
 	} else if dialect.ReasoningHistory == ir.HistoryToolTurns && hasToolCalls {
 		// DeepSeek thinking mode requires a string reasoning_content field on every
 		// assistant message carrying tool_calls even when prior reasoning was stripped.

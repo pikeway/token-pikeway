@@ -1,0 +1,45 @@
+package convert
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
+)
+
+// TestMessageToolsReachUpstream converts a Kimi conversation that declares and
+// then replaces a tool in system messages.
+func TestMessageToolsReachUpstream(t *testing.T) {
+	encode := func(upstream protocol.ProtocolID, messages string) (string, error) {
+		x, err := NewExchange([]byte(`{"model":"m","tools":[{"type":"function","function":{"name":"read"}}],"messages":[`+messages+`]}`), Options{Route: Route{
+			Client: protocol.ProtocolOpenAIChatCompletions, Upstream: upstream,
+		}})
+		require.NoError(t, err)
+		out, err := x.UpstreamRequest()
+		return string(out), err
+	}
+	const conversation = `{"role":"user","content":"hi"},
+		{"role":"system","tools":[{"type":"function","function":{"name":"find","description":"old"}}]},
+		{"role":"assistant","content":"ok"},
+		{"role":"system","tools":[{"type":"function","function":{"name":"find","description":"new"}}]},
+		{"role":"user","content":"go"}`
+	for _, upstream := range []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolAnthropicMessages} {
+		out, err := encode(upstream, conversation)
+		require.NoError(t, err)
+		require.Equal(t, `["read","find"]`, gjson.Get(out, "tools.#.name").Raw)
+		require.Equal(t, "new", gjson.Get(out, "tools.1.description").String())
+		list := gjson.Get(out, "input.#.role")
+		if upstream == protocol.ProtocolAnthropicMessages {
+			list = gjson.Get(out, "messages.#.role")
+		}
+		require.Equal(t, `["user","assistant","user"]`, list.Raw)
+	}
+	out, err := encode(protocol.ProtocolOpenAIChatCompletions, conversation)
+	require.NoError(t, err)
+	require.Equal(t, "find", gjson.Get(out, "messages.1.tools.0.function.name").String())
+
+	_, err = encode(protocol.ProtocolOpenAIResponses, `{"role":"system","tools":[{"type":"function","function":{}}]}`)
+	require.ErrorContains(t, err, "messages[0].tools[0]")
+}

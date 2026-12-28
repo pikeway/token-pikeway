@@ -40,6 +40,12 @@ type wireUsage struct {
 	PromptTokensDetails      *wirePromptTokensDetails `json:"prompt_tokens_details,omitzero"`       // compatible nested prompt details
 	PromptCacheHitTokens     *int64                   `json:"prompt_cache_hit_tokens,omitzero"`     // compatible cache-hit tokens
 	PromptCacheMissTokens    *int64                   `json:"prompt_cache_miss_tokens,omitzero"`    // compatible uncached-miss tokens
+	OutputTokensDetails      *wireOutputTokensDetails `json:"output_tokens_details,omitzero"`       // optional breakdown of output_tokens
+}
+
+// wireOutputTokensDetails holds the thinking share of output_tokens.
+type wireOutputTokensDetails struct {
+	ThinkingTokens *int64 `json:"thinking_tokens,omitzero"` // thinking tokens already counted in output_tokens
 }
 
 // wireCacheCreation decodes optional 5m and 1h cache-write token counters inside usage.cache_creation.
@@ -61,6 +67,8 @@ type wireUsageWrite struct {
 	CacheCreation            *wireCacheCreationWrite `json:"cache_creation,omitzero"`     // optional 5m/1h TTL breakdown
 	OutputTokens             int64                   `json:"output_tokens"`               // generated output tokens
 	Speed                    string                  `json:"speed,omitzero"`              // optional processing speed mode
+
+	OutputTokensDetails *wireOutputTokensDetails `json:"output_tokens_details,omitzero"` // thinking share of output_tokens
 }
 
 // wireCacheCreationWrite serializes optional 5m and 1h cache-write TTL buckets.
@@ -77,6 +85,8 @@ type streamUsageTracker struct {
 	has1h  bool                // whether ephemeral_1h_input_tokens was observed
 	val5m  int64               // latest five-minute cache-write token count
 	val1h  int64               // latest one-hour cache-write token count
+
+	thinking int64 // latest thinking share of the output tokens
 }
 
 // decodeMessagesUsage validates envelopeBytes and rawUsage with wirejson and
@@ -144,6 +154,9 @@ func (t *streamUsageTracker) observe(frameBytes []byte, rawUsage jsontext.Value,
 	}
 	anthropic.MergeAnthropicUsage(&t.tokens, anthUsage)
 
+	if details := parsed.OutputTokensDetails; details != nil && details.ThinkingTokens != nil {
+		t.thinking = *details.ThinkingTokens
+	}
 	if parsed.CacheCreation != nil {
 		if isStart || (!t.has5m && !t.has1h) {
 			if parsed.CacheCreation.Ephemeral5mInputTokens != nil || parsed.CacheCreation.Ephemeral1hInputTokens != nil {
@@ -170,6 +183,7 @@ func (t *streamUsageTracker) observe(frameBytes []byte, rawUsage jsontext.Value,
 		CacheWrite: max(int64(t.tokens.CacheCreationInputTokens), 0),
 		Output:     max(int64(t.tokens.OutputTokens), 0),
 		Speed:      strings.TrimSpace(t.tokens.Speed),
+		Reasoning:  t.thinking,
 	}
 	if t.has5m {
 		v5 := t.val5m
@@ -205,6 +219,9 @@ func validateNonNegativeWireUsage(w wireUsage) error {
 			(w.CacheCreation.Ephemeral1hInputTokens != nil && *w.CacheCreation.Ephemeral1hInputTokens < 0) {
 			return errors.New("usage.cache_creation counters must be nonnegative")
 		}
+	}
+	if w.OutputTokensDetails != nil && derefInt64(w.OutputTokensDetails.ThinkingTokens) < 0 {
+		return errors.New("usage.output_tokens_details.thinking_tokens must be nonnegative")
 	}
 	if w.PromptTokensDetails != nil && w.PromptTokensDetails.CachedTokens != nil && *w.PromptTokensDetails.CachedTokens < 0 {
 		return errors.New("usage.prompt_tokens_details.cached_tokens must be nonnegative")
@@ -275,6 +292,9 @@ func encodeMessagesUsage(u *ir.Usage) wireUsageWrite {
 		CacheReadInputTokens:     max(u.CacheRead, 0),
 		OutputTokens:             max(u.Output, 0),
 		Speed:                    u.Speed,
+	}
+	if u.Reasoning > 0 {
+		out.OutputTokensDetails = &wireOutputTokensDetails{ThinkingTokens: &u.Reasoning}
 	}
 	if u.CacheWrite5m != nil || u.CacheWrite1h != nil {
 		v5 := max(derefInt64(u.CacheWrite5m), 0)

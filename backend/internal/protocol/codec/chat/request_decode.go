@@ -326,6 +326,16 @@ func decodeResponseFormat(rf *wireResponseFormat) (*ir.OutputFormat, error) {
 	}
 }
 
+// DecodeTools decodes a raw tools array that a client placed outside the
+// request's own tools member.
+func DecodeTools(raw jsontext.Value) ([]ir.Tool, error) {
+	var tools []jsontext.Value
+	if err := unmarshalJSONValue(raw, &tools); err != nil {
+		return nil, fmt.Errorf("tools: %w", err)
+	}
+	return decodeChatTools(tools, nil)
+}
+
 // decodeChatTools converts modern tools[] and legacy functions[] entries into
 // ir.Tool declarations. Non-function tools[] entries become ToolHosted with
 // compacted raw bytes preserved inside Hosted OpaqueItem values.

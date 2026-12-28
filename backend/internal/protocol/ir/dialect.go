@@ -99,6 +99,16 @@ type Dialect struct {
 	// ran themselves as custom_tool_call items with an xs_ or as_ call ID.
 	ServerSearchCalls  bool
 	AllowBillingHeader bool // retain x-anthropic-billing-header in system text
+	// NativeToolSearch marks Codex models known to run the client's tool search
+	// themselves, so deferred tools need not be declared up front.
+	NativeToolSearch bool
+	// LeadingSystemOnly marks Chat upstreams other than OpenAI. Some of them,
+	// such as Qwen, accept one system message and only at the start. It applies
+	// to Responses clients, which send instructions and developer items together.
+	LeadingSystemOnly bool
+	// ReasoningPlaceholder marks DeepSeek Chat upstreams, which in thinking mode
+	// reject an assistant message whose reasoning_content is missing or empty.
+	ReasoningPlaceholder bool
 	// Search constraints only affect cross-protocol GenerateContent declarations.
 	GoogleSearchStandaloneOnly bool // converted Google Search may not accompany function declarations
 	PreserveSearchToolMode     bool // compatible endpoints retain their automatic function mode

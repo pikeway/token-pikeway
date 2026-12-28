@@ -162,3 +162,25 @@ func TestMessagesUsageWireJSONGuardNegativeCountersAndSparseDelta(t *testing.T) 
 	require.Equal(t, int64(35), u4.Output)
 	require.Equal(t, "fast", u4.Speed)
 }
+
+// TestThinkingTokensSurviveMessagesUsage decodes the thinking share of the
+// output and writes it back, but adds no details when there is none.
+func TestThinkingTokensSurviveMessagesUsage(t *testing.T) {
+	env := []byte(`{"usage":{"input_tokens":5,"output_tokens":90,"output_tokens_details":{"thinking_tokens":60}}}`)
+	var holder struct {
+		Usage jsontext.Value `json:"usage"`
+	}
+	require.NoError(t, unmarshalJSONObject(env, &holder))
+	u, err := decodeMessagesUsage(env, holder.Usage)
+	require.NoError(t, err)
+	require.Equal(t, int64(90), u.Output)
+	require.Equal(t, int64(60), u.Reasoning)
+
+	out, err := json.Marshal(encodeMessagesUsage(u))
+	require.NoError(t, err)
+	require.Contains(t, string(out), `"output_tokens_details":{"thinking_tokens":60}`)
+	u.Reasoning = 0
+	out, err = json.Marshal(encodeMessagesUsage(u))
+	require.NoError(t, err)
+	require.NotContains(t, string(out), "output_tokens_details")
+}
