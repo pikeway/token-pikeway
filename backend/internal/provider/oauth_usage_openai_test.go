@@ -147,3 +147,45 @@ func TestOpenAIUsesOneWindowQuery(t *testing.T) {
 	value.FiveHour.WindowStats.Requests = 99
 	require.EqualValues(t, 7, value.SevenDay.WindowStats.Requests)
 }
+
+// TestOpenAIUsageReportsFailedRefresh keeps the last observation and its own
+// time after a failed or empty probe, and marks a window without an upstream
+// reading as unknown.
+func TestOpenAIUsageReportsFailedRefresh(t *testing.T) {
+	now := time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC)
+	observed := now.Add(-3 * time.Hour)
+	clock := func() time.Time { return now }
+	for name, tc := range map[string]struct {
+		updates map[string]any
+		err     error
+		failed  bool
+	}{
+		"error":            {err: context.DeadlineExceeded, failed: true},
+		"no quota windows": {updates: map[string]any{"codex_usage_updated_at": now.Format(time.RFC3339)}, failed: true},
+		"success":          {updates: map[string]any{"codex_7d_used_percent": 40.0, "codex_usage_updated_at": now.Format(time.RFC3339)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stats := NewLocalUsageStatistics(&windowPairReader{}, NewOAuthUsageCache(), LocalUsageStatisticsOptions{Now: clock})
+			service := NewOAuthUsageService(nil, nil, stats, OAuthUsageOptions{Now: clock, OpenAI: OpenAIUsageOptions{Probe: func(context.Context, *Record) (map[string]any, error) {
+				return tc.updates, tc.err
+			}}})
+			usage, err := service.GetOpenAIUsage(context.Background(), &Record{ID: 1, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Extra: map[string]any{
+				"codex_7d_used_percent": 20.0, "codex_7d_reset_at": now.Add(time.Hour).Format(time.RFC3339), "codex_usage_updated_at": observed.Format(time.RFC3339),
+			}}, true)
+			require.NoError(t, err)
+			require.True(t, usage.FiveHour.UtilizationUnknown)
+			require.False(t, usage.SevenDay.UtilizationUnknown)
+			if tc.failed {
+				require.Equal(t, "passive", usage.Source)
+				require.Equal(t, ErrorCodeQuotaRefreshFailed, usage.ErrorCode)
+				require.Equal(t, 20.0, usage.SevenDay.Utilization)
+				require.True(t, observed.Equal(*usage.UpdatedAt))
+				return
+			}
+			require.Equal(t, "active", usage.Source)
+			require.Empty(t, usage.ErrorCode)
+			require.Equal(t, 40.0, usage.SevenDay.Utilization)
+			require.True(t, now.Equal(*usage.UpdatedAt))
+		})
+	}
+}

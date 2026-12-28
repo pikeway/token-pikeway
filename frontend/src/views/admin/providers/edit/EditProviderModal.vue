@@ -629,7 +629,7 @@
 
         <template #quota>
           <QuotaLimitFields
-            v-if="provider.type === 'apikey' || provider.type === 'bedrock'"
+            v-if="supportsProviderQuota(provider.type)"
             :limits="quotaLimits"
             :notify="quotaNotifyState"
             :notify-global-enabled="quotaNotifyGlobalEnabled"
@@ -701,6 +701,23 @@
               )
             "
           />
+
+          <SettingsSection v-if="provider.platform === 'grok' && provider.type === 'oauth'">
+            <div>
+              <label for="edit-provider-grok-media" class="input-label">{{
+                t('admin.providers.grok.mediaEligibility.title')
+              }}</label>
+              <Select
+                id="edit-provider-grok-media"
+                v-model="grokMediaEligibility"
+                :options="grokMediaEligibilityOptions"
+                data-testid="edit-provider-grok-media"
+              />
+              <p class="input-hint">
+                {{ t(`admin.providers.grok.mediaEligibility.hints.${grokMediaEligibility}`) }}
+              </p>
+            </div>
+          </SettingsSection>
 
           <SettingsSection v-if="provider.platform === 'gemini'">
             <SettingToggleRow
@@ -1208,6 +1225,7 @@ import { supportsUpstreamBalanceAlert } from '@/utils/upstreamBalanceAlert'
 import { resolveUpstreamUsageConfig } from '@/utils/upstreamUsage'
 import type { QoderSite } from '@/api/admin/qoder'
 import { firstModelMappingRowError } from '@/composables/useModelWhitelist'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 // EditProviderModal.vue presents provider settings, validates draft fields, and submits
 // administration updates. Authentication type and platform determine the visible controls
@@ -1236,6 +1254,7 @@ const {
   upstreamUsageWalletAccessToken,
   upstreamUsageWalletUserId,
   geminiProviderType,
+  grokMediaEligibility,
   geminiMixedToolsEnabled,
   geminiAIStudioTier,
   editProviderMode,
@@ -1789,8 +1808,7 @@ const formTabs = computed(() => {
   const provider = props.provider
   const hasQuota =
     !!provider &&
-    (provider.type === 'apikey' ||
-      provider.type === 'bedrock' ||
+    (supportsProviderQuota(provider.type) ||
       isAnthropicOAuthLikeProvider.value ||
       !!provider.ollama_cloud_usage?.eligible)
   const hasModels = showModelRestriction.value || provider?.platform === 'antigravity'
@@ -1881,6 +1899,14 @@ watch(geminiProviderType, (providerType) => {
     editBaseUrl.value = ''
   }
 })
+
+// grokMediaEligibilityOptions lists the choices for image and video selection.
+const grokMediaEligibilityOptions = computed(() =>
+  (['auto', 'enabled', 'disabled'] as const).map((value) => ({
+    value,
+    label: t(`admin.providers.grok.mediaEligibility.options.${value}`),
+  })),
+)
 
 // statusOptions provides active and inactive status choices and retains an error option
 // when the loaded provider currently has that status.

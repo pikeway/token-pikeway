@@ -22,6 +22,10 @@ import (
 // finishes; five-second cancellation bounds cooperative persistence, while an
 // uncooperative writer can still make shutdown report unfinished work.
 
+// ErrorCodeQuotaRefreshFailed marks an OpenAI usage view whose quota could not
+// be refreshed, so its windows may be older than the request.
+const ErrorCodeQuotaRefreshFailed = "quota_refresh_failed"
+
 // OpenAIUsageOptions supplies quota observations for
 // display refresh.
 type OpenAIUsageOptions struct {
@@ -39,8 +43,8 @@ type OpenAIUsageOptions struct {
 // Probe admission reserves the row timestamp before optional work, including force.
 // Probe errors retain stored windows. Successful updates mutate local
 // Extra and can schedule conditional persistence. Local statistics
-// independently attach short/weekly totals, creating zero-utilization windows
-// when observations are absent. Callers synchronize the record and provide
+// independently attach short/weekly totals, creating windows of unknown
+// utilization when observations are absent. Callers synchronize the record and provide
 // reached callbacks without inferring probe success from nil method error.
 // Pass a nonnil context when registered work or shutdown waiting is reached.
 func (s *OAuthUsageService) GetOpenAIUsage(ctx context.Context, provider *Record, force bool) (*UsageInfo, error) {
@@ -53,27 +57,33 @@ func (s *OAuthUsageService) GetOpenAIUsage(ctx context.Context, provider *Record
 	}
 	defer finish()
 	now := s.options.Now()
-	usage := &UsageInfo{UpdatedAt: &now}
-
 	if provider == nil {
-		return usage, nil
+		return &UsageInfo{UpdatedAt: &now}, nil
 	}
 
+	// UpdatedAt is the time upstream reported the quota, not the time of this
+	// read; an old snapshot without a timestamp has an unknown age.
+	usage := &UsageInfo{Source: "passive", UpdatedAt: codexObservedAt(provider.Extra)}
 	ApplyExtraToUsage(usage, provider.Extra, now, s.options.Now)
 
 	// Reserve admission before querying, retaining failed-attempt age to limit
 	// sequential upstream retries. Successful updates merge locally, while probe
 	// failure leaves the stored observation available to display.
 	if (force || ShouldRefreshOpenAICodexSnapshot(provider, usage, now)) && s.ShouldProbeOpenAICodexSnapshot(provider.ID, now, force) {
-		// Accept only successful ordinary updates, suppressing probe/cancellation
-		// errors here so stored windows can still carry local totals. The nested
-		// probe owns its conditional detached persistence before this local merge.
-		if updates, err := s.ProbeOpenAICodexSnapshot(ctx, provider); err == nil && len(updates) > 0 {
+		// A failed probe, or an answer without quota data, keeps the stored windows
+		// and local totals but is reported, so they do not pass as a fresh reading.
+		// The nested probe owns its conditional detached persistence.
+		if updates, err := s.ProbeOpenAICodexSnapshot(ctx, provider); err == nil && hasCodexQuotaObservation(updates) {
 			provider.Extra = MergeUsageExtra(provider.Extra, updates)
+			usage.Source = "active"
+			usage.UpdatedAt = codexObservedAt(provider.Extra)
 			if usage.UpdatedAt == nil {
 				usage.UpdatedAt = &now
 			}
 			ApplyExtraToUsage(usage, provider.Extra, now, s.options.Now)
+		} else if s.options.OpenAI.Probe != nil {
+			usage.ErrorCode = ErrorCodeQuotaRefreshFailed
+			usage.Error = "Unable to refresh the OpenAI quota; the values shown may come from an earlier observation"
 		}
 	}
 
@@ -89,19 +99,41 @@ func (s *OAuthUsageService) GetOpenAIUsage(ctx context.Context, provider *Record
 		CodexWindowStatsStart(usage.SevenDay, 7*24*time.Hour, now))
 	if fiveHour != nil {
 		if usage.FiveHour == nil {
-			usage.FiveHour = &UsageProgress{Utilization: 0}
+			usage.FiveHour = &UsageProgress{UtilizationUnknown: true}
 		}
 		usage.FiveHour.WindowStats = fiveHour
 	}
 
 	if sevenDay != nil {
 		if usage.SevenDay == nil {
-			usage.SevenDay = &UsageProgress{Utilization: 0}
+			usage.SevenDay = &UsageProgress{UtilizationUnknown: true}
 		}
 		usage.SevenDay.WindowStats = sevenDay
 	}
 
 	return usage, nil
+}
+
+// hasCodexQuotaObservation reports whether probe updates carry the utilization
+// of at least one Codex window.
+func hasCodexQuotaObservation(updates map[string]any) bool {
+	_, short := updates["codex_5h_used_percent"]
+	_, weekly := updates["codex_7d_used_percent"]
+	return short || weekly
+}
+
+// codexObservedAt returns when the stored Codex windows were reported, or nil
+// when that time is missing or unusable.
+func codexObservedAt(extra map[string]any) *time.Time {
+	raw, ok := extra["codex_usage_updated_at"]
+	if !ok {
+		return nil
+	}
+	at, err := ParseUsageTime(fmt.Sprint(raw))
+	if err != nil || at.IsZero() {
+		return nil
+	}
+	return &at
 }
 
 // ShouldRefreshOpenAICodexSnapshot reports whether stored usage requests
@@ -223,7 +255,7 @@ func (s *OAuthUsageService) ProbeOpenAICodexSnapshot(ctx context.Context, value 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if len(updates) > 0 {
+	if hasCodexQuotaObservation(updates) {
 		s.PersistOpenAICodexProbeSnapshot(value, updates)
 	}
 	return CloneValues(updates), nil

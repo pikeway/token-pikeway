@@ -153,9 +153,9 @@ func ProviderFromRecordShallow(a *provider.Record) *Provider {
 		out.OpenAIOAuthClientPolicy = &policy
 	}
 
-	// Quota values belong to API Key and Bedrock accounting. Read effective
+	// Quota values belong to provider types with spending limits. Read effective
 	// limits before exposing their consumption, and treat expired windows as unused for display.
-	if a.IsAPIKeyOrBedrock() {
+	if a.SupportsQuota() {
 		if limit := a.GetQuotaLimit(); limit > 0 {
 			out.QuotaLimit = &limit
 			used := a.GetQuotaUsed()

@@ -8,6 +8,12 @@ import "strings"
 // nonblank keyword; incomplete JSON entries are skipped so malformed configuration
 // cannot install an empty or indefinite suspension.
 
+// Scopes of a temporary suspension rule.
+const (
+	TempUnschedScopeProvider = "provider" // pause the whole provider
+	TempUnschedScopeModel    = "model"    // pause only the failing model
+)
+
 // TempUnschedulableRule selects an upstream failure that triggers a temporary
 // scheduling pause.
 type TempUnschedulableRule struct {
@@ -20,6 +26,9 @@ type TempUnschedulableRule struct {
 	// stored rule when this converted duration is nonpositive, before health handling.
 	DurationMinutes int    `json:"duration_minutes"` // minutes
 	Description     string `json:"description"`      // administrator rule display description
+	// Scope is a TempUnschedScope value. Empty pauses the failing model, except
+	// that a 401 or a response without a known model pauses the provider.
+	Scope string `json:"scope,omitempty"`
 }
 
 // IsTempUnschedulableEnabled reads the temporary scheduling-rule switch from
@@ -73,6 +82,7 @@ func (r *Record) GetTempUnschedulableRules() []TempUnschedulableRule {
 			Keywords:        ParseTempUnschedStrings(entry["keywords"]),
 			DurationMinutes: ParseExtraInt(entry["duration_minutes"]),
 			Description:     ParseTempUnschedString(entry["description"]),
+			Scope:           parseTempUnschedScope(entry["scope"]),
 		}
 
 		// The matcher needs a status, usable keyword, and positive pause duration.
@@ -86,6 +96,16 @@ func (r *Record) GetTempUnschedulableRules() []TempUnschedulableRule {
 	}
 
 	return rules
+}
+
+// parseTempUnschedScope returns a known scope and treats every other value as unset.
+func parseTempUnschedScope(value any) string {
+	switch scope := strings.ToLower(ParseTempUnschedString(value)); scope {
+	case TempUnschedScopeProvider, TempUnschedScopeModel:
+		return scope
+	default:
+		return ""
+	}
 }
 
 // ParseTempUnschedString returns trimmed string input for suspension-rule

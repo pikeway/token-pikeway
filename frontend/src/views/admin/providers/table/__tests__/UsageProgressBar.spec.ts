@@ -297,4 +297,22 @@ describe('UsageProgressBar', () => {
     )
     expect(mount(UsageProgressBar, { props }).text()).toContain(`${Math.round(utilization)}%`)
   })
+
+  it('estimates the cost of a full window and hides unknown utilization', async () => {
+    const wrapper = mount(UsageProgressBar, {
+      props: {
+        label: '7d',
+        utilization: 25,
+        color: 'emerald',
+        windowStats: { requests: 3, tokens: 10, cost: 5, standard_cost: 5, user_cost: 5 },
+        estimateTotalCost: true,
+      },
+    })
+    expect(wrapper.get('[data-stat="estimatedTotalCost"]').text()).toContain('20.00')
+
+    await wrapper.setProps({ utilization: 0, utilizationUnknown: true, showNowWhenIdle: true })
+    expect(wrapper.find('[data-stat="estimatedTotalCost"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('0%')
+    expect(wrapper.text()).not.toContain('usage.resetNow')
+  })
 })

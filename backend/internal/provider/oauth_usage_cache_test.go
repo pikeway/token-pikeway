@@ -33,13 +33,13 @@ func TestOAuthUsageCacheLoadCopies(t *testing.T) {
 	t.Run("window", func(t *testing.T) {
 		cache := NewOAuthUsageCache()
 		original := &OAuthWindowStatsCache{Timestamp: now, Stats: &WindowStats{Requests: 12}}
-		cache.StoreWindow(1, original)
+		cache.StoreWindow(OAuthWindowStatsKey{ProviderID: 1}, original)
 		original.Stats.Requests = 99
-		first, ok := cache.LoadWindow(1)
+		first, ok := cache.LoadWindow(OAuthWindowStatsKey{ProviderID: 1})
 		require.True(t, ok)
 		require.Equal(t, int64(12), first.Stats.Requests)
 		first.Stats.Requests = 0
-		second, ok := cache.LoadWindow(1)
+		second, ok := cache.LoadWindow(OAuthWindowStatsKey{ProviderID: 1})
 		require.True(t, ok)
 		require.Equal(t, now, second.Timestamp)
 		require.Equal(t, int64(12), second.Stats.Requests)
@@ -82,14 +82,14 @@ func TestOAuthUsageCacheLoadCopies(t *testing.T) {
 func TestOAuthUsageCacheLoadMisses(t *testing.T) {
 	cache := NewOAuthUsageCache()
 	cache.StoreAPI(1, nil)
-	cache.StoreWindow(1, nil)
+	cache.StoreWindow(OAuthWindowStatsKey{ProviderID: 1}, nil)
 	cache.StoreAntigravity(1, nil)
 	cache.StoreQoder(1, nil)
 	for _, key := range []int64{1, 2} {
 		api, ok := cache.LoadAPI(key)
 		require.False(t, ok)
 		require.Nil(t, api)
-		window, ok := cache.LoadWindow(key)
+		window, ok := cache.LoadWindow(OAuthWindowStatsKey{ProviderID: key})
 		require.False(t, ok)
 		require.Nil(t, window)
 		antigravity, ok := cache.LoadAntigravity(key)

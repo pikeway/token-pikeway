@@ -555,7 +555,7 @@ func poolAccountState(a *provider.Record, now time.Time) (state, reason string, 
 		t := *latest.until
 		return PoolStateCooling, latest.reason, &t
 	}
-	if a.IsAPIKeyOrBedrock() && a.IsQuotaExceeded() {
+	if a.SupportsQuota() && a.IsQuotaExceeded() {
 		return PoolStateExhausted, "", nil
 	}
 	return PoolStateAvailable, "", nil

@@ -251,7 +251,7 @@ func (s *HealthService) ApplyFableQuotaWindow(ctx context.Context, provider *Rec
 
 // UpdateSessionWindow maintains observed five-hour session columns, passive
 // samples, and allowed-response recovery through separate writes. An empty
-// status skips all work; otherwise callers provide a record, service clock, and
+// status only stores the passive samples; otherwise callers provide a record, service clock, and
 // SessionWindows. Reset text is parsed as Unix seconds, with large values
 // interpreted as milliseconds.
 //
@@ -265,6 +265,12 @@ func (s *HealthService) ApplyFableQuotaWindow(ctx context.Context, provider *Rec
 func (s *HealthService) UpdateSessionWindow(ctx context.Context, provider *Record, observation SessionWindowObservation) {
 	status := observation.Status
 	if status == "" {
+		// Some plans report only the weekly windows. Keep those samples even
+		// though the five-hour session stays unknown.
+		s.PersistPassiveUsage(ctx, provider, observation.Passive)
+		if observation.FableUtilization != nil {
+			recoverFableWindowLimit(ctx, s.providerRepo, provider, *observation.FableUtilization, s.options.Warn)
+		}
 		return
 	}
 

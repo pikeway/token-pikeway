@@ -48,6 +48,7 @@ const props = defineProps<{
    * values.
    */
   scope: 'today' | 'window'
+  estimatedTotalCost?: number | null // provider cost of a fully used window in USD
 }>()
 
 /**
@@ -95,6 +96,14 @@ const chips = computed(() => {
       label: t('admin.providers.usageStats.userCost'),
       value: formatBalanceAmount(props.stats.user_cost, { fractionDigits: 2 }),
       hint: hint('userCost'),
+    })
+  }
+  if (props.estimatedTotalCost != null) {
+    items.push({
+      key: 'estimatedTotalCost',
+      label: t('admin.providers.usageStats.estimatedTotalCost'),
+      value: formatUsdAmount(props.estimatedTotalCost, { fractionDigits: 2 }),
+      hint: hint('estimatedTotalCost'),
     })
   }
   return items

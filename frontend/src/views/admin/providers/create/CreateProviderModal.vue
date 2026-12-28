@@ -1126,7 +1126,7 @@
 
         <template #quota>
           <QuotaLimitFields
-            v-if="form.type === 'apikey' || form.type === 'bedrock'"
+            v-if="supportsProviderQuota(form.type)"
             :limits="quotaLimits"
             :notify="quotaNotifyState"
             :notify-global-enabled="quotaNotifyGlobalEnabled"
@@ -1990,6 +1990,7 @@ import {
 } from '@/utils/upstreamBalanceAlert'
 import OAuthAuthorizationFlow from '../../../../components/provider/OAuthAuthorizationFlow.vue'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 // CreateProviderModal.vue collects administrator input and creates providers with
 // platform-specific credentials, protocols, and routing settings. API Key forms
@@ -2841,8 +2842,7 @@ const apiKeyPlaceholder = computed(() =>
 const tabsRef = ref<InstanceType<typeof SettingsTabs> | null>(null)
 const formTabs = computed(() => {
   const hasModels = showModelRestriction.value || form.platform === 'antigravity'
-  const hasQuota =
-    form.type === 'apikey' || form.type === 'bedrock' || isAnthropicOAuthCategory.value
+  const hasQuota = supportsProviderQuota(form.type) || isAnthropicOAuthCategory.value
   return [
     { key: 'basic', label: t('admin.providers.tabs.basic') },
     { key: 'models', label: t('admin.providers.tabs.models'), hidden: !hasModels },
@@ -3775,9 +3775,9 @@ const createProviderAndFinish = async (
     return false
   }
 
-  // Inject quota limits for apikey/bedrock providers
+  // Inject quota limits for provider types with spending limits
   let finalExtra = withUpstreamRequestIdHeader(extra)
-  if (type === 'apikey' || type === 'bedrock') {
+  if (supportsProviderQuota(type)) {
     const quotaExtra: Record<string, unknown> = { ...(finalExtra || {}) }
     if (editQuotaLimit.value != null && editQuotaLimit.value > 0) {
       quotaExtra.quota_limit = editQuotaLimit.value

@@ -427,10 +427,12 @@ func (s *OAuthUsageService) GetUsageForProvider(ctx context.Context, provider *R
 		return usage, nil
 	}
 
-	// Estimate setup-token display from stored session data because this remaining
-	// path cannot issue the active profile usage query. Local totals still use
-	// the separate statistics dependency and cache.
+	// Setup tokens cannot issue the active profile usage query, so show the
+	// windows sampled from response headers.
 	if provider.Type == capability.ProviderTypeSetupToken {
+		if SupportsAnthropicPassiveUsage(provider) {
+			return s.GetPassiveUsageForProvider(ctx, provider)
+		}
 		usage := EstimateSetupTokenUsage(provider, s.options.Now)
 		s.stats.AddWindowStats(ctx, provider, usage)
 		return usage, nil

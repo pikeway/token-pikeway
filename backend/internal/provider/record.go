@@ -321,7 +321,7 @@ func (r *Record) IsSchedulable() bool {
 	if r.TempUnschedulableUntil != nil && now.Before(*r.TempUnschedulableUntil) {
 		return false
 	}
-	if r.IsAPIKeyOrBedrock() && r.IsQuotaExceeded() {
+	if r.SupportsQuota() && r.IsQuotaExceeded() {
 		return false
 	}
 	return true
@@ -647,8 +647,12 @@ func (r *Record) IsBedrockAPIKey() bool {
 	return r.IsBedrock() && r.GetCredential("auth_mode") == "apikey"
 }
 
-// IsAPIKeyOrBedrock identifies the provider types used by generic quota and
-// pool checks.
+// SupportsQuota reports whether the record can have spending limits.
+func (r *Record) SupportsQuota() bool {
+	return capability.SupportsQuota(r.Type)
+}
+
+// IsAPIKeyOrBedrock identifies the provider types used by pool checks.
 func (r *Record) IsAPIKeyOrBedrock() bool {
 	return r.Type == capability.ProviderTypeAPIKey || r.Type == capability.ProviderTypeBedrock
 }

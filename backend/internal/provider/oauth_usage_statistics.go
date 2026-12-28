@@ -19,17 +19,15 @@ import (
 // Successful nil statistics become zero-valued copies in pair and batch paths.
 // Failed fallback rows also receive zeros in daily batches, while pair reads
 // retain nil to show missing observations. Window attachment has its own
-// one-minute row-keyed cache and only writes FiveHour even when weekly windows
-// trigger the query. That cache does not compare a new session start, so a
-// recent row entry can retain prior-window totals until it ages. Readers and
+// one-minute cache per provider, window duration, and window start, so the
+// five-hour and seven-day totals never replace each other. Readers and
 // callback clocks remain borrowed and stable through each operation.
 
 // LocalUsageStats reads local request, token, and cost totals for provider
 // windows.
 type LocalUsageStats interface {
 	// GetProviderWindowStats reads totals since the supplied start. Pair and
-	// batch consumers normalize nil success, while AddWindowStats requires a
-	// nonnil response before copying the scalar fields into its cache.
+	// batch consumers and AddWindowStats read nil success as zero totals.
 	GetProviderWindowStats(context.Context, int64, time.Time) (*WindowStats, error)
 	// GetProviderTodayStats reads the repository-defined current-day totals.
 	// Return a nonnil successful response because GetTodayStats copies its
@@ -141,58 +139,65 @@ func normalizedLocalWindowStats(value *WindowStats) *WindowStats {
 	return clonePointer(value)
 }
 
-// AddWindowStats attaches local session totals to FiveHour on a stable nonnil
-// usage view and record. Supply a usable reader and cache plus reached clock
-// and diagnostic callbacks. Any supported window can trigger the query, but
-// only FiveHour receives the result.
+// AddWindowStats attaches local totals to the FiveHour and SevenDay windows of
+// a nonnil usage view. Supply a usable reader and cache plus reached clock and
+// diagnostic callbacks.
 //
-// A recent row-keyed cache entry wins even if the session start has changed.
-// Cache misses derive that start through RuntimeConfig and require a nonnil
-// successful statistics response; query failure is logged and leaves the view
-// unchanged. Publication copies scalar totals into the cache before
-// attachment, so callers can edit the resulting view independently of later
-// cache reads.
+// Anthropic windows only receive totals when the reset time is known and still
+// ahead: totals of any other period next to an upstream percentage would
+// produce a wrong cost estimate. Other providers keep the session start derived
+// through RuntimeConfig for FiveHour and get no weekly totals here. Query
+// failure is logged and leaves that window unchanged.
 func (s *LocalUsageStatistics) AddWindowStats(ctx context.Context, provider *Record, usage *UsageInfo) {
-	// A weekly window also triggers statistics loading, although attachment
-	// below requires FiveHour. This keeps the existing row-cache side effect
-	// separate from which display window receives totals.
-	if usage.FiveHour == nil && usage.SevenDay == nil && usage.SevenDaySonnet == nil && usage.SevenDayFable == nil {
-		return
-	}
-
-	var windowStats *WindowStats
-	if cache, ok := s.cache.LoadWindow(provider.ID); ok && s.options.Now().Sub(cache.Timestamp) < OAuthUsageWindowStatsCacheTTL {
-		windowStats = cache.Stats
-	}
-
-	if windowStats == nil {
-		// Derive a session start only after the row cache misses. A still-fresh
-		// cached entry can retain previous-window totals until its age check expires.
-		startTime := (&RuntimeConfig{Extra: provider.Extra, Concurrency: provider.Concurrency, SessionWindowStart: provider.SessionWindowStart, SessionWindowEnd: provider.SessionWindowEnd}).GetCurrentWindowStartTime(s.options.Now())
-
-		stats, err := s.usageLogRepo.GetProviderWindowStats(ctx, provider.ID, startTime)
-		if err != nil {
-			s.options.Log("Failed to get window stats for provider %d: %v", provider.ID, err)
-			return
+	now := s.options.Now()
+	for _, window := range []struct {
+		progress *UsageProgress
+		duration time.Duration
+	}{{usage.FiveHour, 5 * time.Hour}, {usage.SevenDay, 7 * 24 * time.Hour}} {
+		if window.progress == nil {
+			continue
 		}
-
-		windowStats = &WindowStats{
-			Requests:     stats.Requests,
-			Tokens:       stats.Tokens,
-			Cost:         stats.Cost,
-			StandardCost: stats.StandardCost,
-			UserCost:     stats.UserCost,
+		start, ok := localWindowStart(provider, window.progress, window.duration, now)
+		if !ok {
+			continue
 		}
-
-		s.cache.StoreWindow(provider.ID, &OAuthWindowStatsCache{
-			Stats:     windowStats,
-			Timestamp: s.options.Now(),
-		})
+		if stats := s.windowStats(ctx, provider.ID, window.duration, start); stats != nil {
+			window.progress.WindowStats = stats
+		}
 	}
+}
 
-	if usage.FiveHour != nil {
-		usage.FiveHour.WindowStats = windowStats
+// localWindowStart returns the first instant that belongs to a displayed quota
+// window, or false when that window has no known current period.
+func localWindowStart(provider *Record, progress *UsageProgress, duration time.Duration, now time.Time) (time.Time, bool) {
+	if SupportsAnthropicPassiveUsage(provider) {
+		if progress.ResetsAt == nil || !now.Before(*progress.ResetsAt) {
+			return time.Time{}, false
+		}
+		start := progress.ResetsAt.Add(-duration)
+		return start, !start.After(now)
 	}
+	if duration != 5*time.Hour {
+		return time.Time{}, false
+	}
+	return (&RuntimeConfig{Extra: provider.Extra, Concurrency: provider.Concurrency, SessionWindowStart: provider.SessionWindowStart, SessionWindowEnd: provider.SessionWindowEnd}).GetCurrentWindowStartTime(now), true
+}
+
+// windowStats returns the totals of one window from the short-lived cache or
+// the reader. The result belongs to the caller; nil means the read failed.
+func (s *LocalUsageStatistics) windowStats(ctx context.Context, providerID int64, duration time.Duration, start time.Time) *WindowStats {
+	key := OAuthWindowStatsKey{ProviderID: providerID, Duration: duration}
+	if cache, ok := s.cache.LoadWindow(key); ok && cache.Stats != nil && cache.StartTime.Equal(start) && s.options.Now().Sub(cache.Timestamp) < OAuthUsageWindowStatsCacheTTL {
+		return cache.Stats
+	}
+	stats, err := s.usageLogRepo.GetProviderWindowStats(ctx, providerID, start)
+	if err != nil {
+		s.options.Log("Failed to get window stats for provider %d: %v", providerID, err)
+		return nil
+	}
+	result := normalizedLocalWindowStats(stats)
+	s.cache.StoreWindow(key, &OAuthWindowStatsCache{Stats: result, Timestamp: s.options.Now(), StartTime: start})
+	return result
 }
 
 // GetTodayStats returns copied scalar totals from the repository current-day

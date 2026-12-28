@@ -49,6 +49,7 @@ import {
   splitPersistedModelRestriction,
   splitQoderPersistedModelRestriction,
 } from '@/composables/useModelWhitelist'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 // providerFormHydration.ts restores persisted provider responses into the
 // shared form draft refs. Stored credentials and extra settings have distinct
@@ -408,6 +409,7 @@ export function hydrateProviderFormDraft(
         keywords: formatTempUnschedKeywords(entry.keywords),
         duration_minutes: toPositiveNumber(entry.duration_minutes),
         description: typeof entry.description === 'string' ? entry.description : '',
+        scope: entry.scope === 'model' || entry.scope === 'provider' ? entry.scope : '',
       }
     })
   }
@@ -508,6 +510,12 @@ export function hydrateProviderFormDraft(
   autoPause7dDisabled.value = extra?.auto_pause_7d_disabled === true
   upstreamRequestIdHeader.value = readUpstreamRequestIdHeader(extra)
   claudeCodeOnlyEnabled.value = extra?.claude_code_only === true
+  draft.grokMediaEligibility.value =
+    typeof extra?.grok_media_eligible !== 'boolean'
+      ? 'auto'
+      : extra.grok_media_eligible
+        ? 'enabled'
+        : 'disabled'
   draft.geminiMixedToolsEnabled.value =
     newProvider.platform === 'gemini' ? extra?.gemini_mixed_tools_enabled !== false : true
   deepseekUserIdEnabled.value = extra?.[DEEPSEEK_USER_ID_ENABLED_EXTRA_KEY] !== false
@@ -604,7 +612,7 @@ export function hydrateProviderFormDraft(
       webSearchEmulationMode.value = 'default'
     }
   }
-  if (newProvider.type === 'apikey' || newProvider.type === 'bedrock') {
+  if (supportsProviderQuota(newProvider.type)) {
     const quotaVal = extra?.quota_limit as number | undefined
     editQuotaLimit.value = quotaVal && quotaVal > 0 ? quotaVal : null
     const dailyVal = extra?.quota_daily_limit as number | undefined

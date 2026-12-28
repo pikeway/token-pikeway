@@ -55,11 +55,12 @@ func SchedulerScoreOptions(concurrency *scheduler.ConcurrencyService, stats *sch
 		// Retain the source by score-input pointer because the headroom callback
 		// receives that converted object and needs its matching provider's quota
 		// snapshot.
+		now := time.Now()
 		projected := make([]*scheduler.ScoreProvider, len(pool))
 		sources := make(map[*scheduler.ScoreProvider]*provider.Record, len(pool))
 		for i, value := range pool {
 			if value != nil {
-				v := &scheduler.ScoreProvider{ID: value.ID, Platform: value.Platform, Priority: value.Priority, MaxConcurrency: value.Concurrency, SessionWindowEnd: value.SessionWindowEnd}
+				v := &scheduler.ScoreProvider{ID: value.ID, Platform: value.Platform, Priority: value.Priority, MaxConcurrency: value.Concurrency, SessionWindowEnd: value.SchedulingWindowEnd(now)}
 				projected[i] = v
 				sources[v] = value
 			}
@@ -76,7 +77,7 @@ func SchedulerScoreOptions(concurrency *scheduler.ConcurrencyService, stats *sch
 		}
 		scores := scheduler.BuildScoreSnapshot(projected, loads, stats, g, settings.Weights, settings.StickyWeightedEnabled, func(v *scheduler.ScoreProvider, now time.Time) float64 {
 			return provider.OpenAIQuotaHeadroomFactor(sources[v], now)
-		}, time.Now())
+		}, now)
 		result := make(map[int64]provider.ProviderSchedulerScore, len(scores))
 		for id, v := range scores {
 			result[id] = provider.ProviderSchedulerScore{BaseScore: v.BaseScore, StickyScore: v.StickyScore, StickyScoreInfinity: v.StickyScoreInfinity, StickyWeightedEnabled: v.StickyWeightedEnabled}

@@ -214,7 +214,7 @@ func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore
 	}
 	// Handle precise model errors before administrator-defined temporary rules for ordinary providers.
 	// Known models receive a provider/model block; unknown models also block the whole provider at runtime.
-	if s.Health != nil && statusCode != http.StatusUnauthorized &&
+	if s.Health != nil && tempRulesApply(provider, statusCode, responseBody, observation.EffectiveModel) &&
 		!provider.IsPoolMode() && !provider.IsCustomErrorCodesEnabled() &&
 		s.Health.Core.HandleTempUnschedulable(stateCtx, providercore.CloneRecord(provider), statusCode, responseBody, observation.EffectiveModel) {
 		decision.Policy = providercore.ErrorPolicyTempUnscheduled
@@ -243,8 +243,7 @@ func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore
 	decision.StopScheduling = s.Health.HandleDefault(stateCtx, updated, defaultObservation)
 	provider.Credentials, provider.Extra = updated.Credentials, updated.Extra
 
-	modelTempMatched := statusCode != http.StatusUnauthorized && observation.EffectiveModel != "" &&
-		len(providercore.MatchTempUnschedulableRules(providercore.CloneRecord(provider), statusCode, responseBody)) > 0
+	modelTempMatched := providercore.TempRulePausesModel(provider, statusCode, responseBody, observation.EffectiveModel)
 	if decision.StopScheduling && !modelTempMatched {
 		s.Runtime.BlockProviderScheduling(provider, time.Time{}, "upstream_disable")
 	}

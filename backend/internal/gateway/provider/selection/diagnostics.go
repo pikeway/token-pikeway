@@ -126,7 +126,7 @@ func (s *Diagnostics) diagnosticPlatformFilterReason(
 	// ModelPolicy.Schedulable rejects IsQuotaExceeded through IsSchedulable;
 	// check persistent API-key and Bedrock quota exhaustion first to keep its
 	// diagnostic reason distinct from model_runtime_blocked.
-	if provider.View().IsAPIKeyOrBedrock() && provider.View().IsQuotaExceeded() {
+	if provider.View().SupportsQuota() && provider.View().IsQuotaExceeded() {
 		return "quota_exceeded"
 	}
 	if s.isBlockedByDiagnosticSchedulingThreshold(ctx, provider, routingModel, now) {

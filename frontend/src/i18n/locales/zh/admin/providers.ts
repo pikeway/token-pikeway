@@ -716,7 +716,7 @@ export default {
     tempUnschedulable: {
       title: '临时不可调度',
       statusTitle: '临时不可调度状态',
-      hint: '当错误码与关键词同时匹配时，提供商会在指定时间内被临时禁用。',
+      hint: '当错误码与关键词同时匹配时，出错的模型或整个提供商会在指定时间内被暂停。',
       notice: '规则按顺序匹配，需同时满足错误码与关键词。',
       addRule: '添加规则',
       ruleOrder: '规则序号',
@@ -734,6 +734,10 @@ export default {
       keywordsPlaceholder: '例如 overloaded, too many requests',
       keywordsHint: '多个关键词用逗号分隔，匹配时必须命中其中之一。',
       description: '描述',
+      scope: '作用范围',
+      scopeAuto: '默认（仅出错的模型；401 暂停整个提供商）',
+      scopeModel: '仅出错的模型',
+      scopeProvider: '整个提供商',
       descriptionPlaceholder: '可选，便于记忆规则用途',
       rulesInvalid: '请至少填写一条包含错误码、关键词和时长的规则。',
       viewDetails: '查看临时不可调度详情',
@@ -766,6 +770,7 @@ export default {
       tokens: 'Token',
       cost: '成本',
       userCost: '扣费',
+      estimatedTotalCost: '预计总额',
       period: {
         today: '今日',
         window: '当前窗口内',
@@ -775,6 +780,7 @@ export default {
         tokens: '{period}经此提供商消耗的 Token 总数',
         cost: '{period}提供商成本（美元），按提供商价格乘以提供商倍率计算',
         userCost: '{period}向用户扣除的站内余额，已计入分组倍率',
+        estimatedTotalCost: '{period}额度全部用完时的预计提供商成本，按当前成本除以使用率估算',
       },
     },
     usageWindow: {
@@ -804,6 +810,9 @@ export default {
       grokLastStatus: '状态 {status}',
       grokLastProbe: '探测 {time}',
       grokLastHeadersSeen: '响应头 {time}',
+      quotaRefreshFailedCached: '刷新失败，当前显示的是历史额度，剩余额度未经确认。',
+      quotaRefreshFailedUnknown: '刷新失败，当前额度未知。',
+      quotaObservedAt: '采样于 {time}',
       passiveSampled: '被动采样',
       activeQuery: '查询',
       quotaAutoPaused: '暂停调度中',
@@ -1105,6 +1114,19 @@ export default {
       testModeLegacyCompact: '旧版 Compact 端点测试',
     },
     grok: {
+      mediaEligibility: {
+        title: '图片与视频生成',
+        options: {
+          auto: '自动判断',
+          enabled: '始终允许',
+          disabled: '不使用',
+        },
+        hints: {
+          auto: '根据账号的计费信息判断。',
+          enabled: '跳过自动检查，仅用于已确认支持图片和视频生成的账号。',
+          disabled: '图片和视频请求不会选择此提供商。',
+        },
+      },
       baseUrlHint: 'Grok OAuth 提供商会转发到官方 xAI API Base URL。',
       apiKeyHint: 'Grok 订阅支持使用 OAuth refresh token；API Key 提供商不在本次范围内。',
       // Provider connectivity test dialog

@@ -123,7 +123,7 @@ func (t *SystemUsageTransport) exchange(req *http.Request, id int64, send func(*
 	if err != nil {
 		return nil, err
 	}
-	if scope.Automatic && value.IsAPIKeyOrBedrock() && value.IsQuotaExceeded() {
+	if scope.Automatic && value.SupportsQuota() && value.IsQuotaExceeded() {
 		return nil, errors.New("automatic model request skipped: provider spending limit reached")
 	}
 	ctx, cancel := context.WithCancel(req.Context())

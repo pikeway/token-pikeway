@@ -51,15 +51,18 @@
           :utilization="usageInfo.five_hour.utilization"
           :resets-at="usageInfo.five_hour.resets_at"
           :window-stats="usageInfo.five_hour.window_stats"
+          estimate-total-cost
           color="indigo"
         />
 
-        <!-- 7d Window (OAuth only) -->
+        <!-- 7d Window (setup tokens show passive samples) -->
         <UsageProgressBar
           v-if="usageInfo.seven_day"
           label="7d"
           :utilization="usageInfo.seven_day.utilization"
           :resets-at="usageInfo.seven_day.resets_at"
+          :window-stats="usageInfo.seven_day.window_stats"
+          estimate-total-cost
           color="emerald"
         />
 
@@ -110,6 +113,17 @@
     <!-- OpenAI OAuth rows consume the provider usage response. -->
     <template v-else-if="provider.platform === 'openai' && provider.type === 'oauth'">
       <div v-if="hasOpenAIUsageFallback" class="space-y-1">
+        <div
+          v-if="usageInfo?.error_code"
+          role="alert"
+          class="text-xs text-amber-600 dark:text-amber-400"
+        >
+          {{
+            hasOpenAIQuotaObservation
+              ? t('admin.providers.usageWindow.quotaRefreshFailedCached')
+              : t('admin.providers.usageWindow.quotaRefreshFailedUnknown')
+          }}
+        </div>
         <UsageProgressBar
           v-if="usageInfo?.five_hour"
           label="5h"
@@ -117,6 +131,7 @@
           :resets-at="usageInfo.five_hour.resets_at"
           :window-stats="usageInfo.five_hour.window_stats"
           :show-now-when-idle="true"
+          :utilization-unknown="usageInfo.five_hour.utilization_unknown"
           color="indigo"
         />
         <UsageProgressBar
@@ -126,8 +141,20 @@
           :resets-at="usageInfo.seven_day.resets_at"
           :window-stats="usageInfo.seven_day.window_stats"
           :show-now-when-idle="true"
+          :utilization-unknown="usageInfo.seven_day.utilization_unknown"
+          estimate-total-cost
           color="emerald"
         />
+        <div
+          v-if="hasOpenAIQuotaObservation && usageInfo?.updated_at"
+          class="text-xs text-gray-400"
+        >
+          {{
+            t('admin.providers.usageWindow.quotaObservedAt', {
+              time: formatDateTime(usageInfo.updated_at),
+            })
+          }}
+        </div>
         <OpenAIQuotaResetCell
           :provider="provider"
           @provider-updated="emit('provider-updated', $event)"
@@ -741,7 +768,7 @@ import type {
 import { buildProviderUsageRefreshKey } from '@/utils/providerUsageRefresh'
 import { isUpstreamUsageQueryEnabled } from '@/utils/upstreamUsage'
 import { enqueueUsageRequest } from '@/utils/usageLoadQueue'
-import { formatCompactNumber } from '@/utils/format'
+import { formatCompactNumber, formatDateTime } from '@/utils/format'
 import { useDesktopTableViewport } from '@/composables/useDesktopTableViewport'
 import Icon from '@/components/icons/Icon.vue'
 import {
@@ -765,6 +792,7 @@ import ProviderUpstreamUsageCell from './ProviderUpstreamUsageCell.vue'
 import ProviderUsageQueryButton from './ProviderUsageQueryButton.vue'
 import ProviderUsageStatsChips from './ProviderUsageStatsChips.vue'
 import ProviderUpstreamUsageQueryButton from './ProviderUpstreamUsageQueryButton.vue'
+import { supportsProviderQuota } from '@/utils/providerQuota'
 
 /**
  * ProviderUsageCell.vue presents upstream usage observations, provider-specific entitlement
@@ -1016,6 +1044,12 @@ const hasOpenAIUsageFallback = computed(() => {
   if (props.provider.platform !== 'openai' || props.provider.type !== 'oauth') return false
   return !!usageInfo.value?.five_hour || !!usageInfo.value?.seven_day
 })
+
+const hasOpenAIQuotaObservation = computed(() =>
+  [usageInfo.value?.five_hour, usageInfo.value?.seven_day].some(
+    (window) => window && !window.utilization_unknown,
+  ),
+)
 
 const openAIQuotaAutoPaused = computed(() => {
   if (props.provider.platform !== 'openai' || props.provider.type !== 'oauth') return false
@@ -1412,11 +1446,11 @@ const makeQuotaBar = (used: number, limit: number, startKey?: string): QuotaBarI
   )
 
 /**
- * Local quota visibility requires an API-key or Bedrock provider with at least one positive
+ * Local quota visibility requires a provider type with spending limits and at least one positive
  * total, daily, weekly, or monthly spending limit.
  */
 const hasApiKeyQuota = computed(() => {
-  if (props.provider.type !== 'apikey' && props.provider.type !== 'bedrock') return false
+  if (!supportsProviderQuota(props.provider.type)) return false
   return (
     (props.provider.quota_daily_limit ?? 0) > 0 ||
     (props.provider.quota_weekly_limit ?? 0) > 0 ||

@@ -166,6 +166,13 @@ func UnauthorizedObservation(body []byte, message string) providercore.Unauthori
 	return providercore.UnauthorizedObservation{Message: message, TokenRevoked: code == "token_invalidated" || code == "token_revoked", PermanentlyUnauthorized: gjson.GetBytes(body, "detail").String() == "Unauthorized"}
 }
 
+// tempRulesApply reports whether temporary rules may handle a response before
+// built-in status handling. A 401 stays with authentication recovery unless its
+// rule pauses only the model.
+func tempRulesApply(provider *providercore.Record, status int, body []byte, model string) bool {
+	return status != http.StatusUnauthorized || providercore.TempRulePausesModel(provider, status, body, model)
+}
+
 // CheckErrorPolicy asks Core for the configured response policy and
 // effective-model scope. Nil records return none; Antigravity disables the
 // temporary-rule escalation choice that other platform records pass into the
@@ -274,6 +281,10 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 	// Apply exhausted Anthropic 5h/7d windows before local temporary suspension rules.
 	// A broad 429 keyword rule could otherwise shorten an hours- or days-long cooldown.
 	if statusCode == http.StatusTooManyRequests && provider.Platform == capability.PlatformAnthropic {
+		// A 429 also carries the newest utilization. Sample it before any of the
+		// branches below returns, or the display keeps the reading from before
+		// the limit until the window resets.
+		s.Core.PersistPassiveUsage(ctx, provider, anthropicupstream.PassiveUsageFields(headers))
 		// The Fable-only window can pause its own model set while other models remain
 		// candidates. Record that scope before checking provider-wide exhausted
 		// windows. Missing Fable credits arrive as 429 too and have the same scope.
@@ -289,8 +300,8 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 
 	// Authentication recovery decides whether credentials can refresh and which
 	// owner to pause. Keep 401 out of generic temporary handling until that
-	// dedicated recovery path runs.
-	if statusCode != http.StatusUnauthorized && s.Core.TryTempUnschedulable(ctx, provider, statusCode, responseBody, provider.Platform != capability.PlatformAntigravity, observation.EffectiveModel) {
+	// dedicated recovery path runs, unless a rule pauses only this model.
+	if tempRulesApply(provider, statusCode, responseBody, observation.EffectiveModel) && s.Core.TryTempUnschedulable(ctx, provider, statusCode, responseBody, provider.Platform != capability.PlatformAntigravity, observation.EffectiveModel) {
 		return true
 	}
 
@@ -369,15 +380,15 @@ func (s *UpstreamHealth) observeFableCredits(ctx context.Context, value *provide
 	return true
 }
 
-// observeFableWindow selects the Fable-only quota window and passes it with
-// passive fields to Core. Missing windows return false, and the core owns
+// observeFableWindow selects the Fable-only quota window and passes it to
+// Core; the caller has already sampled the passive fields. Missing windows return false, and the core owns
 // affected model scope and persistence of the selected observation.
 func (s *UpstreamHealth) observeFableWindow(ctx context.Context, value *providercore.Record, headers http.Header) bool {
 	limit := anthropicupstream.SelectFableWindowLimit(headers, time.Now())
 	if limit == nil {
 		return false
 	}
-	return s.Core.ApplyFableQuotaWindow(ctx, value, QuotaWindowObservation(limit), anthropicupstream.PassiveUsageFields(headers))
+	return s.Core.ApplyFableQuotaWindow(ctx, value, QuotaWindowObservation(limit), nil)
 }
 
 // observeExhaustedWindow selects an exhausted Anthropic provider window at the

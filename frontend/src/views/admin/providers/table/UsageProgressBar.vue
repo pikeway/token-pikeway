@@ -4,6 +4,7 @@
     <ProviderUsageStatsChips
       v-if="windowStats && (windowStats.requests > 0 || windowStats.tokens > 0)"
       :stats="windowStats"
+      :estimated-total-cost="estimatedTotalCost"
       scope="window"
     />
 
@@ -82,6 +83,12 @@ const props = withDefaults(
     resetsAt?: string | null
     color: 'indigo' | 'emerald' | 'purple' | 'amber' // window label color family
     windowStats?: WindowStats | null // optional local window statistics
+    /**
+     * Shows the provider cost this window would reach at 100% utilization, computed from the local
+     * cost and the reported utilization.
+     */
+    estimateTotalCost?: boolean
+    utilizationUnknown?: boolean // upstream reported no utilization for this window
     /**
      * When enabled, nonpositive utilization without a known reset time displays immediate
      * availability.
@@ -205,7 +212,19 @@ const barWidth = computed(() => {
   return `${Math.min(Math.max(props.utilization, 0), 100)}%`
 })
 
+/**
+ * estimatedTotalCost scales the local window cost to a full window; without a positive cost and
+ * utilization there is nothing to scale.
+ */
+const estimatedTotalCost = computed(() => {
+  const cost = props.windowStats?.cost ?? 0
+  if (!props.estimateTotalCost || props.utilizationUnknown) return null
+  if (!(props.utilization > 0) || !(cost > 0)) return null
+  return (cost * 100) / props.utilization
+})
+
 const displayPercent = computed(() => {
+  if (props.utilizationUnknown) return '-'
   if (props.precisePercent && props.utilization > 0 && props.utilization < 100) {
     return props.utilization < 0.01 ? '<0.01%' : `${props.utilization.toFixed(2)}%`
   }
@@ -223,6 +242,7 @@ const displayPercent = computed(() => {
  */
 const shouldShowResetTime = computed(() => {
   if (props.resetsAt) return true
+  if (props.utilizationUnknown) return false
   return Boolean(props.showNowWhenIdle && props.utilization <= 0)
 })
 

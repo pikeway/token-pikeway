@@ -157,3 +157,13 @@ func TestFreshUsageLiftsAnthropicLimits(t *testing.T) {
 		})
 	}
 }
+
+// TestUpdateSessionWindowSamplesWithoutStatus stores the weekly windows of a
+// response that reports no five-hour status.
+func TestUpdateSessionWindowSamplesWithoutStatus(t *testing.T) {
+	store := &windowRecoveryStore{}
+	health := NewHealthService(store, HealthOptions{SessionWindows: store})
+	health.UpdateSessionWindow(t.Context(), &Record{ID: 7}, SessionWindowObservation{Passive: map[string]any{"passive_usage_7d_utilization": 0.4}})
+	require.Len(t, store.extras, 1)
+	require.Equal(t, 0.4, store.extras[0]["passive_usage_7d_utilization"])
+}
