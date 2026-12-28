@@ -69,6 +69,8 @@ type AdminProxyWithProviderCount struct {
 	QualityGrade   string `json:"quality_grade,omitempty"`   // cached quality grade letter
 	QualitySummary string `json:"quality_summary,omitempty"` // cached quality outcome summary
 	QualityChecked *int64 `json:"quality_checked,omitempty"` // Unix seconds
+	// LatencyCheckedAt is the time of the last cached probe.
+	LatencyCheckedAt *time.Time `json:"latency_checked_at,omitempty"`
 }
 
 // ProxyProviderSummary identifies a bound provider in administrator proxy

@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/pkg/pagination"
 	sqlitetest "github.com/TokenFlux/TokenRouter/internal/testutil/sqlite"
 )
 
@@ -51,4 +52,24 @@ func TestProxiesCanShareBackup(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, want, row.BackupProxyID)
 	}
+
+	// A backup may have a backup of its own.
+	last := create("last", nil)
+	require.NoError(t, client.Proxy.UpdateOneID(backup).SetBackupProxyID(last).Exec(ctx))
+	row, err := client.Proxy.Get(ctx, second)
+	require.NoError(t, err)
+	require.Equal(t, &backup, row.BackupProxyID)
+}
+
+// TestProxySearchMatchesHost finds a proxy by part of its host in both listings.
+func TestProxySearchMatchesHost(t *testing.T) {
+	ctx := t.Context()
+	client := sqlitetest.NewClient(t)
+	for name, host := range map[string]string{"alpha": "192.0.2.17", "beta": "198.51.100.4"} {
+		require.NoError(t, client.Proxy.Create().SetName(name).SetProtocol("http").SetHost(host).SetPort(8080).Exec(ctx))
+	}
+	rows, _, err := (&ProxyStore{client: client}).ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", "", "192.0.2")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "alpha", rows[0].Name)
 }

@@ -119,7 +119,7 @@ export default {
     urlCopied: '代理 URL 已复制',
     allProtocols: '全部协议',
     allStatus: '全部状态',
-    searchProxies: '搜索代理...',
+    searchProxies: '搜索名称或主机...',
     protocols: {
       http: 'HTTP',
       https: 'HTTPS',
@@ -149,6 +149,7 @@ export default {
     moreActions: '更多操作',
     testFailed: '失败',
     latencyFailed: '链接失败',
+    lastCheckedAt: '检测于 {time}',
     batchTestEmpty: '暂无可测试的代理',
     batchTestDone: '批量测试完成，共测试 {count} 个代理',
     batchTestFailed: '批量测试失败',
