@@ -202,21 +202,21 @@ const sessionLimitTooltip = computed(() => {
  * to distinguish normal, sticky-only, and blocked states.
  */
 const showRpmLimit = computed(
-  () =>
-    isAnthropicOAuthOrSetupToken.value &&
-    props.provider.base_rpm != null &&
-    props.provider.base_rpm > 0,
+  () => props.provider.base_rpm != null && props.provider.base_rpm > 0, // Pikeway: every provider
 )
 
 const currentRPM = computed(() => props.provider.current_rpm ?? 0)
 const rpmStrategy = computed(() => props.provider.rpm_strategy || 'tiered')
-const rpmStrategyTag = computed(() => (rpmStrategy.value === 'sticky_exempt' ? '[S]' : '[T]'))
+const rpmStrategyTag = computed(() =>
+  !isAnthropicOAuthOrSetupToken.value ? '' : rpmStrategy.value === 'sticky_exempt' ? '[S]' : '[T]',
+)
 
 /**
  * rpmBuffer uses an explicitly supplied buffer, including zero; otherwise positive base RPM
  * derives a minimum-one buffer from one fifth of base.
  */
 const rpmBuffer = computed(() => {
+  if (!isAnthropicOAuthOrSetupToken.value) return 0 // Pikeway: a plain limit without a reserve
   const base = props.provider.base_rpm || 0
   // Derive a minimum-one reserve when an explicit sticky buffer is absent.
   return props.provider.rpm_sticky_buffer ?? (base > 0 ? Math.max(1, Math.floor(base / 5)) : 0)

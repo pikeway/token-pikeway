@@ -8,6 +8,7 @@ import team from './team'
 import requests from './requests'
 import plugins from './plugins'
 import pikewayPoolStatus from './pikewayPoolStatus' // Pikeway
+import pikewayAccountRpm from './pikewayAccountRpm' // Pikeway
 import pikewayAntigravityGate from './pikewayAntigravityGate' // Pikeway
 import pikewayClaudeReset from './pikewayClaudeReset' // Pikeway
 import pikewayConversations from './pikewayConversations' // Pikeway
@@ -101,6 +102,7 @@ export default {
   ...misc,
   ...team,
   ...pikewayPoolStatus, // Pikeway
+  ...pikewayAccountRpm, // Pikeway
   ...pikewayAntigravityGate, // Pikeway
   ...pikewayClaudeReset, // Pikeway
   ...pikewayConversations, // Pikeway

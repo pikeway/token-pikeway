@@ -51,7 +51,7 @@ func provideTextAttemptBindings(
 	if generic != nil {
 		b.Sessions.New = generic.NewSessionAttempts
 		b.Sessions.Track = generic.TrackSessionAttempt
-		b.Sessions.IncrementRPM = generic.IncrementProviderRPM
+		// Pikeway: pikeway_transport.go counts requests when they are sent.
 	}
 	if unified != nil {
 		if unified.Antigravity != nil {

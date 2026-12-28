@@ -160,6 +160,8 @@ func (s *ManagementList) List(ctx context.Context, input ManagementListInput) (*
 			if runtimeConfig(acc).GetBaseRPM() > 0 {
 				rpmProviderIDs = append(rpmProviderIDs, acc.ID)
 			}
+		} else if runtimeConfig(acc).GetBaseRPM() > 0 { // Pikeway: any provider can have a limit
+			rpmProviderIDs = append(rpmProviderIDs, acc.ID)
 		}
 	}
 

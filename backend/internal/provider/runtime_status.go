@@ -131,6 +131,10 @@ func (s *RuntimeStatusReader) Read(ctx context.Context, value *Record) RuntimeSt
 				out.CurrentRPM = &n
 			}
 		}
+	} else if s.options.RPM != nil && runtimeConfig(v).GetBaseRPM() > 0 { // Pikeway: any provider can have a limit
+		if n, err := s.options.RPM(ctx, v.ID); err == nil {
+			out.CurrentRPM = &n
+		}
 	}
 	return out
 }

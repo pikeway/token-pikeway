@@ -457,6 +457,11 @@
                 />
                 <p class="input-hint">{{ t('admin.providers.loadFactorHint') }}</p>
               </div>
+              <!-- Pikeway -->
+              <AccountRpmField
+                v-if="!hasOwnRpmSection(provider.platform, provider.type)"
+                v-model="pikewayRpm"
+              />
               <div>
                 <label for="edit-provider-priority" class="input-label">{{
                   t('admin.providers.priority')
@@ -1064,6 +1069,8 @@
 
 <script setup lang="ts">
 import { hydrateProviderEditDraft } from '../form-model/providerFormHydration'
+import AccountRpmField from '@/components/pikeway/AccountRpmField.vue' // Pikeway
+import { applyAccountRpm, hasOwnRpmSection } from '@/utils/pikewayAccountRpm' // Pikeway
 import {
   buildProviderBasePatch,
   applyProviderProtocolPatch,
@@ -1446,6 +1453,7 @@ const balanceAlertSupported = computed(() =>
     editProviderMode.value,
   ),
 )
+const pikewayRpm = ref<number | null>(null) // Pikeway: RPM limit draft
 // syncingForm suppresses CN endpoint watchers during synchronous hydration and the
 // subsequent Vue watcher flush, preserving stored relay addresses.
 const syncingForm = ref(false)
@@ -1957,6 +1965,7 @@ const syncFormFromProvider = (newProvider: Provider | null) => {
     reset: resetQuotaNotify,
   })
   savedConnectionFingerprint.value = connectionFingerprint.value
+  pikewayRpm.value = newProvider.base_rpm || null // Pikeway
 }
 
 // loadTLSProfiles loads profile labels for the TLS selector in this dialog. Request
@@ -2441,6 +2450,7 @@ const handleSubmit = async () => {
     }
 
     applyProviderExtraPatch(draft, props.provider, updatePayload, writeQuotaNotifyToExtra)
+    applyAccountRpm(updatePayload, props.provider, pikewayRpm.value) // Pikeway
 
     await submitUpdateProvider(providerID, updatePayload)
   } catch (error: any) {

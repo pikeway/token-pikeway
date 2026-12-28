@@ -91,6 +91,9 @@ func ProviderFromRecordShallow(a *provider.Record) *Provider {
 
 	// Anthropic getters supply effective defaults as well as configured values.
 	// Include positive controls independently so the browser can display the same rules.
+	if rpm := runtime.GetBaseRPM(); rpm > 0 && !a.IsAnthropicOAuthOrSetupToken() { // Pikeway
+		out.BaseRPM = &rpm
+	}
 	if a.IsAnthropicOAuthOrSetupToken() {
 		if limit := runtime.GetWindowCostLimit(); limit > 0 {
 			out.WindowCostLimit = &limit

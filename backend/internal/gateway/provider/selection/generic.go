@@ -435,8 +435,7 @@ func (s *Generic) isProviderSchedulableForWindowCost(ctx context.Context, provid
 	return s.windowCostGuard().Allow(ctx, costWindowInput(provider), sticky)
 }
 
-// withRPMPrefetch delegates RPM batching for Anthropic OAuth and Setup Token
-// candidates with positive base limits. An absent RPM cache keeps context
+// withRPMPrefetch delegates RPM batching for candidates with positive base limits. An absent RPM cache keeps context
 // unchanged; later per-provider checks can reuse the resulting request
 // observations.
 func (s *Generic) withRPMPrefetch(ctx context.Context, providers []gatewayprovider.ExecutionProvider) context.Context {
@@ -446,7 +445,7 @@ func (s *Generic) withRPMPrefetch(ctx context.Context, providers []gatewayprovid
 
 	var ids []int64
 	for i := range providers {
-		if providers[i].View().IsAnthropicOAuthOrSetupToken() && gatewayprovider.ExecutionRuntimeConfig(&providers[i]).GetBaseRPM() > 0 {
+		if gatewayprovider.ExecutionRuntimeConfig(&providers[i]).GetBaseRPM() > 0 {
 			ids = append(ids, providers[i].Record.ID)
 		}
 	}
@@ -454,11 +453,12 @@ func (s *Generic) withRPMPrefetch(ctx context.Context, providers []gatewayprovid
 }
 
 // isProviderSchedulableForRPM delegates Anthropic OAuth and Setup Token minute
-// limits with the provider's configured strategy. Other types pass, and sticky
+// limits with the provider's configured strategy; other types stop at the base. Sticky
 // controls the scheduler's configured buffer allowance for an existing session.
 func (s *Generic) isProviderSchedulableForRPM(ctx context.Context, provider *gatewayprovider.ExecutionProvider, sticky bool) bool {
 	if !provider.View().IsAnthropicOAuthOrSetupToken() {
-		return true
+		// Pikeway: other providers have a plain limit without a reserve for sticky sessions.
+		return schedulercore.AllowProviderRPM(ctx, s.rpmCache, schedulercore.ProviderRPMInput{ID: provider.Record.ID, Enabled: true, Base: gatewayprovider.ExecutionRuntimeConfig(provider).GetBaseRPM()}, sticky)
 	}
 	return schedulercore.AllowProviderRPM(ctx, s.rpmCache, schedulercore.ProviderRPMInput{ID: provider.Record.ID, Enabled: true, Base: gatewayprovider.ExecutionRuntimeConfig(provider).GetBaseRPM(), Buffer: gatewayprovider.ExecutionRuntimeConfig(provider).GetRPMStickyBuffer(), Strategy: gatewayprovider.ExecutionRuntimeConfig(provider).GetRPMStrategy()}, sticky)
 }
