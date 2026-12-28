@@ -1,3 +1,5 @@
+> **Token Pikeway** 是 Pikeway 基于 [TokenRouter](https://github.com/TokenFlux/TokenRouter) 修改的版本，并非 TokenFlux 官方服务。说明见 [PIKEWAY.md](PIKEWAY.md)。
+
 <div align="center">
   <p>
     <img src="assets/readme/banner-zh.svg" width="100%" alt="TokenRouter，开源的大模型统一网关。Messages、Responses、Chat Completions 和 Gemini 请求从同一个入口进入，转发到 Anthropic、OpenAI、Gemini 等上游平台，上游出错时自动切换。" />

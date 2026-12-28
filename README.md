@@ -1,3 +1,5 @@
+> **Token Pikeway** is Pikeway's modified version of [TokenRouter](https://github.com/TokenFlux/TokenRouter). It is not an official TokenFlux service. See [PIKEWAY.md](PIKEWAY.md).
+
 <div align="center">
   <p>
     <img src="assets/readme/banner.svg" width="100%" alt="TokenRouter, an open source LLM gateway. Messages, Responses, Chat Completions, and Gemini requests enter one endpoint and are routed to upstream platforms such as Anthropic, OpenAI, and Gemini, with failover when an upstream returns an error." />
