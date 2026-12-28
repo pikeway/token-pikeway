@@ -90,6 +90,9 @@ func (h *Handler) GrokRealtime(c *gin.Context) {
 	}
 	lease := admitted.Lease
 	if lease == nil {
+		if gatewayhttp.WritePikewayProfitError(c) { // Pikeway
+			return
+		}
 		if !admitted.CandidateSeen {
 			gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 503, "api_error", "No available Grok providers")
 		} else {

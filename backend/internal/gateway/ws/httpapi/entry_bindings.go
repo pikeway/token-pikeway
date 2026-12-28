@@ -309,7 +309,8 @@ func (p *openAIWSEntryAdapter) AcquireUser(ctx context.Context) (func(), bool, e
 // immediately. The entry loop owns its release callback and uses the acquired
 // flag to distinguish capacity rejection from a storage or lease error.
 func (p *openAIWSEntryAdapter) AcquireProvider(ctx context.Context, id int64, limit int) (func(), bool, error) {
-	return p.bindings.Resources.Concurrency.TryAcquireProviderSlot(ctx, id, limit)
+	release, ok, err := p.bindings.Resources.Concurrency.TryAcquireProviderSlot(ctx, id, limit)
+	return gatewayhttp.PikewayProfitAfterAcquire(ctx, id, release, ok, err) // Pikeway
 }
 
 // Eligibility checks initial funding with the retained Key and subscription.
@@ -357,6 +358,7 @@ func (p *openAIWSEntryAdapter) AuthorizeTurn(ctx context.Context) error {
 		return err
 	}
 	p.requestKey = key
+	gatewayhttp.RestartPikewayProfit(ctx, p.c, key, funding.Subscription) // Pikeway: each turn has its own limit
 	return nil
 }
 

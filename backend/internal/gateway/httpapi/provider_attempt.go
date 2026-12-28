@@ -34,6 +34,8 @@ type AttemptResources struct {
 	Quota       completion.AuthInvalidator           // captured Key quota update service
 	Moderation  ModerationPort                       // upstream warning moderation recorder
 	Submission  CompletionSubmission                 // shared completion task submission service
+	// PikewayReselects leaves the margin check after the slot wait to a caller that can select again.
+	PikewayReselects bool
 }
 
 // OpenAIProviderScheduleModel chooses the model used for selected-provider
@@ -115,7 +117,8 @@ func (h *AttemptResources) AcquireOpenAIProviderSlot(
 	if h == nil {
 		h = &AttemptResources{}
 	}
-	return AcquireSelectedProviderSlot(c, groupID, sessionHash, projected, reqStream, streamStarted, reqLog, writeError, h.Concurrency, h.Sticky, ProviderSlotHooks{Acquired: MarkOpsProviderSlotAcquired, CapacityLimited: MarkOpsRoutingCapacityLimited})
+	release, ok := AcquireSelectedProviderSlot(c, groupID, sessionHash, projected, reqStream, streamStarted, reqLog, writeError, h.Concurrency, h.Sticky, ProviderSlotHooks{Acquired: MarkOpsProviderSlotAcquired, CapacityLimited: MarkOpsRoutingCapacityLimited})
+	return h.pikewayProfitAfterWait(c, projected, release, ok, writeError) // Pikeway
 }
 
 // EnsureOpenAIPoolModeSessionHash supplies a sticky seed when pool retries lack

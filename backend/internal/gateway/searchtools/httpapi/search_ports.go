@@ -271,7 +271,10 @@ func (r *gatewayStandaloneSearchRun) Acquire(ctx context.Context, selected searc
 	if err != nil {
 		return nil, false, err
 	}
-	return release, true, nil
+	// Pikeway: a provider that became too expensive counts as unavailable, so
+	// another one is selected.
+	release, ok, _ := gatewayhttp.PikewayProfitAfterAcquire(ctx, selected.ProviderID, release, true, nil)
+	return release, ok, nil
 }
 
 // Complete captures one successful standalone search for mandatory recording

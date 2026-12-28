@@ -313,6 +313,7 @@ type RefundQueryRequest struct {
 	// administrator-supplied ID. A saved ID uses a zero value because it has
 	// already been bound to this local refund.
 	EarliestCreatedAt time.Time
+	RequestedAt       time.Time // local refund submission time, zero when unknown
 }
 
 // RefundResponse carries the provider refund identity and normalized

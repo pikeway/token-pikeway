@@ -76,7 +76,9 @@ func configureTrustedProxies(r *gin.Engine, cfg Options) {
 // configuration errors are logged before returning the server.
 // @project-doc docs/operations/edge_security.md#http_ingress_limits
 func ProvideHTTPServer(cfg Options, router *gin.Engine) *http.Server {
-	httpHandler := http.Handler(router)
+	// The write guard wraps the router directly, because MaxBytesHandler needs the
+	// original writer to close connections with an oversized body.
+	httpHandler := withResponseWriteTimeout(router, time.Duration(cfg.ResponseWriteTimeout)*time.Second)
 	server := &http.Server{
 		Addr:           cfg.Address,
 		Handler:        httpHandler,
@@ -88,8 +90,8 @@ func ProvideHTTPServer(cfg Options, router *gin.Engine) *http.Server {
 		// requests, independently of the H2C adapter's configured idle budget.
 		IdleTimeout: time.Duration(cfg.IdleTimeout) * time.Second,
 		// Whole-body and response deadlines would apply to large uploads and
-		// long generation streams. Their owners choose request-specific limits,
-		// so ReadTimeout and WriteTimeout remain zero on the shared listener.
+		// long generation streams, so ReadTimeout and WriteTimeout remain zero.
+		// The handlers in pikeway_idle_timeout.go bound single reads and writes.
 	}
 
 	globalMaxSize := cfg.MaxRequestBodySize
@@ -100,6 +102,8 @@ func ProvideHTTPServer(cfg Options, router *gin.Engine) *http.Server {
 		// Express the byte cap as MiB in this diagnostic.
 		logging.LegacyPrintf("server.http", "Global max request body size: %d bytes (%.2f MB)", globalMaxSize, float64(globalMaxSize)/(1<<20))
 	}
+
+	httpHandler = withRequestBodyIdleTimeout(httpHandler, time.Duration(cfg.RequestBodyIdleTimeout)*time.Second)
 
 	// The adapter accepts a separate H2C idle timeout while http.Server holds
 	// the HTTP/1 value. Convert seconds before passing both connection policies.

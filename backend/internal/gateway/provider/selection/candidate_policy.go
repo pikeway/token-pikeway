@@ -247,6 +247,9 @@ func (s *Compatible) candidateEligibilityReason(ctx context.Context, value *gate
 	if reason := candidateOutputEligibility(ctx, value, model); reason != "" {
 		return reason
 	}
+	if !pikewayProfitAllows(ctx, value) { // Pikeway
+		return "profit_margin"
+	}
 	if s.generic != nil {
 		if !s.generic.isProviderSchedulableForQuota(value) {
 			return "quota_exceeded"

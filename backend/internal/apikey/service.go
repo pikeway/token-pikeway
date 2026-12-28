@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -69,11 +71,14 @@ const (
 // service callers to map validation, authorization, conflict and temporary
 // authentication failure.
 var (
-	ErrGroupNotAllowed               = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
-	ErrGroupDisabledForUser          = infraerrors.Forbidden("GROUP_DISABLED_FOR_USER", "user is not allowed to use this public group")
+	ErrGroupNotAllowed      = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
+	ErrGroupDisabledForUser = infraerrors.Forbidden("GROUP_DISABLED_FOR_USER", "user is not allowed to use this public group")
+	// ErrAPIKeyExists reports a stored secret of any user to the service. Creation
+	// answers with ErrAPIKeyUnavailable instead, like for a malformed secret.
 	ErrAPIKeyExists                  = infraerrors.Conflict("API_KEY_EXISTS", "api key already exists")
 	ErrAPIKeyRotationConflict        = infraerrors.Conflict("API_KEY_ROTATION_CONFLICT", "API key has changed; refresh and try again")
 	ErrAPIKeyLimitReached            = infraerrors.Conflict("API_KEY_LIMIT_REACHED", "api key limit reached")
+	ErrAPIKeyUnavailable             = infraerrors.BadRequest("API_KEY_UNAVAILABLE", "unable to use this key, please choose another")
 	ErrAPIKeyTooShort                = infraerrors.BadRequest("API_KEY_TOO_SHORT", "api key must be at least 16 characters")
 	ErrAPIKeyInvalidChars            = infraerrors.BadRequest("API_KEY_INVALID_CHARS", "api key can only contain letters, numbers, underscores, and hyphens")
 	ErrAPIKeyLimitInvalid            = infraerrors.BadRequest("API_KEY_LIMIT_INVALID", "api key limits must be finite, non-negative, and less than 1000000000000")
@@ -815,6 +820,15 @@ func (s *APIKeyService) KeyCheckAPIKeyRateLimit(ctx context.Context, userID int6
 	return nil
 }
 
+// rejectTakenCustomKey counts a custom secret that another key already uses and
+// returns the same answer as for a malformed one. The secret may belong to someone
+// else, so the client is not told that it exists; syntax failures are not counted.
+func (s *APIKeyService) rejectTakenCustomKey(ctx context.Context, userID int64) error {
+	s.KeyIncrementAPIKeyErrorCount(ctx, userID)
+	slog.Warn("custom api key rejected", "user_id", userID, "reason", "already exists")
+	return ErrAPIKeyUnavailable
+}
+
 // KeyIncrementAPIKeyErrorCount attempts to increment the user's
 // custom-credential failure counter. Missing cache does nothing, and cache
 // failures are suppressed; Create invokes this path for an already used custom
@@ -1129,7 +1143,8 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 
 		if err := s.ValidateCustomKey(*req.CustomKey); err != nil {
-			return nil, err
+			slog.Info("custom api key rejected", "user_id", userID, "reason", err)
+			return nil, ErrAPIKeyUnavailable
 		}
 
 		exists, err := s.apiKeyRepo.ExistsByKey(ctx, *req.CustomKey)
@@ -1137,11 +1152,7 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 			return nil, fmt.Errorf("check key exists: %w", err)
 		}
 		if exists {
-			// Record duplicate custom secrets before returning conflict; syntax
-			// rejection occurs earlier and does not contribute to this saved failure
-			// counter.
-			s.KeyIncrementAPIKeyErrorCount(ctx, userID)
-			return nil, ErrAPIKeyExists
+			return nil, s.rejectTakenCustomKey(ctx, userID)
 		}
 
 		key = *req.CustomKey
@@ -1200,6 +1211,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	// Persist the complete configuration before notifying authentication caches; a
 	// failed write leaves existing lookup state eligible to be reused.
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
+		if req.CustomKey != nil && *req.CustomKey != "" && errors.Is(err, ErrAPIKeyExists) {
+			return nil, s.rejectTakenCustomKey(ctx, userID)
+		}
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 

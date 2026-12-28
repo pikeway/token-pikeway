@@ -408,7 +408,9 @@
           </template>
 
           <template #cell-balance_recharge_multiplier="{ value }">
-            <span v-if="value != null" class="tabular-nums">{{ value.toFixed(2) }}</span>
+            <span v-if="value != null" class="tabular-nums">{{
+              formatRechargeMultiplier(value)
+            }}</span>
           </template>
 
           <!-- Usage headers open a metric menu because these cells sort the current page locally; their columns keep DataTable server sorting disabled. -->
@@ -785,6 +787,7 @@ import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { Z_INDEX } from '@/constants/overlay'
 import { formatDateTime } from '@/utils/format'
+import { formatRechargeMultiplier } from '@/utils/payment/rechargeCredit'
 import BalanceIcon from '@/components/common/BalanceIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 

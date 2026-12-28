@@ -101,6 +101,8 @@
           :hint="t('admin.groups.settings.showRateMultiplierHint')"
           setting="show_marketplace_rate_multiplier"
         />
+        <!-- Pikeway -->
+        <ProfitControlFields :id-prefix="idPrefix" :rate="form.rate_multiplier" />
         <SettingToggleRow
           :id="`${idPrefix}-exclusive`"
           v-model="form.is_exclusive"
@@ -657,6 +659,7 @@ import { useI18n } from 'vue-i18n'
 import Select from '@/components/common/Select.vue'
 import ProviderIcon from '@/components/common/ProviderIcon.vue'
 import Collapse from '@/components/common/Collapse.vue'
+import ProfitControlFields from '@/components/pikeway/ProfitControlFields.vue' // Pikeway
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { defaultProviderBrandOptions } from '@/utils/providerBrand'

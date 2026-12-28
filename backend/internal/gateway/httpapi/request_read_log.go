@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"syscall"
 
@@ -69,7 +70,7 @@ func requestContentEncodingCategory(value string) string {
 
 // requestBodyReadErrorKind classifies wrapped read errors into stable
 // diagnostic labels. Size-limit errors precede decoding-message checks, then
-// cancellation and connection errors, truncated bodies and transport errors;
+// read timeouts, cancellation and connection errors, truncated bodies and transport errors;
 // remaining failures use io_read, while nil returns none.
 func requestBodyReadErrorKind(err error) string {
 	if err == nil {
@@ -85,7 +86,12 @@ func requestBodyReadErrorKind(err error) string {
 		}
 		return "decode_content_encoding"
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+	// Timeouts come first: on HTTP/1 an expired read deadline also cancels the
+	// request, which would otherwise look like a disconnect.
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return "read_timeout"
+	}
+	if strings.Contains(lower, "client disconnected") || errors.Is(err, context.Canceled) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
 		return "client_disconnect"
 	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {

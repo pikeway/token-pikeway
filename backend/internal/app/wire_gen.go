@@ -184,7 +184,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	}
 	defaultLoadBalancer := providePaymentLoadBalancer(instanceStore, encryptionKey)
 	configService := providePaymentConfigCore(instanceStore, store, encryptionKey, plans)
-	runtime := providePaymentRuntime(client, registry, defaultLoadBalancer, redeemService, subscriptionService, affiliateService, notificationEmailService, instanceStore, groupStore, userStore, configService, encryptionKey, oAuthSettings, tasks, calendar, cfg)
+	runtime := providePaymentRuntime(client, registry, defaultLoadBalancer, redeemService, subscriptionService, affiliateService, notificationEmailService, instanceStore, groupStore, userStore, configService, encryptionKey, oAuthSettings, tasks, calendar, cfg, eligibility)
 	weChatPaymentHandler := provideWeChatPaymentHTTP(authenticationHandler, runtime)
 	appAuthRouteMount := provideAuthRouteMount(passkeyHandler, authenticationHandler, weChatPaymentHandler)
 	userHandler := providePromotionUserHTTP(affiliateService)
@@ -416,11 +416,14 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	gemini := provideGeminiForward(providerStore, geminiTokenSource, upstreamHealth, geminiPrecheck, upstreamTransport, compiledHeaderFilter, cfg, appGatewayRequestActivity, modelAttributeService, geminiToolCalls)
 	errorLogQueue := provideOpsErrorQueue(manager)
 	dependencies := provideImageDependencies(cfg, openAIImagesExecutor, grokExecutor, grokQuotaService, gemini, geminiTokenSource, errorPassthroughService, opsService, errorLogQueue, appGatewayRequestActivity)
-	executor := provideCreativeExecutor(cfg, groupStore, dependencies, generic, compatible, modelAttributeService)
+	profitControlService := providePikewayProfitControl(groupStore, store)
+	appGatewayBillingRates := provideGatewayBillingRates(groupRateStore, cfg)
+	pikewayProfit := providePikewayProfit(profitControlService, priceResolver, appGatewayBillingRates, providerStore)
+	executor := providePikewayCreativeExecutor(cfg, groupStore, dependencies, generic, compatible, modelAttributeService, pikewayProfit)
 	creativeWorkerRuntime := provideCreativeWorkerRuntime(public, executor, userStore, concurrencyService, store, readOptions, cfg)
 	bstatsService := provideBStats(store, info)
 	compositeRuntime := provideCompositeRuntime(store, cfg, readOptions, grantSettings, userAttributeService, gatewayRuntimeSettings, adminSettingsRules, adminDefaults, backendMode, costGuardSettingsRuntime, providerRuntimeSettings, quotaSettingsCache, forwardedSettings, appSchedulerSharedState, creativeWorkerRuntime, opsService, bstatsService)
-	settingsRegistry, err := provideSettingsParticipants(runtime, grantSettings, plans, adminDefaults, adminSettingsRules, wsRuntime)
+	settingsRegistry, err := provideSettingsParticipants(runtime, grantSettings, plans, adminDefaults, adminSettingsRules, wsRuntime, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +499,8 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	claudeResetHandler := httpapi5.NewClaudeResetHandler(claudeResetService)
 	antigravityGateService := providePikewayAntigravityGate(groupStore, store)
 	antigravityGateHandler := httpapi5.NewAntigravityGateHandler(antigravityGateService)
-	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler)
+	profitControlHandler := httpapi5.NewProfitControlHandler(profitControlService)
+	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler)
 	routePlanner := provider5.NewRoutePlanner(pricingConfigService)
 	messageCredentialSource := provideMessageCredentials(claudeTokenSource)
 	requestFingerprint := anthropic.NewRequestFingerprint(fingerprintCache)
@@ -517,7 +521,6 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	openAIHTTPResources := provideOpenAIHTTPResources(concurrencyService, cfg)
 	moderationRuntimeSettings := provideModerationSettings(store, manager)
 	cyberBlocks := provideCyberBlocks(gatewayCache, moderationRuntimeSettings)
-	appGatewayBillingRates := provideGatewayBillingRates(groupRateStore, cfg)
 	gatewayCompletionRecorders := ProvideGatewayCompletionRecorders(service, appGatewayBillingRates, calculator, priceResolver, funds, usageLogRepository, pricingConfigService, eligibility, deferredService, balanceNotifyService, apiKeyService, appProviderHealthRuntime, tasks, cfg)
 	cyberHandler := provideCyberHTTP(cyberBlocks, gatewayCompletionRecorders, tasks, contentModerationService, opsService, errorLogQueue)
 	usageRecordWorkerPool := provideUsageRecordWorkerPool(cfg)
@@ -555,6 +558,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	appPikewayGatewayHooks := &pikewayGatewayHooks{
 		Conversations:   conversationLog,
 		AntigravityGate: antigravityGateService,
+		Profit:          pikewayProfit,
 	}
 	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks)
 	appGatewayRouteMount := provideGatewayRouteMount(countTokensHandler, textHandler, openAITokensHandler, responsesWSHandler, handler4, operationRoutes, publicUsageHandler, routeMiddleware, errorPassthroughService)

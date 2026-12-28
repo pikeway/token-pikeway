@@ -388,7 +388,7 @@ func (s *Compatible) SelectProviderWithSchedulerForCapabilityAndRoutingModel(
 	if routingModel == "" {
 		routingModel = s.resolveGroupRoutingModel(ctx, groupID, requestedModel)
 	}
-	return s.selectProviderWithSchedulerForRouting(ctx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)
+	return pikewayProfitSelection(ctx)(s.selectProviderWithSchedulerForRouting(ctx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)) // Pikeway
 }
 
 // SelectProviderWithSchedulerForImages checks a single mixed pool using the
@@ -424,7 +424,7 @@ func (s *Compatible) selectProviderWithScheduler(
 	previousResponseCanMove bool,
 ) (*gatewayprovider.SelectionResult, schedulercore.PlatformDecision, error) {
 	routingModel := s.resolveGroupRoutingModel(ctx, groupID, requestedModel)
-	return s.selectProviderWithSchedulerForRouting(ctx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)
+	return pikewayProfitSelection(ctx)(s.selectProviderWithSchedulerForRouting(ctx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)) // Pikeway
 }
 
 // selectProviderWithSchedulerForRouting chooses an eligible target for an

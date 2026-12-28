@@ -62,6 +62,8 @@ func HTTPStatusToGoogleStatus(status int) string {
 		return "PERMISSION_DENIED"
 	case http.StatusNotFound:
 		return "NOT_FOUND"
+	case http.StatusRequestTimeout:
+		return "DEADLINE_EXCEEDED"
 	case http.StatusTooManyRequests, http.StatusRequestEntityTooLarge:
 		return "RESOURCE_EXHAUSTED"
 	default:

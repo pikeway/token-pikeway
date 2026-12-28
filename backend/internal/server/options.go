@@ -30,7 +30,12 @@ type Options struct {
 	// MaxRequestBodySize wraps the router with an absolute byte limit when
 	// positive. Nonpositive values leave body limits to handlers and middleware.
 	MaxRequestBodySize int64
-	H2C                H2COptions // cleartext HTTP/2 connection settings
+	// RequestBodyIdleTimeout ends a body read that receives no bytes for this many
+	// seconds, and ResponseWriteTimeout ends a write or flush that the client does
+	// not accept for this many seconds. Zero leaves the side unbounded.
+	RequestBodyIdleTimeout int
+	ResponseWriteTimeout   int
+	H2C                    H2COptions // cleartext HTTP/2 connection settings
 }
 
 // H2COptions configures cleartext HTTP/2 limits passed to x/net/http2.

@@ -74,6 +74,7 @@ type RefundPlan struct {
 	SubDaysToDeduct  int
 	SubscriptionID   int64 // order-linked grant identity
 	SubscriptionHold bool  // use refund suspension
+	BalanceHold      bool  // wallet deduction kept while the refund is pending
 	// VerifyLegacyRevocation requires the already-applied historical revocation
 	// to be verified before an uncompensated pending refund is marked successful.
 	VerifyLegacyRevocation bool
@@ -122,6 +123,10 @@ type RefundPendingDetail struct {
 	// recorded order-linked grant identity
 	SubscriptionHold bool  `json:"subscriptionHold,omitempty"` // version two suspension
 	SubscriptionID   int64 `json:"subscriptionID"`
+	// BalanceHold marks a pending record whose wallet deduction is still in
+	// effect. Success keeps it and failure returns it once. Older records omit it
+	// because their deduction was returned when the refund became pending.
+	BalanceHold bool `json:"balanceHold,omitempty"`
 	// DeductionRollbackOK records whether preparation deductions were
 	// compensated. Legacy PendingDetail decoding starts with true when this field
 	// is omitted; an explicitly stored false remains false.

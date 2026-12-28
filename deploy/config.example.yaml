@@ -99,6 +99,12 @@ server:
   max_request_body_bytes: 268435456
   # Maximum time to receive complete request headers. Does not limit response streams.
   read_header_timeout_seconds: 10
+  # End a request whose body receives no new bytes for this long (HTTP 408). Uploads
+  # that make progress may take any time. 0 disables the limit.
+  request_body_idle_timeout_seconds: 60
+  # End a response when the client accepts no data for this long. Waiting for the
+  # upstream model is not counted. 0 disables the limit.
+  response_write_timeout_seconds: 120
   # Keep-alive idle timeout in seconds.
   idle_timeout_seconds: 120
 site:
@@ -925,9 +931,8 @@ ops:
     # Settings > General Settings > Pre-aggregation.
     enabled: true
   cleanup:
-    # Initial cleanup switch; stored Ops advanced settings replace process cleanup
-    # options when present. Without stored advanced settings, the UI may show cleanup
-    # disabled while these process options still run cleanup.
+    # Initial cleanup choices; stored Ops advanced settings replace them when
+    # present. A first save of the advanced settings starts from these values.
     enabled: true
     # Cleanup cron schedule interpreted in the application timezone.
     schedule: 0 3 * * *

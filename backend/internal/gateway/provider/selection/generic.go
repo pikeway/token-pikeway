@@ -105,7 +105,7 @@ func (s *Generic) SelectProviderWithLoadAwareness(ctx context.Context, groupID *
 			err = local
 		}
 	}
-	return scope.restore(result), err
+	return scope.restore(result), requeststate.ProfitSelectionError(ctx, err) // Pikeway
 }
 
 // ReportAdvancedProviderScheduleResult records success and optional TTFT
@@ -456,6 +456,9 @@ func (s *Generic) withRPMPrefetch(ctx context.Context, providers []gatewayprovid
 // limits with the provider's configured strategy; other types stop at the base. Sticky
 // controls the scheduler's configured buffer allowance for an existing session.
 func (s *Generic) isProviderSchedulableForRPM(ctx context.Context, provider *gatewayprovider.ExecutionProvider, sticky bool) bool {
+	if !pikewayProfitAllows(ctx, provider) { // Pikeway: every candidate and sticky path passes here.
+		return false
+	}
 	if !provider.View().IsAnthropicOAuthOrSetupToken() {
 		// Pikeway: other providers have a plain limit without a reserve for sticky sessions.
 		return schedulercore.AllowProviderRPM(ctx, s.rpmCache, schedulercore.ProviderRPMInput{ID: provider.Record.ID, Enabled: true, Base: gatewayprovider.ExecutionRuntimeConfig(provider).GetBaseRPM()}, sticky)

@@ -335,6 +335,9 @@ func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 		s.UpstreamRoutingModelRestricted(ctx, *groupID, provider, routingModel, requireCompact) {
 		return 0, nil, "", nil
 	}
+	if !pikewayProfitAllows(ctx, provider) { // Pikeway
+		return 0, nil, "", nil
+	}
 	return providerID, provider, responseID, store
 }
 

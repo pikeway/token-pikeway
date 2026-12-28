@@ -1,6 +1,9 @@
 package httpapi
 
-import "github.com/TokenFlux/TokenRouter/internal/server/adminapi"
+import (
+	"github.com/TokenFlux/TokenRouter/internal/pikeway"
+	"github.com/TokenFlux/TokenRouter/internal/server/adminapi"
+)
 
 // management_operations.go describes Pikeway's administrative operations for MCP
 // discovery and permission selection.
@@ -78,5 +81,17 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Description: "Sets one group's mode: off accepts any client, log only writes other clients to the server log, block refuses them with 403.",
 		Method:      "PUT", Path: "/api/v1/admin/antigravity-gate/groups/:id", Response: "json", BrowserPath: "/admin/groups",
 		Input: adminapi.Arguments("/api/v1/admin/antigravity-gate/groups/:id", nil, (*antigravityGateInput)(nil)),
+	}),
+	"profit_control.list": adminapi.Define(adminapi.Operation{
+		ID: "profit_control.list", Module: "groups", Title: "List group margin rules",
+		Description: "Returns the profit control of every group that has one: enabled, min_margin and safety_buffer as fractions of the customer's price.",
+		Method:      "GET", Path: "/api/v1/admin/profit-control", ReadOnly: true, Response: "json", BrowserPath: "/admin/groups",
+		Input: adminapi.Arguments("/api/v1/admin/profit-control", nil, nil),
+	}),
+	"profit_control.groups.update": adminapi.Define(adminapi.Operation{
+		ID: "profit_control.groups.update", Module: "groups", Title: "Set a group's margin rule",
+		Description: "While enabled, the group only uses providers whose cost multiplier is at most the customer's multiplier x (1 - min_margin - safety_buffer).",
+		Method:      "PUT", Path: "/api/v1/admin/profit-control/groups/:id", Response: "json", BrowserPath: "/admin/groups",
+		Input: adminapi.Arguments("/api/v1/admin/profit-control/groups/:id", nil, (*pikeway.ProfitControlRule)(nil)),
 	}),
 }

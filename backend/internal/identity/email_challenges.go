@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
@@ -16,17 +17,14 @@ import (
 // credentials.
 // Email verification and password reset each save credentials before requesting
 // a notification send. A failed send leaves the saved credential available
-// under its cache lifetime, and reset resends reuse any record the cache
-// returns. Recent verification records enforce their own send cooldown; reset
+// under its cache lifetime, and every reset send issues a new token. Recent
+// verification records enforce their own send cooldown; reset
 // cooldown markers are written separately after the reset sender reports
 // success.
 //
-// Verification compares the supplied credential with the saved value and then
-// attempts deletion. Those steps use separate cache calls, and cleanup failures
-// are diagnosed while a matching credential still succeeds. Failed verification
-// codes increment their attempt record with its remaining lifetime rather than
-// starting a new validity window. The cache determines read availability; the
-// stored expiry timestamp is used when writing that failed-attempt update.
+// Verification reserves an attempt atomically before comparing a code, so parallel
+// guesses share one allowance. Reset tokens are stored as SHA-256 hashes and
+// consumed by an atomic compare-and-delete, so each is accepted once.
 
 // EmailChallengeSender requests notification delivery after identity prepares
 // its credentials.
@@ -119,51 +117,12 @@ func (s *EmailChallenges) SendVerifyCode(ctx context.Context, email, siteName st
 }
 
 // VerifyCode checks the saved challenge and returns the applicable attempt or
-// invalid-code error. Missing or unreadable records are invalid, and a record
-// already at MaxVerifyCodeAttempts is rejected before comparison.
-//
-// A mismatch increments this request's record and saves it for the time
-// remaining until ExpiresAt. The cache governs whether a matching record is
-// available; ExpiresAt is consulted here when updating a mismatch, so
-// verification assumes the cache expires saved credentials according to their
-// lifetime.
-//
-// A match attempts deletion and succeeds even when cleanup fails. Read, compare
-// and delete are separate operations, so callers cannot use this result as an
-// atomic one-time credential claim across concurrent requests.
+// invalid-code error. A match attempts deletion and succeeds even when cleanup
+// fails.
 func (s *EmailChallenges) VerifyCode(ctx context.Context, email, code string) error {
-	data, err := s.cache.GetVerificationCode(ctx, email)
-	if err != nil || data == nil {
-		// An unavailable record cannot authenticate this supplied code, so expose the
-		// common invalid-code result instead of a usable verification credential.
-		return ErrInvalidVerifyCode
+	if err := verifyCodeWithinLimit(ctx, email, code, s.cache.GetVerificationCode, s.cache.ReserveVerificationAttempt); err != nil {
+		return err
 	}
-
-	if data.Attempts >= MaxVerifyCodeAttempts {
-		return ErrVerifyCodeMaxAttempts
-	}
-
-	// Compare equal-length code bytes in constant time; a mismatch then updates
-	// this record's attempt count before choosing the outward invalid or limit
-	// result.
-	if subtle.ConstantTimeCompare([]byte(data.Code), []byte(code)) != 1 {
-		data.Attempts++
-		remaining := time.Until(data.ExpiresAt)
-		if remaining <= 0 {
-			return ErrInvalidVerifyCode
-		}
-		// Retain the remaining lifetime when persisting attempts so a failed code
-		// cannot start a fresh verification window. A failed write leaves persistence
-		// unconfirmed.
-		if err := s.cache.SetVerificationCode(ctx, email, data, remaining); err != nil {
-			slog.Error("failed to update verification attempt count", "email", email, "error", err)
-		}
-		if data.Attempts >= MaxVerifyCodeAttempts {
-			return ErrVerifyCodeMaxAttempts
-		}
-		return ErrInvalidVerifyCode
-	}
-
 	// Cleanup failure leaves deletion unconfirmed but does not reverse the code
 	// comparison; diagnose it and let the caller continue its successfully
 	// verified operation.
@@ -171,6 +130,39 @@ func (s *EmailChallenges) VerifyCode(ctx context.Context, email, code string) er
 		slog.Error("failed to delete verification code after success", "email", email, "error", err)
 	}
 	return nil
+}
+
+// verifyCodeWithinLimit compares code with the saved challenge after reserving
+// one attempt. The reservation comes before the comparison, so parallel guesses
+// can never test more than MaxVerifyCodeAttempts codes. Missing or unreadable
+// records and failed reservations are invalid codes.
+func verifyCodeWithinLimit(
+	ctx context.Context, email, code string,
+	get func(context.Context, string) (*VerificationCodeData, error),
+	reserve func(context.Context, string) (int, error),
+) error {
+	data, err := get(ctx, email)
+	if err != nil || data == nil {
+		return ErrInvalidVerifyCode
+	}
+	if data.Attempts >= MaxVerifyCodeAttempts {
+		return ErrVerifyCodeMaxAttempts
+	}
+	attempts, err := reserve(ctx, email)
+	if err != nil {
+		slog.Error("failed to count verification attempt", "email", email, "error", err)
+		return ErrInvalidVerifyCode
+	}
+	if attempts > MaxVerifyCodeAttempts {
+		return ErrVerifyCodeMaxAttempts
+	}
+	if subtle.ConstantTimeCompare([]byte(data.Code), []byte(code)) == 1 {
+		return nil
+	}
+	if attempts == MaxVerifyCodeAttempts {
+		return ErrVerifyCodeMaxAttempts
+	}
+	return ErrInvalidVerifyCode
 }
 
 // GeneratePasswordResetToken returns a random reset credential encoded as
@@ -185,47 +177,25 @@ func (s *EmailChallenges) GeneratePasswordResetToken() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-// SendPasswordResetEmail prepares a reset credential and requests its link
-// email. A successful cache read with a record reuses that record's token text;
-// missing records and read failures select a newly generated token, which must
-// be saved before the sender is called.
+// SendPasswordResetEmail issues a new reset token, saves its hash and requests
+// the link email. Only the hash is stored, so an earlier link cannot be sent again
+// and stops working once a new one is issued.
 //
-// A send failure leaves the saved credential in place, and reuse does not
-// refresh its cache lifetime. Callers provide resetURL ready for the appended
-// email and token query suffix because this builder does not merge existing
-// query parameters. The first optional locale is trimmed and forwarded for
-// notification selection.
+// A send failure leaves the saved credential in place. Callers provide resetURL
+// ready for the appended email and token query suffix because this builder does
+// not merge existing query parameters. The first optional locale is trimmed and
+// forwarded for notification selection.
 func (s *EmailChallenges) SendPasswordResetEmail(ctx context.Context, email, siteName, resetURL string, locale ...string) error {
-	var token string
-	var needSaveToken bool
-
-	existing, err := s.cache.GetPasswordResetToken(ctx, email)
-	if err == nil && existing != nil {
-		// Reusing the returned credential keeps resend links consistent with the
-		// currently cached token and leaves its existing expiry under cache control.
-		token = existing.Token
-		needSaveToken = false
-	} else {
-		// An absent or unreadable record supplies no token to reuse, so generate and
-		// save a replacement before requesting this reset notification.
-		token, err = s.GeneratePasswordResetToken()
-		if err != nil {
-			return fmt.Errorf("generate token: %w", err)
-		}
-		needSaveToken = true
+	token, err := s.GeneratePasswordResetToken()
+	if err != nil {
+		return fmt.Errorf("generate token: %w", err)
 	}
-
-	// Persist a generated replacement before sending its link, so sender failure
-	// leaves a credential that subsequent successful cache reads can reuse for
-	// resends.
-	if needSaveToken {
-		data := &PasswordResetTokenData{
-			Token:     token,
-			CreatedAt: time.Now(),
-		}
-		if err := s.cache.SetPasswordResetToken(ctx, email, data, PasswordResetTokenTTL); err != nil {
-			return fmt.Errorf("save reset token: %w", err)
-		}
+	data := &PasswordResetTokenData{
+		Token:     hashPasswordResetToken(token),
+		CreatedAt: time.Now(),
+	}
+	if err := s.cache.SetPasswordResetToken(ctx, email, data, PasswordResetTokenTTL); err != nil {
+		return fmt.Errorf("save reset token: %w", err)
 	}
 
 	// Encode email and token as independent query values so address punctuation
@@ -268,44 +238,40 @@ func (s *EmailChallenges) SendPasswordResetEmailWithCooldown(ctx context.Context
 	return nil
 }
 
-// VerifyPasswordResetToken checks the supplied token against a readable saved
-// credential. Missing records, read failures or unequal token text return
-// ErrInvalidResetToken; success leaves the record available, with its lifetime
-// enforced by cache storage.
+// hashPasswordResetToken returns the hexadecimal SHA-256 stored for a reset token.
+func hashPasswordResetToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// VerifyPasswordResetToken checks the supplied token against the saved hash
+// without consuming it. Missing records, read failures or another token return
+// ErrInvalidResetToken.
 func (s *EmailChallenges) VerifyPasswordResetToken(ctx context.Context, email, token string) error {
 	data, err := s.cache.GetPasswordResetToken(ctx, email)
 	if err != nil || data == nil {
-		// A missing or unreadable reset record supplies no credential for comparison,
-		// so the caller receives the same invalid-token outcome as a mismatching
-		// value.
 		return ErrInvalidResetToken
 	}
-
-	// Equal-length credential bytes use a constant-time comparison, while a
-	// mismatching value remains invalid and leaves cache availability unchanged
-	// for later checks.
-	if subtle.ConstantTimeCompare([]byte(data.Token), []byte(token)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(data.Token), []byte(hashPasswordResetToken(token))) != 1 {
 		return ErrInvalidResetToken
 	}
-
 	return nil
 }
 
-// ConsumePasswordResetToken verifies a reset credential and attempts its
-// deletion. A comparison failure returns immediately; cleanup failure is
-// diagnosed and still returns nil. Verification and deletion use separate cache
-// calls, so this method does not claim atomic consumption across concurrent
-// reset requests.
+// ConsumePasswordResetToken accepts a reset token once. The cache compares and
+// deletes in one step, so parallel requests with the same token cannot both
+// succeed; a storage failure rejects the token.
 func (s *EmailChallenges) ConsumePasswordResetToken(ctx context.Context, email, token string) error {
 	if err := s.VerifyPasswordResetToken(ctx, email, token); err != nil {
 		return err
 	}
-
-	// Deletion errors leave credential cleanup unconfirmed after a successful
-	// comparison; diagnose them while allowing the caller's verified reset
-	// operation to proceed.
-	if err := s.cache.DeletePasswordResetToken(ctx, email); err != nil {
-		slog.Error("failed to delete password reset token after consumption", "email", email, "error", err)
+	consumed, err := s.cache.ConsumePasswordResetToken(ctx, email, hashPasswordResetToken(token))
+	if err != nil {
+		slog.Error("failed to consume password reset token", "email", email, "error", err)
+		return ErrInvalidResetToken
+	}
+	if !consumed {
+		return ErrInvalidResetToken
 	}
 	return nil
 }

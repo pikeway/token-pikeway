@@ -91,6 +91,7 @@ func PublishTextFunding(c *gin.Context, resolved *apikey.APIKey, subscription *b
 		funds.Source = admission.FundingSourceSubscription
 	}
 	c.Set(ContextKeyAPIKeyBilling, funds)
+	replacePikewayProfitFunding(c, resolved, subscription) // Pikeway
 }
 
 // groupAllowsRequestClaudeCodeClient reports whether group admits the request's

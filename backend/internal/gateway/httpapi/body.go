@@ -13,6 +13,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
+	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
@@ -156,7 +157,7 @@ func NormalizeLenientJSONRequestBody(body []byte, limit int64) ([]byte, error) {
 // the body; successful decoding updates encoding and length metadata, while callers
 // that need to reread input install a replacement body themselves.
 //
-// httpx can truncate decoded bytes at 64 MiB without a size error. Decoded JSON
+// Decoded output beyond 64 MiB fails with http.MaxBytesError. Decoded JSON
 // objects with duplicate or case-ambiguous fields fail with
 // wirejson.RequestFieldError, while multipart and non-JSON payloads pass
 // through unchanged for the endpoint's own parser.
@@ -173,6 +174,35 @@ func ReadRequestBodyWithPrealloc(req *http.Request) ([]byte, error) {
 		timing.ObserveBodyDecode(req.Context(), int64(len(body)), compressed, time.Since(startedAt))
 	}
 	return body, nil
+}
+
+// RequestBodyReadFailure selects the client status and message for a failed body
+// read other than an exceeded limit. A stalled upload is 408 and a departed
+// client 499, so neither is reported as a malformed request.
+func RequestBodyReadFailure(req *http.Request, err error) (int, string) {
+	switch requestBodyReadErrorKind(err) {
+	case "read_timeout":
+		return http.StatusRequestTimeout, "Timed out reading request body"
+	case "client_disconnect":
+		return StatusClientClosedRequest, "Client closed the connection before the request body was received"
+	case "truncated_body":
+		// net/http cancels the request when its connection ends, unlike for a body
+		// that is shorter than declared.
+		if req != nil && req.Context().Err() != nil {
+			return StatusClientClosedRequest, "Client closed the connection before the request body was received"
+		}
+	}
+	return http.StatusBadRequest, RequestBodyReadErrorMessage(err)
+}
+
+// requestBodyReadApplicationError gives admission middleware the status of a failed
+// body read, which would otherwise surface as an internal error.
+func requestBodyReadApplicationError(req *http.Request, err error) error {
+	status, message := RequestBodyReadFailure(req, err)
+	if limit, ok := RequestBodyLimitError(err); ok {
+		status, message = http.StatusRequestEntityTooLarge, BodyTooLargeMessage(limit.Limit)
+	}
+	return infraerrors.New(infraerrors.Category(status), "REQUEST_BODY_READ_FAILED", message).WithCause(err)
 }
 
 // RequestBodyReadErrorMessage returns a bounded field-specific message when err

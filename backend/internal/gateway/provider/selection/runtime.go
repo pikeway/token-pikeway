@@ -117,7 +117,7 @@ func NewGeneric(deps GenericDependencies, options Options) *Generic {
 		providerRepo:      deps.Providers,
 		groupRepo:         deps.Groups,
 		schedulerSnapshot: deps.Snapshot,
-		cache:             deps.Cache,
+		cache:             pikewayProfitSticky(deps.Cache), // Pikeway
 
 		concurrencyService:  deps.Concurrency,
 		healthObserver:      deps.Health,
@@ -159,7 +159,7 @@ func NewCompatible(deps CompatibleDependencies, options Options) *Compatible {
 		providerRepo:      deps.Providers,
 		schedulerSnapshot: deps.Snapshot,
 		schedulingGroups:  groups,
-		cache:             deps.Cache,
+		cache:             pikewayProfitSticky(deps.Cache), // Pikeway
 
 		concurrencyService:  deps.Concurrency,
 		healthObserver:      deps.Health,

@@ -99,8 +99,9 @@ func (s *RefundWorkflow) recordProviderRefund(ctx context.Context, receipt *Refu
 }
 
 // FinishRefund applies a provider observation to an existing preparation.
-// A pending refund keeps a subscription hold and restores prepared wallet
-// funds before publishing the pending state. A confirmed success revokes the
+// A pending refund keeps both a subscription hold and the prepared wallet
+// deduction, since returned funds could be spent before the refund succeeds.
+// A confirmed success revokes the
 // held grant in the same transaction as finalization. Legacy preparation
 // which already deducted rights completes without applying another deduction.
 //
@@ -116,9 +117,10 @@ func (s *RefundWorkflow) FinishRefund(ctx context.Context, p *RefundPlan, r *Ref
 	}
 	if strings.TrimSpace(resp.Status) == ProviderStatusPending {
 		compensate := CompensateRefundDeduction
-		if p.SubscriptionHold {
-			// Keep the grant suspended until Stripe or another provider reports
-			// a terminal result. Only the order changes in this transaction.
+		p.BalanceHold = p.DeductionType == DeductionTypeBalance && p.BalanceToDeduct > 0
+		if p.SubscriptionHold || p.BalanceHold {
+			// Keep the recovered rights until the provider reports a terminal
+			// result. Only the order changes in this transaction.
 			compensate = func(context.Context, RefundRights, *RefundPlan) error { return nil }
 		}
 		pendingCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refundLocalRecoveryTimeout)
@@ -126,8 +128,6 @@ func (s *RefundWorkflow) FinishRefund(ctx context.Context, p *RefundPlan, r *Ref
 		if err := s.store.CompensateRefund(pendingCtx, p, r, RefundResponseID(resp), "", compensate); err != nil {
 			return nil, RefundRecoveryRequired("could not record pending refund")
 		}
-		p.BalanceToDeduct = 0
-		p.SubDaysToDeduct = 0
 		return &RefundResult{Status: RefundResultPending, Warning: "gateway refund is pending confirmation"}, nil
 	}
 	var finalize RefundMutation
@@ -246,6 +246,7 @@ func (s *RefundWorkflow) QueryAndFinalizeRefundWithReference(ctx context.Context
 		Amount:            FormatAmountForCurrency(amount, currency),
 		Currency:          currency,
 		EarliestCreatedAt: earliest,
+		RequestedAt:       detail.ObservedAt,
 	})
 	finish()
 	if err != nil {
@@ -351,6 +352,10 @@ func PrepareRefundRights(ctx context.Context, rights RefundRights, p *RefundPlan
 // saved days and grant identity. The store commits the entitlement change and
 // publishes the resulting audit together with order finalization.
 func ApplyRefundDeduction(ctx context.Context, rights RefundRights, p *RefundPlan) error {
+	if p.BalanceHold {
+		// The deduction made during preparation was kept while the refund was pending.
+		return nil
+	}
 	if p.SubscriptionHold && p.SubscriptionID > 0 {
 		return rights.ResolveSubscriptionHold(ctx, p.SubscriptionID, p.OperationID, true)
 	}

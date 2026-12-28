@@ -53,7 +53,7 @@ func (s *entrySession) serve(ctx context.Context, route *entryRoute) {
 			if route.recovery.LastFailoverErr != nil {
 				s.ports.CloseFailover(route.recovery.LastFailoverErr)
 			} else {
-				s.ports.Close(1013, "no available provider")
+				s.ports.Close(1013, pikewayNoProviderReason(err)) // Pikeway
 			}
 			return
 		}

@@ -20,6 +20,7 @@ func (b *textSession) Acquire() bool {
 		return true
 	}
 	resources := *b.bindings.Support
+	resources.PikewayReselects = true // Pikeway: loop.go selects another provider
 	if b.geminiConcurrency != nil {
 		resources.Concurrency = b.geminiConcurrency
 	} else if resources.Concurrency != nil {

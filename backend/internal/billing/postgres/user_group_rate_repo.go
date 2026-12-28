@@ -20,24 +20,54 @@ import (
 // reads join non-deleted users for administrator display.
 //
 // Replacement operations first clear omitted values, remove empty rows and
-// then upsert supplied values. These writes use the bound SQL database through
-// separate statements, so an error can leave earlier steps persisted. Paired
+// then upsert supplied values in one transaction, so a failure keeps the
+// previous rates. Paired
 // arrays passed to unnest keep identifiers and values aligned during each bulk
 // insert.
 
 // GroupRateStore reads and mutates user/group multiplier and RPM override
 // rows.
 type GroupRateStore struct {
+	db           *sql.DB                       // transaction source
 	sql          sqlExecutor                   // bound database SQL operations
 	mu           sync.RWMutex                  // guards invalidators
 	invalidators []func(userID, groupID int64) // post-mutation rate cache hooks
 }
 
 // NewUserGroupRateRepository binds the supplied SQL database for group
-// override operations. The caller owns its lifetime; mutations issue separate
-// statements through this database and do not create a transaction themselves.
+// override operations. The caller owns its lifetime; replacement operations run in a transaction of it.
 func NewUserGroupRateRepository(sqlDB *sql.DB) *GroupRateStore {
-	return &GroupRateStore{sql: sqlDB}
+	return &GroupRateStore{db: sqlDB, sql: sqlDB}
+}
+
+// replaceInTx runs fn in one transaction. An error from fn rolls every statement
+// back.
+func (r *GroupRateStore) replaceInTx(ctx context.Context, fn func(sqlExecutor) error) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// lastPerUser keeps the last entry of each user, because one upsert statement
+// may not touch the same row twice.
+func lastPerUser[T any](entries []T, userID func(T) int64) []T {
+	index := make(map[int64]int, len(entries))
+	unique := make([]T, 0, len(entries))
+	for _, entry := range entries {
+		if i, ok := index[userID(entry)]; ok {
+			unique[i] = entry
+			continue
+		}
+		index[userID(entry)] = len(unique)
+		unique = append(unique, entry)
+	}
+	return unique
 }
 
 // OnRateInvalidated registers a callback invoked after billing rate multipliers
@@ -233,30 +263,33 @@ func (r *GroupRateStore) GetRPMOverrideByUserAndGroup(ctx context.Context, userI
 // upserts supplied amounts and leaves omitted groups unchanged. Rows with both
 // values unset are removed after clearing.
 //
-// The clear, cleanup and upsert statements run separately on the bound
-// database. Errors stop later statements, so earlier successful statements can
-// remain persisted. Group IDs and rate arrays are assembled together for SQL
+// All statements share one transaction, so an error keeps the previous rates.
+// Group IDs and rate arrays are assembled together for SQL
 // unnest to keep each amount paired with its group.
 func (r *GroupRateStore) SyncUserGroupRates(ctx context.Context, userID int64, rates map[int64]*float64) error {
-	mutated := false
-	defer func() {
-		if mutated {
-			r.notifyInvalidated(userID, 0)
-		}
-	}()
+	err := r.replaceInTx(ctx, func(tx sqlExecutor) error {
+		return syncUserGroupRates(ctx, tx, userID, rates)
+	})
+	if err == nil {
+		r.notifyInvalidated(userID, 0)
+	}
+	return err
+}
+
+// syncUserGroupRates issues the statements of SyncUserGroupRates in tx.
+func syncUserGroupRates(ctx context.Context, tx sqlExecutor, userID int64, rates map[int64]*float64) error {
 	// Clearing every rate precedes empty-row cleanup; retaining RPM values keeps
 	// admission overrides readable after the user's billing defaults are
 	// restored.
 	if len(rates) == 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rate_multiplier = NULL, updated_at = NOW()
 			WHERE user_id = $1
 		`, userID); err != nil {
 			return err
 		}
-		mutated = true
-		_, err := r.sql.ExecContext(ctx,
+		_, err := tx.ExecContext(ctx,
 			`DELETE FROM user_group_rate_multipliers WHERE user_id = $1 AND rate_multiplier IS NULL AND rpm_override IS NULL`,
 			userID)
 		return err
@@ -277,15 +310,14 @@ func (r *GroupRateStore) SyncUserGroupRates(ctx context.Context, userID int64, r
 	// Clear named nil rates and then remove rows with no remaining RPM override;
 	// omitted groups retain their stored values throughout this update.
 	if len(clearGroupIDs) > 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rate_multiplier = NULL, updated_at = NOW()
 			WHERE user_id = $1 AND group_id = ANY($2)
 		`, userID, pq.Array(clearGroupIDs)); err != nil {
 			return err
 		}
-		mutated = true
-		if _, err := r.sql.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM user_group_rate_multipliers WHERE user_id = $1 AND group_id = ANY($2) AND rate_multiplier IS NULL AND rpm_override IS NULL`,
 			userID, pq.Array(clearGroupIDs)); err != nil {
 			return err
@@ -296,7 +328,7 @@ func (r *GroupRateStore) SyncUserGroupRates(ctx context.Context, userID int64, r
 	// touch the rate column and timestamp while retaining existing RPM values.
 	if len(upsertGroupIDs) > 0 {
 		now := time.Now()
-		_, err := r.sql.ExecContext(ctx, `
+		_, err := tx.ExecContext(ctx, `
 			INSERT INTO user_group_rate_multipliers (user_id, group_id, rate_multiplier, created_at, updated_at)
 			SELECT
 				$1::bigint,
@@ -313,7 +345,6 @@ func (r *GroupRateStore) SyncUserGroupRates(ctx context.Context, userID int64, r
 		if err != nil {
 			return err
 		}
-		mutated = true
 	}
 
 	return nil
@@ -324,11 +355,22 @@ func (r *GroupRateStore) SyncUserGroupRates(ctx context.Context, userID int64, r
 // rows are removed, and supplied user amounts are upserted with one timestamp.
 // An empty entry list therefore clears every rate.
 //
-// These statements use the bound database separately. A later failure can
-// leave earlier clearing or cleanup persisted, and callers cannot infer an
-// all-or-nothing replacement from the error. Parallel SQL arrays retain the
+// All statements share one transaction, so an error keeps the previous rates.
+// The last entry of a repeated user wins. Parallel SQL arrays retain the
 // supplied user and rate pairing.
 func (r *GroupRateStore) SyncGroupRateMultipliers(ctx context.Context, groupID int64, entries []billing.GroupRateMultiplierInput) error {
+	entries = lastPerUser(entries, func(e billing.GroupRateMultiplierInput) int64 { return e.UserID })
+	err := r.replaceInTx(ctx, func(tx sqlExecutor) error {
+		return syncGroupRateMultipliers(ctx, tx, groupID, entries)
+	})
+	if err == nil {
+		r.notifyInvalidated(0, groupID)
+	}
+	return err
+}
+
+// syncGroupRateMultipliers issues the statements of SyncGroupRateMultipliers in tx.
+func syncGroupRateMultipliers(ctx context.Context, tx sqlExecutor, groupID int64, entries []billing.GroupRateMultiplierInput) error {
 	keepUserIDs := make([]int64, 0, len(entries))
 	for _, e := range entries {
 		keepUserIDs = append(keepUserIDs, e.UserID)
@@ -336,35 +378,27 @@ func (r *GroupRateStore) SyncGroupRateMultipliers(ctx context.Context, groupID i
 
 	// Clear omitted user rates before cleanup and upsert; rows with configured
 	// RPM values remain available to scheduler admission.
-	mutated := false
-	defer func() {
-		if mutated {
-			r.notifyInvalidated(0, groupID)
-		}
-	}()
 	if len(keepUserIDs) == 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rate_multiplier = NULL, updated_at = NOW()
 			WHERE group_id = $1
 		`, groupID); err != nil {
 			return err
 		}
-		mutated = true
 	} else {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rate_multiplier = NULL, updated_at = NOW()
 			WHERE group_id = $1 AND user_id <> ALL($2)
 		`, groupID, pq.Array(keepUserIDs)); err != nil {
 			return err
 		}
-		mutated = true
 	}
 
 	// After clearing, remove rows with neither override set; a row carrying the
 	// other setting remains to serve that consumer.
-	if _, err := r.sql.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM user_group_rate_multipliers
 		WHERE group_id = $1 AND rate_multiplier IS NULL AND rpm_override IS NULL
 	`, groupID); err != nil {
@@ -382,7 +416,7 @@ func (r *GroupRateStore) SyncGroupRateMultipliers(ctx context.Context, groupID i
 		rates[i] = e.RateMultiplier
 	}
 	now := time.Now()
-	_, err := r.sql.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, `
 		INSERT INTO user_group_rate_multipliers (user_id, group_id, rate_multiplier, created_at, updated_at)
 		SELECT data.user_id, $1::bigint, data.rate_multiplier, $2::timestamptz, $2::timestamptz
 		FROM unnest($3::bigint[], $4::double precision[]) AS data(user_id, rate_multiplier)
@@ -416,11 +450,19 @@ func (r *GroupRateStore) ClearGroupRateMultipliers(ctx context.Context, groupID 
 // are removed, and remaining supplied values are upserted. Present zero values
 // remain stored overrides.
 //
-// The statements execute separately on the bound database, so a failure can
-// retain earlier successful changes. RPM values are converted to int32 for SQL
+// All statements share one transaction, so an error keeps the previous values,
+// and the last entry of a repeated user wins. RPM values are converted to int32 for SQL
 // integer arrays; callers must keep values representable in that type, since
 // this method does not check the upper bound.
 func (r *GroupRateStore) SyncGroupRPMOverrides(ctx context.Context, groupID int64, entries []billing.GroupRPMOverrideInput) error {
+	entries = lastPerUser(entries, func(e billing.GroupRPMOverrideInput) int64 { return e.UserID })
+	return r.replaceInTx(ctx, func(tx sqlExecutor) error {
+		return syncGroupRPMOverrides(ctx, tx, groupID, entries)
+	})
+}
+
+// syncGroupRPMOverrides issues the statements of SyncGroupRPMOverrides in tx.
+func syncGroupRPMOverrides(ctx context.Context, tx sqlExecutor, groupID int64, entries []billing.GroupRPMOverrideInput) error {
 	keepUserIDs := make([]int64, 0, len(entries))
 	var clearUserIDs []int64
 	upsertUserIDs := make([]int64, 0, len(entries))
@@ -440,7 +482,7 @@ func (r *GroupRateStore) SyncGroupRPMOverrides(ctx context.Context, groupID int6
 	// Clear omitted users' RPM values before processing supplied nil values,
 	// leaving billing multipliers available throughout the replacement sequence.
 	if len(keepUserIDs) == 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rpm_override = NULL, updated_at = NOW()
 			WHERE group_id = $1
@@ -448,7 +490,7 @@ func (r *GroupRateStore) SyncGroupRPMOverrides(ctx context.Context, groupID int6
 			return err
 		}
 	} else {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rpm_override = NULL, updated_at = NOW()
 			WHERE group_id = $1 AND user_id <> ALL($2)
@@ -460,7 +502,7 @@ func (r *GroupRateStore) SyncGroupRPMOverrides(ctx context.Context, groupID int6
 	// Supplied nil values request clearing even though those users are in the
 	// keep list; their billing rates retain independent meaning.
 	if len(clearUserIDs) > 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rpm_override = NULL, updated_at = NOW()
 			WHERE group_id = $1 AND user_id = ANY($2)
@@ -471,7 +513,7 @@ func (r *GroupRateStore) SyncGroupRPMOverrides(ctx context.Context, groupID int6
 
 	// After clearing, remove rows with neither override set; a row carrying the
 	// other setting remains to serve that consumer.
-	if _, err := r.sql.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM user_group_rate_multipliers
 		WHERE group_id = $1 AND rate_multiplier IS NULL AND rpm_override IS NULL
 	`, groupID); err != nil {
@@ -482,7 +524,7 @@ func (r *GroupRateStore) SyncGroupRPMOverrides(ctx context.Context, groupID int6
 	// updates retain existing billing rates and refresh the stored timestamp.
 	if len(upsertUserIDs) > 0 {
 		now := time.Now()
-		_, err := r.sql.ExecContext(ctx, `
+		_, err := tx.ExecContext(ctx, `
 			INSERT INTO user_group_rate_multipliers (user_id, group_id, rpm_override, created_at, updated_at)
 			SELECT data.user_id, $1::bigint, data.rpm_override, $2::timestamptz, $2::timestamptz
 			FROM unnest($3::bigint[], $4::integer[]) AS data(user_id, rpm_override)

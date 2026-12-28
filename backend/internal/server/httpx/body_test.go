@@ -178,33 +178,39 @@ func TestReadRequestBodyWithPrealloc_RespectsIdentityEncoding(t *testing.T) {
 	}
 }
 
-// TestCompressedRequestRetainsReadBoundary
-// compresses one byte beyond the decoded output cap.
-// Reading must return a successful cap-sized prefix and update ContentLength
-// while clearing transmitted encoding and length headers for that returned prefix.
-func TestCompressedRequestRetainsReadBoundary(t *testing.T) {
-	var compressed bytes.Buffer
-	writer := gzip.NewWriter(&compressed)
-	// Generate exactly one byte beyond the decoded cap, so a successful shorter
-	// result establishes truncation rather than completion of the compressed source.
-	if _, err := io.CopyN(writer, zeroReader{}, maxDecompressedBodySize+1); err != nil {
-		t.Fatal(err)
+// TestCompressedRequestRejectsOversizedOutput compresses one byte beyond the
+// decoded output cap and a body of exactly that cap. The first is a size error
+// instead of a silently shortened body, and the second is complete.
+func TestCompressedRequestRejectsOversizedOutput(t *testing.T) {
+	for _, size := range []int64{maxDecompressedBodySize, maxDecompressedBodySize + 1} {
+		var compressed bytes.Buffer
+		writer := gzip.NewWriter(&compressed)
+		if _, err := io.CopyN(writer, zeroReader{}, size); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		request := newRequestWithBody(t, compressed.Bytes(), "gzip")
+		body, _, err := ReadRequestBodyWithMaxPrealloc(request, 0)
+		if size == maxDecompressedBodySize {
+			require.NoError(t, err)
+			require.Len(t, body, maxDecompressedBodySize)
+			continue
+		}
+		var limit *http.MaxBytesError
+		require.ErrorAs(t, err, &limit)
+		require.EqualValues(t, maxDecompressedBodySize, limit.Limit)
 	}
-	// Complete the compressed stream after generating the oversized decoded data.
-	// The later prefix assertion must not be caused by an unfinished gzip footer.
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	request := httptest.NewRequest(http.MethodPost, "/", &compressed)
-	request.Header.Set("Content-Encoding", "gzip")
-	request.Header.Set("Content-Length", "123")
-	body, _, err := ReadRequestBodyWithMaxPrealloc(request, 0)
-	if err != nil || len(body) != maxDecompressedBodySize {
-		t.Fatalf("boundary changed: length=%d err=%v", len(body), err)
-	}
-	if request.ContentLength != maxDecompressedBodySize || request.Header.Get("Content-Encoding") != "" || request.Header.Get("Content-Length") != "" {
-		t.Fatal("decompressed request metadata changed")
-	}
+}
+
+// TestZstdRequestRejectsLargeWindow sends a tiny frame whose header asks for a
+// 128-MiB history buffer. The decoder refuses it instead of allocating.
+func TestZstdRequestRejectsLargeWindow(t *testing.T) {
+	// Magic number, no single segment, window descriptor 2^(10+17), an empty last raw block.
+	frame := []byte{0x28, 0xB5, 0x2F, 0xFD, 0x00, 17 << 3, 0x01, 0x00, 0x00}
+	_, _, err := ReadRequestBodyWithMaxPrealloc(newRequestWithBody(t, frame, "zstd"), 0)
+	require.ErrorIs(t, err, zstd.ErrWindowSizeExceeded)
 }
 
 // TestRequestBodyPreservesOuterLimit consumes a request wrapped in a three-byte limit.

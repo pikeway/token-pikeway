@@ -425,8 +425,8 @@ func RewriteCompositeAdditionalModels(request *http.Request, apiKey *apikey.APIK
 // read is returned immediately, so callers cannot assume the partially consumed
 // body was restored on that path.
 //
-// Decoding delegates to httpx, which can truncate decoded data at 64 MiB without
-// a size error; callers still validate completeness. Empty inputs return a
+// Read and decoding failures return application errors that keep their cause, with
+// 413 for an exceeded limit. Empty inputs return a
 // non-nil empty slice while non-empty restored readers advance to EOF and hand
 // their immutable backing slice to a fresh cursor without copying. Callers leave
 // those bytes unchanged during downstream reads and retain cleanup responsibility
@@ -451,7 +451,7 @@ func ReadAndRestoreRequestBody(request *http.Request) ([]byte, error) {
 		var err error
 		rawBody, err = io.ReadAll(request.Body)
 		if err != nil {
-			return nil, err
+			return nil, requestBodyReadApplicationError(request, err)
 		}
 	}
 	SetRequestBody(request, rawBody)
@@ -469,7 +469,7 @@ func ReadAndRestoreRequestBody(request *http.Request) ([]byte, error) {
 	decodeRequest.ContentLength = int64(len(rawBody))
 	decodedBody, compressed, err := httpx.ReadRequestBodyWithMaxPrealloc(decodeRequest, gatewayRequestBodyMaxInitCap)
 	if err != nil {
-		return nil, err
+		return nil, requestBodyReadApplicationError(request, err)
 	}
 	// Record decompression before clearing Content-Encoding so a later handler
 	// reread of restored bytes retains request_compressed=1 and decompression CPU time.

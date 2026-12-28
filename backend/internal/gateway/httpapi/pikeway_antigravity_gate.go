@@ -99,7 +99,8 @@ func antigravityGateReason(c *gin.Context) (reason string, done bool) {
 		if limit, ok := RequestBodyLimitError(err); ok {
 			GoogleErrorWriter(c, http.StatusRequestEntityTooLarge, BodyTooLargeMessage(limit.Limit))
 		} else {
-			GoogleErrorWriter(c, http.StatusBadRequest, RequestBodyReadErrorMessage(err))
+			status, message := RequestBodyReadFailure(c.Request, err)
+			GoogleErrorWriter(c, status, message)
 		}
 		c.Abort()
 		return "", false

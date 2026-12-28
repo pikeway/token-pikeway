@@ -49,6 +49,7 @@ type PrepareOptions struct {
 	ReadValues func(context.Context) (map[string]string, error)
 	Gateway    gateway.AdminSettingsRules // gateway normalization and validation rules
 	Scheduler  scheduler.AdminDefaults    // inherited scheduler parameter defaults
+	OpsCleanup ops.CleanupOptions         // deployment cleanup stored with a first quota update
 }
 
 // NormalizeSnapshot normalizes and validates a nonnil Snapshot in place across
@@ -225,5 +226,5 @@ func prepareQuotaMerge(ctx context.Context, options PrepareOptions, quota provid
 	if err != nil {
 		return nil, fmt.Errorf("get settings for ops advanced merge: %w", err)
 	}
-	return ops.MergeQuotaAutoPauseSettings(values[settingscore.SettingKeyOpsAdvancedSettings], quota)
+	return ops.MergeQuotaAutoPauseSettings(values[settingscore.SettingKeyOpsAdvancedSettings], quota, options.OpsCleanup)
 }

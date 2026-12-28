@@ -36,6 +36,10 @@ type ServerConfig struct {
 	Mode                     string `yaml:"mode"`
 	Port                     int    `yaml:"port"`                        // listener TCP port number
 	ReadHeaderTimeoutSeconds int    `yaml:"read_header_timeout_seconds"` // Request-header read timeout, in seconds.
+	// Limits for one body read without new bytes and one response write that the
+	// client does not accept, in seconds; zero disables them.
+	RequestBodyIdleTimeoutSeconds int `yaml:"request_body_idle_timeout_seconds"`
+	ResponseWriteTimeoutSeconds   int `yaml:"response_write_timeout_seconds"`
 }
 
 // ServerClientIPConfig combines startup forwarding policy, explicit proxy presence, and live policy publication.
@@ -394,6 +398,12 @@ func (c *Config) validateServerIngress() error {
 	// stream timing begins.
 	if c.Server.ReadHeaderTimeoutSeconds < 1 || c.Server.ReadHeaderTimeoutSeconds > 60 {
 		return fmt.Errorf("server.read_header_timeout_seconds must be between 1 and 60 seconds")
+	}
+	if c.Server.RequestBodyIdleTimeoutSeconds < 0 || c.Server.RequestBodyIdleTimeoutSeconds > 3600 {
+		return fmt.Errorf("server.request_body_idle_timeout_seconds must be between 0 and 3600 seconds")
+	}
+	if c.Server.ResponseWriteTimeoutSeconds < 0 || c.Server.ResponseWriteTimeoutSeconds > 3600 {
+		return fmt.Errorf("server.response_write_timeout_seconds must be between 0 and 3600 seconds")
 	}
 	// Server construction also uses this ingress limit for the HTTP/2 header-list
 	// size.

@@ -39,6 +39,9 @@ var pikewayAssemblyProviders = wire.NewSet(
 	pikewayhttp.NewClaudeResetHandler,
 	providePikewayAntigravityGate,
 	pikewayhttp.NewAntigravityGateHandler,
+	providePikewayProfitControl,
+	pikewayhttp.NewProfitControlHandler,
+	providePikewayProfit,
 	wire.Struct(new(pikewayGatewayHooks), "*"),
 )
 
@@ -46,6 +49,7 @@ var pikewayAssemblyProviders = wire.NewSet(
 type pikewayGatewayHooks struct {
 	Conversations   *pikeway.ConversationLog
 	AntigravityGate *pikeway.AntigravityGateService
+	Profit          *gatewayhttp.PikewayProfit
 }
 
 // providePikewayPoolStatus takes the plan sync because the page shows the plan:
@@ -124,10 +128,14 @@ func providePikewayAntigravityGate(groups *routingpostgres.GroupStore, store *se
 	return pikeway.NewAntigravityGateService(groups, store)
 }
 
-// antigravityGate puts the gate in front of next, a group assignment guard.
-func (h *pikewayGatewayHooks) antigravityGate(next gin.HandlerFunc) gin.HandlerFunc {
+// groupChecks puts the Antigravity gate and the margin rule in front of next, a
+// group assignment guard.
+func (h *pikewayGatewayHooks) groupChecks(next gin.HandlerFunc) gin.HandlerFunc {
 	if h == nil {
 		return next
+	}
+	if h.Profit != nil {
+		next = h.Profit.Middleware(next)
 	}
 	return gatewayhttp.PikewayAntigravityGate(h.AntigravityGate.Mode, next)
 }

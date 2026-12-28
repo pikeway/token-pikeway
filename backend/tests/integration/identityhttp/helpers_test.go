@@ -622,6 +622,21 @@ func (s *oauthPendingFlowEmailCacheStub) DeletePasswordResetToken(context.Contex
 	return nil
 }
 
+// ReserveVerificationAttempt reports a first attempt without counting.
+func (s *oauthPendingFlowEmailCacheStub) ReserveVerificationAttempt(context.Context, string) (int, error) {
+	return 1, nil
+}
+
+// ReserveNotifyVerifyAttempt reports a first attempt without counting.
+func (s *oauthPendingFlowEmailCacheStub) ReserveNotifyVerifyAttempt(context.Context, string) (int, error) {
+	return 1, nil
+}
+
+// ConsumePasswordResetToken accepts every token without stored state.
+func (s *oauthPendingFlowEmailCacheStub) ConsumePasswordResetToken(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
 // IsPasswordResetEmailInCooldown returns false for every email because this
 // fixture retains no cooldown state. Calling SetPasswordResetEmailCooldown does
 // not change that result, so these cases provide no cooldown-window enforcement

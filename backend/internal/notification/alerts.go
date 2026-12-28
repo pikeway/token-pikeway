@@ -134,8 +134,11 @@ func (s *AlertDelivery) sendEmails(recipients []string, subject, body string, lo
 
 // SendBalanceLowEmails renders a low-balance notice for each business-selected recipient.
 // An empty userName uses userEmail. Each recipient gets a background timeout and
-// a source identity containing user ID plus the current UTC date; errors are
-// logged rather than returned to the business caller.
+// errors are logged rather than returned to the business caller.
+//
+// Billing calls this once per committed deduction that crosses the threshold, so
+// each call is a new notice: a customer who tops up and runs low again on the same
+// day is warned again. The source identity therefore uses the time of the call.
 //
 // The bound notification service is preferred, followed by a sender implementing
 // SendUserNotification. Otherwise the official English template uses caller branding
@@ -147,6 +150,7 @@ func (s *AlertDelivery) SendBalanceLowEmails(recipients []string, userID int64, 
 	if displayName == "" {
 		displayName = userEmail
 	}
+	reminderKey := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, to := range recipients {
 		// Recipient attempts have independent budgets so a slow destination does
 		// not consume another recipient's timeout. Release this timer after the current send outcome is known.
@@ -154,7 +158,7 @@ func (s *AlertDelivery) SendBalanceLowEmails(recipients []string, userID int64, 
 		input := SendRequest{
 			Event: NotificationEmailEventBalanceLow, RecipientEmail: to, RecipientName: displayName,
 			UserID: userID, SourceType: "balance_low", SourceID: strconv.FormatInt(userID, 10),
-			ReminderKey: time.Now().UTC().Format("2006-01-02"),
+			ReminderKey: reminderKey,
 			Variables:   map[string]string{"current_balance": fmt.Sprintf("%.2f", balance), "threshold": fmt.Sprintf("%.2f", threshold), "recharge_url": rechargeURL},
 		}
 		var err error

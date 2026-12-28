@@ -56,7 +56,11 @@ func (h *Handler) GrokVoice(c *gin.Context, endpoint string) {
 	}
 	body, err := ReadGrokVoiceBody(c)
 	if err != nil {
-		gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 400, "invalid_request_error", err.Error())
+		status, message := gatewayhttp.RequestBodyReadFailure(c.Request, err)
+		if limit, ok := gatewayhttp.RequestBodyLimitError(err); ok {
+			status, message = http.StatusRequestEntityTooLarge, gatewayhttp.BodyTooLargeMessage(limit.Limit)
+		}
+		gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, status, "invalid_request_error", message)
 		return
 	}
 	contentType := c.GetHeader("Content-Type")
@@ -94,7 +98,7 @@ func (h *Handler) GrokVoice(c *gin.Context, endpoint string) {
 	if f := gatewayaudio.RunVoice(c.Request.Context(), request, p); f != nil {
 		if last, ok := errors.AsType[*failover.UpstreamFailoverError](f.Last); ok {
 			h.Resources.HandleFailoverExhausted(c, last, false)
-		} else if f.NoProviders {
+		} else if f.NoProviders && !gatewayhttp.WritePikewayProfitError(c) { // Pikeway
 			gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 503, "api_error", "No available Grok providers")
 		}
 	}

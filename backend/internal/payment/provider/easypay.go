@@ -51,7 +51,7 @@ import (
 // bounded HTTP reads or diagnostic summaries.
 const (
 	easypayCodeSuccess     = 1                // successful JSON response code
-	easypayStatusPaid      = 1                // paid numeric query state
+	easypayStatusPaid      = "1"              // paid numeric query state
 	easypayHTTPTimeout     = 10 * time.Second // default HTTP request timeout
 	maxEasypayResponseSize = 1 << 20          // maximum response bytes
 	maxEasypayErrorSummary = 512              // diagnostic prefix in bytes
@@ -93,23 +93,43 @@ type easyPayCustomMethod struct {
 	DisplayName  string `json:"displayName"`  // configured display text
 }
 
+// easyPayScalar keeps the text of a JSON string or number. PHP deployments
+// return integer and decimal columns in either form, such as "status":"1".
+type easyPayScalar string
+
+// UnmarshalJSON accepts one string or number. Other JSON types return an error
+// so malformed payment evidence cannot be read as an empty field.
+func (v *easyPayScalar) UnmarshalJSON(data []byte) error {
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		*v = easyPayScalar(text)
+		return nil
+	}
+	var number json.Number
+	if err := json.Unmarshal(data, &number); err != nil {
+		return err
+	}
+	*v = easyPayScalar(number)
+	return nil
+}
+
 // easyPayQueryData holds optional nested query fields considered after their
 // top-level counterparts.
 type easyPayQueryData struct {
 	PID     json.RawMessage `json:"pid"`          // optional reported merchant identity
-	OrderID *string         `json:"out_trade_no"` // optional reported merchant order
+	OrderID *easyPayScalar  `json:"out_trade_no"` // optional reported merchant order
 	// TradeStatus wins over numeric Status when top-level TradeStatus is absent,
 	// including an unrecognized nested string.
 	TradeStatus *string `json:"trade_status"`
 	// Status supplies a nested numeric state only after both textual states and
 	// top-level Status are absent.
-	Status *int `json:"status"`
+	Status *easyPayScalar `json:"status"`
 	// Money supplies amount text when top-level Money is absent; an empty
 	// top-level string blocks this value.
-	Money *string `json:"money"`
+	Money *easyPayScalar `json:"money"`
 	// TradeNo supplies the upstream transaction only when the top-level field
 	// is absent; paid responses require the selected reference to be nonempty.
-	TradeNo *string `json:"trade_no"`
+	TradeNo *easyPayScalar `json:"trade_no"`
 }
 
 // easyPayQueryResponse represents both supported JSON layouts while retaining
@@ -118,19 +138,19 @@ type easyPayQueryResponse struct {
 	Code    json.Number     `json:"code"`         // numeric or textual business code
 	Msg     string          `json:"msg"`          // channel business result diagnostic
 	PID     json.RawMessage `json:"pid"`          // optional reported merchant identity
-	OrderID *string         `json:"out_trade_no"` // optional reported merchant order
+	OrderID *easyPayScalar  `json:"out_trade_no"` // optional reported merchant order
 	// TradeStatus has first status precedence whenever present; an unrecognized
 	// or empty value keeps the result pending.
 	TradeStatus *string `json:"trade_status"`
 	// Status is considered after both textual states are absent, and presence
 	// blocks nested numeric Status.
-	Status *int `json:"status"`
+	Status *easyPayScalar `json:"status"`
 	// Money has amount precedence whenever present, including empty text that
 	// is rejected for a paid observation.
-	Money *string `json:"money"`
+	Money *easyPayScalar `json:"money"`
 	// TradeNo presence blocks nested TradeNo; paid observations require a
 	// nonempty upstream reference for callback comparison and future refunds.
-	TradeNo *string          `json:"trade_no"`
+	TradeNo *easyPayScalar   `json:"trade_no"`
 	Data    easyPayQueryData `json:"data"` // nested query response fields
 }
 
@@ -553,11 +573,11 @@ func (e *EasyPay) parseQueryResponse(statusCode int, body []byte, orderID string
 		hasMerchant = true
 	}
 	hasOrder := false
-	for _, returnedOrder := range []*string{resp.OrderID, resp.Data.OrderID} {
+	for _, returnedOrder := range []*easyPayScalar{resp.OrderID, resp.Data.OrderID} {
 		if returnedOrder == nil {
 			continue
 		}
-		if *returnedOrder != orderID {
+		if string(*returnedOrder) != orderID {
 			return nil, fmt.Errorf("easypay query order mismatch")
 		}
 		hasOrder = true
@@ -585,17 +605,17 @@ func (e *EasyPay) parseQueryResponse(statusCode int, body []byte, orderID string
 	// top-level value blocks its nested alternative.
 	money := ""
 	if resp.Money != nil {
-		money = *resp.Money
+		money = string(*resp.Money)
 	} else if resp.Data.Money != nil {
-		money = *resp.Data.Money
+		money = string(*resp.Data.Money)
 	}
 	responseTradeNo := ""
 	if resp.TradeNo != nil {
 		if *resp.TradeNo != "" {
-			responseTradeNo = *resp.TradeNo
+			responseTradeNo = string(*resp.TradeNo)
 		}
 	} else if resp.Data.TradeNo != nil && *resp.Data.TradeNo != "" {
-		responseTradeNo = *resp.Data.TradeNo
+		responseTradeNo = string(*resp.Data.TradeNo)
 	}
 
 	amount, _ := strconv.ParseFloat(money, 64)

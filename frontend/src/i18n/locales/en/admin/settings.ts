@@ -1144,7 +1144,7 @@ export default {
         "Limit each user's daily purchases. Resets at midnight UTC. Leave blank or enter 0 for no limit.",
       balanceRechargeMultiplier: 'Balance Recharge Multiplier',
       balanceRechargeMultiplierHint:
-        'Multiplies the recharge principal in the pricing base currency to calculate credited {unitName}. Credited balance stays consistent across settlement currencies.',
+        'Multiplies the recharge principal in the pricing base currency to calculate credited {unitName}. Credited balance stays consistent across settlement currencies. Up to 6 decimal places.',
       balanceRechargePreview: 'Example: recharging 1 {baseCurrency} credits {amount} {unitName}.',
       subscriptionUsdToCnyRate: 'Subscription USD to CNY Rate',
       subscriptionUsdToCnyRateHint:

@@ -216,6 +216,7 @@ func provideHTTPOptions(cfg *config.Config) server.Options {
 	return server.Options{
 		Address: cfg.Server.Address(), Mode: cfg.Server.Mode, TrustedProxies: append([]string(nil), cfg.Server.ClientIP.TrustedProxies...), TrustedProxiesConfigured: cfg.Server.ClientIP.TrustedProxiesConfigured,
 		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeoutSeconds, IdleTimeout: cfg.Server.IdleTimeoutSeconds, MaxHeaderBytes: cfg.Server.MaxHeaderBytes, MaxRequestBodySize: maxBody,
+		RequestBodyIdleTimeout: cfg.Server.RequestBodyIdleTimeoutSeconds, ResponseWriteTimeout: cfg.Server.ResponseWriteTimeoutSeconds,
 		H2C: server.H2COptions{Enabled: h.Enabled, MaxConcurrentStreams: h.MaxConcurrentStreams, IdleTimeout: h.IdleTimeoutSeconds, MaxReadFrameSize: h.MaxReadFrameBytes, MaxUploadBufferPerConnection: h.MaxUploadBufferPerConnectionBytes, MaxUploadBufferPerStream: h.MaxUploadBufferPerStreamBytes},
 	}
 }
