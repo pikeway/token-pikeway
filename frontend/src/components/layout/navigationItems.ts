@@ -296,6 +296,11 @@ export function useNavigationItems(): NavigationItems {
         : []),
       { path: '/admin/usage', label: t('nav.usage'), icon: 'chart' as const },
       { path: '/admin/requests', label: t('requests.title'), icon: 'search' as const },
+      {
+        path: '/admin/conversations', // Pikeway
+        label: t('conversations.nav'),
+        icon: 'chat' as const,
+      },
       { path: '/admin/audit-logs', label: t('nav.auditLogs'), icon: 'shieldCheck' as const },
       { path: '/admin/mcp', label: t('admin.mcp.title'), icon: 'key' as const },
       { path: '/admin/plugins', label: t('admin.plugins.title'), icon: 'puzzle' as const },

@@ -337,6 +337,7 @@ func CheckContentModeration(c *gin.Context, reqLog *zap.Logger, svc ModerationPo
 	if svc == nil || c == nil || c.Request == nil {
 		return nil
 	}
+	pikewayCapture(c, input) // Pikeway
 	if reqLog != nil {
 		reqLog.Info("content_moderation.gateway_check_start",
 			zap.String("request_id", input.RequestID),

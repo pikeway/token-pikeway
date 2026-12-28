@@ -14,6 +14,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/ops"
+	"github.com/TokenFlux/TokenRouter/internal/pikeway"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -41,6 +42,7 @@ func provideGatewayRouteMiddleware(
 	clientFallback gatewayhttp.ClientGroupFallbackResolver,
 	attributes *routing.ModelAttributeService,
 	settings *gateway.RuntimeSettings,
+	conversations *pikeway.ConversationLog, // Pikeway
 ) gatewayhttp.RouteMiddleware {
 	var ttftMode func(context.Context) string
 	if settings != nil {
@@ -61,7 +63,7 @@ func provideGatewayRouteMiddleware(
 		BodyLimit:             middleware.RequestBodyLimit(cfg.Gateway.MaxRequestBodyBytes),
 		TextBodyLimit:         middleware.RequestBodyLimit(cfg.Gateway.TextMaxRequestBodyBytes),
 		ClientRequestID:       middleware.ClientRequestID(),
-		OpsErrorLogger:        gatewayhttp.OpsErrorLoggerMiddleware(opsService, queue, provideOpsObservationAccess()),
+		OpsErrorLogger:        pikewayConversationMiddleware(conversations, gatewayhttp.OpsErrorLoggerMiddleware(opsService, queue, provideOpsObservationAccess())), // Pikeway
 		EndpointNormalization: gatewayhttp.InboundEndpointMiddleware(),
 		RequireGroupAnthropic: provideGroupAssignmentGuard(gatewayhttp.AnthropicErrorWriter),
 		RequireGroupGoogle:    provideGroupAssignmentGuard(gatewayhttp.GoogleErrorWriter),

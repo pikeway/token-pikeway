@@ -99,6 +99,7 @@ const PAGE_KEYWORDS: Record<string, readonly string[]> = {
   '/admin/risk-control': ['risk', '风控'],
   '/admin/promo-codes': ['coupon', '优惠码', '优惠券'],
   '/admin/requests': ['request', '请求'],
+  '/admin/conversations': ['conversation', 'chat', 'log', '对话', '聊天', '记录'], // Pikeway
   '/admin/audit-logs': ['audit', '审计', '日志'],
   '/admin/plugins': ['extension', '插件'],
   '/admin/settings': ['config', 'settings', '设置', '配置'],

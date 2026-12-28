@@ -27,3 +27,4 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 | --- | --- | --- |
 | Pool status page; per group: visible to users, users may switch accounts (exclusive groups only) | `internal/pikeway/pool_*.go` | `views/user/PikewayPoolStatusView.vue`, `components/pikeway/` |
 | Claude plan (Pro, Max, ...) of OAuth providers, read once a day | `internal/pikeway/claude_plan.go`, `internal/upstream/anthropic/pikeway_profile.go` | provider list, pool page |
+| Conversation log for administrators: requests, replies and headers (credentials masked). Off by default; retention (14 days) and size limit (20 GB) are set on the page | `internal/pikeway/conversation_*.go`, `internal/pikeway/postgres/`, `migrations/9000_*`; reads the request in `internal/gateway/httpapi/pikeway_capture.go` | `views/admin/PikewayConversationsView.vue` |

@@ -31,4 +31,28 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Method:      "POST", Path: "/api/v1/admin/pool-status/accounts/:id/restore", Response: "json", BrowserPath: "/admin/providers",
 		Input: adminapi.Arguments("/api/v1/admin/pool-status/accounts/:id/restore", nil, nil),
 	}),
+	"conversations.list": adminapi.Define(adminapi.Operation{
+		ID: "conversations.list", Module: "audit-logs", Title: "Search recorded conversations",
+		Description: "Lists recorded gateway requests with a preview of what the user typed, newest first. Contains customers' content.",
+		Method:      "GET", Path: "/api/v1/admin/conversations", ReadOnly: true, Sensitive: true, Response: "json", BrowserPath: "/admin/conversations",
+		Input: adminapi.Arguments("/api/v1/admin/conversations", []string{"user_id", "provider_id", "conversation", "q", "from", "to", "before_id", "latest", "limit"}, nil),
+	}),
+	"conversations.get": adminapi.Define(adminapi.Operation{
+		ID: "conversations.get", Module: "audit-logs", Title: "Read one recorded request",
+		Description: "Returns one recorded request with its messages, headers and reply. Contains customers' content.",
+		Method:      "GET", Path: "/api/v1/admin/conversations/:id", ReadOnly: true, Sensitive: true, Response: "json", BrowserPath: "/admin/conversations",
+		Input: adminapi.Arguments("/api/v1/admin/conversations/:id", nil, nil),
+	}),
+	"conversations.settings.list": adminapi.Define(adminapi.Operation{
+		ID: "conversations.settings.list", Module: "audit-logs", Title: "Read conversation recording settings",
+		Description: "Returns whether conversations are recorded, how long they are kept, the size limit and the current size.",
+		Method:      "GET", Path: "/api/v1/admin/conversations/settings", ReadOnly: true, Response: "json", BrowserPath: "/admin/conversations",
+		Input: adminapi.Arguments("/api/v1/admin/conversations/settings", nil, nil),
+	}),
+	"conversations.settings.update": adminapi.Define(adminapi.Operation{
+		ID: "conversations.settings.update", Module: "audit-logs", Title: "Change conversation recording",
+		Description: "Turns recording on or off and sets the retention in days and the size limit in GB. Entries beyond either limit are deleted at once.",
+		Method:      "PUT", Path: "/api/v1/admin/conversations/settings", Sensitive: true, Response: "json", BrowserPath: "/admin/conversations",
+		Input: adminapi.Arguments("/api/v1/admin/conversations/settings", nil, (*conversationSettingsInput)(nil)),
+	}),
 }

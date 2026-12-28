@@ -113,6 +113,19 @@ export const adminRoutes: RouteRecordRaw[] = [
       descriptionKey: 'admin.audit.description',
     },
   },
+  // Pikeway
+  {
+    path: '/admin/conversations',
+    name: 'PikewayConversations',
+    component: () => import('@/views/admin/PikewayConversationsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Conversations',
+      titleKey: 'conversations.title',
+      descriptionKey: 'conversations.description',
+    },
+  },
   {
     path: '/admin/users',
     name: 'AdminUsers',
