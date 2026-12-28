@@ -185,7 +185,7 @@
       </div>
     </div>
 
-    <template v-if="!backendModeEnabled" #footer>
+    <template v-if="!backendModeEnabled && registrationEnabled" #footer>
       <p class="text-gray-500 dark:text-dark-400">
         {{ t('auth.dontHaveAccount') }}
         <router-link to="/register" class="font-medium text-link">
@@ -278,6 +278,8 @@ const showPassword = ref<boolean>(false) // password input visibility toggle
 // failure. Its true value allows the page readiness gate to evaluate the retained
 // settings.
 const publicSettingsLoaded = ref<boolean>(false) // login settings request completion flag
+// The register link stays hidden until the server confirms that registration is open.
+const registrationEnabled = ref<boolean>(false)
 
 // These values carry public challenge configuration and local verification state
 // into the widget and request handlers. Provider-specific token and random-string
@@ -474,6 +476,7 @@ onMounted(async () => {
 
   try {
     const settings = await getPublicSettings()
+    registrationEnabled.value = settings.registration_enabled === true
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true

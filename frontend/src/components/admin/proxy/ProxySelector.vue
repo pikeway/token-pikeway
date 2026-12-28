@@ -160,7 +160,7 @@
 
 <script setup lang="ts">
 import MotionTransition from '@/components/common/MotionTransition.vue'
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import Icon from '@/components/icons/Icon.vue'
@@ -263,6 +263,16 @@ const toggle = () => {
   }
 }
 
+// A control that becomes disabled must not keep offering an open list.
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (!disabled) return
+    isOpen.value = false
+    searchQuery.value = ''
+  },
+)
+
 // selectOption publishes a proxy ID or direct connection and closes the picker.
 // Search text is cleared so the next opening displays all currently available
 // proxy options.
@@ -302,26 +312,8 @@ const handleBatchTest = async () => {
 
   batchTesting.value = true
 
-  // Start every supplied proxy test together, then clear the batch flag after
-  // each request has recorded success or failure.
-  const testPromises = props.proxies.map(async (proxy) => {
-    testingProxyIds.add(proxy.id)
-    try {
-      const result = await adminAPI.proxies.testProxy(proxy.id)
-      testResults[proxy.id] = result
-    } catch (error: any) {
-      // Store a displayable failure for this option so one rejected request does
-      // not prevent other probe results.
-      testResults[proxy.id] = {
-        success: false, // connection probe failure
-        message: extractApiErrorMessage(error, 'Test failed'), // stored probe failure reason
-      }
-    } finally {
-      testingProxyIds.delete(proxy.id)
-    }
-  })
-
-  await Promise.all(testPromises)
+  // Individual tests that are still running are skipped rather than requested twice.
+  await Promise.all(props.proxies.map(handleTestProxy))
   batchTesting.value = false
 }
 

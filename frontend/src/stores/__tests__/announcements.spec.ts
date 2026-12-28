@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { announcementsAPI } from '@/api/announcements'
 import { useAnnouncementStore } from '@/stores/announcements'
 
 // announcements.spec.ts verifies announcement fetch admission and retention of the full
@@ -86,5 +87,26 @@ describe('useAnnouncementStore', () => {
     expect(store.announcements).toEqual([])
     expect(store.currentPopup).toBeNull()
     expect(store.loading).toBe(false)
+  })
+
+  // One of two read confirmations fails. The accepted one stays marked locally and the
+  // caller still learns about the failure.
+  it('keeps confirmed announcements read when another confirmation fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = useAnnouncementStore()
+    mockList.mockResolvedValue([
+      { id: 1, title: 'A', content: '', notify_mode: 'silent' },
+      { id: 2, title: 'B', content: '', notify_mode: 'silent' },
+    ])
+    await store.fetchAnnouncements()
+    vi.mocked(announcementsAPI.markRead).mockImplementation(async (id) => {
+      if (id === 1) throw new Error('offline')
+      return undefined as never
+    })
+
+    await expect(store.markAllAsRead()).rejects.toThrow('offline')
+    expect(store.announcements.map((item) => Boolean(item.read_at))).toEqual([false, true])
+    await expect(store.markAsRead(1)).resolves.toBe(false)
+    await expect(store.markAsRead(2)).resolves.toBe(true)
   })
 })

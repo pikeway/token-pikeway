@@ -17,8 +17,8 @@ function isClipboardSupported(): boolean {
 }
 
 // fallbackCopy copies multiline text through a temporary focused textarea and returns the
-// copy command result. Its finally block removes the textarea even when execCommand
-// throws; thrown errors propagate.
+// copy command result; a throwing execCommand counts as a failed copy. The finally block
+// removes the textarea in every case.
 function fallbackCopy(text: string): boolean {
   const textarea = document.createElement('textarea')
   textarea.value = text
@@ -31,6 +31,9 @@ function fallbackCopy(text: string): boolean {
   textarea.setSelectionRange(0, textarea.value.length)
   try {
     return document.execCommand('copy')
+  } catch {
+    // The caller reports the failure and lets the user copy manually.
+    return false
     // Remove the temporary textarea after the command finishes or throws so later copies do
     // not retain hidden input nodes.
   } finally {
@@ -48,7 +51,7 @@ export function useClipboard() {
   const copied = ref(false)
 
   // copyToClipboard copies nonempty text and returns the browser command outcome.
-  // Clipboard API rejection retries with the textarea path, whose exceptions propagate.
+  // Clipboard API rejection retries with the textarea path.
   // Success displays caller text or the translated default and schedules copied to reset;
   // empty input returns false immediately.
   const copyToClipboard = async (text: string, successMessage?: string): Promise<boolean> => {

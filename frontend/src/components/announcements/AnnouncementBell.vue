@@ -369,11 +369,7 @@ function showList() {
 // only if the store invocation itself rejects, leaving detail visibility with
 // the caller.
 async function markAsRead(id: number) {
-  try {
-    await announcementStore.markAsRead(id)
-  } catch (err: any) {
-    appStore.showError(err?.message || t('common.unknownError'))
-  }
+  if (!(await announcementStore.markAsRead(id))) appStore.showError(t('common.unknownError'))
 }
 
 // markAllAsRead acknowledges all announcements through the store and reports

@@ -413,7 +413,7 @@ const removeOption = (index: number) => {
 
 // handleSave validates the definition key, name, and required select options before
 // creating or updating the definition. Empty description and placeholder values are
-// omitted, and option arrays are sent only for select types. Success closes the editor
+// sent so an edit can clear them, and option arrays are sent only for select types. Success closes the editor
 // and starts a list refresh; failures retain the draft for correction.
 const handleSave = async () => {
   if (!form.key.trim()) {
@@ -434,8 +434,8 @@ const handleSave = async () => {
       key: form.key, // Stable attribute identifier.
       name: form.name, // Displayed attribute name.
       type: form.type, // Attribute input kind.
-      description: form.description || undefined, // Attribute help text.
-      placeholder: form.placeholder || undefined, // Empty-input prompt text.
+      description: form.description, // Attribute help text.
+      placeholder: form.placeholder, // Empty-input prompt text.
       required: form.required, // Mandatory attribute flag.
       enabled: form.enabled, // Attribute availability flag.
       options: form.type === 'select' || form.type === 'multi_select' ? form.options : undefined, // Selectable attribute choices.

@@ -205,3 +205,36 @@ it.each([false, true])('consumes Escape only while open (searchable=%s)', async 
     wrapper.unmount()
   }
 })
+
+// Typing narrows the list while a later row is highlighted. Enter must choose the first
+// match, composing keys must choose nothing, and disabling the control closes the list.
+it('keeps the keyboard choice in step with the search results', async () => {
+  const wrapper = mount(Select, {
+    props: {
+      modelValue: 'c',
+      searchable: true,
+      options: ['a', 'b', 'c'].map((value) => ({ value, label: `Option ${value}` })),
+    },
+    global: { stubs: { Icon: true } },
+    attachTo: document.body,
+  })
+  await wrapper.get('button').trigger('click')
+  await nextTick()
+  const search = document.querySelector<HTMLInputElement>('body > * input, body > input')!
+  search.value = 'option b'
+  search.dispatchEvent(new Event('input'))
+  await nextTick()
+  const enter = (isComposing: boolean) =>
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true }))
+  enter(true)
+  expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  enter(false)
+  expect(wrapper.emitted('update:modelValue')).toEqual([['b']])
+
+  await nextTick()
+  await wrapper.get('button').trigger('click')
+  expect(wrapper.get('button').attributes('aria-expanded')).toBe('true')
+  await wrapper.setProps({ disabled: true })
+  expect(wrapper.get('button').attributes('aria-expanded')).toBe('false')
+  wrapper.unmount()
+})

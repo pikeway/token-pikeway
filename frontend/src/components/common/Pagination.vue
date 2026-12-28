@@ -266,7 +266,8 @@ const handlePageSizeChange = (value: string | number | boolean | null) => {
 // unparsable input is retained, while a parsed jump clears the input before delegating
 // navigation.
 const submitJump = () => {
-  const value = jumpPage.value.trim()
+  // v-model on a number input yields a number once the text parses.
+  const value = String(jumpPage.value).trim()
   if (!value) return
   const pageNum = Number.parseInt(value, 10)
   if (Number.isNaN(pageNum)) return

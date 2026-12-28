@@ -64,23 +64,24 @@ export type StepUpController = ReturnType<typeof useStepUp>
 
 // useStepUp creates a dialog controller that retries sensitive actions after verification.
 // Consumers mount TotpStepUpDialog with this controller and connect its verification and
-// cancellation events. Callers serialize prompts because one resolver slot represents the
-// pending decision.
+// cancellation events. Actions that need verification at the same time share one prompt.
 //
 // A required action waits for the prompt and retries once after approval.
 // Cancellation produces StepUpCancelledError. Other errors propagate directly.
 export function useStepUp() {
   const visible = ref(false)
   let resolver: ((ok: boolean) => void) | null = null
+  let pendingPrompt: Promise<boolean> | null = null
 
-  // prompt opens the verification dialog and returns its pending decision promise. Callers
-  // allow only one outstanding prompt per controller because a later call replaces the
-  // stored resolver.
+  // prompt opens the verification dialog and returns its pending decision promise. A call
+  // while the dialog is open joins the pending decision.
   function prompt(): Promise<boolean> {
+    if (pendingPrompt) return pendingPrompt
     visible.value = true
-    return new Promise<boolean>((resolve) => {
+    pendingPrompt = new Promise<boolean>((resolve) => {
       resolver = resolve
     })
+    return pendingPrompt
   }
 
   // onVerified closes the dialog and resolves the current prompt with approval. It clears
@@ -90,6 +91,7 @@ export function useStepUp() {
     visible.value = false
     resolver?.(true)
     resolver = null
+    pendingPrompt = null
   }
 
   // onCancel closes the dialog and resolves the current prompt with cancellation. It
@@ -99,6 +101,7 @@ export function useStepUp() {
     visible.value = false
     resolver?.(false)
     resolver = null
+    pendingPrompt = null
   }
 
   // run executes a sensitive action and returns its result, prompting when the initial
@@ -106,8 +109,7 @@ export function useStepUp() {
   //
   // A required prompt waits for user approval before one retry. Cancellation throws
   // StepUpCancelledError, and the retry's failure propagates directly because it is
-  // outside the first attempt's catch. Actions sharing this controller must be serialized
-  // to prevent one prompt from replacing another unresolved decision.
+  // outside the first attempt's catch.
   async function run<T>(action: () => Promise<T>): Promise<T> {
     try {
       return await action()
