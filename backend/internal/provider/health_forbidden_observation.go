@@ -42,11 +42,13 @@ type ForbiddenObservation struct {
 	// use their own message paths.
 	Kind          string // Google denial kind
 	ValidationURL string // account verification URL
-	// ConcurrentRequestLimited and ConcurrencyReason select Kimi's temporary
-	// capacity command before HTML/default handling. The reason is passed to that
-	// command for its stored diagnostic.
-	ConcurrentRequestLimited bool   // Kimi concurrency classification
-	ConcurrencyReason        string // temporary capacity diagnostic
+	// EdgeBlocked marks a refusal by the network edge in front of the upstream.
+	// It says nothing about the account, so it never changes provider health.
+	EdgeBlocked bool
+	// ConcurrentRequestLimited and QuotaExhausted select temporary cooldowns
+	// before the denial policy, because both states end without intervention.
+	ConcurrentRequestLimited bool // Kimi concurrency classification
+	QuotaExhausted           bool // Coding Plan quota window used up
 }
 
 // buildForbiddenErrorMessage joins a normalized prefix with the first usable
@@ -95,13 +97,21 @@ func buildForbiddenErrorMessage(prefix string, upstreamMsg string, responseBody 
 // write fails, while the HTML false result lets the caller retain its separate
 // request retry decision.
 func (s *HealthService) ApplyForbiddenObservation(ctx context.Context, provider *Record, observation ForbiddenObservation) (shouldDisable bool) {
+	if observation.EdgeBlocked {
+		s.options.Warn("403_edge_block_skips_provider_penalty", "provider_id", provider.ID, "platform", provider.Platform, "upstream_message", observation.Message)
+		return false
+	}
 	if provider.Platform == capability.PlatformAntigravity || provider.Platform == capability.PlatformGemini {
 		return s.handleGoogle403(ctx, provider, observation)
 	}
-	// Kimi reports concurrency limits as 403. Use a temporary pause and keep the failover signal
+	// Kimi reports concurrency limits as 403. Use the short 429 pause and keep the failover signal
 	// so repeated capacity failures do not accumulate toward an account-error threshold.
 	if provider.Platform == capability.PlatformKimi && observation.ConcurrentRequestLimited {
-		s.ApplyKimiConcurrencyLimit(ctx, provider, observation.ConcurrencyReason)
+		s.Apply429Fallback(ctx, provider, KimiConcurrencyLimitReason)
+		return true
+	}
+	if observation.QuotaExhausted {
+		s.applyCodingPlanForbiddenQuota(ctx, provider, observation.Message)
 		return true
 	}
 	if provider.UsesCountedForbiddenPolicy() {

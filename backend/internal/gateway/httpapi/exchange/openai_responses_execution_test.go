@@ -838,8 +838,8 @@ func TestOpenAIGatewayForwardRetriesStreamingCompactFailureBeforeOutput(t *testi
 
 // TestOpenAIGatewayForwardDoesNotRecurseWhenCompactFallbackAlsoFails rejects
 // both the requested and recovery models during native compaction. It checks
-// forwarding stops after two attempts and reports the second error with the
-// retry and final-error Ops events.
+// forwarding stops after two attempts and hands the second error to provider
+// failover with the retry and failover Ops events.
 func TestOpenAIGatewayForwardDoesNotRecurseWhenCompactFallbackAlsoFails(t *testing.T) {
 	body := []byte(`{"model":"gpt-5.5","stream":true,"instructions":"compact-test","input":[{"type":"message","role":"user","content":"hello"},{"type":"compaction_trigger"}]}`)
 	recorder := httptest.NewRecorder()
@@ -876,8 +876,7 @@ func TestOpenAIGatewayForwardDoesNotRecurseWhenCompactFallbackAlsoFails(t *testi
 	require.Equal(t, "gpt-5.4", gjson.GetBytes(upstream.bodies[1], "model").String())
 	var compactSignal *compact.Failure
 	require.False(t, errors.As(err, &compactSignal))
-	require.Equal(t, http.StatusBadRequest, recorder.Code)
-	require.Contains(t, recorder.Body.String(), "model not found")
+	requireModelNotFoundFailover(t, err, recorder)
 	rawEvents, ok := c.Get(gatewayhttp.OpsUpstreamErrorsKey)
 	require.True(t, ok)
 	events, ok := rawEvents.([]*ops.OpsUpstreamErrorEvent)
@@ -885,7 +884,7 @@ func TestOpenAIGatewayForwardDoesNotRecurseWhenCompactFallbackAlsoFails(t *testi
 	require.Len(t, events, 2)
 	require.Equal(t, "retry", events[0].Kind)
 	require.Equal(t, "compact_model_fallback", events[0].Reason)
-	require.Equal(t, "http_error", events[1].Kind)
+	require.Equal(t, "failover", events[1].Kind)
 }
 
 // TestResponseModelMissingAfterCompactRetryDoesNotInheritFailure fails with
@@ -4093,7 +4092,7 @@ func TestOpenAIGatewayService_ResponsesUnknownModelDoesNotFallbackToGPT54(t *tes
 	require.Equal(t, "https://chatgpt.com/backend-api/codex/responses", upstream.lastReq.URL.String())
 	require.Equal(t, "gpt6", gjson.GetBytes(upstream.lastBody, "model").String())
 	require.NotEqual(t, "gpt-5.4", gjson.GetBytes(upstream.lastBody, "model").String())
-	require.True(t, rec.Code >= http.StatusBadRequest)
+	requireModelNotFoundFailover(t, err, rec)
 }
 
 // TestOpenAIGatewayService_OAuthResponsesPromotesSystemMessageWithoutDuplication

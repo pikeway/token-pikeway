@@ -2,7 +2,10 @@ package upstream
 
 import (
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/tidwall/gjson"
 )
 
 // model_error.go classifies upstream model-not-found responses using HTTP
@@ -38,6 +41,25 @@ func containsModelNotFoundKeyword(normalizedBody string) bool {
 		}
 	}
 	return false
+}
+
+// IsCompatibleModelNotFound reports whether an OpenAI-compatible error body
+// says the provider does not serve the requested model. Relays send it with
+// status 400 or 401 instead of 404. A present error code decides alone, so
+// message wording cannot override a different structured error.
+func IsCompatibleModelNotFound(body []byte) bool {
+	if code := ExtractErrorCode(body); code != "" {
+		return strings.EqualFold(code, "model_not_found")
+	}
+	message := ExtractErrorMessage(body)
+	if strings.TrimSpace(message) == "" && !gjson.ValidBytes(body) {
+		message = string(body)
+	}
+	message = strings.ToLower(message)
+	return slices.ContainsFunc(
+		[]string{"unknown provider for model", "unknown model", "model not found", "model is not supported"},
+		func(wording string) bool { return strings.Contains(message, wording) },
+	)
 }
 
 // NormalizeModelErrorBody lowercases response text and collapses separator

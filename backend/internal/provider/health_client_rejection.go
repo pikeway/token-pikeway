@@ -69,8 +69,8 @@ func (s *HealthService) ApplyBadRequest(ctx context.Context, provider *Record, o
 
 // ApplyPaymentRequired selects provider health handling for HTTP 402 and
 // returns true for the handled response. Supply a usable service and provider.
-// Kimi, Zhipu, and DeepSeek records enter ApplyInsufficientBalance first,
-// retaining that command's temporary recovery policy.
+// Kimi, Zhipu, DeepSeek, and pay-as-you-go OpenCode records enter
+// ApplyInsufficientBalance first, retaining that command's temporary recovery policy.
 //
 // OpenAI workspace deactivation gets a dedicated account-error message; other
 // payment failures use the supplied message or built-in billing diagnostic. The
@@ -78,10 +78,10 @@ func (s *HealthService) ApplyBadRequest(ctx context.Context, provider *Record, o
 // failures do not change this handled result, and a true return therefore
 // identifies response classification rather than an affected database row.
 func (s *HealthService) ApplyPaymentRequired(ctx context.Context, provider *Record, observation ClientRejectionObservation) bool {
-	// Insufficient balance on supported Kimi, Zhipu, and DeepSeek platforms is
+	// Insufficient balance on these prepaid platforms is
 	// recoverable after a top-up. Use a temporary pause so cooldown or recovery
 	// checks can restore scheduling.
-	if provider.UsesTemporaryBalanceCooldown() {
+	if provider.UsesTemporaryBalanceCooldown() || provider.IsOpenCode() && provider.OpenCodeMode() == ProviderModePayG {
 		s.ApplyInsufficientBalance(ctx, provider, observation.Message)
 		return true
 	}

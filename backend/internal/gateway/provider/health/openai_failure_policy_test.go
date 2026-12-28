@@ -33,3 +33,13 @@ func TestClassifyOpenAIAPIKeyHealthFailureExclusions(t *testing.T) {
 		})
 	}
 }
+
+// TestShouldFailoverOpenAIResponseModelAndTimeout permits a switch when this
+// provider timed out or does not serve the model, and keeps an ordinary client
+// error with the caller.
+func TestShouldFailoverOpenAIResponseModelAndTimeout(t *testing.T) {
+	missing := []byte(`{"error":{"message":"unknown provider for model gpt-5.4"}}`)
+	require.True(t, ShouldFailoverOpenAIResponse(http.StatusBadRequest, "", missing))
+	require.True(t, ShouldFailoverOpenAIResponse(http.StatusRequestTimeout, "", nil))
+	require.False(t, ShouldFailoverOpenAIResponse(http.StatusBadRequest, "", []byte(`{"error":{"message":"invalid temperature"}}`)))
+}

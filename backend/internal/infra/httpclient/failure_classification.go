@@ -5,6 +5,7 @@ import (
 	"net"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // failure_classification.go classifies transport errors for callers deciding
@@ -14,11 +15,21 @@ import (
 // persistent-failure indication from those available signals; callers apply
 // their own provider removal and retry policy.
 
+// Suggested pauses for a provider after a persistent failure. A network that is
+// unreachable usually returns soon, while rejected proxy credentials need an
+// administrator.
+const (
+	ReachabilityCooldown = 30 * time.Second
+	ProxyAuthCooldown    = 10 * time.Minute
+)
+
 // TransportFailure classifies technical failures; callers decide provider removal and retries.
 type TransportFailure struct {
 	// Persistent identifies a recognized connection, DNS, or proxy-authentication
 	// failure; routing callers still decide whether to remove or retry providers.
 	Persistent bool
+	// Cooldown is the suggested provider pause for a persistent failure.
+	Cooldown time.Duration
 }
 
 // ClassifyTransportFailure reports whether err matches refused or unreachable
@@ -30,21 +41,23 @@ func ClassifyTransportFailure(err error) TransportFailure {
 		return TransportFailure{}
 	}
 	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
-		return TransportFailure{Persistent: true}
+		return TransportFailure{Persistent: true, Cooldown: ReachabilityCooldown}
 	}
 	var dnsError *net.DNSError
 	if errors.As(err, &dnsError) && dnsError.IsNotFound {
-		return TransportFailure{Persistent: true}
+		return TransportFailure{Persistent: true, Cooldown: ReachabilityCooldown}
 	}
 	// Proxy wrappers may expose diagnostic text without an errno or DNS type.
 	// Recognize the selected failure messages after typed classification has missed.
 	message := strings.ToLower(err.Error())
-	for _, marker := range []string{
-		"authentication failed", "proxy authentication required", "connection refused",
-		"no route to host", "network is unreachable", "no such host",
-	} {
+	for _, marker := range []string{"authentication failed", "proxy authentication required"} {
 		if strings.Contains(message, marker) {
-			return TransportFailure{Persistent: true}
+			return TransportFailure{Persistent: true, Cooldown: ProxyAuthCooldown}
+		}
+	}
+	for _, marker := range []string{"connection refused", "no route to host", "network is unreachable", "no such host"} {
+		if strings.Contains(message, marker) {
+			return TransportFailure{Persistent: true, Cooldown: ReachabilityCooldown}
 		}
 	}
 	return TransportFailure{}
