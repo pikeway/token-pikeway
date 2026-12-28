@@ -1175,6 +1175,34 @@ func TestModelsCatalogFallbackOriginAndSupplements(t *testing.T) {
 	require.InDelta(t, 8e-6, service.GetModelPricing("claude-opus-4-7").InputCostPerToken, 1e-12)
 }
 
+// TestEmbeddedSupplementsPriceNewModels checks models released after the embedded
+// catalog snapshot, so that their usage is charged and their parameters apply.
+func TestEmbeddedSupplementsPriceNewModels(t *testing.T) {
+	service := NewService(Options{DataDir: t.TempDir()}, nil)
+	require.NoError(t, service.Initialize())
+	for _, test := range []struct {
+		model                    string  // released model
+		input, output, cacheRead float64 // USD per million tokens
+	}{
+		{"claude-opus-5-6", 4, 20, 0.2},
+		{"claude-sonnet-5-6", 2, 10, 0.1},
+		{"MiniMax-M4", 0.8, 3.1, 0.05},
+	} {
+		price := service.GetModelPricing(test.model)
+		require.NotNil(t, price, test.model)
+		require.InDelta(t, test.input, price.InputCostPerToken*1e6, 1e-9, test.model)
+		require.InDelta(t, test.output, price.OutputCostPerToken*1e6, 1e-9, test.model)
+		require.InDelta(t, test.cacheRead, price.CacheReadInputTokenCost*1e6, 1e-9, test.model)
+		attributes := service.ModelAttributes(test.model)
+		require.True(t, *attributes.Reasoning, test.model)
+	}
+	for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6"} {
+		attributes := service.ModelAttributes(model)
+		require.False(t, *attributes.Temperature, model)
+		require.Equal(t, 1000000, *attributes.Context, model)
+	}
+}
+
 // TestModelsCatalogFallbackDoesNotBorrowRelayOnlyModel publishes public Claude
 // metadata alongside a filtered relay quote. Public attributes remain available,
 // while bare and qualified prices stay unpriced and unknown suffixes stay absent.

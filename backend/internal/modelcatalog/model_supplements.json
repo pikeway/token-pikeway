@@ -2260,5 +2260,107 @@
         "input_fidelities": []
       }
     }
+  },
+  "claude-opus-5-6": {
+    "provider": "anthropic",
+    "input_cost_per_token": 4e-6,
+    "output_cost_per_token": 2e-5,
+    "cache_read_input_token_cost": 2e-7,
+    "cache_creation_input_token_cost": 5e-6,
+    "cache_creation_input_token_cost_above_1hr": 8e-6,
+    "fast_multiplier": 2,
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "verified_at": "2026-12-22",
+    "attributes": {
+      "display_name": "Claude Opus 5.6",
+      "context": 1000000,
+      "output_limit": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "tool_call": true,
+      "structured_output": true,
+      "attachment": true,
+      "temperature": false,
+      "service_tier": [
+        "fast"
+      ],
+      "top_p": false
+    }
+  },
+  "claude-sonnet-5-6": {
+    "provider": "anthropic",
+    "input_cost_per_token": 2e-6,
+    "output_cost_per_token": 1e-5,
+    "cache_read_input_token_cost": 1e-7,
+    "cache_creation_input_token_cost": 2.5e-6,
+    "cache_creation_input_token_cost_above_1hr": 4e-6,
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "verified_at": "2026-12-22",
+    "attributes": {
+      "display_name": "Claude Sonnet 5.6",
+      "context": 1000000,
+      "output_limit": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "tool_call": true,
+      "structured_output": true,
+      "attachment": true,
+      "temperature": false,
+      "top_p": false
+    }
+  },
+  "MiniMax-M4": {
+    "provider": "minimax",
+    "input_cost_per_token": 8e-7,
+    "output_cost_per_token": 3.1e-6,
+    "cache_read_input_token_cost": 5e-8,
+    "source_url": "https://platform.minimax.io/docs/guides/pricing-paygo",
+    "verified_at": "2026-12-07",
+    "attributes": {
+      "display_name": "MiniMax-M4",
+      "output_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "tool_call": true
+    }
   }
 }
