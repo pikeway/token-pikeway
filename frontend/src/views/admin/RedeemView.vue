@@ -144,6 +144,10 @@
               </template>
               <template v-else-if="row.type === 'subscription'">
                 {{ row.plan?.name || (row.plan_id ? `Plan #${row.plan_id}` : '-') }}
+                <!-- Pikeway -->
+                <span v-if="row.validity_days" class="text-xs text-gray-500">
+                  {{ t('redeemDays.days', { count: row.validity_days }) }}
+                </span>
               </template>
               <template v-else>{{ value }}</template>
             </span>
@@ -334,6 +338,22 @@
               :options="subscriptionPlanOptions"
               :placeholder="t('admin.announcements.form.selectPackages')"
             />
+          </div>
+          <!-- Pikeway -->
+          <div>
+            <label for="generate-validity-days" class="input-label">{{
+              t('redeemDays.label')
+            }}</label>
+            <input
+              id="generate-validity-days"
+              v-model="generateForm.validity_days"
+              data-testid="generate-validity-days"
+              type="number"
+              step="1"
+              class="input"
+              :placeholder="t('redeemDays.placeholder')"
+            />
+            <p class="input-hint">{{ t('redeemDays.hint') }}</p>
           </div>
         </template>
 
@@ -930,6 +950,7 @@ const generateForm = reactive({
   // A subscription code needs a selected plan before generation or an unused-code
   // update; other code types do not submit this plan value.
   plan_id: null as number | null, // selected plan identifier
+  validity_days: '' as number | string, // Pikeway: empty uses the plan's duration
   max_uses: 1, // zero permits unlimited uses
   requires_payment: false, // payment eligibility flag
   // An empty generation expiry becomes null and the API wrapper omits it; populated
@@ -1046,6 +1067,7 @@ const resetGenerateForm = () => {
   generateForm.value = 10
   generateForm.count = 1
   generateForm.plan_id = null
+  generateForm.validity_days = '' // Pikeway
   generateForm.max_uses = 1
   generateForm.requires_payment = false
   generateForm.expires_at_str = ''
@@ -1249,6 +1271,18 @@ const handleGenerateCodes = async () => {
     return
   }
 
+  // Pikeway: an own day count for subscription codes, negative to shorten.
+  const daysDraft =
+    generateForm.type === 'subscription' ? String(generateForm.validity_days).trim() : ''
+  const validityDays = daysDraft === '' ? undefined : Number(daysDraft)
+  if (
+    validityDays !== undefined &&
+    (!Number.isInteger(validityDays) || validityDays === 0 || Math.abs(validityDays) > 36500)
+  ) {
+    appStore.showError(t('redeemDays.invalid'))
+    return
+  }
+
   const customCode = generateForm.code.trim()
   // Count Unicode code points to match backend rune validation, allowing
   // supplementary characters without treating their UTF-16 surrogate pairs as two
@@ -1271,6 +1305,7 @@ const handleGenerateCodes = async () => {
       customCode || undefined,
       undefined,
       generateForm.requires_payment,
+      ...(validityDays === undefined ? [] : [validityDays]), // Pikeway
     )
     showGenerateDialog.value = false
     generatedCodes.value = result

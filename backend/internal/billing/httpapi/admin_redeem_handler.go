@@ -120,6 +120,8 @@ type GenerateRedeemCodesRequest struct {
 	// validated by the administrator service. Other credential categories do not
 	// require this plan pointer.
 	PlanID *int64 `json:"plan_id"` // optional source plan identifier
+	// ValidityDays (Pikeway) fixes the days a subscription code adds; negative takes days away.
+	ValidityDays *int `json:"validity_days" binding:"omitempty,min=-36500,max=36500"`
 }
 
 // UpdateRedeemCodeRequest represents optional single-credential terms with
@@ -164,10 +166,11 @@ type CreateAndRedeemCodeRequest struct {
 	Value  float64 `json:"value" binding:"required"`        // requested nonzero grant amount
 	UserID int64   `json:"user_id" binding:"required,gt=0"` // positive intended grant recipient
 	// PlanID is required and positive for subscription requests at this handler.
-	// Existing-code recovery uses the stored code's grant terms, which may differ
-	// from the proposed creation terms.
+	// Existing-code recovery requires matching type, value, plan and validity days.
 	PlanID *int64 `json:"plan_id"` // optional subscription source plan
-	Notes  string `json:"notes"`   // proposed credential history reason
+	// ValidityDays (Pikeway) fixes the days a subscription code adds; negative takes days away.
+	ValidityDays *int   `json:"validity_days" binding:"omitempty,min=-36500,max=36500"`
+	Notes        string `json:"notes"` // proposed credential history reason
 	// ExpiresAt and ExpiresInDays are mutually exclusive even when absolute
 	// seconds are zero. ResolveRedeemCodeExpiresAt maps absent/zero absolute
 	// expiry to nil and accepts one through 3,650 relative
@@ -382,6 +385,7 @@ func (h *AdminRedeemHandler) Generate(c *gin.Context) {
 			MaxUses:         req.MaxUses,
 			ExpiresAt:       expiresAt,
 			PlanID:          req.PlanID,
+			ValidityDays:    req.ValidityDays, // Pikeway
 		})
 		if execErr != nil {
 			return nil, execErr
@@ -447,6 +451,8 @@ func (h *AdminRedeemHandler) CreateAndRedeem(c *gin.Context) {
 			Notes:     req.Notes,
 			PlanID:    req.PlanID,
 			ExpiresAt: expiresAt,
+
+			ValidityDays: req.ValidityDays, // Pikeway
 		})
 		if err != nil {
 			return nil, err

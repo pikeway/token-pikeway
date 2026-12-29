@@ -76,6 +76,9 @@ type GenerateRedeemCodesInput struct {
 	// credential types omit it from the generated record even when this input
 	// pointer is supplied.
 	PlanID *int64 // optional subscription grant plan
+	// ValidityDays (Pikeway) fixes the days a subscription code adds, or takes
+	// away when negative. Nil uses the plan's duration at redemption.
+	ValidityDays *int
 }
 
 // UpdateRedeemCodeInput supplies optional single-code term replacements with
@@ -153,6 +156,10 @@ func (s *RedeemAdmin) GenerateRedeemCodes(ctx context.Context, input *GenerateRe
 		maxUses = *input.MaxUses
 	}
 
+	if !validRedeemValidityDays(input.Type, input.ValidityDays) { // Pikeway
+		return nil, apperror.BadRequest("REDEEM_VALIDITY_INVALID", "validity_days must not be zero and only applies to subscription codes")
+	}
+
 	customCode := strings.TrimSpace(input.Code)
 	if customCode != "" {
 		if input.Count != 1 {
@@ -203,6 +210,7 @@ func (s *RedeemAdmin) GenerateRedeemCodes(ctx context.Context, input *GenerateRe
 		}
 		if input.Type == RedeemTypeSubscription {
 			code.PlanID = input.PlanID
+			code.ValidityDays = input.ValidityDays // Pikeway
 		}
 		if err := s.redeemCodeRepo.Create(ctx, &code); err != nil {
 			return nil, err

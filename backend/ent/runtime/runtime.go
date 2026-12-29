@@ -1706,21 +1706,7 @@ func init() {
 	// redeemcodeDescValidityDays is the schema descriptor for validity_days field.
 	redeemcodeDescValidityDays := redeemcodeFields[13].Descriptor()
 	// redeemcode.ValidityDaysValidator is a validator for the "validity_days" field. It is called by the builders before save.
-	redeemcode.ValidityDaysValidator = func() func(int) error {
-		validators := redeemcodeDescValidityDays.Validators
-		fns := [...]func(int) error{
-			validators[0].(func(int) error),
-			validators[1].(func(int) error),
-		}
-		return func(validity_days int) error {
-			for _, fn := range fns {
-				if err := fn(validity_days); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
+	redeemcode.ValidityDaysValidator = redeemcodeDescValidityDays.Validators[0].(func(int) error)
 	redeemcodeusageFields := schema.RedeemCodeUsage{}.Fields()
 	_ = redeemcodeusageFields
 	// redeemcodeusageDescUsedAt is the schema descriptor for used_at field.

@@ -13,6 +13,7 @@ import pikewayAccountRpm from './pikewayAccountRpm' // Pikeway
 import pikewayAntigravityGate from './pikewayAntigravityGate' // Pikeway
 import pikewayClaudeReset from './pikewayClaudeReset' // Pikeway
 import pikewayConversations from './pikewayConversations' // Pikeway
+import pikewayRedeemDays from './pikewayRedeemDays' // Pikeway
 
 // index.ts assembles the Simplified Chinese interface catalog from domain
 // dictionaries and shared legal and localization messages. Named request and
@@ -106,4 +107,5 @@ export default {
   ...pikewayAntigravityGate, // Pikeway
   ...pikewayClaudeReset, // Pikeway
   ...pikewayConversations, // Pikeway
+  ...pikewayRedeemDays, // Pikeway
 }

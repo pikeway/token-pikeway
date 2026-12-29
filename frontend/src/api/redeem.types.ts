@@ -59,6 +59,7 @@ export interface GenerateRedeemCodesRequest {
   expires_at?: number | null // Expiration time in Unix seconds.
   expires_in_days?: number // Requested validity days.
   plan_id?: number | null // Subscription plan identifier.
+  validity_days?: number // Pikeway: days added, or taken away when negative.
 }
 
 // UpdateRedeemCodeRequest changes the allowance and eligibility settings of a redemption

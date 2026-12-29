@@ -287,6 +287,7 @@ const redeemErrorMap = computed<Record<string, string>>(() => ({
   REDEEM_CODE_MAX_USED: t('redeem.codeMaxUsed'),
   REDEEM_CODE_ALREADY_USED: t('redeem.codeAlreadyUsed'),
   REDEEM_CODE_USED: t('redeem.codeMaxUsed'),
+  REDEEM_SUBSCRIPTION_NOT_FOUND: t('redeemDays.nothingToShorten'), // Pikeway
 }))
 
 // isBalanceType identifies history entries expressed in the configured balance unit.
@@ -348,6 +349,7 @@ const getHistoryItemTitle = (item: RedeemCode) => {
   } else if (item.type === 'admin_concurrency') {
     return item.value >= 0 ? t('redeem.concurrencyAddedAdmin') : t('redeem.concurrencyReducedAdmin')
   } else if (item.type === 'subscription') {
+    if ((item.validity_days ?? 0) < 0) return t('redeemDays.shortened') // Pikeway
     return t('redeem.subscriptionAssigned')
   } else if (item.type === 'affiliate_balance') {
     return t('redeem.affiliateBalance')
@@ -428,6 +430,7 @@ const getCelebrationDetail = (result: RedeemCode) => {
     const count = `${result.value >= 0 ? '+' : ''}${result.value}`
     return t('redeem.concurrencyReceived', { count })
   }
+  if ((result.validity_days ?? 0) < 0) return t('redeemDays.shortened') // Pikeway
   return t('redeem.subscriptionReceived')
 }
 

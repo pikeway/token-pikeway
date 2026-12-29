@@ -67,6 +67,7 @@ export async function generate(
   code?: string,
   expiresInDays?: number | null,
   requiresPayment: boolean = false,
+  validityDays?: number | null, // Pikeway
 ): Promise<RedeemCode[]> {
   const payload: GenerateRedeemCodesRequest = {
     count,
@@ -99,6 +100,7 @@ export async function generate(
    */
   if (type === 'subscription') {
     payload.plan_id = planId
+    if (validityDays) payload.validity_days = validityDays // Pikeway
   }
 
   return executeIdempotent(

@@ -115,8 +115,7 @@ func (RedeemCode) Fields() []ent.Field {
 		field.Int("validity_days").
 			Optional().
 			Nillable().
-			Positive().
-			Max(billing.MaxValidityDays).
+			Range(-billing.MaxValidityDays, billing.MaxValidityDays). // Pikeway: negative takes days away
 			SchemaType(map[string]string{dialect.Postgres: "integer"}),
 	}
 }

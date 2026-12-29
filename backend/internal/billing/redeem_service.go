@@ -215,7 +215,7 @@ func (s *RedeemService) CreateCode(ctx context.Context, code *RedeemCode) error 
 	if code.Type == RedeemTypeSubscription && (code.PlanID == nil || *code.PlanID <= 0) {
 		return errors.New("subscription plan_id is required")
 	}
-	if code.ValidityDays != nil && (code.Type != RedeemTypeSubscription || *code.ValidityDays < 1 || *code.ValidityDays > MaxValidityDays) {
+	if !validRedeemValidityDays(code.Type, code.ValidityDays) { // Pikeway
 		return errors.New("subscription validity_days is outside the supported range")
 	}
 	if code.Status == "" {
@@ -479,7 +479,7 @@ func (s *RedeemService) IssueAndRedeem(ctx context.Context, input IssueAndRedeem
 	default:
 		return nil, unsupportedRedeemTypeError(codeType)
 	}
-	if input.ValidityDays != nil && (codeType != RedeemTypeSubscription || *input.ValidityDays < 1 || *input.ValidityDays > MaxValidityDays) {
+	if !validRedeemValidityDays(codeType, input.ValidityDays) { // Pikeway
 		return nil, apperror.BadRequest("REDEEM_VALIDITY_INVALID", "subscription validity_days is outside the supported range")
 	}
 
@@ -522,6 +522,7 @@ func (s *RedeemService) IssueAndRedeem(ctx context.Context, input IssueAndRedeem
 					existing.Type != codeType ||
 					math.Abs(existing.Value-input.Value) > 1e-9 ||
 					!equalRedeemInt64Ptr(existing.PlanID, input.PlanID) ||
+					!equalRedeemPtr(existing.ValidityDays, input.ValidityDays) || // Pikeway
 					existing.MaxUsesOrDefault() != 1 {
 					return apperror.Conflict("REDEEM_CODE_CONFLICT", "redeem code already exists with different terms")
 				}
@@ -666,6 +667,12 @@ func (s *RedeemService) applyRedeemInTx(txCtx context.Context, redeemCode *Redee
 		if redeemCode.ValidityDays != nil {
 			validityDays = *redeemCode.ValidityDays
 		}
+		if validityDays < 0 { // Pikeway
+			if err := s.subscriptionService.ShortenSubscription(txCtx, userID, *redeemCode.PlanID, -validityDays, fmt.Sprintf("通过兑换码 %s 扣减 %d 天", redeemCode.Code, -validityDays)); err != nil {
+				return nil, err
+			}
+			break
+		}
 		_, _, err := s.subscriptionService.AssignOrExtendSubscription(txCtx, &AssignSubscriptionInput{
 			UserID:       userID,
 			PlanID:       *redeemCode.PlanID,
@@ -702,7 +709,9 @@ func (s *RedeemService) applyRedeemInTx(txCtx context.Context, redeemCode *Redee
 	return redeemCode, nil
 }
 
-func equalRedeemInt64Ptr(a, b *int64) bool {
+func equalRedeemInt64Ptr(a, b *int64) bool { return equalRedeemPtr(a, b) }
+
+func equalRedeemPtr[T comparable](a, b *T) bool {
 	if a == nil && b == nil {
 		return true
 	}
