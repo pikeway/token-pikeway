@@ -21,12 +21,37 @@ const pikewayProfitKey = "pikeway.profit"
 
 var errPikewayProfitAfterWait = errors.New("provider cost rose above the group's limit")
 
-var pikewayProfitProblem = SelectionErrorResponse{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: requeststate.ProfitLimitMessage}
-
 // PikewayProfit holds the readers behind the margin rule.
 type PikewayProfit struct {
 	Rules requeststate.ProfitRules
 	Rates billing.WalletRateReader
+	// Blocked returns the platforms a user has used up; nil turns the limits off.
+	Blocked func(ctx context.Context, userID int64) map[string]string
+}
+
+// pikewayRefusal marks the request for the ops log and shapes the answer.
+func pikewayRefusal(c *gin.Context, refusal requeststate.Refusal) SelectionErrorResponse {
+	if refusal.Quota {
+		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		return SelectionErrorResponse{Status: http.StatusTooManyRequests, ErrType: "rate_limit_error", Message: refusal.Message}
+	}
+	MarkOpsRoutingCapacityLimited(c)
+	return SelectionErrorResponse{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: refusal.Message}
+}
+
+// WithQuota adds the payer's platform limits to a request.
+func (p *PikewayProfit) WithQuota(ctx context.Context, payer int64) context.Context {
+	if p.Blocked == nil {
+		return ctx
+	}
+	return requeststate.WithPlatformQuota(ctx, func(ctx context.Context) map[string]string { return p.Blocked(ctx, payer) })
+}
+
+func pikewayPayer(key *apikey.APIKey) int64 {
+	if key.User != nil {
+		return key.User.ID
+	}
+	return key.UserID
 }
 
 // Rate returns the multiplier the customer pays before the peak factor. A
@@ -46,11 +71,7 @@ func (p *PikewayProfit) Rate(payer int64, mode string, sub *billing.UserSubscrip
 }
 
 func (p *PikewayProfit) keyRate(key *apikey.APIKey, sub *billing.UserSubscription) requeststate.ProfitRate {
-	payer := key.UserID
-	if key.User != nil {
-		payer = key.User.ID
-	}
-	return p.Rate(payer, key.BillingMode, sub)
+	return p.Rate(pikewayPayer(key), key.BillingMode, sub)
 }
 
 // Middleware starts the rule before next, the group assignment guard every
@@ -60,7 +81,8 @@ func (p *PikewayProfit) Middleware(next gin.HandlerFunc) gin.HandlerFunc {
 		if key, ok := EffectiveAPIKey(c); ok && key != nil && key.Group != nil {
 			sub, _ := SubscriptionFromContext(c)
 			c.Set(pikewayProfitKey, p)
-			c.Request = c.Request.WithContext(requeststate.WithProfitGuard(c.Request.Context(), p.Rules, key.Group, p.keyRate(key, sub)))
+			ctx := p.WithQuota(c.Request.Context(), pikewayPayer(key))
+			c.Request = c.Request.WithContext(requeststate.WithProfitGuard(ctx, p.Rules, key.Group, p.keyRate(key, sub)))
 		}
 		next(c)
 	}
@@ -79,6 +101,7 @@ func RestartPikewayProfit(ctx context.Context, c *gin.Context, key *apikey.APIKe
 		return
 	}
 	if p, ok := c.Value(pikewayProfitKey).(*PikewayProfit); ok && key != nil {
+		requeststate.RestartPlatformQuota(ctx)
 		requeststate.RestartProfitGuard(ctx, key.Group, p.keyRate(key, sub))
 	}
 }
@@ -103,17 +126,18 @@ func (h *AttemptResources) pikewayProfitAfterWait(c *gin.Context, slot *Selected
 		release()
 	}
 	MarkOpsRoutingCapacityLimited(c)
-	writeError(pikewayProfitProblem.Status, pikewayProfitProblem.ErrType, "", pikewayProfitProblem.Message)
+	writeError(http.StatusServiceUnavailable, "api_error", "", requeststate.ProfitLimitMessage)
 	return nil, false
 }
 
 // WritePikewayProfitError answers a request whose selection failed because of the
 // rule; false leaves the answer to the caller.
 func WritePikewayProfitError(c *gin.Context) bool {
-	if !requeststate.ProfitExhausted(c.Request.Context()) {
+	refusal, refused := requeststate.RequestRefusal(c.Request.Context())
+	if !refused {
 		return false
 	}
-	MarkOpsRoutingCapacityLimited(c)
-	DefaultOpenAIErrorOutput().WriteError(c, pikewayProfitProblem.Status, pikewayProfitProblem.ErrType, pikewayProfitProblem.Message)
+	problem := pikewayRefusal(c, refusal)
+	DefaultOpenAIErrorOutput().WriteError(c, problem.Status, problem.ErrType, problem.Message)
 	return true
 }

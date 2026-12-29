@@ -2,6 +2,7 @@ package openai
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -37,6 +38,10 @@ type OpenAIRateLimitResetCreditDetailPayload struct {
 	// Status is eligible when blank or case-insensitively available after
 	// trimming. Other status labels remove this entry from count and expiry results.
 	Status string `json:"status,omitempty"`
+	// Pikeway: compatible spellings of the credit's identity.
+	ID            string `json:"id,omitempty"`
+	CreditID      string `json:"credit_id,omitempty"`
+	CreditIDCamel string `json:"creditId,omitempty"`
 }
 
 // OpenAIRateLimitResetCreditDetailsPayload decodes alternate count and list
@@ -142,7 +147,7 @@ func ParseOpenAIRateLimitResetCreditDetails(body []byte) (OpenAIRateLimitResetCr
 		if expiresAt == "" {
 			continue
 		}
-		credits = append(credits, OpenAIRateLimitResetCreditDetail{ExpiresAt: expiresAt})
+		credits = append(credits, OpenAIRateLimitResetCreditDetail{ExpiresAt: expiresAt, ID: strings.TrimSpace(cmp.Or(raw.ID, raw.CreditID, raw.CreditIDCamel))}) // Pikeway: ID
 	}
 	return OpenAIRateLimitResetCreditDetails{
 		AvailableCount:       availableCount,

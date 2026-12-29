@@ -74,8 +74,8 @@ func DiagnoseRequestSelection(
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()
 	}
-	if requeststate.ProfitExhausted(ctx) { // Pikeway
-		return pikewayProfitProblem
+	if refusal, refused := requeststate.RequestRefusal(ctx); refused { // Pikeway
+		return pikewayRefusal(c, refusal)
 	}
 	var groupID *int64
 	if apiKey != nil {

@@ -15,6 +15,11 @@ import (
 	schedulercore "github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
+type boundSession struct {
+	schedulercore.StickyCache
+	id int64
+}
+
 func profitContext(t *testing.T) context.Context {
 	rules := requeststate.ProfitRules{
 		Deduction: func(context.Context, int64) (float64, bool) { return 0.2, true },
@@ -42,11 +47,6 @@ func TestPikewayProfitHoldsForEveryPlatform(t *testing.T) {
 	unset := costly("openai", 3, 0)
 	unset.Record.RateMultiplier = nil // billed as 1
 	require.Equal(t, "profit_margin", s.candidateEligibilityReason(ctx, unset, "", "", false, ""))
-}
-
-type boundSession struct {
-	schedulercore.StickyCache
-	id int64
 }
 
 func (b *boundSession) GetSessionProviderID(context.Context, int64, string) (int64, error) {
@@ -79,4 +79,11 @@ func TestPikewayProfitKeepsStickyBinding(t *testing.T) {
 	require.Equal(t, int64(8), bound.id)
 	require.NoError(t, cache.DeleteSessionProviderID(t.Context(), 1, "s"))
 	require.Zero(t, bound.id)
+}
+
+func TestPikewayQuotaSkipsOnePlatform(t *testing.T) {
+	ctx := requeststate.WithPlatformQuota(t.Context(), func(context.Context) map[string]string { return map[string]string{"openai": "daily"} })
+	require.False(t, pikewayProfitAllows(ctx, costly("openai", 1, 1)))
+	require.True(t, pikewayProfitAllows(ctx, costly("anthropic", 2, 1)))
+	require.True(t, pikewayProfitAllows(schedulercore.WithSelectOnly(ctx), costly("openai", 3, 1)), "counting tokens is not charged")
 }

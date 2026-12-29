@@ -13,6 +13,8 @@ import pikewayAccountRpm from './pikewayAccountRpm' // Pikeway
 import pikewayAntigravityGate from './pikewayAntigravityGate' // Pikeway
 import pikewayClaudeReset from './pikewayClaudeReset' // Pikeway
 import pikewayConversations from './pikewayConversations' // Pikeway
+import pikewayPlatformQuota from './pikewayPlatformQuota' // Pikeway
+import pikewayCodexAutoReset from './pikewayCodexAutoReset' // Pikeway
 import pikewayRedeemDays from './pikewayRedeemDays' // Pikeway
 
 // index.ts assembles the Simplified Chinese interface catalog from domain
@@ -107,5 +109,7 @@ export default {
   ...pikewayAntigravityGate, // Pikeway
   ...pikewayClaudeReset, // Pikeway
   ...pikewayConversations, // Pikeway
+  ...pikewayPlatformQuota, // Pikeway
+  ...pikewayCodexAutoReset, // Pikeway
   ...pikewayRedeemDays, // Pikeway
 }

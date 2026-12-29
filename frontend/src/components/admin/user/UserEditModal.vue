@@ -111,6 +111,8 @@
           t('admin.users.form.balanceRechargeMultiplierHint')
         }}</p>
       </div>
+      <!-- Pikeway -->
+      <PlatformQuotaFields v-if="show" ref="platformQuota" :user-id="user.id" />
       <UserAttributeForm v-model="form.customAttributes" :user-id="user?.id" />
     </form>
     <template #footer>
@@ -141,6 +143,7 @@ import type { UserAttributeValuesMap } from '@/api/admin/userAttributes.types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import UserAttributeForm from '@/components/user/UserAttributeForm.vue'
+import PlatformQuotaFields from '@/components/pikeway/PlatformQuotaFields.vue' // Pikeway
 import Icon from '@/components/icons/Icon.vue'
 import { useStepUp, isStepUpBlocked, isStepUpCancelled } from '@/composables/useStepUp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
@@ -189,6 +192,7 @@ const roleOptions = computed(() => [
 // controls temporary clipboard feedback after a successful password copy.
 const submitting = ref(false)
 const passwordCopied = ref(false)
+const platformQuota = ref<InstanceType<typeof PlatformQuotaFields> | null>(null) // Pikeway
 // form stores the selected user's editable identity and limits plus custom attribute
 // changes, with an empty password representing no password replacement.
 const form = reactive({
@@ -324,6 +328,7 @@ const handleUpdateUser = async () => {
     await stepUp.run(() => adminAPI.users.update(userId, data))
     if (Object.keys(form.customAttributes).length > 0)
       await adminAPI.userAttributes.updateUserAttributeValues(userId, form.customAttributes)
+    await platformQuota.value?.save() // Pikeway: last, with its own error text
     appStore.showSuccess(t('admin.users.userUpdated'))
     emit('success')
     emit('close')

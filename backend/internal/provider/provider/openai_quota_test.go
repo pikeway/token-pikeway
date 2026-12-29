@@ -727,8 +727,8 @@ func TestQueryUsageAgentIdentityRecoversInvalidTaskOnce(t *testing.T) {
 
 // TestQueryUsageIncludesResetCreditExpirations_EndToEnd combines usage count
 // with mixed expiration spellings in credit details. The result must expose
-// expiration dates while serialized quota data omits the upstream credit
-// identifier.
+// expiration dates and retain the credit identifier for targeted resets while
+// serialized quota data omits that identifier.
 func TestQueryUsageIncludesResetCreditExpirations_EndToEnd(t *testing.T) {
 	ctx := context.Background()
 	provider := &providercore.Record{
@@ -763,7 +763,7 @@ func TestQueryUsageIncludesResetCreditExpirations_EndToEnd(t *testing.T) {
 	require.NotNil(t, usage.RateLimitResetCredits)
 	require.Equal(t, 2, usage.RateLimitResetCredits.AvailableCount)
 	require.Equal(t, []openai.OpenAIRateLimitResetCreditDetail{
-		{ExpiresAt: "2026-07-03T04:05:06Z"},
+		{ExpiresAt: "2026-07-03T04:05:06Z", ID: "secret-credit-id"},
 		{ExpiresAt: "2026-07-04T04:05:06Z"},
 	}, usage.RateLimitResetCredits.Credits)
 

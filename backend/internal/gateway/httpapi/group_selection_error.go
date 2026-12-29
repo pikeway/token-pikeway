@@ -34,9 +34,9 @@ import (
 // list filter displayed alternatives using the effective key; the catalogue
 // argument is currently unused.
 func WriteGroupSelectionBusinessError(c *gin.Context, err error, streamStarted bool, readAccess func(*gin.Context) (*apikey.APIKey, bool), catalogue modeldisplay.Catalog, writeError func(int, string, string, bool)) bool {
-	if requeststate.IsProfitLimit(err) { // Pikeway
-		MarkOpsRoutingCapacityLimited(c)
-		writeError(http.StatusServiceUnavailable, "api_error", requeststate.ProfitLimitMessage, streamStarted)
+	if refusal, refused := requeststate.RefusalFrom(err); refused { // Pikeway
+		problem := pikewayRefusal(c, refusal)
+		writeError(problem.Status, problem.ErrType, problem.Message, streamStarted)
 		return true
 	}
 	if errors.Is(err, routing.ErrClaudeCodeOnly) {

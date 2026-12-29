@@ -27,9 +27,10 @@ func providePikewayProfitControl(groups *routingpostgres.GroupStore, store *sett
 }
 
 // providePikewayProfit reads prices from the same places as billing does.
-func providePikewayProfit(rules *pikeway.ProfitControlService, prices *billing.PriceResolver, rates *gatewayBillingRates, providers *providerpostgres.ProviderStore) *gatewayhttp.PikewayProfit {
+func providePikewayProfit(quotas *pikeway.PlatformQuotaService, rules *pikeway.ProfitControlService, prices *billing.PriceResolver, rates *gatewayBillingRates, providers *providerpostgres.ProviderStore) *gatewayhttp.PikewayProfit {
 	return &gatewayhttp.PikewayProfit{
-		Rates: rates.Forward,
+		Rates:   rates.Forward,
+		Blocked: quotas.Blocked,
 		Rules: requeststate.ProfitRules{
 			Deduction: rules.Deduction,
 			Peak: func(ctx context.Context, groupID int64, at time.Time) float64 {
@@ -78,5 +79,5 @@ func pikewayCreativeProfit(ctx context.Context, profit *gatewayhttp.PikewayProfi
 	}
 	rules := profit.Rules
 	rules.Peak = func(context.Context, int64, time.Time) float64 { return 1 }
-	return requeststate.WithProfitGuard(ctx, rules, &routing.Group{ID: run.GroupID}, func(context.Context, *routing.Group) float64 { return rate })
+	return requeststate.WithProfitGuard(profit.WithQuota(ctx, run.UserID), rules, &routing.Group{ID: run.GroupID}, func(context.Context, *routing.Group) float64 { return rate })
 }

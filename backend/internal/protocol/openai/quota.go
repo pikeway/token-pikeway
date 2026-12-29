@@ -44,6 +44,8 @@ type OpenAIAdditionalRateLimit struct {
 // OpenAIRateLimitResetCreditDetail exposes the expiry of one reset credit to the frontend.
 type OpenAIRateLimitResetCreditDetail struct {
 	ExpiresAt string `json:"expires_at,omitempty"` // retained expiry text
+	// ID (Pikeway) names the credit for a targeted reset. It never leaves the server.
+	ID string `json:"-"`
 }
 
 // OpenAIRateLimitResetCredits holds a count and reduced expiry details for quota display.

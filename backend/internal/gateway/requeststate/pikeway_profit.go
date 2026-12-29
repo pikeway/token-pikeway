@@ -25,12 +25,11 @@ import (
 // ProfitLimitMessage is shown to customers and must not tell the numbers.
 const ProfitLimitMessage = "No available provider within this group's price limit. Please try again later"
 
+var profitRefusal = Refusal{Message: ProfitLimitMessage}
+
 // profitLimitError keeps the scheduler's error in the chain, so retries end the
 // same way as for any other group without a provider.
 type profitLimitError struct{ cause error }
-
-func (profitLimitError) Error() string   { return ProfitLimitMessage }
-func (e profitLimitError) Unwrap() error { return e.cause }
 
 // ProfitRules reads what the limit depends on.
 type ProfitRules struct {
@@ -63,6 +62,9 @@ type profitLimit struct {
 	refused  map[int64]float64 // provider ID to cost multiplier
 	reported bool
 }
+
+func (profitLimitError) Error() string   { return ProfitLimitMessage }
+func (e profitLimitError) Unwrap() error { return e.cause }
 
 // WithProfitGuard starts the margin rule for one request.
 func WithProfitGuard(ctx context.Context, rules ProfitRules, group *routing.Group, rate ProfitRate) context.Context {
@@ -234,10 +236,16 @@ func anyProfitLimit(ctx context.Context, match func(*profitLimit) bool) bool {
 }
 
 // ProfitSelectionError replaces err, a selection that found no provider, when the
-// limit refused at least one. The original error stays in the chain.
+// limit, or the user's platform quota, refused at least one. The original error stays in the chain.
 func ProfitSelectionError(ctx context.Context, err error) error {
+	if _, known := RefusalFrom(err); err == nil || known {
+		return err
+	}
+	if quota := platformQuotaError(ctx, err); quota != nil {
+		return quota
+	}
 	guard := profitGuardFrom(ctx)
-	if guard == nil || err == nil || IsProfitLimit(err) {
+	if guard == nil {
 		return err
 	}
 	guard.mu.Lock()

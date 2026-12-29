@@ -82,6 +82,18 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Method:      "PUT", Path: "/api/v1/admin/antigravity-gate/groups/:id", Response: "json", BrowserPath: "/admin/groups",
 		Input: adminapi.Arguments("/api/v1/admin/antigravity-gate/groups/:id", nil, (*antigravityGateInput)(nil)),
 	}),
+	"platform_quotas.users.get": adminapi.Define(adminapi.Operation{
+		ID: "platform_quotas.users.get", Module: "users", Title: "Read a user's platform limits",
+		Description: "Returns, for every provider platform, one user's daily, weekly and monthly spending limits in USD and what was spent in the current windows.",
+		Method:      "GET", Path: "/api/v1/admin/platform-quotas/users/:id", ReadOnly: true, Response: "json", BrowserPath: "/admin/users",
+		Input: adminapi.Arguments("/api/v1/admin/platform-quotas/users/:id", nil, nil),
+	}),
+	"platform_quotas.users.update": adminapi.Define(adminapi.Operation{
+		ID: "platform_quotas.users.update", Module: "users", Title: "Set a user's platform limits",
+		Description: "Replaces all platform limits of one user. A limit of null means none, 0 blocks the platform; platforms left out lose their limits.",
+		Method:      "PUT", Path: "/api/v1/admin/platform-quotas/users/:id", Response: "json", BrowserPath: "/admin/users",
+		Input: adminapi.Arguments("/api/v1/admin/platform-quotas/users/:id", nil, (*platformQuotaInput)(nil)),
+	}),
 	"profit_control.list": adminapi.Define(adminapi.Operation{
 		ID: "profit_control.list", Module: "groups", Title: "List group margin rules",
 		Description: "Returns the profit control of every group that has one: enabled, min_margin and safety_buffer as fractions of the customer's price.",

@@ -93,5 +93,30 @@ func TestPikewayProfitRequest(t *testing.T) {
 	err := requeststate.ProfitSelectionError(ctx, scheduler.ErrNoAvailableProviders)
 	require.ErrorIs(t, err, scheduler.ErrNoAvailableProviders)
 	require.True(t, HandleOpenAISelectionBusinessError(c, err, false))
-	require.Equal(t, pikewayProfitProblem, DiagnoseRequestSelection(c, nil, nil, "", "", ""))
+	require.Equal(t, SelectionErrorResponse{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: requeststate.ProfitLimitMessage}, DiagnoseRequestSelection(c, nil, nil, "", "", ""))
+}
+
+func TestPikewayQuotaAnswers429(t *testing.T) {
+	var asked int64
+	p := &PikewayProfit{
+		Rules: requeststate.ProfitRules{Deduction: func(context.Context, int64) (float64, bool) { return 0, false }},
+		Blocked: func(_ context.Context, user int64) map[string]string {
+			asked = user
+			return map[string]string{"openai": "daily"}
+		},
+	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	c.Set("gateway_effective_key", &apikey.APIKey{UserID: 4, Group: &routing.Group{ID: 3, RateMultiplier: 1}})
+	p.Middleware(func(*gin.Context) {})(c)
+	ctx := c.Request.Context()
+	require.True(t, requeststate.PlatformQuotaAllows(ctx, "anthropic"))
+	require.False(t, requeststate.PlatformQuotaAllows(ctx, "openai"))
+	require.Equal(t, int64(4), asked)
+	err := requeststate.ProfitSelectionError(ctx, scheduler.ErrNoAvailableProviders)
+	require.ErrorIs(t, err, scheduler.ErrNoAvailableProviders)
+	problem := DiagnoseRequestSelection(c, nil, nil, "", "", "")
+	require.Equal(t, http.StatusTooManyRequests, problem.Status)
+	require.Equal(t, "Your daily spending limit for openai is used up", problem.Message)
+	require.True(t, HandleOpenAISelectionBusinessError(c, err, false))
 }

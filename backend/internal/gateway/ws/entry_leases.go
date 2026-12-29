@@ -90,8 +90,8 @@ func (l *entryLeases) user(ctx context.Context) (func(), *ClientCloseError) {
 
 func (l *entryLeases) provider(ctx context.Context, id int64, limit int) (func(), *ClientCloseError) {
 	release, ok, err := l.ports.AcquireProvider(ctx, id, limit)
-	if requeststate.IsProfitLimit(err) { // Pikeway
-		return nil, NewClientCloseError(1013, requeststate.ProfitLimitMessage, nil)
+	if refusal, refused := requeststate.RefusalFrom(err); refused { // Pikeway
+		return nil, NewClientCloseError(1013, refusal.Message, nil)
 	}
 	if err != nil {
 		return nil, NewClientCloseError(1011, "failed to acquire provider concurrency slot", err)
@@ -175,6 +175,9 @@ func (a *entryAttempt) beforeTurn(turn int) error {
 		}
 		return NewClientCloseError(1008, "API key or billing eligibility changed; reconnect required", err)
 	}
+	if denied := pikewayTurnQuota(admissionCtx, a.selection.Provider.Platform); denied != nil {
+		return denied
+	} // Pikeway
 	if err := slots.acquireKey(a.ctx); err != nil {
 		return err
 	}

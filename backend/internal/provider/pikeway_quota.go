@@ -25,6 +25,7 @@ const (
 // Only the customer switch matters to the scheduler.
 func pikewayExtraFieldPolicies() []extraFieldPolicyEntry {
 	stored := ExtraFieldPolicy{ManagedConfiguration: true, DiscardOnDuplicate: true, SchedulerSync: SchedulerSyncNone}
+	settings := ExtraFieldPolicy{DiscardOnDuplicate: true, SchedulerSync: SchedulerSyncNone} // spends credits, so a copy starts without it
 	return []extraFieldPolicyEntry{
 		{key: PikewayUserOffExtraKey, policy: ExtraFieldPolicy{ManagedConfiguration: true, DiscardOnDuplicate: true, IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
 		{key: PikewayUserOffByExtraKey, policy: stored},
@@ -33,6 +34,12 @@ func pikewayExtraFieldPolicies() []extraFieldPolicyEntry {
 		{key: PikewayClaudePlanExtraKey, policy: stored},
 		{key: PikewayClaudePlanTierExtraKey, policy: stored},
 		{key: PikewayClaudePlanAtExtraKey, policy: stored},
+		{key: PikewayCodexResetStateKey, policy: stored},
+		{key: PikewayCodexResetEnabledKey, policy: settings},
+		{key: PikewayCodexReset5hThresholdKey, policy: settings},
+		{key: PikewayCodexReset7dThresholdKey, policy: settings},
+		{key: PikewayCodexReset5hDisabledKey, policy: settings},
+		{key: PikewayCodexReset7dDisabledKey, policy: settings},
 	}
 }
 

@@ -35,9 +35,11 @@ import (
 	httpapi11 "github.com/TokenFlux/TokenRouter/internal/ops/httpapi"
 	rediscache10 "github.com/TokenFlux/TokenRouter/internal/ops/rediscache"
 	postgres4 "github.com/TokenFlux/TokenRouter/internal/payment/postgres"
+	"github.com/TokenFlux/TokenRouter/internal/pikeway"
 	httpapi5 "github.com/TokenFlux/TokenRouter/internal/pikeway/httpapi"
+	postgres12 "github.com/TokenFlux/TokenRouter/internal/pikeway/postgres"
 	httpapi12 "github.com/TokenFlux/TokenRouter/internal/plugin/httpapi"
-	postgres12 "github.com/TokenFlux/TokenRouter/internal/plugin/postgres"
+	postgres13 "github.com/TokenFlux/TokenRouter/internal/plugin/postgres"
 	provider2 "github.com/TokenFlux/TokenRouter/internal/provider"
 	httpapi7 "github.com/TokenFlux/TokenRouter/internal/provider/httpapi"
 	postgres11 "github.com/TokenFlux/TokenRouter/internal/provider/postgres"
@@ -416,9 +418,11 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	gemini := provideGeminiForward(providerStore, geminiTokenSource, upstreamHealth, geminiPrecheck, upstreamTransport, compiledHeaderFilter, cfg, appGatewayRequestActivity, modelAttributeService, geminiToolCalls)
 	errorLogQueue := provideOpsErrorQueue(manager)
 	dependencies := provideImageDependencies(cfg, openAIImagesExecutor, grokExecutor, grokQuotaService, gemini, geminiTokenSource, errorPassthroughService, opsService, errorLogQueue, appGatewayRequestActivity)
+	platformQuotaStore := postgres12.NewPlatformQuotaStore(db)
+	platformQuotaService := pikeway.NewPlatformQuotaService(platformQuotaStore)
 	profitControlService := providePikewayProfitControl(groupStore, store)
 	appGatewayBillingRates := provideGatewayBillingRates(groupRateStore, cfg)
-	pikewayProfit := providePikewayProfit(profitControlService, priceResolver, appGatewayBillingRates, providerStore)
+	pikewayProfit := providePikewayProfit(platformQuotaService, profitControlService, priceResolver, appGatewayBillingRates, providerStore)
 	executor := providePikewayCreativeExecutor(cfg, groupStore, dependencies, generic, compatible, modelAttributeService, pikewayProfit)
 	creativeWorkerRuntime := provideCreativeWorkerRuntime(public, executor, userStore, concurrencyService, store, readOptions, cfg)
 	bstatsService := provideBStats(store, info)
@@ -460,7 +464,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	adminHandler := httpapi3.NewAdminHandler(teamService)
 	adminUserHandler := provideIdentityAdminHTTP(userAdmin, apikeyAdmin, concurrencyService, totpService, userService, runtimeSettings)
 	opsHandler := httpapi11.NewOpsHandler(opsService)
-	store2 := postgres12.New(client)
+	store2 := postgres13.New(client)
 	configuration := providePluginConfiguration(cfg, secretEncryptor)
 	devSource := providePluginSource(cfg, store2, configuration)
 	packageFiles, err := providePluginPackages(cfg)
@@ -500,7 +504,8 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	antigravityGateService := providePikewayAntigravityGate(groupStore, store)
 	antigravityGateHandler := httpapi5.NewAntigravityGateHandler(antigravityGateService)
 	profitControlHandler := httpapi5.NewProfitControlHandler(profitControlService)
-	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler)
+	platformQuotaHandler := httpapi5.NewPlatformQuotaHandler(platformQuotaService)
+	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler, platformQuotaHandler)
 	routePlanner := provider5.NewRoutePlanner(pricingConfigService)
 	messageCredentialSource := provideMessageCredentials(claudeTokenSource)
 	requestFingerprint := anthropic.NewRequestFingerprint(fingerprintCache)
@@ -555,9 +560,11 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	operationRoutes := provideOperationHTTP(operation, appTransportBindings, handler5, httpapiExecutor, executor2, inferenceExecutor, grokExecutor, requestCredentialExecutor, handler6)
 	publicUsageHandler := providePublicUsage(usageService, keyUsageStore, userService, store, calendar)
 	apiKeyAuthMiddleware := provideAPIKeyAuth(apiKeyService, subscriptionService, cfg)
+	codexAutoReset := providePikewayCodexAutoReset(providerStore, openAIQuotaService, recoveryService, admin, manager)
 	appPikewayGatewayHooks := &pikewayGatewayHooks{
 		Conversations:   conversationLog,
 		AntigravityGate: antigravityGateService,
+		CodexAutoReset:  codexAutoReset,
 		Profit:          pikewayProfit,
 	}
 	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks)

@@ -9,13 +9,19 @@ import (
 	schedulercore "github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
+// pikewayStickyCache keeps a session bound to a provider this request skipped for
+// its cost, so the session returns to it once the price allows it again.
+type pikewayStickyCache struct{ schedulercore.StickyCache }
+
 // pikeway_profit.go is a Pikeway addition: it connects the margin rule of
 // requeststate/pikeway_profit.go to provider selection.
 
 // pikewayProfitAllows checks one candidate. Token counting picks a provider without
-// a slot and is not charged, so it is exempt.
+// a slot and is not charged, so it is exempt. The user's platform quota is checked
+// here as well.
 func pikewayProfitAllows(ctx context.Context, value *gatewayprovider.ExecutionProvider) bool {
-	return value == nil || schedulercore.IsSelectOnly(ctx) || requeststate.ProfitAllows(ctx, value.Record.ID, value.Record.BillingRateMultiplier())
+	return value == nil || schedulercore.IsSelectOnly(ctx) || requeststate.PlatformQuotaAllows(ctx, value.Record.Platform) &&
+		requeststate.ProfitAllows(ctx, value.Record.ID, value.Record.BillingRateMultiplier())
 }
 
 // pikewayProfitSelection names the margin rule in the error of a failed selection.
@@ -24,10 +30,6 @@ func pikewayProfitSelection(ctx context.Context) func(*gatewayprovider.Selection
 		return result, decision, requeststate.ProfitSelectionError(ctx, err)
 	}
 }
-
-// pikewayStickyCache keeps a session bound to a provider this request skipped for
-// its cost, so the session returns to it once the price allows it again.
-type pikewayStickyCache struct{ schedulercore.StickyCache }
 
 func pikewayProfitSticky(cache schedulercore.StickyCache) schedulercore.StickyCache {
 	if cache == nil {

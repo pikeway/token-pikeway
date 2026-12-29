@@ -538,6 +538,12 @@
                 </SettingsSubpanel>
               </Collapse>
             </template>
+            <!-- Pikeway -->
+            <CodexAutoResetFields
+              v-if="provider.platform === 'openai' && provider.type === 'oauth'"
+              v-model="pikewayCodexReset"
+              :state="provider.extra?.codex_auto_reset_credit_state"
+            />
           </SettingsSection>
 
           <TempUnschedFields
@@ -1108,7 +1114,13 @@
 <script setup lang="ts">
 import { hydrateProviderEditDraft } from '../form-model/providerFormHydration'
 import AccountRpmField from '@/components/pikeway/AccountRpmField.vue' // Pikeway
+import CodexAutoResetFields from '@/components/pikeway/CodexAutoResetFields.vue' // Pikeway
 import { applyAccountRpm, hasOwnRpmSection } from '@/utils/pikewayAccountRpm' // Pikeway
+import {
+  applyCodexAutoReset,
+  isCodexAutoResetValid,
+  readCodexAutoReset,
+} from '@/utils/pikewayCodexAutoReset' // Pikeway
 import {
   buildProviderBasePatch,
   applyProviderProtocolPatch,
@@ -1496,6 +1508,7 @@ const balanceAlertSupported = computed(() =>
   ),
 )
 const pikewayRpm = ref<number | null>(null) // Pikeway: RPM limit draft
+const pikewayCodexReset = ref(readCodexAutoReset()) // Pikeway: automatic limit reset draft
 // syncingForm suppresses CN endpoint watchers during synchronous hydration and the
 // subsequent Vue watcher flush, preserving stored relay addresses.
 const syncingForm = ref(false)
@@ -2015,6 +2028,7 @@ const syncFormFromProvider = (newProvider: Provider | null) => {
   })
   savedConnectionFingerprint.value = connectionFingerprint.value
   pikewayRpm.value = newProvider.base_rpm || null // Pikeway
+  pikewayCodexReset.value = readCodexAutoReset(newProvider.extra) // Pikeway
 }
 
 // loadTLSProfiles loads profile labels for the TLS selector in this dialog. Request
@@ -2500,6 +2514,11 @@ const handleSubmit = async () => {
 
     applyProviderExtraPatch(draft, props.provider, updatePayload, writeQuotaNotifyToExtra)
     applyAccountRpm(updatePayload, props.provider, pikewayRpm.value) // Pikeway
+    if (!isCodexAutoResetValid(pikewayCodexReset.value)) {
+      appStore.showError(t('codexAutoReset.invalid')) // Pikeway
+      return
+    }
+    applyCodexAutoReset(updatePayload, props.provider, pikewayCodexReset.value) // Pikeway
 
     await submitUpdateProvider(providerID, updatePayload)
   } catch (error: any) {

@@ -122,7 +122,7 @@ var (
 		"payment/postgres":              {Tests: "billing billing/postgres settings testutil/sqlite"},
 		"payment/provider":              {Tests: "billing"},
 		"payment/testkit":               {Production: "billing billing/postgres promotion settings"},
-		"pikeway":                       {Tests: "egress idempotency/testkit"},
+		"pikeway":                       {Production: "protocol/openai", Tests: "egress idempotency/testkit"},
 		"pikeway/httpapi":               {Production: "audit/httpapi billing"},
 		"plugin":                        {Tests: "infra/crypto"},
 		"plugin/httpapi":                {Tests: "identity"},

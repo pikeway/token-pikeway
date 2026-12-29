@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/wire"
@@ -42,6 +43,11 @@ var pikewayAssemblyProviders = wire.NewSet(
 	providePikewayProfitControl,
 	pikewayhttp.NewProfitControlHandler,
 	providePikewayProfit,
+	pikewaypostgres.NewPlatformQuotaStore,
+	wire.Bind(new(pikeway.PlatformQuotaStore), new(*pikewaypostgres.PlatformQuotaStore)),
+	pikeway.NewPlatformQuotaService,
+	pikewayhttp.NewPlatformQuotaHandler,
+	providePikewayCodexAutoReset,
 	wire.Struct(new(pikewayGatewayHooks), "*"),
 )
 
@@ -49,6 +55,7 @@ var pikewayAssemblyProviders = wire.NewSet(
 type pikewayGatewayHooks struct {
 	Conversations   *pikeway.ConversationLog
 	AntigravityGate *pikeway.AntigravityGateService
+	CodexAutoReset  *pikeway.CodexAutoReset // no hook; asking for it starts the job
 	Profit          *gatewayhttp.PikewayProfit
 }
 
@@ -138,4 +145,12 @@ func (h *pikewayGatewayHooks) groupChecks(next gin.HandlerFunc) gin.HandlerFunc 
 		next = h.Profit.Middleware(next)
 	}
 	return gatewayhttp.PikewayAntigravityGate(h.AntigravityGate.Mode, next)
+}
+
+// providePikewayCodexAutoReset has its own reset actions; the manual button's
+// belong to its HTTP handler.
+func providePikewayCodexAutoReset(providers *providerpostgres.ProviderStore, quota *provider.OpenAIQuotaService, recovery *provider.RecoveryService, admin *provider.Admin, manager *lifecycle.Manager) *pikeway.CodexAutoReset {
+	job := pikeway.NewCodexAutoReset(providers, quota, provider.NewOpenAIQuotaActions(quota, recovery, admin, slog.Warn))
+	manager.Register(lifecycle.Hook{Name: "PikewayCodexAutoReset", StartOrder: 981, StopOrder: shutdownStageProducers, Start: job.Start, Stop: job.Stop})
+	return job
 }
