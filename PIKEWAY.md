@@ -42,7 +42,7 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 ## Deployment
 
 `TOKEN_PIKEWAY_DEPLOY_SSH=<user@host> deploy/pikeway/deploy.sh` from a clean checkout of a commit on `origin/main`:
-native build, thin image tagged with the sha, health check, automatic return to the previous image. The host address
+frontend built locally, server binary in a memory-limited container on the host, thin image tagged with the sha, health check, automatic return to the previous image. The host address
 is not written here because the repository is public.
 
 First installation on a host: create `<dir>/.env` (mode 600) with `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET`,
