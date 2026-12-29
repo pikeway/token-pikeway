@@ -160,7 +160,9 @@ RequestLogger
 <a id="codex_model_discovery"></a>
 ### Codex 模型发现
 
-`GET /v1/models` 与裸 `GET /models` 复用 Key 鉴权、权益检查和本地目录，响应标记 `Cache-Control: private, no-store`。`GET /v1/models/{model}` 与 `GET /models/{model}` 返回同一列表中 ID 完全相同的一项（ID 可含 `/`），不可见时返回 404 `model_not_found`。[分组开关与清单字段](model_catalog_and_marketplace.md#codex_model_catalog)只控制额外的 Codex 表示。
+`GET /v1/models` 与裸 `GET /models` 复用 Key 鉴权、权益检查和本地目录，响应标记 `Cache-Control: private, no-store`。
+
+`GET /v1/models/{model}` 与 `GET /models/{model}` 返回同一列表中 ID 完全相同的一项（ID 可含 `/`），不可见时返回 404 `model_not_found`。[分组开关与清单字段](model_catalog_and_marketplace.md#codex_model_catalog)只控制额外的 Codex 表示。
 
 | 条件 | 行为 |
 | --- | --- |

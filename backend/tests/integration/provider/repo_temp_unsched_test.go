@@ -345,8 +345,8 @@ func TestProviderRepository_ListOAuthRefreshCandidatePage_SQLFilter(t *testing.T
 
 	normalized := normalizeSQLWhitespace(capturedSQL)
 	require.Contains(t, normalized, "deleted_at IS NULL")
-	require.Contains(t, normalized, "schedulable = TRUE",
-		"永久不可调度提供商不能继续进入 OAuth 刷新候选")
+	require.NotContains(t, normalized, "schedulable = TRUE",
+		"a paused provider must keep its OAuth token alive")
 	require.Contains(t, normalized, "status = 'active'")
 	// Setup-token eligibility shares the background page with OAuth, while Qoder
 	// COSY has its own predicate; the query must carry both requested forms.

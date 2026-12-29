@@ -11,6 +11,10 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
   commits are merged with git (`git fetch tokenrouter && git merge tokenrouter/main`).
 - Sub2API shares no recent history. Its changes are reviewed one by one and reimplemented, never merged.
   Name the original commit in the commit message.
+- `docs/pikeway/sub2api-ledger.tsv` records the result of every reviewed Sub2API commit. Reviewed from the common
+  base (2026-09-05) up to and including `9440458c1` (2026-12-28); the next review starts after it.
+- Paused providers keep refreshing their OAuth tokens. Never import an account that still runs in another system
+  unless its status here is inactive: both would rotate the same token.
 - Copy code only from projects whose licence allows it, and keep their notices.
 - Put our backend features in `backend/internal/pikeway/` (HTTP handlers in its `httpapi/`). Code that must live
   inside an upstream package, and all frontend code, goes in new `pikeway_*` / `pikeway*` / `Pikeway*` files.
