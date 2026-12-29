@@ -134,7 +134,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-10	06b61ba96f	#6960	ported	b11f67d8d7	The scope comes from Codex thread, window and metadata ids.
 2026-09-10	1c0932e173	#6945	ported	4d8a57e8c0	GET /v1/models/{model} returns the visible entry.
 2026-09-10	44bc47a3e3	#6929	have	-	In-band stream error envelopes and empty streams are already recorded as upstream failures.
-2026-09-10	4a4b50d807	#6954	not-applicable	-	Per-user platform quotas do not exist here (removed by migration 277).
+2026-09-10	4a4b50d807	#6954	have	15cc811c60	Own version since 2026-12-29: only platforms with a limit are stored.
 2026-09-10	4e5632c3e3	#6924	ported	a9f9893cb8	User-Agent values with control bytes are not read as a Codex client.
 2026-09-10	5032d06697	#6968	have	-	Capabilities of DeepSeek models come from the model rules and catalogue
 2026-09-10	8c56eabcdc	#6973	not-applicable	-	There is no renewal plan modal in our payment page.
@@ -174,7 +174,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-11	981279c996	#6747	skip	-	superseded by efcc2252e5
 2026-09-11	9b6a49b8e7	#7023	ported	d78d961436	Reimplemented: fix(profile): show normalized API error messages
 2026-09-11	9d475f9edb	#6986	ask	-	One site switch that hides every subscription entry and text from customers when the site sells balance only; useful if we never sell subscriptions, touches settings and about ten views.
-2026-09-11	9eb120dd40	#7010	refused	-	Browser fingerprint imitation for the privacy and account check client
+2026-09-11	9eb120dd40	#7010	partial	0f92e47386	Reimplemented challenge-page diagnostics: cf-mitigated header recognition and warning-level account/subscription failures. Browser impersonation changes excluded.
 2026-09-11	a65d476f25	#7026	ported	9f4532e365	Reimplemented: fix(keys): sync status after resetting quota
 2026-09-11	c0d5119375	#6890	ported	59a4a97ab5	OAuth image models use the native Codex Images endpoints, edits retry generations, then the hosted tool.
 2026-09-11	c3b3072a6f	#7012	ported	702ecefa26	EasyPay types may contain periods, in the settings and in the payment callback.
@@ -246,7 +246,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-15	a939553c87	#6977	have	-	DeepSeek model names are resolved by explicit rules
 2026-09-15	d7ee1ab6be	#7177	have	-	Response ownership is stored independently of client cancellation
 2026-09-15	da74bf13a4	#7173	have	-	Native model list and get are built from group and provider rules already.
-2026-09-16	0838e0e610	#7237	not-applicable	-	Per-user platform quotas do not exist here.
+2026-09-16	0838e0e610	#7237	have	15cc811c60	Own version since 2026-12-29: the form and the server refuse negative limits.
 2026-09-16	18bfa4bf20	#7224	ported	af3816aa13	Developer messages become system messages for Kimi, Zhipu and other strict hosts.
 2026-09-16	18d483c2a1	#7207	have	-	Usage summaries read rollups with bounded raw tails instead of scanning all of usage_logs.
 2026-09-16	1a32b91eb2	#7234	ported	f45bece401	Reimplemented: fix(pagination): handle numeric jump input
@@ -279,7 +279,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-18	4805f069e4	#7311	have	-	RPM settings are already in the scheduler projection.
 2026-09-18	7b282c4f1d	#7323	have	-	fetchAnnouncements uses a generation counter that reset() also advances.
 2026-09-18	7b4de8b6ae	#7314	have	-	Reminder text is not stripped before keyword checks, so the bypass does not exist.
-2026-09-18	94225b5ed3	#7289	not-applicable	-	Per-user platform quotas do not exist here.
+2026-09-18	94225b5ed3	#7289	have	15cc811c60	Own version since 2026-12-29: the form lists the platforms the server returns.
 2026-09-18	9612a70c77	#7321	ported	509d176eff	Reimplemented: fix(proxies): label newly expired proxies correctly
 2026-09-18	9d5c8d961c	#7319	have	-	A shared dialog stack removes modal-open only when the last dialog closes.
 2026-09-18	a9c7c6e8bf	#7294	not-applicable	-	The header has no model plaza link here; the marketplace is reached from the sidebar.
@@ -345,13 +345,13 @@ date	commit	pull_request	result	our_commit	note
 2026-09-21	27f4398b50	#7432	ported	25455bef1b	Bare Gemini names resolve to the thinking tier for the requested effort when no mapping matched.
 2026-09-21	386f321d3c	#7446	have	-	Missing reasoning effort is exported cleanly.
 2026-09-21	60a64568bf	#7361	skip	-	Sub2API's own CI and release setup.
-2026-09-21	992c4f4b89	#7289	not-applicable	-	Test wiring for the platform quota modal, which does not exist here.
+2026-09-21	992c4f4b89	#7289	have	15cc811c60	Own version since 2026-12-29: test wiring only.
 2026-09-21	b13200d7a1	#7380	skip	-	Sends a usage chunk to Chat stream clients that did not ask for stream_options.include_usage; our encoder follows the OpenAI contract and bills from the decoder regardless.
 2026-09-21	d0ed0eacac	#7448	have	-	A Gemini transport error is returned as a dispatch error and fails over to another provider.
 2026-09-21	de98bdff1e	#7442	ported	59a4a97ab5	insufficient_balance on images cools only images for 5 minutes and switches provider.
 2026-09-21	e47255715d	#7412	have	-	The final reasoning effort is recorded for billing.
 2026-09-21	ece1ecccca	#7380	have	-	NormalizeStreamUsage writes the merged billing buckets back into the event before conversion; the subtraction guess was removed again by 0416c9ede4 and is not here either.
-2026-09-22	0c0df031c5	#7477	not-applicable	-	Redeem codes that shorten a subscription do not exist here.
+2026-09-22	0c0df031c5	#7477	have	2e20527bcb	Own version since 2026-12-29: whole days come off the exact end time.
 2026-09-22	1af3269adb	#7497	ported	88f7e6e683	Reimplemented: fix(groups): clean up modal listeners and pending searches
 2026-09-22	1ca54bcc25	#7496	ported	1816e173fb	Reimplemented: fix(profile): avoid starting TOTP cooldowns after unmount
 2026-09-22	1d640c40e5	#7489	ported	7b04c077ab	Null required lists are dropped, also in input_schema and contentSchema.
@@ -365,7 +365,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-22	7ba6efe805	#7495	have	-	Expiry labels are computed from calendar dates.
 2026-09-22	7f1f85cb76	#5443	ported	c8443a0de1	A Vertex 429 without a reset cools for one minute instead of until midnight.
 2026-09-22	7fbc59eb69	#7481	have	-	The scheduler reads the light group record.
-2026-09-22	85ed17b313	#7476	not-applicable	-	Redeem codes that shorten a subscription do not exist here; validity must be positive.
+2026-09-22	85ed17b313	#7476	have	2e20527bcb	Own version since 2026-12-29: the user is locked while a code shortens.
 2026-09-22	935db68517	#7466	have	-	Grok 4.7 needs no hard-coded entry: price and attributes come from the model catalog.
 2026-09-22	9e4010695b	#7492	not-applicable	-	Channel monitor detail dialog does not exist here.
 2026-09-22	a1eaad6033	#7498	ported	509d176eff	Reimplemented: fix(channels): preserve model tags during IME composition
@@ -382,7 +382,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-23	0c860e81e1	#5616	not-applicable	-	Fixes the Sub2API-specific OpenCode usage snapshot or its table cell, which we do not have.
 2026-09-23	13fcfc0f3b	#7378	not-applicable	-	Composite groups were removed here
 2026-09-23	17ce21c038	#7524	not-applicable	-	Test-only follow-up for the video multiplier that does not exist here.
-2026-09-23	1ca7b2a519	#7555	not-applicable	-	No automatic use of Codex reset credits here
+2026-09-23	1ca7b2a519	#7555	have	15cc811c60	Own version since 2026-12-29: the worker scans by itself and needs no scheduler projection; the form warns about an earlier automatic pause.
 2026-09-23	2fc91663d2	#7538	have	-	Probed: thinking.type=disabled overrides output_config.effort when Messages is converted to Responses or Chat (applyMessagesToChatReasoningDefaults and the Responses twin).
 2026-09-23	31635849e0	#5616	not-applicable	-	Fixes the Sub2API-specific OpenCode usage snapshot or its table cell, which we do not have.
 2026-09-23	3b336b2eca	#7478	not-applicable	-	Simple mode does not exist here.
@@ -423,7 +423,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-24	ca2746f3bb	#7585	have	-	Probed: a Chat PDF file part becomes an Anthropic document block and Gemini/Antigravity inlineData.
 2026-09-25	11ffee5543	#7597	have	-	The catalog carries dotted aliases with canonical_id and prices from models.dev; no hand-written alias table is needed.
 2026-09-25	630639f747	#7597	skip	-	Test only.
-2026-09-25	85810365a6	#7555	not-applicable	-	No automatic use of Codex reset credits here
+2026-09-25	85810365a6	#7555	have	15cc811c60	Own version since 2026-12-29: rechecks after 10 min, retries after 2 min.
 2026-09-25	f0ebc183e1	#7595	ported	5fa8a61ae7	A wildcard may stand anywhere in a group's allowed model patterns.
 2026-09-26	3c5ea297ff	#7613	not-applicable	-	The free-Fast group option does not exist here.
 2026-09-26	52c2f4cb10	#7607	ported	63ac84ff8c	A converted stream with only MALFORMED_FUNCTION_CALL fails as an empty stream and can be retried or switched.
@@ -604,7 +604,7 @@ date	commit	pull_request	result	our_commit	note
 2026-10-08	8782a53bb5	#7114	not-applicable	-	We have no ollama_cloud platform, only Ollama Cloud usage settings.
 2026-10-08	8fd9b771c5	#7114	skip	-	Part of a separate ollama_cloud platform (#7114); Ollama Cloud keys already work as an OpenAI-compatible API-key provider.
 2026-10-08	96223b157f	#7114	not-applicable	-	No ollama_cloud protocol markers here
-2026-10-08	98e6ae4a33	#7924	not-applicable	-	No automatic use of Codex reset credits here
+2026-10-08	98e6ae4a33	#7924	have	15cc811c60	Own version since 2026-12-29: each limit can be switched off.
 2026-10-08	a6f83e9d04	#7114	not-applicable	-	We have no catch-all price fallback that would catch gpt-oss names.
 2026-10-08	ae2e438589	#7114	not-applicable	-	No ollama_cloud platform here
 2026-10-08	b868e94c15	#7114	not-applicable	-	Composite groups and the ollama_cloud platform do not exist here; groups mix platforms natively (routing/capability/platforms.go:13-24).
@@ -618,7 +618,7 @@ date	commit	pull_request	result	our_commit	note
 2026-10-08	d2025b091f	#7114	not-applicable	-	Composite ownership claims, do not exist here.
 2026-10-08	df0199fbdd	#7114	not-applicable	-	Composite groups and the ollama_cloud platform do not exist here; groups mix platforms natively (routing/capability/platforms.go:13-24).
 2026-10-08	e5f75b7b02	#7114	skip	-	Part of a separate ollama_cloud platform (#7114); Ollama Cloud keys already work as an OpenAI-compatible API-key provider.
-2026-10-08	ea8489cd41	#7114	not-applicable	-	User platform quotas were removed from our code.
+2026-10-08	ea8489cd41	#7114	have	15cc811c60	Own version since 2026-12-29: the form lists the platforms the server returns, so none is dropped on save.
 2026-10-08	ee8bb42afa	#7114	not-applicable	-	Composite groups were removed here
 2026-10-08	f323a68505	#7114	not-applicable	-	We have no ollama_cloud platform, only Ollama Cloud usage settings.
 2026-10-08	f3a40c7219	#7114	not-applicable	-	We have no ollama_cloud platform, only Ollama Cloud usage settings.
@@ -1129,7 +1129,7 @@ date	commit	pull_request	result	our_commit	note
 2026-11-18	65be27787c	#8902	skip	-	Only a warning text about frequent manual refresh.
 2026-11-18	75de2de480	#8932	have	-	Input modalities including audio come from the model catalog and model rules
 2026-11-18	82395b0b5a	#8174	skip	-	Tests only.
-2026-11-18	a4b72bef09	#8918	not-applicable	-	Per-user platform quotas were removed here, so there are no defaults to initialise.
+2026-11-18	a4b72bef09	#8918	have	15cc811c60	Own version since 2026-12-29: there are no default limits for new users.
 2026-11-18	b36cb244f3	#8914	have	-	A price card can set the Ultrafast multiplier.
 2026-11-18	e2148a1813	#8937	skip	-	Our average token rate is a documented per-usage mean (ops/postgres/ops_repo_token_stats.go:173); weighting it is a display preference
 2026-11-18	e281ae3e88	#8843	skip	-	Tests only.
@@ -1196,7 +1196,7 @@ date	commit	pull_request	result	our_commit	note
 2026-11-25	876f137d8f	#9076	skip	-	Optional niche switch, off by default there, to omit includeThoughts.
 2026-11-25	afd87f38be	#9087	have	-	Tooltips use fixed positioning, are clamped to the viewport and follow scrolling.
 2026-11-25	b3fdd01f0b	#9085	refused	-	OpenCode upstream User-Agent version bump
-2026-11-25	cc08bc0f17	#9078	refused	-	Automatic client identity for catalog downloads.
+2026-11-25	cc08bc0f17	#9078	have	-	The local authenticated model catalog already supports format=codex without manufacturing an upstream client identity; version negotiation has independent coverage.
 2026-11-25	f90198a5ee	#9084	not-applicable	-	There is no Command Code platform here
 2026-11-25	fe72ddf1ae	#9080	have	-	The queue is allocated on the first enqueue.
 2026-11-26	85cf114332	#8705	have	-	Compaction trigger ordering already uses a borrowed view and decodes only when a trigger must move
@@ -1375,7 +1375,7 @@ date	commit	pull_request	result	our_commit	note
 2026-12-09	3c316d7f74	#9328	have	-	Nested tool references are handled already.
 2026-12-09	87d122ded6	-	skip	-	Sub2API sponsor list only.
 2026-12-09	cfc9136e25	#9331	ported	84add1f632	Zhipu team quota IDs get their org-/proj_ prefix.
-2026-12-10	150f8af16f	#7924	not-applicable	-	No automatic use of Codex reset credits here
+2026-12-10	150f8af16f	#7924	have	15cc811c60	Own version since 2026-12-29: own state machine, same rules per limit.
 2026-12-11	7f845e5eb0	#9358	not-applicable	-	We do not intersect upstream Codex metadata; the manifest is generated locally
 2026-12-11	a47c0f6450	#9361	have	-	Go 1.27.5 and x/net v0.65.0 are already used.
 2026-12-11	afa162bea9	#9367	skip	-	Billing opt-in for API-key relays that echo service_tier default; we already ignore that echo for OAuth accounts (backend/internal/gateway/completion/normalize.go:142) and run no such relay.
@@ -1457,7 +1457,7 @@ date	commit	pull_request	result	our_commit	note
 2026-12-18	28ea73e229	#9529	skip	-	Part of the video_read feature; decided together with 73c3168ec3 (ask).
 2026-12-18	30861f26a2	#9523	ported	a3545dc966	Empty reasoning items are dropped on the retry without ciphertext.
 2026-12-18	4728c4f8a8	-	skip	-	Sub2API sponsor list only.
-2026-12-18	8397b29453	#9656	refused	-	Changes which client identity headers a provider probe sends.
+2026-12-18	8397b29453	#9656	ported	0f92e47386	Generic API-key Responses probes omit synthetic Codex identity. The old OpenAI capability probe no longer exists; the same correction applies to adaptive Kimi/Zhipu/DeepSeek probes.
 2026-12-18	8a07418c45	#9547	skip	-	Async image tasks are not wanted.
 2026-12-18	95b30750ba	#9543	skip	-	Extra web-search supplier (SearchApi); Brave and Tavily are enough for us.
 2026-12-18	98f64fe9e2	#9537	ported	a559d4b317	The earlier session binding returns when no request was served by the new provider.
@@ -1517,7 +1517,7 @@ date	commit	pull_request	result	our_commit	note
 2026-12-21	a9cdbe4eef	#9589	ask	-	WITH 0c20671e43: fixes for the same blue-green supervisor.
 2026-12-21	ae094e9bb0	#9606	have	-	Models and prices come from the catalog, not from fixed lists.
 2026-12-21	ae1a087b79	#9586	ported	25455bef1b	g1-plus-tier is recognised as Plus; needs a live Plus account to confirm.
-2026-12-21	b34b484e08	#9605	not-applicable	-	We have no automatic reset credit redemption, only the manual action
+2026-12-21	b34b484e08	#9605	have	15cc811c60	Own version since 2026-12-29: reading the limits never uses a reset.
 2026-12-21	ba0675225c	#9613	have	-	Images given by URL are kept in the shared representation, and MiniMax M3 vision comes from the catalog (M4 itself is covered by ec333013a8)
 2026-12-21	c71e878e59	#9594	have	-	Usage is kept per field across partial frames.
 2026-12-21	ca0a0e7b85	#9656	have	-	Ping and heartbeat events are classified apart from output.
@@ -1553,7 +1553,7 @@ date	commit	pull_request	result	our_commit	note
 2026-12-23	4e7f139c56	#9668	ported	c0a1e0139d	ARRAY nodes without items get a fallback.
 2026-12-23	62732160f1	#9667	ported	16110b7172	A 401 on an already replaced Claude token no longer pauses the provider.
 2026-12-23	6c968b5308	#9644	not-applicable	-	Catalog aliases (alias_of) belong to Sub2API's price file, which we do not use.
-2026-12-23	6e4db5bf0a	#9592	partly-ported	this commit	Owner decision 2026-12-29: the outdated version got 404 for new models, so the version is updated. The platform is the server's own. Gzipped request bodies are left out.
+2026-12-23	6e4db5bf0a	#9592	partly-ported	a86e496ed5	Owner decision 2026-12-29: the outdated version got 404 for new models, so the version is updated. The platform is the server's own. Gzipped request bodies are left out.
 2026-12-23	7320e7b70b	#9661	skip	-	Changes how long an exhausted OpenAI account is retried without a reset time; the failover here is built differently and Codex is not in use yet.
 2026-12-23	80791199aa	#9655	ported	9f4532e365	Reimplemented: fix(usage): correct cache TTL override badge
 2026-12-23	8446a4c9a1	#8809	ported	7b1f6c9708	Signed Claude thinking reaches Chat clients in reasoning_details and is restored on the next turn.
@@ -1569,7 +1569,7 @@ date	commit	pull_request	result	our_commit	note
 2026-12-24	5fefd86d11	#9711	ported	7b1f6c9708	Reasoning summary parts are separated by a blank line in Chat and Messages.
 2026-12-24	6c936745fc	#9691	ported	d07b7c826b	Converted streams that break before content fail over.
 2026-12-24	7271aa2cae	#9674	ported	e5223e4b0e	stream_read_error and stream_truncated are logged as upstream_error.
-2026-12-24	7b3c83c7f3	#9592	ported	this commit	WITH 6e4db5bf0a: only the default version names its build.
+2026-12-24	7b3c83c7f3	#9592	ported	a86e496ed5	WITH 6e4db5bf0a: only the default version names its build.
 2026-12-24	8184819f06	#9707	ported	480a1330b4	count_tokens passes the sanitized reason of a 400.
 2026-12-24	879d260240	#9672	skip	-	Cleanup only
 2026-12-24	9aa2c726cf	#9691	skip	-	Comment only

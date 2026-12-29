@@ -38,6 +38,21 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 | Profit control, per group and off by default: a provider is used only if its cost multiplier is at most the customer's multiplier (own or plan price, peak hours) x (1 - minimum margin - safety buffer). Fixed when the request, the WebSocket turn or the Creative Studio task starts; checked when a provider is selected and again when its slot is free. Sessions stay bound to a skipped provider. Token counting and reading earlier videos are exempt. Without a provider the client gets 503 and the log `group_profit_control_no_provider`. The setting `pikeway_group_profit_control` and its endpoints are for administrators only | `internal/pikeway/profit_control.go`, `internal/gateway/requeststate/pikeway_profit.go` (the rule), `pikeway_profit.go` in `internal/gateway/provider/selection`, `internal/gateway/httpapi`, `internal/gateway/ws`, `internal/app` | `components/pikeway/ProfitControlFields.vue` in the group form |
 | Claude usage-limit resets: read the count, use one after confirmation. The server picks the reset; a repeated or unconfirmed request never uses a second one | `internal/pikeway/claude_reset*.go`, `internal/upstream/anthropic/pikeway_oauth.go` | `components/pikeway/ClaudeResetCreditsCell.vue` in the provider list |
 | Conversation log for administrators: requests, replies and headers (credentials masked). Off by default; retention (14 days) and size limit (20 GB) are set on the page | `internal/pikeway/conversation_*.go`, `internal/pikeway/postgres/`, `migrations/9000_*`; reads the request in `internal/gateway/httpapi/pikeway_capture.go` | `views/admin/PikewayConversationsView.vue` |
+| Spending limits per user and provider platform: per calendar day, week (from Monday) and month in the server's time zone; 0 blocks the platform. Balance and subscription spending count, for teams at the payer. Checked when a provider is selected, so the group's other platforms still serve; if none is left the client gets 429. Usage is read from `usage_logs` with a cache of about 5 s, so a limit can be slightly exceeded. Token counting is exempt | `internal/pikeway/platform_quota.go`, `internal/pikeway/postgres/platform_quota_store.go`, `internal/gateway/requeststate/pikeway_quota.go`, `migrations/9002_*` | `components/pikeway/PlatformQuotaFields.vue` in the user edit form |
+| Automatic use of a ChatGPT account's limit resets, per provider and off by default. Checked every minute; the limit is read again before a reset is used, the one that expires first is taken, and an unconfirmed attempt is repeated with the same request, never with a second reset. The keys in the provider's `extra` are Sub2API's (`auto_reset_credit_*`) | `internal/pikeway/codex_auto_reset.go`, `internal/provider/pikeway_codex_reset.go` | `components/pikeway/CodexAutoResetFields.vue` in the provider edit form |
+| Subscription codes with their own number of days; a negative number shortens the running subscription of that plan, for refunds. Without one to shorten the code stays unused | `internal/billing/pikeway_redeem_shorten.go`, `migrations/9001_*` | days field in the admin redeem page |
+
+## Sub2API review records
+
+`docs/pikeway/sub2api-ledger.tsv` has one row per non-merge commit in
+`ab99d56e9626e6cd731592dae8553c9758a0efa2..9440458c153348ee9e2d71c0092ce9a3903f3fc8` (1612 rows).
+The range is based on ancestry; commits merged later may have earlier author dates. Merge commits are excluded.
+Each row names the source commit, related pull request, result, local implementation commit and handling note.
+
+`ported` means reimplemented here; `have` means equivalent behavior exists; `partial` / `partly-ported` identify
+which part was adopted. `skip`, `not-applicable`, `not-needed` and `refused` retain their reasons.
+`ask` and `deferred` are still unresolved, with the required decision or verification recorded in the note.
+A recorded decision does not mean the feature was implemented or deployed.
 
 ## Deployment
 

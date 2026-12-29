@@ -120,7 +120,7 @@
   - Anthropic、Vertex、Bedrock：按最终上游型号读取所选分组的采样属性后再构造测试报文，各平台自行处理认证与签名区域。
   - Grok：区分文字与图片端点，共用同一套健康写入规则。
   - OpenAI：包含 Responses、Chat、两种 Compact 与图片分支；OAuth 图片测试使用生图主控模型设置并在开始事件展示主控与图片型号，见[OpenAI 上游](../interfaces/openai_upstream.md#responses-请求细节)。
-  - 国产平台：按固定协议或自适应顺序探测。
+  - 国产平台：按固定协议或自适应顺序探测。普通 API Key 的自适应 Responses 探针仅发送认证和显式配置的覆盖头，不附加合成的 Codex 身份。
 - 探测运行约束：每次自动探测携带独立 UA；OpenAI 自动探针与网关共用 UA 优先级和浏览器回退策略，每次判断读取动态设置。429 解析结果回写窗口恢复时间和观测套餐，缺少重置信号时不写窗口状态。管理测试的 Qoder 会话具备独立停止清理钩子；Antigravity 探针与转发共用平台重试与 credits 状态。
 - 诊断边界：单次模型测试成功仅代表该路径当前可用，不代表所有 endpoint capability 或媒体资格正常；失败必须区分认证、模型、配额、代理、TLS 和上游容量，避免自动恢复反复启停。
 
@@ -167,6 +167,7 @@ Grok 探针可以更新配额快照和延长限流。OAuth 探针在派发前记
 - OpenAI 额度快照：重置次数查询将带到期时间的完整结果存为展示快照；若上游只返回正数次数而缺到期明细，实时返回调用方但保留旧快照。
 - OpenAI 重置恢复：直接调用重置 API 消费次数后，在脱离客户端取消的有限上下文中恢复错误、限流与临时停调（不改人工 `schedulable`），再回读快照与提供商。部分失败用 `cache_refreshed`、`provider_state_recovered` 和 `warning_code` 区分，已消费次数不可重试。
 - Codex 邀请汇总：资格接口失败时仅关闭邀请入口，已有次数查询仍按顺序继续。
+- OpenAI 隐私设置诊断：403/503 的 `cf-mitigated: challenge` 响应即使正文没有厂商标记，也显示为被挑战页阻断。账号与订阅元数据失败记录 warning 和 `cf_challenge`；识别结果仅用于诊断。
 - OpenAI 能力配置：API Key 不自动探测 Responses，以管理员所选协议为准，写入时清理历史探测字段并规范化两种压缩开关。手动测试不改能力配置，仅正常记录额度、401 和 429；HTTP continuation 为独立开关，默认关闭。
 - OpenAI 测试模式：API Key 文字测试可选 Responses 或 Chat Completions，OAuth 用 Codex Responses。API Key 生图测试读取端点模式，仅流式时传 `stream=true`、`partial_images=0` 并共用流聚合读取器，手动与定时测试一致且失败不换模式重发。
 - 调度传播：调度数据保留原生协议集合、认证方式、两种压缩开关和 continuation 设置，随提供商失效机制传播；国产供应商不写回旧 OpenAI 文本路由镜像。
@@ -197,6 +198,13 @@ Ollama Cloud 共享浏览器会话、按 API Key 身份分组、手动刷新、�
 - 租约策略：Redis 租约竞争时跳过，Redis 故障时回退数据库，无后端时直接执行。
 
 原生查询适配器不决定健康与调度，边界见[原生查询与提供商编排](../interfaces/upstream_usage.md#native_usage_adapters)。
+
+<a id="codex_automatic_reset"></a>
+### ChatGPT 自动使用重置卡
+
+- 每提供商默认关闭，显式启用 `auto_reset_credit_*` 配置后每分钟扫描 active、可调度且未手动停用的账号；5 小时与周窗口分别设阈值或关闭，自动暂停阈值过早会阻止扫描。
+- 存储配额达阈值或处于限流窗口时先实时查询，再选择最早过期且有效的卡。请求前持久化卡摘要、尝试时间和请求 ID；结果不确定时重试同卡同请求，不自动消耗第二张。
+- 查询未触发重置后等 10 分钟，错误后等 2 分钟，成功后至少 1 小时才可选另一张。额度查询保留卡 ID 仅供内部定向操作，序列化配额不暴露 ID。
 
 ## 运维诊断
 
