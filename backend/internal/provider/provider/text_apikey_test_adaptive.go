@@ -11,7 +11,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	claude "github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
-	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // text_apikey_test_adaptive.go tests enabled Kimi, Zhipu, and DeepSeek native
@@ -131,7 +130,7 @@ func (s *NativeProtocolTest) ExecuteAdaptive(c *TestRun, value *providercore.Rec
 // each endpoint.
 //
 // Messages sends Claude default headers, the API-key beta, and the record's
-// API-key scheme; Responses sends a Bearer key with Codex probe identity. Both
+// API-key scheme; Responses sends a Bearer key without synthetic Codex identity. Both
 // apply allowed header overrides last. The shared exchange closes the response
 // and attempts a provider error-state write after a 401.
 func (s *NativeProtocolTest) executeAdaptiveEndpoint(c *TestRun, value *providercore.Record, testModelID, prompt, authToken string, wire protocol.ProtocolID) error {
@@ -147,7 +146,7 @@ func (s *NativeProtocolTest) executeAdaptiveEndpoint(c *TestRun, value *provider
 		name, path, apiProtocol = "Responses", "/responses", providercore.APIProtocolResponses
 		authenticate = func(headers http.Header) {
 			headers.Set("Authorization", "Bearer "+authToken)
-			openai.ApplyOpenAICodexProbeHeaders(headers)
+			// Pikeway: generic API-key probes carry no synthetic Codex identity (Sub2API 8397b29453).
 		}
 	}
 	baseURL, err := s.ValidateURL((providercore.ProtocolTarget{Record: value}).GetTextAPIKeyProtocolBaseURL(apiProtocol))

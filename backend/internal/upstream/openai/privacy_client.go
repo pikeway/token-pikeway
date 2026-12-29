@@ -89,7 +89,7 @@ func (p PrivacyClient) DisableOpenAITraining(ctx context.Context, clientFactory 
 
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusServiceUnavailable {
 		body := resp.String()
-		if strings.Contains(body, "cloudflare") || strings.Contains(body, "cf-") || strings.Contains(body, "Just a moment") {
+		if pikewayPrivacyChallenge(resp.Header.Get("cf-mitigated"), body) { // Pikeway: report header-only challenges.
 			slog.Warn("openai_privacy_cf_blocked", "status", resp.StatusCode)
 			return wire.PrivacyModeCFBlocked
 		}
@@ -143,12 +143,12 @@ func (p PrivacyClient) FetchChatGPTAccountInfo(ctx context.Context, clientFactor
 		SetSuccessResult(&result).
 		Get(p.Endpoints.Providers)
 	if err != nil {
-		slog.Debug("chatgpt_account_check_request_error", "error", err.Error())
+		slog.Warn("chatgpt_account_check_request_error", "error", err.Error()) // Pikeway: expose metadata failures.
 		return nil
 	}
 
 	if !resp.IsSuccessState() {
-		slog.Debug("chatgpt_account_check_failed", "status", resp.StatusCode, "body", Truncate(resp.String(), 200))
+		slog.Warn("chatgpt_account_check_failed", "status", resp.StatusCode, "cf_challenge", pikewayPrivacyChallenge(resp.Header.Get("cf-mitigated"), resp.String()), "body", Truncate(resp.String(), 200)) // Pikeway: diagnose upstream blocking.
 		return nil
 	}
 
@@ -269,11 +269,11 @@ func (p PrivacyClient) FetchChatGPTSubscriptionExpiresAt(ctx context.Context, cl
 		SetQueryParam("account_id", providerID).
 		Get(p.Endpoints.Subscriptions)
 	if err != nil {
-		slog.Debug("chatgpt_subscription_request_error", "error", err.Error())
+		slog.Warn("chatgpt_subscription_request_error", "error", err.Error()) // Pikeway: expose metadata failures.
 		return ""
 	}
 	if !resp.IsSuccessState() {
-		slog.Debug("chatgpt_subscription_failed", "status", resp.StatusCode, "body", Truncate(resp.String(), 200))
+		slog.Warn("chatgpt_subscription_failed", "status", resp.StatusCode, "cf_challenge", pikewayPrivacyChallenge(resp.Header.Get("cf-mitigated"), resp.String()), "body", Truncate(resp.String(), 200)) // Pikeway: diagnose upstream blocking.
 		return ""
 	}
 
