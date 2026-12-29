@@ -1,0 +1,26 @@
+# Pikeway: runtime image around a binary built from a pushed `main` commit (see
+# deploy.sh). Same runtime stage as the root Dockerfile, except that /app/bin
+# belongs to root: the admin page's updater downloads upstream TokenRouter
+# releases and must not replace this build.
+ARG POSTGRES_IMAGE=postgres:18-alpine
+ARG ALPINE_IMAGE=alpine:3.21
+FROM ${POSTGRES_IMAGE} AS pg-client
+FROM ${ALPINE_IMAGE}
+ARG COMMIT
+LABEL org.opencontainers.image.source="https://github.com/pikeway/token-pikeway" \
+      org.opencontainers.image.revision="${COMMIT}"
+RUN apk add --no-cache ca-certificates tzdata su-exec libpq zstd-libs lz4-libs krb5-libs libldap libedit
+COPY --from=pg-client /usr/local/bin/pg_dump /usr/local/bin/pg_dump
+COPY --from=pg-client /usr/local/bin/psql /usr/local/bin/psql
+COPY --from=pg-client /usr/local/lib/libpq.so.5* /usr/local/lib/
+RUN addgroup -g 1000 tokenrouter && adduser -u 1000 -G tokenrouter -s /bin/sh -D tokenrouter
+WORKDIR /app
+RUN mkdir -p /app/bin /app/data && chown tokenrouter:tokenrouter /app/data && \
+    ln -s /app/bin/tokenrouter /app/tokenrouter
+COPY --chmod=0755 tokenrouter /app/bin/tokenrouter
+COPY --chmod=0755 docker-entrypoint.sh /app/docker-entrypoint.sh
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+    CMD wget -q -T 5 -O /dev/null http://localhost:8080/health || exit 1
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["/app/tokenrouter"]
