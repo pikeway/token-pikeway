@@ -102,7 +102,7 @@ func FinalAntigravityModelForEffort(value *provider.Record, requested, effort st
 		return value.FinalModelWhitelisted(model, ModelDefaults(), ModelRules(value))
 	}
 	if !matched {
-		mapped = antigravityTierModel(mapped, effort, allows)
+		mapped = pikewayServedModel(antigravityTierModel(mapped, effort, allows), allows) // Pikeway
 	}
 	return finalAntigravityModel(mapped, thinking, allows)
 }
@@ -124,7 +124,7 @@ func FinalAntigravityModelWithRulesForEffort(rules *provider.ModelRulesSnapshot,
 	}
 	mapped, matched, _ := rules.ResolveMappedModelForEffort(requested, effort)
 	if !matched {
-		mapped = antigravityTierModel(mapped, effort, rules.FinalModelWhitelisted)
+		mapped = pikewayServedModel(antigravityTierModel(mapped, effort, rules.FinalModelWhitelisted), rules.FinalModelWhitelisted) // Pikeway
 	}
 	return finalAntigravityModel(mapped, thinking, rules.FinalModelWhitelisted)
 }

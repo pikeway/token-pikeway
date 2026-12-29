@@ -72,6 +72,9 @@ type RetryInput struct {
 	// RequestedModel. An authorized credit request can bypass the
 	// observed delay.
 	ModelRemaining func(context.Context, string) time.Duration
+	// PrepareBody, when set, finishes the wrapped body of every dispatch,
+	// including recoveries that wrap the request again.
+	PrepareBody func([]byte) []byte // Pikeway
 }
 
 // RetryObservation carries provider and upstream diagnostic identity for the
@@ -308,6 +311,9 @@ func (s *RetryAdapter) HandleSmartRetry(p RetryInput, resp *http.Response, respB
 // AntigravityRetryLoop dispatches once per selected provider. An alternate
 // configured host may repair a transport or routing failure once.
 func (s *RetryAdapter) AntigravityRetryLoop(p RetryInput) (*AntigravityRetryLoopResult, error) {
+	if p.PrepareBody != nil { // Pikeway
+		p.Body = p.PrepareBody(p.Body)
+	}
 	// Try enabled-credit injection before local-window rejection when the model
 	// is limited and credits remain eligible, so a successfully rewritten body
 	// can bypass that free-quota wait.

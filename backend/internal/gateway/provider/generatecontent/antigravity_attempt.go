@@ -169,7 +169,7 @@ func (a *geminiExecutionAdapter) CleanSchema(body []byte) ([]byte, error) {
 // Wrap delegates v1internal project and model envelope construction for native
 // bytes.
 func (a *geminiExecutionAdapter) Wrap(project, model string, body []byte) ([]byte, error) {
-	return pikewayWrap(project, model, body) // Pikeway
+	return antigravity.WrapV1InternalRequest(project, model, body)
 }
 
 // ProjectRequired recognizes the Antigravity missing-project sentinel through

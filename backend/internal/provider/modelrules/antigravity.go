@@ -89,9 +89,9 @@ func AntigravityModelTiers(model string) []string {
 	switch NormalizeAntigravityModel(model) {
 	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash":
 		return []string{"high", "medium", "low", "tiered"}
-	case "gemini-4-argon":
+	case "gemini-4-argon", "gemini-4-carbon":
 		return []string{"high", "medium", "low"}
-	case "gemini-4-neon":
+	case "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium":
 		return []string{"high", "medium", "low", "xhigh"}
 	default:
 		return nil

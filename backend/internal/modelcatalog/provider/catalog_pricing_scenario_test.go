@@ -628,6 +628,13 @@ func TestEmbeddedSupplementsWithoutResources(t *testing.T) {
 		price, err := calculator.DefaultImagePrice("gemini-3-pro-image", "1K")
 		require.NoError(t, err)
 		require.Equal(t, 0.134, price)
+		// Pikeway: every tier Antigravity serves has a price, also offline.
+		for model, input := range map[string]float64{
+			"gemini-4-neon": 3, "gemini-4-neon-high": 3, "gemini-4-neon-xhigh": 3, "gemini-helium-low": 1.5, "gemini-helium-xhigh": 1.5,
+			"gemini-4-hydrogen-medium": 1.5, "gemini-4-hydrogen-xhigh": 1.5, "gemini-3.5-flash-lite": 0.3, "gemini-3.8-flash-tiered": catalogPriceForTest(t, service, "gemini-3.8-flash").InputPricePerToken * 1e6,
+		} {
+			require.InDelta(t, input, catalogPriceForTest(t, service, model).InputPricePerToken*1e6, 1e-9, model)
+		}
 		require.Equal(t, 0.02, calculator.CalculateWebSearchCost(2, nil, 1).ActualCost)
 		require.Equal(t, 15.0, *service.BillingDefaults().AudioTTSPricePerMillionChars)
 		require.NoError(t, service.ForceUpdate())

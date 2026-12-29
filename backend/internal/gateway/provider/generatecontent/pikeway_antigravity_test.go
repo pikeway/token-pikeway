@@ -28,11 +28,37 @@ func TestPikewayPatch(t *testing.T) {
 	require.Contains(t, patched("curl/8"), "You are Antigravity")
 }
 
-func TestPikewayWrapRequestID(t *testing.T) {
-	wrapped, err := pikewayWrap("p", "m", []byte(`{"labels":{"request_id":"abc-0"}}`))
-	require.NoError(t, err)
-	require.Equal(t, "abc-0", gjson.GetBytes(wrapped, "requestId").String())
-	wrapped, err = pikewayWrap("p", "m", []byte(`{}`))
-	require.NoError(t, err)
-	require.Regexp(t, `^agent-`, gjson.GetBytes(wrapped, "requestId").String())
+func TestPikewayIdentify(t *testing.T) {
+	const a, b = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	none := func(string) string { return "" }
+	identify := func(request string, provider, key int64, header func(string) string) []byte {
+		return pikewayIdentify([]byte(`{"requestId":"agent-1","request":`+request+`}`), provider, key, header, "f")
+	}
+	session := func(request string, provider, key int64, header func(string) string) string {
+		return gjson.GetBytes(identify(request, provider, key, header), "request.sessionId").String()
+	}
+	told := func(id string) string {
+		return `{"systemInstruction":{"parts":[{"text":"x"},{"text":"Conversation ID: ` + id + `"}]},"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
+	}
+	first := session(told(a), 1, 1, none)
+	require.Regexp(t, `^-\d+$`, first)
+	require.Equal(t, first, session(`{"labels":{"cascade_id":"`+a+`"}}`, 1, 1, none), "both client modes agree")
+	require.NotEqual(t, first, session(told(b), 1, 1, none), "same words, another conversation")
+	require.NotEqual(t, first, session(told(a), 2, 1, none), "another account")
+	require.NotEqual(t, first, session(told(a), 1, 2, none), "another key")
+
+	const plain = `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
+	header := func(name string) string {
+		if name == "session_id" {
+			return "s1"
+		}
+		return ""
+	}
+	require.Equal(t, session(plain, 1, 1, none), session(plain, 1, 1, none))
+	require.NotEqual(t, session(plain, 1, 1, none), session(plain, 1, 1, header))
+
+	require.Equal(t, "abc-0", gjson.GetBytes(identify(`{"labels":{"request_id":"abc-0"}}`, 1, 1, none), "requestId").String())
+	require.Equal(t, "agent-1", gjson.GetBytes(identify(plain, 1, 1, none), "requestId").String())
+	raw := []byte(`{"contents":[]}`)
+	require.Equal(t, raw, pikewayIdentify(raw, 1, 1, none, "f"), "not a v1internal body")
 }

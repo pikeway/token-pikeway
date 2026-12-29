@@ -58,13 +58,17 @@ func geminiRouteBaseModel(model string) string {
 		return "gemini-2.5-flash-image"
 	case "gemini-4-neon-xhigh":
 		return "gemini-4-neon"
+	case "gemini-4-hydrogen-xhigh":
+		return "gemini-4-hydrogen"
+	case "gemini-helium-xhigh":
+		return "gemini-helium"
 	}
 	end := strings.LastIndexByte(model, '-')
 	if end < 0 {
 		return ""
 	}
 	switch base, tier := model[:end], model[end+1:]; base {
-	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon":
+	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium":
 		if tier == "high" || tier == "medium" || tier == "low" || tier == "tiered" {
 			return base
 		}

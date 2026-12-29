@@ -38,7 +38,7 @@ import (
 func (s *Antigravity) antigravityRetryAdapter(p antigravityRetryLoopParams) (*antigravity.RetryAdapter, antigravity.RetryInput) {
 	value := gatewayprovider.ExecutionRecord(p.provider)
 	factory := s.Retry
-	return factory.Bind(provideradapter.AntigravityRetryRequest{
+	return pikewayPrepared(p)(factory.Bind(provideradapter.AntigravityRetryRequest{
 		Context:             p.ctx,
 		Provider:            value,
 		ModelStore:          p.providerRepo,
@@ -90,5 +90,5 @@ func (s *Antigravity) antigravityRetryAdapter(p antigravityRetryLoopParams) (*an
 		},
 
 		ClearSticky: func() { s.clearStickySession(p.ctx, p.groupID, p.sessionHash) },
-	})
+	})) // Pikeway
 }

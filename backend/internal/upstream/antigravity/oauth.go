@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,8 +22,8 @@ import (
 // OAuth uses cached startup credentials and a request-time User-Agent version
 // resolver. NormalizeUserAgentVersion validates major.minor.patch syntax for
 // configuration storage, while EffectiveUserAgentVersion clamps obsolete
-// versions below 2.23.0 up to 2.33.0 before BuildUserAgent formats the Hub
-// identity and Piper changelist required by newer upstream models.
+// versions below 2.23.0 up to the default before BuildUserAgent formats the Hub
+// identity required by newer upstream models.
 //
 // Endpoint availability combines supplied membership, temporary failure
 // expiry, and last-success priority under a shared lock. Paid forwarding
@@ -46,12 +47,13 @@ const (
 	// DefaultUserAgentVersion and MinSupportedUserAgentVersion define the
 	// built-in Hub release and the minimum upstream version accepted before
 	// EffectiveUserAgentVersion upgrades legacy configured versions.
-	DefaultUserAgentVersion      = "2.33.0"
+	DefaultUserAgentVersion      = "2.42.0"
 	MinSupportedUserAgentVersion = "2.23.0"
 
-	// defaultPiperChangelist, onboardGoogleAPIClientSuffix, and GoogAPIClientHeader
-	// match the official Antigravity Hub control-plane request headers.
-	defaultPiperChangelist       = "1023160026"
+	// defaultPiperChangelist is the build of DefaultUserAgentVersion; change both
+	// together. onboardGoogleAPIClientSuffix and GoogAPIClientHeader match the
+	// official Antigravity Hub control-plane request headers.
+	defaultPiperChangelist       = "1047352452"
 	onboardGoogleAPIClientSuffix = " google-api-nodejs-client/10.3.0"
 	GoogAPIClientHeader          = "gl-node/22.21.1"
 
@@ -81,23 +83,6 @@ var (
 	// userAgentVersionPattern accepts three decimal version components after
 	// trimming, excluding prefixes and build suffixes.
 	userAgentVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-
-	// hubVersionChangelists maps known Antigravity Hub releases to their
-	// published Piper changelist numbers; unknown newer versions fall back to
-	// defaultPiperChangelist.
-	hubVersionChangelists = map[string]string{
-		"2.23.0": "990814210",
-		"2.24.0": "993928412",
-		"2.25.0": "996881024",
-		"2.26.0": "1000215488",
-		"2.27.0": "1003549120",
-		"2.28.0": "1006892340",
-		"2.29.0": "1010124800",
-		"2.30.0": "1013458210",
-		"2.31.0": "1016789012",
-		"2.32.0": "1020012345",
-		"2.33.0": defaultPiperChangelist,
-	}
 
 	// defaultUserAgentVersion holds the normalized startup override or built-in
 	// version, used when request-time resolution is absent or invalid.
@@ -156,7 +141,7 @@ func NormalizeUserAgentVersion(version string) string {
 
 // EffectiveUserAgentVersion resolves a normalized Hub version and upgrades
 // versions older than MinSupportedUserAgentVersion (2.23.0) to
-// DefaultUserAgentVersion (2.33.0). Blank or invalid input falls back to the
+// DefaultUserAgentVersion. Blank or invalid input falls back to the
 // startup version before applying the same minimum-version floor.
 func EffectiveUserAgentVersion(version string) string {
 	normalized := NormalizeUserAgentVersion(version)
@@ -214,12 +199,16 @@ func GetUserAgentVersionForContext(ctx context.Context) string {
 }
 
 // BuildUserAgent formats an effective Hub version with the official
-// aidev_client identity and its Piper changelist. Legacy versions below 2.23.0
-// are upgraded to 2.33.0 so upstream does not block newer model families.
+// aidev_client identity and the platform this server runs on. Only the default
+// version's Piper changelist is known, so other versions omit it instead of
+// naming a build that does not exist.
 func BuildUserAgent(version string) string {
 	effective := EffectiveUserAgentVersion(version)
-	cl := changelistForVersion(effective)
-	return fmt.Sprintf("antigravity/hub/%s (aidev_client; os_type=darwin; arch=arm64; cl=%s)", effective, cl)
+	cl := ""
+	if effective == DefaultUserAgentVersion {
+		cl = "; cl=" + defaultPiperChangelist
+	}
+	return fmt.Sprintf("antigravity/hub/%s (aidev_client; os_type=%s; arch=%s%s)", effective, runtime.GOOS, runtime.GOARCH, cl)
 }
 
 // BuildOnboardUserAgent appends the Google Node.js API client suffix sent by
@@ -240,15 +229,6 @@ func GetUserAgentForContext(ctx context.Context) string {
 // the Node.js API client suffix used on onboarding requests.
 func GetOnboardUserAgentForContext(ctx context.Context) string {
 	return BuildOnboardUserAgent(GetUserAgentVersionForContext(ctx))
-}
-
-// changelistForVersion returns the published Piper changelist for version or
-// defaultPiperChangelist when version is unmapped.
-func changelistForVersion(version string) string {
-	if cl, ok := hubVersionChangelists[version]; ok {
-		return cl
-	}
-	return defaultPiperChangelist
 }
 
 // compareSemverTriplet compares two validated major.minor.patch strings and

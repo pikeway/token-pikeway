@@ -90,3 +90,15 @@ func AntigravityClientMismatch(ua string, body []byte) string {
 	}
 	return ""
 }
+
+// AntigravityToldConversation is the conversation id the client's system prompt
+// states, "" when it states none.
+func AntigravityToldConversation(request gjson.Result) (id string) {
+	request.Get("systemInstruction.parts").ForEach(func(_, part gjson.Result) bool {
+		if m := antigravityConversationID.FindStringSubmatch(part.Get("text").String()); m != nil {
+			id = m[1]
+		}
+		return id == ""
+	})
+	return id
+}

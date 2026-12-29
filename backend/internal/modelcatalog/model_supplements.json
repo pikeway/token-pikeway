@@ -586,6 +586,54 @@
     "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
     "verified_at": "2026-12-08"
   },
+  "gemini-4-neon": {
+    "provider": "google",
+    "input_cost_per_token": 3e-06,
+    "output_cost_per_token": 1.5e-05,
+    "cache_read_input_token_cost": 1.5e-07,
+    "mode": "chat",
+    "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+    "verified_at": "2026-12-29",
+    "attributes": {
+      "display_name": "Gemini 4 Neon",
+      "context": 1048576,
+      "output_limit": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video",
+        "audio",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ]
+    }
+  },
+  "gemini-helium": {
+    "provider": "google",
+    "input_cost_per_token": 1.5e-06,
+    "output_cost_per_token": 7.5e-06,
+    "cache_read_input_token_cost": 7.5e-08,
+    "mode": "chat",
+    "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+    "verified_at": "2026-12-29",
+    "attributes": {
+      "display_name": "Gemini Helium",
+      "context": 1048576,
+      "output_limit": 65536,
+      "input_modalities": [
+        "text",
+        "image",
+        "video",
+        "audio",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ]
+    }
+  },
   "gemini-nano-banana-3": {
     "provider": "google",
     "input_cost_per_token": 1.5e-06,

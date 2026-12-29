@@ -330,12 +330,17 @@ func TestMapAntigravityModel_WildcardTargetEqualsRequest(t *testing.T) {
 func TestAntigravityBareGeminiNameSelectsTier(t *testing.T) {
 	open := &providercore.Record{Platform: capability.PlatformAntigravity, Type: capability.ProviderTypeOAuth}
 	for _, tc := range []struct{ model, effort, want string }{
-		{"gemini-3.8-flash", "", "gemini-3.8-flash-high"},
-		{"gemini-3.8-flash", "minimal", "gemini-3.8-flash-low"},
+		{"gemini-3.8-flash", "", "gemini-3.8-flash-tiered"},
+		{"gemini-3.7-flash", "minimal", "gemini-3.7-flash-low"},
+		{"gemini-3.1-flash-lite", "", "gemini-3.5-flash-lite"},
+		{"gemini-4-carbon", "", "gemini-4-carbon-high"},
+		{"gemini-4-hydrogen", "xhigh", "gemini-4-hydrogen-xhigh"},
+		{"gemini-helium", "low", "gemini-helium-low"},
 		{"gemini-3.7-flash", "medium", "gemini-3.7-flash-medium"},
 		{"gemini-4-argon", "xhigh", "gemini-4-argon-high"},
 		{"gemini-4-neon", "xhigh", "gemini-4-neon-xhigh"},
-		{"gemini-3.8-flash-low", "high", "gemini-3.8-flash-low"},
+		{"gemini-3.8-flash-low", "high", "gemini-3.8-flash-tiered"},
+		{"gemini-3.7-flash-low", "high", "gemini-3.7-flash-low"},
 		{"gemini-3.1-pro-preview", "low", "gemini-3.1-pro-preview"},
 		{"claude-sonnet-4-5", "low", "claude-sonnet-4-5"},
 	} {
