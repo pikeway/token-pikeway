@@ -136,6 +136,11 @@ Bedrock 先执行提供商模型映射，再解析区域。已登记的 Claude �
 - 共享解析结果：调度、可请求模型列表、正式 Bedrock 转发与管理端提供商测试共用同一解析结果；无有效路由的提供商在模型筛选阶段排除，不影响同组其他有效提供商。
 - 测试与二次校验：管理员测试展示具体模型与来源区域诊断，仅在该区域已支持全局时提示开启强制全局；请求路径二次校验失败时不调上游、不标凭据失效、不重试，返回脱敏标准错误（静态校验不替代 AWS IAM、SCP 与模型权限检查）。
 
+<a id="pikeway_apikey_chat_metadata"></a>
+### API Key Chat 会话 metadata
+
+Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 Key 隔离的 `metadata.user_id`；已有 metadata 和 `X-Claude-Code-Session-Id` 优先保留，原会话文本不外传。仅 Claude 模型与该转换路线适用，不修改 OAuth 身份，不以每请求关联 ID 作为会话。
+
 <a id="claude_billing_fingerprint"></a>
 ### Claude 请求指纹
 
