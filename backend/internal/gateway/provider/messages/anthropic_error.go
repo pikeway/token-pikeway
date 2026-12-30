@@ -37,7 +37,8 @@ import (
 //
 // A matching display rule supplies status and message fields independently.
 // Without one, HTTP 400 writes raw captured bytes and other statuses choose
-// built-in summaries. The returned error describes the source status and usable
+// built-in summaries, except that a lost thread keeps its machine-readable
+// code. The returned error describes the source status and usable
 // summary, while response-resource closure stays with the exchange owner.
 func (p *errorExchange) presentError(ctx context.Context, models []string) (*gatewayexecution.NativeResult, error) {
 	// A completed unsuccessful HTTP exchange still used this provider. Record
@@ -156,7 +157,11 @@ func (p *errorExchange) presentError(ctx context.Context, models []string) (*gat
 		// The same request is always rejected, so the client must not retry it.
 		statusCode, errType, errMsg = http.StatusBadRequest, "invalid_request_error", upstreamMsg
 	}
-	p.output.MessageError(statusCode, errType, errMsg)
+	if threadNotFound(status, body) {
+		p.output.RawError(status, []byte(threadNotFoundBody))
+	} else {
+		p.output.MessageError(statusCode, errType, errMsg)
+	}
 
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d", status)
