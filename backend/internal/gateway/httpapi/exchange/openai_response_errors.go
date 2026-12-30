@@ -565,7 +565,9 @@ func (p *OpenAIResponseOutput) CompatError(
 	}
 	out = gatewayhttp.ResolveUpstreamResponse(c, provider.Record.Platform, resp.StatusCode, body, out)
 	gatewayhttp.MarkResponseCommitted(c)
-	writeError(c, out.Status, out.Type, out.Message)
+	if !pikewayWriteMessagesCode(c, provider.Record.Platform, resp.StatusCode, out.Status, body, out.Type, out.Message) { // Pikeway: retain recognized structured codes on Messages JSON only.
+		writeError(c, out.Status, out.Type, out.Message)
+	}
 	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 }
 

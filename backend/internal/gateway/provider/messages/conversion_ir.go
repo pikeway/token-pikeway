@@ -316,6 +316,7 @@ func (a *convertedAttempt) Credential(ctx context.Context) error {
 // Invoke requests re-sign on every Build call so signature retries carry valid
 // hashes.
 func (a *convertedAttempt) Build(ctx context.Context, body []byte, model string, stream, mimic bool) ([]byte, error) {
+	body = a.pikewayChatMetadata(ctx, body) // Pikeway: preserve explicit Chat session affinity on API-key conversion.
 	if a.provider != nil && a.provider.Record.ProxyID != nil && a.provider.Record.Proxy != nil {
 		a.proxyURL = a.provider.Record.Proxy.URL()
 	}

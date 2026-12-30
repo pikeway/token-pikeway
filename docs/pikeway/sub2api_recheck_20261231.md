@@ -6,7 +6,7 @@
 
 本轮实际 fetch 到上游 `0cc9f5da4aadcc557fd0dad2be1b2b3e73ad12df`。共同祖先之后共有 1631 个非合并提交；与 12-30 表相比新增 17 个。新增范围的 16 个合并提交均无额外 remerge diff，原 75 个有冲突解决的合并仍单列复核。
 
-[完整逐提交表](sub2api-recheck-20261231.tsv)覆盖源集合，已验证无遗漏和重复。[未完整搬入清单](sub2api-unported-20261231.tsv)共 630 条，逐条列出主题、状态、原因与证据；包含 205 条无独立运行时功能和 13 条静态等效项，不等于缺失功能数量。
+[完整逐提交表](sub2api-recheck-20261231.tsv)覆盖源集合，已验证无遗漏和重复。[未完整搬入清单](sub2api-unported-20261231.tsv)共 628 条，逐条列出主题、状态、原因与证据；包含 205 条无独立运行时功能和 13 条静态等效项，不等于缺失功能数量。
 
 [未完整采用的合并解决项](sub2api-unported-merges-20261231.tsv)另列 40 条，保留每条具体行为、差异原因和可重现源 diff；其中 32 条仍待完整或部分验证。它们不能被普通提交表掩盖。
 
@@ -31,6 +31,8 @@
 | `a5dd06f227` | Helium 档位与已观察 base 别名仅用于审计等价，后端和前端历史记录显示均处理，真实不同模型仍标记 |
 | `763526322e` | WS 写入期间转发 context，写完释放请求值，避免空闲连接保留请求数据 |
 | `d5743eeacf` | 静默使用保存规则自身 scope，并支持空平台的全局规则；旧 schema 已由 351 修复，不重复加入源历史迁移 |
+| `729156503a` | Chat 转直连 Anthropic API Key 的显式会话 metadata 兜底，真实入口提供已认证 Key ID；保留已有身份及 OAuth/Responses 边界 |
+| `271009b045` | Messages 默认 JSON HTTP 400 回传已知结构化错误码，消息前缀不推断，管理员规则及已提交 SSE 优先 |
 
 Codex 能力标记的依据是[官方提供商实现](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs)及[官方扩展测试](https://github.com/openai/codex/blob/main/codex-rs/core/tests/suite/responses_lite.rs)。认证继续使用提供商 Bearer，不把静态能力标记当作凭据。
 
@@ -49,7 +51,7 @@ Google 导入历史处理依据[官方 thought signatures 文档](https://docs.c
 | Interactions `cc46dee393`、`26bdd3b51d` | 长期资源状态归属、真实工具/档位用量和 SVG/预览关联证据仍未闭合；原运行时草稿撤回 |
 | 性能系列（14 条 benchmark 项） | 缺本项目语义对照和分配/延迟/吞吐基准；不照抄上游性能数字，也不以本站流量小结案 |
 | `3abd646582` | Google 本地错误分类与 Ops 归属仍需完整 billing/审核/资源错误矩阵，尚未实现或证明等效 |
-| 新增 `271009b045`、`fd3fb88dc5`、`1b560aa9b1` 等 | 已知错误码回传、邮件优先级显示、invalid_prompt 留证分类等仍有正常功能缺口，逐项原因保留在完整表 |
+| 新增 `fd3fb88dc5`、`1b560aa9b1` 等 | 邮件优先级显示、invalid_prompt 留证分类等仍有正常功能缺口，逐项原因保留在完整表；`271009b045` 已补实现 |
 
 其他未搬条目全部列在[未完整搬入清单](sub2api-unported-20261231.tsv)。历史契约或替代关系不能自动证明等效；理由不足的旧“小众/流量小”决策已重新标成待实现或复核。
 

@@ -63,6 +63,7 @@ func (e *MessagesExecutor) ForwardCountTokens(ctx context.Context, c *gin.Contex
 // Anthropic, Vertex, and Bedrock providers through e.runtime.Converted with a
 // fresh request-local MessageForwardBoundary.
 func (e *MessagesExecutor) ForwardConverted(ctx context.Context, c *gin.Context, target *gatewayadapter.ExecutionProvider, source protocol.ProtocolID, body []byte) (*gatewayexecution.NativeResult, error) {
+	ctx = pikewayMetadataContext(ctx, c) // Pikeway: retain authenticated Key ID across the conversion boundary.
 	return e.runtime.Converted(ctx, NewMessageForwardBoundary(c, e.filter), target, source, body)
 }
 
