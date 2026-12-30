@@ -51,6 +51,7 @@ const (
 	EndpointVideosExtensions     = "/v1/videos/extensions"      // video extension endpoint
 	EndpointVideos               = "/v1/videos"                 // video resource operations
 	EndpointTTS                  = "/v1/tts"                    // speech synthesis endpoint
+	EndpointAudioSpeech          = "/v1/audio/speech"           // OpenAI-compatible speech endpoint
 	EndpointSTT                  = "/v1/stt"                    // speech transcription endpoint
 	EndpointCustomVoices         = "/v1/custom-voices"          // custom voice resource endpoint
 	EndpointRealtime             = "/v1/realtime"               // realtime voice WebSocket endpoint
@@ -200,6 +201,8 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 			EndpointTTS, EndpointSTT, EndpointCustomVoices, EndpointRealtime,
 			EndpointWebSearch, EndpointXSearch:
 			return inbound
+		case EndpointAudioSpeech:
+			return EndpointTTS
 		}
 		// Other OpenAI and Grok requests default to the Responses observation.
 		// Retain subresource suffixes such as /compact or /compact/detail so the

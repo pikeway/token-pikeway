@@ -29,7 +29,7 @@ var protocolEndpoints = []ProtocolEndpoint{
 	httpProtocol(protocol.ProtocolVideosGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/videos/generations"}, ProtocolRoute{Method: http.MethodPost, Path: "/videos"}),
 	httpProtocol(protocol.ProtocolVideosEdits, ProtocolRoute{Method: http.MethodPost, Path: "/videos/edits"}),
 	httpProtocol(protocol.ProtocolVideosExtensions, ProtocolRoute{Method: http.MethodPost, Path: "/videos/extensions"}),
-	httpProtocol(protocol.ProtocolTTS, ProtocolRoute{Method: http.MethodPost, Path: "/tts"}),
+	httpProtocol(protocol.ProtocolTTS, ProtocolRoute{Method: http.MethodPost, Path: "/tts"}, ProtocolRoute{Method: http.MethodPost, Path: "/audio/speech"}),
 	httpProtocol(protocol.ProtocolSTT, ProtocolRoute{Method: http.MethodPost, Path: "/stt"}),
 	httpProtocol(protocol.ProtocolCustomVoices, ProtocolRoute{Path: "/custom-voices", Prefix: true}),
 	httpProtocol(protocol.ProtocolVoiceRealtime, ProtocolRoute{Method: http.MethodGet, Path: "/realtime", WebSocket: true}),

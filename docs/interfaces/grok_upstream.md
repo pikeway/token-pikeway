@@ -33,7 +33,7 @@ Grok 平台名固定为 `grok`，正式支持两类提供商（其余通用类�
 
 ## 协议与转发规则
 
-文本与多模态入口覆盖 `/v1/responses`（含 `/responses` 与 WS）、Chat Completions、Messages、Gemini v1beta，以及 `/v1/{web_search,x_search,tts,stt,custom-voices,realtime}`（搜索与语音均支持无 `/v1` 别名）。
+文本与多模态入口覆盖 `/v1/responses`（含 `/responses` 与 WS）、Chat Completions、Messages、Gemini v1beta，以及 `/v1/{web_search,x_search,tts,audio/speech,stt,custom-voices,realtime}`（搜索与语音均支持无 `/v1` 别名）。
 
 - 原生与转换协议：提供商原生协议集合为 HTTP Responses、Chat、Images、Video 和 Voice；Responses WebSocket、Compact、Web/X 搜索属于分组转换到 Responses 的入口，不作为提供商原生选项（见[统一协议能力](protocol_capabilities.md)）。
 - 文本协议门禁：分组通过 `allowed_protocols` 控制 Messages、Responses、Chat 与 Gemini GenerateContent（见[统一协议能力](protocol_capabilities.md#group_protocol_routes)），禁用时在选号、计费和重试前返回对应协议 `403`。
@@ -75,6 +75,17 @@ Grok 平台名固定为 `grok`，正式支持两类提供商（其余通用类�
 - 搜索结果与计费：仅返回真实工具来源 URL 对应结果，计费模型记为 `grok-web-search` 与 `grok-x-search`，每次调用用独立服务端 request ID 作结算幂等键（不合并同查询/IP/UA）；Responses 与 Chat 保留原生 `x_search` 并从 usage/工具事件提取搜索次数附加费。
 - Voice 与 Realtime 入口：覆盖 TTS、STT、自定义 Voice CRUD/下载及 `GET /v1/realtime`（代理 xAI Voice WS），仅限 Grok 提供商并在全会话持有并发槽。TTS 按字符数、STT 按音频时长计量音频用量。
 - Realtime 与附加计费：Realtime 须在任一方向观测到非空音频数据后才按连接时长计费（握手失败、纯文本或仅转录不收费；正常/常见断开照常结算已确认音频会话）。Voice 与搜索价格取自价格配置（`NULL` 用代码默认价，`0` 免费），叠加基础分组倍率，与文本 token 计价分离。
+- OpenAI 语音兼容：`POST /v1/audio/speech` 把 OpenAI 报文换成 Grok TTS 报文，审核、选号、协议开关和字符计费与 `/v1/tts` 相同，响应直接返回音频。
+
+| OpenAI 字段 | 处理 |
+| --- | --- |
+| `model` | 接受空值、`tts-1`、`tts-1-hd`、`gpt-4o-mini-tts`、`grok-tts`、`grok-voice-tts-1.0`，其他返回 400 |
+| `input` | 去除首尾空白后写入 `text`，为空返回 400 |
+| `voice` | OpenAI 声音名映射到 Grok 声音，其他值原样作为 `voice_id`，缺省 `eve` |
+| `response_format` | 支持 `mp3`（缺省）、`wav`、`pcm`，后两者为 24 kHz，其他返回 400 |
+| `speed` | 原样传递，范围由上游校验 |
+| `stream_format` | 只接受 `audio`，`sse` 返回 400 |
+| `instructions` | Grok 没有对应参数，忽略 |
 
 ### 异步视频任务归属与结算
 
