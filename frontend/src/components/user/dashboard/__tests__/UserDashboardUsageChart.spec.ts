@@ -58,6 +58,11 @@ vi.mock('@/composables/useBalanceDisplay', () => ({
   }),
 }))
 
+// The toolbar reads site settings to decide whether the billing filter applies.
+vi.mock('@/stores/app', () => ({
+  useAppStore: () => ({ cachedPublicSettings: null }),
+}))
+
 vi.mock('@/api/usage', () => ({
   usageAPI: {
     getDashboardTrend: vi.fn(),

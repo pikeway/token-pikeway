@@ -1476,7 +1476,11 @@ describe('admin SettingsView payment visible method controls', () => {
     wrapper.getComponent({ name: 'PaymentProviderList' }).vm.$emit('delete', provider)
     await flushPromises()
     expect(deleteProvider).not.toHaveBeenCalled()
-    wrapper.getComponent({ name: 'ConfirmDialog' }).vm.$emit('confirm')
+    // Settings sections own confirmation dialogs too, so select this one by title.
+    wrapper
+      .findAllComponents({ name: 'ConfirmDialog' })
+      .find((dialog) => dialog.props('title') === 'admin.settings.payment.deleteProvider')!
+      .vm.$emit('confirm')
     await flushPromises()
     expect(deleteProvider).toHaveBeenCalledWith(71)
     expect(getProviders).toHaveBeenCalledTimes(1)
