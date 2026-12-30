@@ -38,6 +38,7 @@ const CANONICAL_LOSS_KINDS = [
   'schema_approximated',
   'stop_dropped',
   'system_relocated',
+  'thinking_dropped',
   'tool_choice_approximated',
   'tool_history_inlined',
   'tool_lowered',

@@ -258,6 +258,7 @@ func buildLossDispatch() map[ir.LossKind]lossRecordHandler {
 		ir.LossToolPairingRepaired:      recordToolPairingRepaired,
 		ir.LossSamplingDropped:          recordSamplingDropped,
 		ir.LossStopDropped:              recordStopDropped,
+		ir.LossThinkingDropped:          recordThinkingDropped,
 		ir.LossAnnotationDropped:        recordAnnotationDropped,
 		ir.LossOutputFormatApproximated: recordOutputFormatApproximated,
 		ir.LossClientMarkerDropped:      recordClientMarkerDropped,
@@ -1074,6 +1075,10 @@ func recordStopDropped(doc *trackedDoc, _ ir.Loss) error {
 	doc.stop = nil
 	return nil
 }
+
+// recordThinkingDropped accepts removed thinking controls. The essence digest
+// compares content and leaves reasoning settings out, so doc needs no change.
+func recordThinkingDropped(*trackedDoc, ir.Loss) error { return nil }
 
 // recordAnnotationDropped clears structured Annotations on the targeted part.
 func recordAnnotationDropped(doc *trackedDoc, loss ir.Loss) error {

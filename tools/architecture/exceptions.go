@@ -37,6 +37,7 @@ var (
 		"internal/notification":                     "internal/notification/smtp",
 		"internal/ops/maintenance":                  "internal/ops/provider",
 		"internal/pkg/requestcontext":               "testing/synctest",
+		"internal/protocol/convert":                 "testing/iotest",
 		"internal/protocol/systemone":               "math/rand/v2 runtime",
 		"internal/provider":                         "internal/provider/provider",
 		"internal/provider/httpapi":                 "github.com/tidwall/gjson internal/modelcatalog/testkit",

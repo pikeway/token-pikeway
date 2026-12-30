@@ -28,6 +28,11 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[1]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
         }
       ]
     },
@@ -42,6 +47,11 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[1]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
         },
         {
           "kind": "reasoning_text_dropped",
@@ -63,7 +73,14 @@
     },
     {
       "fixture": "wire/gemini_generate_content/request/stream_truncated.json",
-      "kind": "request"
+      "kind": "request",
+      "losses": [
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        }
+      ]
     },
     {
       "fixture": "wire/gemini_generate_content/request/structured_output.json",
@@ -83,11 +100,30 @@
     },
     {
       "fixture": "wire/gemini_generate_content/request/tool_args_empty.json",
-      "kind": "request"
+      "kind": "request",
+      "losses": [
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "json_schema"
+        }
+      ]
     },
     {
       "fixture": "wire/gemini_generate_content/request/tool_args_fragmented.json",
-      "kind": "request"
+      "kind": "request",
+      "losses": [
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        }
+      ]
     },
     {
       "fixture": "wire/gemini_generate_content/request/tool_ids_missing.json",
@@ -96,6 +132,11 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[0]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
         }
       ]
     },
@@ -106,12 +147,34 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[0]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "json_schema"
         }
       ]
     },
     {
       "fixture": "wire/gemini_generate_content/request/tool_parallel_interleaved.json",
-      "kind": "request"
+      "kind": "request",
+      "losses": [
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "json_schema"
+        }
+      ]
     },
     {
       "fixture": "wire/gemini_generate_content/request/tool_result_error.json",
@@ -120,6 +183,11 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[0]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
         }
       ]
     },
@@ -130,6 +198,11 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[0]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
         }
       ]
     },
@@ -140,6 +213,11 @@
         {
           "kind": "replay_token_dropped",
           "path": "messages[1].parts[0]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
         }
       ]
     },
@@ -156,12 +234,24 @@
     },
     {
       "fixture": "wire/gemini_generate_content/request/upstream_sse_quirks.json",
-      "kind": "request"
+      "kind": "request",
+      "losses": [
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        }
+      ]
     },
     {
       "fixture": "wire/gemini_generate_content/request/usage_cache.json",
       "kind": "request",
       "losses": [
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "json_schema"
+        },
         {
           "kind": "extra_dropped",
           "path": ""
