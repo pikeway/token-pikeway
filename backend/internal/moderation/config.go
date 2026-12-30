@@ -34,6 +34,8 @@ import (
 // ContentModerationConfig stores ordinary audit policy, credential selection,
 // review retention, and separate Cyber warning controls.
 type ContentModerationConfig struct {
+	PikewayRiskExceptionConfig // Pikeway
+
 	PikewayEngineConfig // Pikeway: independent moderation profiles.
 	// Enabled and Mode gate ordinary Check after the separate risk-control master
 	// switch. Cyber warning and session-scope helpers use their own switches and
@@ -140,6 +142,8 @@ type ContentModerationConfig struct {
 // ContentModerationConfigView is the administrator policy view with credential
 // masks and process-local health observations.
 type ContentModerationConfigView struct {
+	PikewayRiskExceptionConfig // Pikeway
+
 	PikewayEngineView        // Pikeway
 	Enabled           bool   `json:"enabled"`  // ordinary audit enablement switch
 	Mode              string `json:"mode"`     // ordinary audit execution mode
@@ -352,6 +356,8 @@ type ContentModerationTestAuditResult struct {
 // UpdateContentModerationConfigInput retains field presence and credential-edit
 // commands for partial administrator policy updates.
 type UpdateContentModerationConfigInput struct {
+	PikewayRiskExceptionInput // Pikeway
+
 	PikewayEngineInput // Pikeway
 	// Enabled, Mode, BaseURL, and Model override the saved values when their
 	// pointers are present. Omitted or JSON-null fields remain nil and leave the
@@ -1040,7 +1046,8 @@ func cloneContentModerationConfig(cfg *ContentModerationConfig) *ContentModerati
 // whitespace-only base/model values can normalize to empty after their initial
 // default checks.
 func (cfg *ContentModerationConfig) normalize() {
-	cfg.pikewayNormalizeProfiles() // Pikeway
+	cfg.pikewayCompileRiskExceptions() // Pikeway
+	cfg.pikewayNormalizeProfiles()     // Pikeway
 	if cfg.APIKey != "" {
 		cfg.APIKeys = normalizeModerationAPIKeys(append(cfg.APIKeys, cfg.APIKey))
 		cfg.APIKey = ""
@@ -1242,6 +1249,8 @@ func (s *ContentModerationService) configView(cfg *ContentModerationConfig) *Con
 		apiKeyMasked = masks[0]
 	}
 	return &ContentModerationConfigView{
+		PikewayRiskExceptionConfig: PikewayRiskExceptionConfig{CyberPolicyUserAllowlist: cfg.CyberPolicyUserAllowlist}, // Pikeway
+
 		Enabled:                 cfg.Enabled,
 		Mode:                    cfg.Mode,
 		BaseURL:                 cfg.BaseURL,

@@ -141,19 +141,24 @@ describe('ccswitchImport utils', () => {
   })
 
   /**
-   * CC Switch has no transport parameter. A WebSocket import therefore carries the complete
-   * Codex configuration, while the ordinary import stays unchanged.
+   * Codex imports preserve custom-provider auth and image extensions for both transports.
    */
-  it('embeds the Codex configuration only for WebSocket imports', () => {
+  it('embeds Codex auth and image settings for both transports', () => {
     const http = paramsFromDeeplink(
       buildCcSwitchImportDeeplink({ ...baseInput, clientType: 'codex' }),
     )
-    expect(http.has('config')).toBe(false)
+    const httpConfig = JSON.parse(decodeBase64Utf8(http.get('config') || ''))
+    expect(httpConfig.config).toContain('supports_websockets = false')
+    expect(httpConfig.config).toContain('image_generation = true')
+    expect(httpConfig.config).toContain('experimental_bearer_token = "sk-test"')
+    expect(httpConfig.config).toContain('"x-openai-actor-authorization" = "local-image-extension"')
     const websocket = paramsFromDeeplink(
       buildCcSwitchImportDeeplink({ ...baseInput, clientType: 'codex', websocket: true }),
     )
     const embedded = JSON.parse(decodeBase64Utf8(websocket.get('config') || ''))
-    expect(embedded.auth.OPENAI_API_KEY).toBe(baseInput.apiKey)
+    expect(embedded.auth).toBeUndefined()
+    expect(embedded.config).toContain('requires_openai_auth = false')
+    expect(embedded.config).toContain('image_generation = true')
     expect(embedded.config).toContain('supports_websockets = true')
     expect(embedded.config).toContain('web_search = "live"')
     expect(embedded.config).toContain('model = "configured-model"')

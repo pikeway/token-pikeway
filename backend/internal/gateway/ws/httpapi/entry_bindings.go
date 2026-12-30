@@ -233,6 +233,7 @@ func (p *openAIWSEntryAdapter) Moderate(ctx context.Context, model string, body 
 // RejectBlockedSession checks explicit and derived session identity before
 // any provider selection. The event precedes closure and asynchronous Ops.
 func (p *openAIWSEntryAdapter) RejectBlockedSession(ctx context.Context, model string, body []byte) bool {
+	if p.PikewayRiskException(ctx) { return false } // Pikeway
 	key := gatewayhttp.FindBlockedCyberSession(ctx, p.bindings.Blocks, p.key.ID, p.c, body)
 	if key == "" {
 		return false

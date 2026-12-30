@@ -76,6 +76,10 @@
 - Claude Code、Codex、Gemini、Grok、OpenCode 和 CC Switch 的导出按所选客户端协议与实际模型生成：存在 `model_protocols` 时按其过滤，目录为空时不虚构示例。
 - 导出遇到 Key 级映射（精确或最长末尾通配符）时按一跳目标整理模型和协议，复合 Key 示例加回绑定前缀；导出不会按品牌或模型名追加 `/antigravity` 等强制平台路径，`tf` CLI 回环协议保持原格式。
 
+Codex 默认文件导出继续使用 `auth.json`。显式 API Key 模式使用独立 Bearer 配置，并启用客户端本地图片扩展；actor Header 是客户端能力标记，不是新的凭据。CCSwitch 的 HTTP/WS 导入均携带完整提供商配置，避免图片设置丢失。
+
+该行为依据 [Codex 提供商实现](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs)及[官方扩展测试](https://github.com/openai/codex/blob/main/codex-rs/core/tests/suite/responses_lite.rs)。导出不承诺目标模型支持图片，请求仍按网关能力与授权执行。
+
 <a id="codex_model_catalog"></a>
 ## Codex 原生模型清单
 

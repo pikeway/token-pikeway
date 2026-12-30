@@ -30,7 +30,7 @@ var (
 		"apikey":             "billing identity routing team",
 		"creative":           "billing modelcatalog routing scheduler usage",
 		"identity":           "billing",
-		"moderation":         "egress",
+		"moderation":         "egress pikeway", // Pikeway
 		"ops":                "apikey provider scheduler",
 		"ops/maintenance":    "idempotency",
 		"payment":            "billing",

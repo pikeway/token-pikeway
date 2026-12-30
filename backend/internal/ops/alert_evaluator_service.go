@@ -402,16 +402,11 @@ func (s *OpsAlertEvaluatorService) evaluateOnce(interval time.Duration) {
 				continue
 			}
 
-			// Repository silence applies only when a platform
-			// selector exists; ignore its lookup failure and permit
-			// cooldown/event selection to continue.
+			// Pikeway: empty platform is the exact scope of an unfiltered rule.
+			// Lookup failure keeps the existing notification behavior.
 			if s.opsService != nil {
-				platform := strings.TrimSpace(scopePlatform)
-				region := scopeRegion
-				if platform != "" {
-					if ok, err := s.opsService.IsAlertSilenced(ctx, rule.ID, platform, scopeGroupID, region, now); err == nil && ok {
-						continue
-					}
+				if ok, err := s.opsService.IsAlertSilenced(ctx, rule.ID, strings.TrimSpace(scopePlatform), scopeGroupID, scopeRegion, now); err == nil && ok {
+					continue
 				}
 			}
 

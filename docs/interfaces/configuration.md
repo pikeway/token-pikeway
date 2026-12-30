@@ -129,6 +129,7 @@ database:
 
 | 字段 | 默认值与行为 |
 | --- | --- |
+| `upstream_gzip_request_hosts` | 空列表关闭；精确主机名单上的 HTTPS JSON POST 可在 16 KiB–64 MiB、可重放且无签名/完整性标记时压缩，至少节省 10%，并发压缩最多 2 个；已有编码不改写 |
 | `disable_openai_transport_error_cooldown` | `false`；启用后只跳过 OpenAI 网络/代理失败的本地和持久停调，仍记录失败并执行换号；HTTP 认证、额度、模型冷却和 Grok 健康不受影响 |
 | `alpha_search_max_concurrent_per_user` | `3`；独立 Alpha 搜索的每用户活动上限（0–1000，0 关闭），每用户最多另排队 20 个请求；排队不占共享用户槽或资金 |
 | `alpha_search_wait_timeout_seconds` | `15`；启用独立上限时允许 1–300 秒，排队满或超时返回 429；取消不发上游请求 |

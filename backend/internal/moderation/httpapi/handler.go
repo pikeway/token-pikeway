@@ -33,6 +33,8 @@ type ContentModerationHandler struct {
 // contentModerationConfigRequest carries partial administrator changes whose
 // field presence is retained during service conversion.
 type contentModerationConfigRequest struct {
+	moderation.PikewayRiskExceptionInput // Pikeway
+
 	moderation.PikewayEngineInput // Pikeway
 	// Enabled, Mode, BaseURL, and Model override the saved values when their
 	// pointers are present. Omitted or JSON-null fields remain nil and leave the
@@ -203,7 +205,9 @@ func (h *ContentModerationHandler) UpdateConfig(c *gin.Context) {
 		return
 	}
 	cfg, err := h.service.UpdateConfig(c.Request.Context(), moderation.UpdateContentModerationConfigInput{
-		PikewayEngineInput:      req.PikewayEngineInput, // Pikeway
+		PikewayEngineInput:        req.PikewayEngineInput,        // Pikeway
+		PikewayRiskExceptionInput: req.PikewayRiskExceptionInput, // Pikeway
+
 		Enabled:                 req.Enabled,
 		Mode:                    req.Mode,
 		BaseURL:                 req.BaseURL,

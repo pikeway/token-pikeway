@@ -364,6 +364,8 @@ outbound_proxy:
 gateway:
   # Pikeway: optional compatibility choices; changes require a restart.
   pikeway:
+    # Exact destination hostnames; empty disables gzip for outbound JSON requests.
+    upstream_gzip_request_hosts: []
     disable_openai_transport_error_cooldown: false
     # Standalone Alpha search queues before shared user slots and funds; 0 disables.
     alpha_search_max_concurrent_per_user: 3

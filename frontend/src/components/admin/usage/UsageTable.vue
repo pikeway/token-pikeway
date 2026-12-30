@@ -114,7 +114,7 @@
           <!-- Pikeway -->
           <!-- The returned model is a separate observation displayed when it differs from the final forwarded model. -->
           <div
-            v-if="row.upstream_model_mismatch === true && row.upstream_response_model"
+            v-if="pikewayShowModelMismatch(row)"
             data-testid="upstream-response-model"
             class="break-all pl-3 text-xs text-orange-600 dark:text-orange-400"
             :title="`${t('usage.upstreamResponseModel')}: ${row.upstream_model || row.model} → ${row.upstream_response_model}`"
@@ -1152,6 +1152,7 @@
 </template>
 
 <script setup lang="ts">
+import { pikewayShowModelMismatch } from '@/utils/pikewayHeliumAudit' // Pikeway
 import PikewayResponseModel from '@/components/pikeway/PikewayResponseModel.vue' // Pikeway
 import RequestTimingDetails from '@/components/requests/RequestTimingDetails.vue'
 import RequestIdLink from '@/components/common/RequestIdLink.vue'

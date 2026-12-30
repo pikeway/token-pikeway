@@ -11,6 +11,9 @@ import (
 // credential, proxy and policy validation before one atomic settings write.
 
 func (s *ContentModerationService) pikewayApplyConfigInput(ctx context.Context, cfg *ContentModerationConfig, input UpdateContentModerationConfigInput) error {
+	if err := cfg.pikewayUpdateRiskExceptions(input); err != nil {
+		return err
+	}
 	finish, err := cfg.pikewayPrepareEngineUpdate(input)
 	if err != nil {
 		return err

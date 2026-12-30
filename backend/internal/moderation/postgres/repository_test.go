@@ -341,11 +341,11 @@ func TestContentModerationRepositoryListCyberWarningsReturnsTeamAttribution(t *t
 			"id", "request_id", "user_id", "user_email", "billing_user_id", "team_id", "api_key_id", "api_key_name", "group_id", "group_name",
 			"provider_id", "provider_name", "endpoint", "model", "upstream_status", "warning_text", "prompt_excerpt",
 			"violation_count", "auto_banned", "email_sent", "user_status", "source", "content_complete", "audit_complete",
-			"text_unit_count", "image_unit_count", "failed_unit_count", "created_at",
+			"text_unit_count", "image_unit_count", "failed_unit_count", "created_at", "risk_log_only", // Pikeway
 		}).AddRow(
 			int64(19), "req", int64(2002), "member@example.com", int64(1001), int64(3003), int64(4004), "team-key", nil, "",
 			int64(5005), "openai-1", "/v1/responses", "gpt-5", 400, "cyber_policy", "prompt",
-			1, true, false, "disabled", "user", true, true, 1, 0, 0, createdAt,
+			1, true, false, "disabled", "user", true, true, 1, 0, 0, createdAt, false, // Pikeway
 		),
 	)
 
@@ -372,11 +372,11 @@ func TestContentModerationRepositoryGetCyberWarningReturnsTeamAttribution(t *tes
 			"id", "request_id", "user_id", "user_email", "billing_user_id", "team_id", "api_key_id", "api_key_name", "group_id", "group_name",
 			"provider_id", "provider_name", "endpoint", "model", "upstream_status", "warning_text", "prompt_excerpt",
 			"violation_count", "auto_banned", "email_sent", "user_status", "source", "input_items", "content_complete", "audit_complete",
-			"text_unit_count", "image_unit_count", "failed_unit_count", "failed_units", "created_at",
+			"text_unit_count", "image_unit_count", "failed_unit_count", "failed_units", "created_at", "risk_log_only", // Pikeway
 		}).AddRow(
 			int64(19), "req", int64(2002), "member@example.com", int64(1001), int64(3003), int64(4004), "team-key", nil, "",
 			int64(5005), "openai-1", "/v1/responses", "gpt-5", 400, "cyber_policy", "prompt",
-			1, true, false, "disabled", "user", `[]`, true, true, 1, 0, 0, `[]`, createdAt,
+			1, true, false, "disabled", "user", `[]`, true, true, 1, 0, 0, `[]`, createdAt, false, // Pikeway
 		),
 	)
 	mock.ExpectQuery("FROM content_moderation_media").WithArgs(int64(19)).WillReturnRows(

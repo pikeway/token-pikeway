@@ -487,7 +487,7 @@ func (s *Client) Do(req *http.Request, proxyURL string, providerID int64, concur
 	if err != nil {
 		return nil, err
 	}
-	return s.pool.Do(req, opts)
+	return s.pool.Do(s.pikewayGzipRequest(req), opts) // Pikeway: encode only after destination and transport preparation.
 }
 
 // DoWithTLS sends through the technical pool with a selected TLS fingerprint
@@ -508,7 +508,7 @@ func (s *Client) DoWithTLS(req *http.Request, proxyURL string, providerID int64,
 	if err != nil {
 		return nil, err
 	}
-	return s.pool.Do(req, opts)
+	return s.pool.Do(s.pikewayGzipRequest(req), opts) // Pikeway: encode only after destination and transport preparation.
 }
 
 // CloseIdleConnections asks a capable pool to release its idle transports. A

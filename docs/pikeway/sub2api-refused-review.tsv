@@ -1,25 +1,25 @@
 source_commit	reviewed_on	result	evidence_and_handling
 a6430bfe20	2026-12-30	not-needed	Historical default 2.9.1 is superseded by 2.42.0 in a86e496ed5 (backend/internal/upstream/antigravity/oauth.go); ledger updated without changing runtime behavior.
-3cb2381bdc	2026-12-30	refused	Raises cached and newly created synthetic Claude CLI identities to a newer declared version; no independent application correctness change adopted.
-3efeba33a4	2026-12-30	refused	Only updates test literals for the synthetic client version; depends on the excluded identity change.
-ce157b32ed	2026-12-30	refused	Extends synthetic-version enforcement to cached identity repair; no independent repair adopted.
-be4a4990ff	2026-12-30	refused	Adds request attribution stripping and associated tests/documentation; no independent change adopted.
-2d37088bd9	2026-12-30	refused	Preserves a resolved version while rebuilding a synthetic Codex identity after invalid configuration; not adopted as generic configuration validation.
-dd292e3b00	2026-12-30	refused	Adds system identity neutralization and associated tests/documentation; no independent change adopted.
-fb58dfbd93	2026-12-30	refused	End-to-end tests for the excluded identity rewrite; no standalone runtime change.
-6452aeffa1	2026-12-30	refused	Contract fields, cache invalidation, synchronization tests and UI text all support the excluded synthetic-version synchronization feature.
-ca08825935	2026-12-30	refused	Automatically fetches official release versions to update synthetic client declarations; not a request to update an installed client.
-27a9421e6a	2026-12-30	refused	Optimizes tool-name disguising. The unrelated keepalive test hunk waits on a Sub2API-specific helper that does not exist in this implementation; no runtime fix adopted.
-ad05eda157	2026-12-30	refused	Changes Grok CLI identity headers and their test expectations; no independent change adopted.
-fdce5b8d01	2026-12-30	refused	Changes Grok CLI declarations, transport headers and fallback cleanup for those declarations; no changes made to the existing fallback path.
-01a1a78db2	2026-12-30	refused	Extends system identity neutralization through request forwarding and existing identity-patch handling; no independent change adopted.
-835803a702	2026-12-30	refused	Preserves task text while extending identity neutralization across compatibility routes; the changes remain part of the excluded rewrite feature.
-7bce2cfb45	2026-12-30	refused	Changes JavaScript UTF-16 semantics specifically for a generated billing fingerprint; no general-purpose Unicode utility needed or adopted.
-40d9c0964b	2026-12-30	refused	Extends synthetic Codex fingerprint handling to the HTTP bridge; no independent bridge correctness change adopted.
-30fe563b1f	2026-12-30	refused	Restores disguised tool names across streaming boundaries; depends on the excluded tool-name disguise mapping, not a generic stream parser fix.
-2b836b7b7c	2026-12-30	refused	Extends identity neutralization to versionless preambles; no independent change adopted.
-b3fdd01f0b	2026-12-30	refused	Updates a declared OpenCode UA and its environment override. Current upstream/opencode/headers.go already forwards the actual caller UA, retains provider configuration and defaults to TokenRouter; no synthetic UA added.
-8a837060cc	2026-12-30	refused	Strips client attribution lines on direct Gemini conversion paths; no independent change adopted.
-729156503a	2026-12-30	refused	Derives a synthetic Claude client metadata identity from session headers; not adopted as ordinary session-header forwarding.
-f280b6833b	2026-12-30	refused	Raises the version declared by a synthetic Codex identity to model minimums; no installed client is upgraded.
-4d04236e13	2026-12-30	refused	Removes third-party client markers from requests, cached fingerprints and usage probes; no independent change adopted.
+3cb2381bdc	2026-12-31	not-adopted-source-declaration-rewrite	默认兼容版本已更新；抬高真实调用方或缓存的版本声明没有升级实际客户端，未迁该改写。普通缓存合法性与来源保留继续核实。 Evidence: backend/internal/upstream/anthropic/constants.go;backend/internal/upstream/anthropic/request_fingerprint.go
+3efeba33a4	2026-12-31	equivalent-test-static	仅调整旧版本测试字面量，当前cli_version_test.go已有更新的合法覆盖值；未复刻陈旧常量，静态核查不代替测试运行。 Evidence: backend/internal/upstream/anthropic/cli_version_test.go
+ce157b32ed	2026-12-31	pending-cache-contract-verification	源修复版本floor自愈首轮不一致；当前自愈保留合法旧UA与ClientID，需确认缓存来源语义，不直接加入版本抬升。 Evidence: backend/internal/upstream/anthropic/request_fingerprint_test.go
+be4a4990ff	2026-12-31	partly-implemented-verified-local	采用独立正文保留修复：现有跨协议metadata移除仅删首行、保留其余任务及坐标；未新增以改变上游拒绝结果为目的的来源伪装。 Evidence: backend/internal/protocol/convert/pikeway_markers.go;backend/internal/protocol/convert/pikeway_markers_test.go
+2d37088bd9	2026-12-31	pending-config-validation-review	当前没有源端独立版本同步链；原始UA控制字符校验与TrimSpace顺序仍需回归，不能继续按整类禁止结案。 Evidence: backend/internal/gateway/client_settings.go;backend/internal/upstream/openai/codex_identity.go
+dd292e3b00	2026-12-31	not-adopted-source-identity-neutralization	源把真实Claude来源开场白改成中性身份以改变上游拒绝结果；未迁该身份替换。任务正文完整保留是可独立实现的正确性要求。 Evidence: git show dd292e3b00;backend/internal/upstream/antigravity/payload.go
+fb58dfbd93	2026-12-31	partly-covered-test-matrix-needed	源为身份改写E2E夹具；本轮补混合块任务保留回归，但未覆盖整个源E2E矩阵，也未加入身份中性化。 Evidence: backend/internal/protocol/convert/pikeway_markers_test.go
+6452aeffa1	2026-12-31	no-corresponding-runtime-sync-path	当前版本配置在启动时固定，无源端在线版本同步设置链。读失败不降级、写后失效等是正常修复，若引入该链必须实现，不能称它们被用户禁止。 Evidence: backend/internal/upstream/anthropic/cli_version.go
+ca08825935	2026-12-31	pending-version-snapshot-review	未引入发布版本自动作为出站客户端声明；启动覆盖与DefaultFingerprint初始化一致性仍待核实，发布元数据同步本身可以实现。 Evidence: backend/internal/upstream/anthropic/cli_version.go;backend/internal/upstream/anthropic/request_fingerprint.go
+27a9421e6a	2026-12-31	pending-performance-and-test-review	现有工具映射可以正常优化；需保留嵌套引用并测单次复制收益。keepalive helper实际存在，旧表称不存在错误；时序回归仍需单独核实。 Evidence: backend/internal/upstream/anthropic/tool_rewrite.go;backend/internal/gateway/httpapi/images_json_keepalive_test.go
+ad05eda157	2026-12-31	pending-supplier-client-contract	Grok交互式声明组合需与网关实际模式和供应商契约一致；版本或UA不是自动禁止理由，抓包本身也不证明应声明为官方交互客户端。 Evidence: backend/internal/upstream/grok/cli_identity.go;backend/internal/upstream/grok/responses_request.go
+fdce5b8d01	2026-12-31	pending-header-consistency-review	普通探测/转发版本一致性及目标专用头清理可迁；多个最低版本入口和切换清理仍未逐路径核验，不能整条视为无独立修复。 Evidence: backend/internal/upstream/grok/billing.go;backend/internal/upstream/grok/transport_fallback.go
+01a1a78db2	2026-12-31	not-adopted-source-identity-neutralization	扩展真实来源身份改写；当前无该每块中性化操作，源遍历修复无同一调用路径。未新增来源身份替换，正文保留独立处理。 Evidence: backend/internal/upstream/antigravity/payload.go
+835803a702	2026-12-31	partly-implemented-verified-local	可拆出的多块任务保留要求已补混合块回归；源端覆盖所有Chat/Responses/Antigravity组合矩阵未全验，身份替换未采用。 Evidence: backend/internal/protocol/convert/pikeway_markers_test.go;backend/internal/protocol/codec/responses/request_decode.go
+7bce2cfb45	2026-12-31	pending-existing-fingerprint-contract-review	已有billing函数的UTF-8与源JavaScript UTF-16参考语义不同；这是具体兼容差异，需核实允许用途及Unicode参考用例，未以不需通用工具为由结案。 Evidence: backend/internal/upstream/anthropic/billing_block.go
+40d9c0964b	2026-12-31	pending-bridge-state-verification	WS到HTTP桥的每轮状态清理和真实会话信息一致性可独立迁；当前桥是否有等价准备尚未证明，合成身份部分需独立判断。 Evidence: backend/internal/gateway/ws/httpapi/openai_ws_http_bridge.go;backend/internal/gateway/httpapi/exchange/openai_request_builders.go
+30fe563b1f	2026-12-31	pending-structured-tool-stream-verification	合法工具名映射的跨delta还原可迁；当前只还原结构字段并保留普通文本，源还替换正文。需验证结构分片和终态，不引入全局文本替换。 Evidence: backend/internal/upstream/anthropic/tool_rewrite.go;backend/internal/upstream/anthropic/response_converted.go
+2b836b7b7c	2026-12-31	no-independent-runtime-change-not-adopted	仅扩展未采用的身份中性化匹配器及其测试；当前保留原始开场白，不需要新增该匹配器，普通内容保留回归可独立增加。 Evidence: git show 2b836b7b7c;backend/internal/upstream/antigravity/payload.go
+b3fdd01f0b	2026-12-31	preserve-actual-caller-ua	当前优先真实调用方UA、其次提供商配置、最后TokenRouter标识；未为改变WAF识别结果改成固定官方客户端UA。可独立保留配置格式校验。 Evidence: backend/internal/upstream/opencode/headers.go;backend/internal/upstream/opencode/headers_test.go
+8a837060cc	2026-12-31	partly-implemented-verified-local	现有metadata移除策略仅去首行并保留混合块正文、用户文本及坐标；原生与AllowBillingHeader路线保持不变，未扩大来源移除范围。 Evidence: backend/internal/protocol/convert/pikeway_markers.go;backend/internal/protocol/convert/pikeway_markers_test.go
+729156503a	2026-12-31	pending-apikey-session-migration	源为API Key会话metadata隔离兜底，非OAuth身份伪造；功能可迁但尚未补API Key头兜底、格式/长度/隐私及请求矩阵。 Evidence: backend/internal/protocol/codec/chat/request_decode.go;backend/internal/gateway/provider/messages/mimic.go
+f280b6833b	2026-12-31	partly-covered-model-capability-review	旧默认版本由当前新值覆盖，但逐模型客户端能力要求尚未全验；应验证真实能力，不能通过虚增调用方版本替代。 Evidence: backend/internal/gateway/clientmeta/openai.go;backend/internal/gateway/provider/compat/codex_version_scenario_test.go
+4d04236e13	2026-12-31	preserve-actual-source-markers	源删除真实第三方来源标记，当前保留。查询不修改缓存对象、非法格式校验、头体一致性可独立核查，不能因来源功能整组排除。 Evidence: backend/internal/upstream/anthropic/request_fingerprint.go;backend/internal/upstream/anthropic/billing_header.go

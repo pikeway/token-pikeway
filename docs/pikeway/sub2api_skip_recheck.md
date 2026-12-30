@@ -121,13 +121,13 @@ MCP 图标/长 ID 与审计筛选若要补，应以当前 admin 流程独立做 
 - `18c42a29d2`：轻量 scheduler snapshot 已去 hydrated group graph，`scheduler/rediscache/codec/snapshot.go:121`，不应重复改兼容的完整快照 JSON。是否进一步压缩完整 payload 需独立版本评估。
 - `89654873ff`：上游 map pointer+signature invalidation cache 已非当前模型策略结构；当前 model_policy/modelmap 以传入 snapshot 解析、没有该 modelMappingSignature。不要引入自定义非加密 hash 副本。
 - `f7f1112cda daa7915749 7b879c56a6 82069ca8bc d85cebecc4`：版本已更新或依赖移除：Vue 3.5.42、source-map-js >=1.2.2、follow-redirects 1.16.2、parse5 8.1.1，前端不再依赖 xlsx；x/tools 0.53.0 高于源 0.50.0。不降级当前锁文件。
-- `6a69dd051a`：修改本站管理员配置的审核与会话封禁豁免，不是绕过上游鉴权。此前按“禁止边界”排除的理由不成立；未实现，须按本地策略、权限与审计契约继续评估。
-- `0d2459d986`：涉及 Codex 自定义提供商的图片配置与 CCSwitch 导出。特殊标记本身不足以证明身份伪装；须核实客户端正式支持及认证含义，未实现，不能宣称无法迁移。
-- `efda6f6fb0`：涉及 AI Studio 的工具历史签名兼容。须核实供应商对兼容占位符的正式约定与真实签名保留语义；不能仅凭标记名称判定绕过安全控制，未实现。
+- `6a69dd051a`：修改本站管理员配置的审核与会话封禁豁免，不是绕过上游鉴权。此前按“禁止边界”排除的理由不成立；2026-12-31 已补实现管理员名单、actor 隔离与持久留证，核心/HTTP/SQL mock 和真实 PostgreSQL 回归通过。
+- `0d2459d986`：涉及 Codex 自定义提供商的图片配置与 CCSwitch 导出。官方 Codex 实现和测试确认支持该能力标记；已补显式 API Key 图片扩展及 HTTP/WS 的完整 CCSwitch 导出，定向前端回归通过。
+- `efda6f6fb0`：涉及 AI Studio 的工具历史签名兼容。Google 文档确认导入历史兼容占位符的用途；已补精确官方 HTTPS Chat 端点的缺失签名兼容，保留已有字段和调用 ID，其他目的地不变，定向后端回归通过。
 
 ## E. 范围边界与剩余核验
 
-- `28d4425071 acc1a5502a 6e253aa163 8a64a77ef0 d7117ec5c3 f031a2691d 28ea73e229 b7d59d5dbe 6a6a9d2ee5`：虽然 result=skip，但都是 ask 基础 `73c3168ec3` 的 video_read 后续。遵用户“不处理 ask/deferred”指令，不替主线程裁决基础功能；记录依赖，不能把它们算作已核实不迁。
+- `28d4425071 acc1a5502a 6e253aa163 8a64a77ef0 d7117ec5c3 f031a2691d 28ea73e229 b7d59d5dbe 6a6a9d2ee5`：虽然 result=skip，但都是 ask 基础 `73c3168ec3` 的 video_read 后续。依赖尚未实现的服务端录像托管、资源租约及媒体保留生命周期；本轮仍是工程缺口，不存在用户要求忽略 ask/deferred 的限制，也不能算作已核实不迁。
 
 当前项目已有原生 video_read 功能不等于上游本地抽帧桥，后续需由主线程在基础裁决后核验。
 - `8c4336eb58` 依赖 ask 基础 `a1c7be6e90` 的 DTO Localized，严格不处理基础裁决。

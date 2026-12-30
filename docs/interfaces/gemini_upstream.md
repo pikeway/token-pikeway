@@ -53,6 +53,13 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 - 已有验证仅包括草稿核心编译、存储单价解析/克隆、格式与文档检查。资金集成测试在 Ent 编译阶段被终止，未执行数据库断言，不能作为结算正确性的证据。
 - 后续实现范围限定官方 AI Studio API Key 与 Vertex 服务账号；不得将 Vertex API Key 当作 SA，不扩展 Code Assist 或第三方缓存端点。恢复收费入口前须完成上述一致性证明和验证。
 
+<a id="pikeway_imported_chat_history"></a>
+### AI Studio Chat 导入历史
+
+官方 HTTPS `generativelanguage.googleapis.com` 的 `/openai/chat/completions` 请求，assistant function call 缺少 `extra_content.google.thought_signature` 时补 Google 文档提供的导入历史占位符；它处理上下文连续性，不代替 API Key，也不改变认证或重试策略。
+
+已有签名（包括显式空值）与调用 ID 原样保留，不从其他后端的调用 ID 提取签名；其他主机、端口、协议或原生 Gemini 路径不改写。应优先保存完整原始签名；[官方文档](https://docs.cloud.google.cn/gemini/platform/models/capabilities/thinking/thought-signatures?hl=en)指出兼容占位符可能降低效果。
+
 ### 路由与转换入口
 
 - 原生路由与目录：Gemini SDK/CLI 使用 `/v1beta/models`、`/v1beta/models/{model}` 与 `{model}:{action}`，按 Google 规范处理。前两个 GET 资源由分组可请求目录过滤生成（仅保留 Gemini 协议模型并补本地元数据），不向上游拉取目录。

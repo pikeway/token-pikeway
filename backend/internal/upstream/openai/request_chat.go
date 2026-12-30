@@ -41,6 +41,7 @@ type CCRequestOptions struct {
 // usable; final headers follow transport preparation, and callers close the
 // returned successful response body.
 func SendChatRequest(ctx context.Context, body []byte, options CCRequestOptions) (*http.Response, error) {
+	body = pikewayGeminiChatHistory(options.URL, body) // Pikeway: documented AI Studio imported-history compatibility.
 	upstreamCtx, release := options.RequestContext(ctx)
 	request, err := http.NewRequestWithContext(upstreamCtx, http.MethodPost, options.URL, bytes.NewReader(body))
 	// The context adapter releases construction bookkeeping here; its returned

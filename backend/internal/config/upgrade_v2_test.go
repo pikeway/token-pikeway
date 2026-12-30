@@ -505,6 +505,7 @@ func TestUpgradeV2WeChatLegacyModes(t *testing.T) {
 // preventing accidental orphan fields.
 func TestUpgradeV2CurrentKeysHaveSources(t *testing.T) {
 	sources := map[string]bool{
+		"gateway.pikeway.upstream_gzip_request_hosts":              true, // Pikeway: explicit destination allowlist.
 		"gateway.pikeway.min_output_tokens":                        true, // Pikeway: new v4-only compatibility settings.
 		"gateway.pikeway.alpha_search_max_concurrent_per_user":     true,
 		"gateway.pikeway.alpha_search_wait_timeout_seconds":        true,

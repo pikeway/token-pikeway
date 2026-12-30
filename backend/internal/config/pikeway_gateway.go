@@ -7,9 +7,10 @@ import "fmt"
 // GatewayPikewayConfig keeps optional relay compatibility separate from upstream defaults.
 // @project-doc docs/interfaces/configuration.md#pikeway_gateway_compatibility
 type GatewayPikewayConfig struct {
-	DisableOpenAITransportErrorCooldown bool `yaml:"disable_openai_transport_error_cooldown"`
-	AlphaSearchMaxConcurrentPerUser     int  `yaml:"alpha_search_max_concurrent_per_user"`
-	AlphaSearchWaitTimeoutSeconds       int  `yaml:"alpha_search_wait_timeout_seconds"`
+	UpstreamGzipRequestHosts            []string `yaml:"upstream_gzip_request_hosts"` // Exact opt-in destination hostnames.
+	DisableOpenAITransportErrorCooldown bool     `yaml:"disable_openai_transport_error_cooldown"`
+	AlphaSearchMaxConcurrentPerUser     int      `yaml:"alpha_search_max_concurrent_per_user"`
+	AlphaSearchWaitTimeoutSeconds       int      `yaml:"alpha_search_wait_timeout_seconds"`
 	// MinOutputTokens floors positive cross-protocol Responses limits; zero preserves the client limit.
 	MinOutputTokens int `yaml:"min_output_tokens"`
 	// AntigravityGeminiOmitIncludeThoughts omits automatically added Gemini summaries.

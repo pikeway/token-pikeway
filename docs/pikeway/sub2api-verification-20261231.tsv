@@ -1,0 +1,18 @@
+scope	command_or_selection	result	limitations
+source_inventory	git rev-list --no-merges ab99d56e9626e6cd731592dae8553c9758a0efa2..0cc9f5da4aadcc557fd0dad2be1b2b3e73ad12df	passed	1631 unique source prefixes exactly equal; 17 new non-merge commits; 16 new merges have empty remerge diff
+unported_inventory	all incomplete/equivalent/non-runtime decisions exported with reason and evidence	passed	630 non-merge rows and 40 merge-resolution rows; inclusion is not a missing-feature count
+risk_backend	TestPikewayRisk*; TestParseRiskExceptionUsers	passed	moderation/core, postgres SQL mock, HTTP actor isolation and parser; WS separately matched TestPikewaySessionBlockPolicyChanges
+risk_pg	TestPikewayRiskEvidenceNeverBecomesPenalty	passed	Real PostgreSQL migrations, evidence readback, permanently excluded history and resumed normal penalties
+alert_pg	TestPikewayBlankPlatformSilencePostgres	passed	Real PostgreSQL exact empty-platform matching and expiry; full evaluator notification/cooldown matrix not rerun
+client_frontend	4 targeted Vitest files	passed	45 tests for client/CCSwitch exports, local risk settings and legacy Helium audit
+frontend_typecheck	pnpm --dir frontend run typecheck	passed	No production bundle/browser/device test
+frontend_static	pnpm --dir frontend run lint:check	passed	Formatting, ESLint, 1706 comments, 1690 imports and 1588 UI files; zero violations
+markers_full	go test ./internal/protocol/convert -count=1	passed	Complete conversion package with mixed-block task preservation
+history_and_ws	TestPikewayGemini*; TestPikewayWSWriteContextRelease	passed	Official-host scope, signature preservation, request construction, cancellation and context value release; no real supplier credentials
+gzip_config	TestPikewayRequestGzip*; TestUpgradeV2CurrentKeysHaveSources	passed	Replay, signed/encoded skip, no-gain/busy/cancellation guards and config provenance; no throughput benchmark
+model_and_helium	TestPikewayAnthropicFallbackBillingModel; TestPikewayHeliumAudit	passed	OpenCode/Kimi mapped/missing/blank targets; true tier/family differences remain mismatches
+alerts_core	TestPikewayRuleSilenceScope	passed	Rule-owned scope, empty-platform lookup and missing rule; input scope cannot override persisted rule
+architecture	go -C tools/architecture test -count=1 ./...	passed	Both current workspace and exact staged snapshot; independent thread code excluded from index
+docs_format	make check-docs; git diff --check; golangci-lint fmt --diff	passed	Exact staged architecture/docs plus changed Go formatting; not full golangci lint
+app_assembly	go test ./internal/app -run ^$; go build ./internal/app	failed_environment	Missing cache files during compile/vet repeatedly; some earlier app compile-only invocations printed ok but failed dependency vet. Final exact batch is not recorded as passed
+production	deploy; paid supplier probes; full repository suite	not_performed	Local targeted validation only; no deployment or real paid requests

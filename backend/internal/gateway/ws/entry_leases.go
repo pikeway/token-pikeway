@@ -151,7 +151,7 @@ func (s *entrySession) holdSelection(ctx context.Context, selection *EntrySelect
 // slot here. A retained Key is always returned by the outer session cleanup.
 func (a *entryAttempt) beforeTurn(turn int) error {
 	admissionCtx := a.contextForTurn(turn)
-	if a.session.blocked.Load() {
+	if pikewaySessionBlocked(admissionCtx, a.session.ports, a.session.blocked.Load()) { // Pikeway
 		return NewClientCloseError(1008, a.session.ports.BlockedMessage(), nil)
 	}
 	if turn == 1 {

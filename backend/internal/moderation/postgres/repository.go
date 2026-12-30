@@ -427,6 +427,7 @@ FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
   AND action NOT IN ('hash_block', 'image_safety')
+  AND mode <> 'risk_control_log_only' -- Pikeway: evidence never becomes a later penalty.
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since).Scan(&count)
@@ -441,6 +442,10 @@ WHERE user_id = $1
 // no-op. It creates no transaction or user-policy work, so later media failure
 // can follow an already committed warning row.
 func (r *Store) CreateCyberWarning(ctx context.Context, warning *moderation.ContentModerationCyberWarning) error {
+	if warning != nil && warning.RiskLogOnly {
+		_, err := r.CreateCyberWarningAndApplyUserBan(ctx, warning, moderation.ContentModerationCyberWarningPolicy{})
+		return err
+	} // Pikeway
 	if warning == nil {
 		return nil
 	}
@@ -564,6 +569,9 @@ INSERT INTO content_moderation_cyber_warnings (
 	if err != nil {
 		return fmt.Errorf("insert content moderation cyber warning: %w", err)
 	}
+	if err := pikewaySaveCyberRiskEvidence(ctx, q, warning); err != nil {
+		return err
+	} // Pikeway
 	// Children share the newly assigned warning identity; the supplied DB or Tx
 	// decides whether earlier insertions survive a later media error on this path.
 	for index := range warning.Media {
@@ -602,6 +610,9 @@ func (r *Store) lockCyberWarningUserTx(ctx context.Context, tx *sql.Tx, warning 
 // participant's new-change observation. This path does not check actor role and
 // leaves commit and subsequent effects to the outer method.
 func (r *Store) applyCyberWarningUserBanTx(ctx context.Context, tx *sql.Tx, warning *moderation.ContentModerationCyberWarning, policy moderation.ContentModerationCyberWarningPolicy, userStatus string, userLocked bool) (bool, error) {
+	if warning != nil && warning.RiskLogOnly {
+		return false, nil
+	} // Pikeway
 	if warning == nil || warning.UserID == nil || *warning.UserID <= 0 || !userLocked {
 		return false, nil
 	}
@@ -622,6 +633,7 @@ WITH last_auto_ban AS (
 SELECT COUNT(*)
 FROM content_moderation_cyber_warnings
 WHERE user_id = $1
+  AND risk_log_only = FALSE -- Pikeway: permanent evidence-only attribution.
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since, warning.ID).Scan(&count)
@@ -687,7 +699,7 @@ SELECT
     w.provider_id, w.provider_name, w.endpoint, w.model, w.upstream_status, w.warning_text, w.prompt_excerpt,
 	    w.violation_count, w.auto_banned, w.email_sent, COALESCE(u.status, ''),
 	    w.source, w.content_complete, w.audit_complete, w.text_unit_count, w.image_unit_count, w.failed_unit_count,
-	    w.created_at
+	    w.created_at, w.risk_log_only -- Pikeway
 FROM content_moderation_cyber_warnings w
 LEFT JOIN users u ON u.id = w.user_id `+whereSQL+`
 ORDER BY w.created_at DESC, w.id DESC
@@ -734,6 +746,7 @@ LIMIT $`+fmt.Sprint(len(queryArgs)-1)+` OFFSET $`+fmt.Sprint(len(queryArgs)),
 			&item.ImageUnitCount,
 			&item.FailedUnitCount,
 			&item.CreatedAt,
+			&item.RiskLogOnly, // Pikeway
 		); err != nil {
 			return nil, nil, fmt.Errorf("scan content moderation cyber warning: %w", err)
 		}
@@ -784,7 +797,7 @@ SELECT
     w.provider_id, w.provider_name, w.endpoint, w.model, w.upstream_status, w.warning_text, w.prompt_excerpt,
     w.violation_count, w.auto_banned, w.email_sent, COALESCE(u.status, ''),
     w.source, w.input_items, w.content_complete, w.audit_complete, w.text_unit_count, w.image_unit_count,
-    w.failed_unit_count, w.failed_units, w.created_at
+    w.failed_unit_count, w.failed_units, w.created_at, w.risk_log_only -- Pikeway
 FROM content_moderation_cyber_warnings w
 LEFT JOIN users u ON u.id = w.user_id
 WHERE w.id = $1
@@ -794,7 +807,7 @@ WHERE w.id = $1
 		&providerID, &item.ProviderName, &item.Endpoint, &item.Model, &item.UpstreamStatus, &item.WarningText, &item.PromptExcerpt,
 		&item.ViolationCount, &item.AutoBanned, &item.EmailSent, &item.UserStatus,
 		&item.Source, &inputItemsRaw, &item.ContentComplete, &item.AuditComplete, &item.TextUnitCount, &item.ImageUnitCount,
-		&item.FailedUnitCount, &failedUnitsRaw, &item.CreatedAt,
+		&item.FailedUnitCount, &failedUnitsRaw, &item.CreatedAt, &item.RiskLogOnly, // Pikeway
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get content moderation cyber warning: %w", err)
@@ -932,6 +945,7 @@ WITH last_auto_ban AS (
 SELECT COUNT(*)
 FROM content_moderation_cyber_warnings
 WHERE user_id = $1
+  AND risk_log_only = FALSE -- Pikeway: permanent evidence-only attribution.
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since).Scan(&count)

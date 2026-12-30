@@ -56,8 +56,10 @@ A recorded decision does not mean the feature was implemented or deployed.
 
 The 2026-12-30 recheck of the 24 entries previously marked `refused` is recorded in
 [`docs/pikeway/sub2api-refused-review.tsv`](docs/pikeway/sub2api-refused-review.tsv).
-One historical version bump is superseded by the existing implementation (`not-needed`);
-23 remain unadopted. This recheck adds no runtime behavior.
+The 2026-12-31 reassessment replaces blanket exclusions with per-commit compatibility,
+correctness, provenance and contract findings. Normal client compatibility and local administrator
+policy are eligible for implementation; unresolved work is not a user-imposed prohibition.
+The continued report and complete remaining-commit list are linked from `docs/pikeway/index.md`.
 
 ## Sub2API recheck on 2026-12-30
 

@@ -184,7 +184,7 @@ flowchart LR
    - `/v1/chat/completions` 上无 `messages` 但带顶层 `input` 的 Cursor 请求先提取 Chat 控制项再交 Responses 解码器，响应视图保持 Chat。
    - Cursor `input` 请求或转往无状态上游（Chat、Messages、Gemini、Antigravity、Qoder）的 Responses 请求若带非空 `previous_response_id`，本地直接返回 HTTP `400 invalid_request_error` 以防静默丢失历史。
 2. `openCarriers` 解包历史 `trc1:` 信封，并按客户端调用 ID 从 `CallMemory` 取回上游调用 ID 与调用级令牌。
-3. `stripClientMarkers` 在跨协议且 `!Dialect.AllowBillingHeader` 时移除 `x-anthropic-billing-header:` 系统文本并上报 `client_marker_dropped`。
+3. `stripClientMarkers` 在跨协议且 `!Dialect.AllowBillingHeader` 时仅移除 `x-anthropic-billing-header:` 元数据首行，并上报 `client_marker_dropped`；同一文本块后续任务正文及其原始坐标保留，用户消息不变。
 4. `lowerTools` 将目标方言不支持的客户端工具声明与历史调用降级为普通函数，生成可跨轮传递的 `ToolMap`。
 5. `selectReplayTokens` 按目标 `ReplayScheme`、`ProviderID` 和 `ReasoningHistory` 筛选重放令牌与明文推理。
 6. 应用 `Dialect` 采样、停止词、`StripEffort` 与跨协议默认参数（单协议直编不注入跨协议默认值以保持往返不动点）：

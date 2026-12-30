@@ -1,7 +1,11 @@
 import type { ModelAttributes } from '@/api/modelAttributes.types'
 import type { Group } from '@/api/groups.types'
 import type { ProtocolID } from '@/api/protocols.types'
-import { pikewayCodexSearchConfig } from './pikewayClientConfig' // Pikeway.
+import {
+  pikewayCodexSearchConfig,
+  pikewayCodexProviderAuth,
+  pikewayCodexFeatures,
+} from './pikewayClientConfig' // Pikeway.
 
 /**
  * clientConfig.ts exports selected gateway models into client configuration
@@ -282,12 +286,12 @@ export function buildClientConfig(input: {
      * WebSocket feature selection.
      */
     const auth = input.directAuth
-      ? `requires_openai_auth = false\nexperimental_bearer_token = ${quote(apiKey)}`
+      ? pikewayCodexProviderAuth(apiKey) // Pikeway: supported custom-provider image extensions.
       : 'requires_openai_auth = true'
     const files = [
       {
         path: `${folder}config.toml`,
-        content: `model_provider = "tokenrouter"\nmodel = ${quote(model)}\nreview_model = ${quote(model)}\n${pikewayCodexSearchConfig}\n[model_providers.tokenrouter]\nname = "TokenRouter"\nbase_url = ${quote(apiBase)}\nwire_api = "responses"\nsupports_websockets = ${input.websocket === true}\n${auth}${input.websocket ? '\n\n[features]\nresponses_websockets_v2 = true' : ''}`,
+        content: `model_provider = "tokenrouter"\nmodel = ${quote(model)}\nreview_model = ${quote(model)}\n${pikewayCodexSearchConfig}\n[model_providers.tokenrouter]\nname = "TokenRouter"\nbase_url = ${quote(apiBase)}\nwire_api = "responses"\nsupports_websockets = ${input.websocket === true}\n${auth}${pikewayCodexFeatures(input.directAuth === true, input.websocket === true)}`,
       },
     ]
     if (!input.directAuth)

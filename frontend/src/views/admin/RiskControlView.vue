@@ -1002,6 +1002,11 @@
                   modeDescription(configForm.mode)
                 }}</p>
               </div>
+              <PikewayRiskExceptions
+                v-model="pikewayEngines.userExceptions.value"
+                :disabled="saving"
+              />
+              <!-- Pikeway -->
               <PikewayEngineSelect
                 :model-value="pikewayEngines.engine.value"
                 :disabled="saving || apiKeyTesting"
@@ -2225,6 +2230,7 @@
 <script setup lang="ts">
 import PikewayAuditCoverage from './risk-control/PikewayAuditCoverage.vue' // Pikeway
 import PikewayEngineSelect from './risk-control/PikewayEngineSelect.vue' // Pikeway
+import PikewayRiskExceptions from './risk-control/PikewayRiskExceptions.vue' // Pikeway
 import { usePikewayEngineDraft } from './risk-control/pikewayEngineDraft' // Pikeway
 import {
   createRiskControlDraft,

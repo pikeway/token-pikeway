@@ -4,11 +4,13 @@ import type { ContentModerationConfig, UpdateContentModerationConfig } from './r
 export type PikewayModerationEngine = 'openai' | 'typesafe'
 
 export interface PikewayModerationConfig {
+  cyber_policy_user_allowlist?: string
   engine?: PikewayModerationEngine
   engine_configs?: Partial<Record<PikewayModerationEngine, ContentModerationConfig>>
 }
 
 export interface PikewayModerationUpdate {
+  cyber_policy_user_allowlist?: string
   engine?: PikewayModerationEngine
   engine_configs?: Partial<Record<PikewayModerationEngine, UpdateContentModerationConfig>>
 }

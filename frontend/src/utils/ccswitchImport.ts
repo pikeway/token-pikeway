@@ -179,8 +179,8 @@ export function resolveCcSwitchImportConfig(
  * escaping, preserving non-ASCII source across those representations. Client
  * endpoint normalization happens separately from the original homepage value.
  * A blank model is omitted from the query; other values are forwarded without
- * checking client installation or destination trust. CC Switch has no transport
- * parameter, so a WebSocket import embeds the complete Codex configuration.
+ * checking client installation or destination trust. Codex imports embed complete
+ * provider settings so HTTP and WebSocket retain the same authentication and extensions.
  */
 export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput): string {
   const config = resolveCcSwitchImportConfig(input.clientType, input.baseUrl, input.model)
@@ -201,7 +201,8 @@ export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput):
     entries.splice(2, 0, ['model', config.model])
   }
 
-  if (input.websocket && input.clientType === 'codex') {
+  if (input.clientType === 'codex') {
+    // Pikeway: preserve provider auth and local image extension settings for HTTP too.
     const [configFile] = buildClientConfig({
       client: 'codex',
       protocol: 'openai_responses',
@@ -209,11 +210,11 @@ export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput):
       baseUrl: input.baseUrl,
       apiKey: input.apiKey,
       shell: 'unix',
-      websocket: true,
+      websocket: input.websocket === true,
+      directAuth: true, // Pikeway: explicit custom-provider Bearer authentication.
     })
     if (configFile) {
       const embedded = {
-        auth: { OPENAI_API_KEY: input.apiKey },
         config: configFile.content,
       }
       entries.push(['config', encodeBase64Utf8(JSON.stringify(embedded))])

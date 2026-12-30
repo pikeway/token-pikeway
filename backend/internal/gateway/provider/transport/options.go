@@ -10,7 +10,8 @@ package transport
 // Options contains application-supplied transport settings.
 // Client reads these values synchronously through its options source.
 type Options struct {
-	ValidateResolvedIP bool // global DNS validation flag
+	PikewayGzipRequestHosts []string // Pikeway: exact opt-in JSON gzip destinations.
+	ValidateResolvedIP      bool     // global DNS validation flag
 	// ConnectionPoolIsolation chooses proxy, provider, or provider_proxy cache
 	// identity; blank or unrecognized values select provider_proxy.
 	ConnectionPoolIsolation string

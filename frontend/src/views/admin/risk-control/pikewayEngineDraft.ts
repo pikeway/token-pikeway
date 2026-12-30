@@ -52,6 +52,7 @@ export function usePikewayEngineDraft(
   result: Ref<ContentModerationTestAuditResult | null>,
 ) {
   const engine = ref<PikewayModerationEngine>('openai')
+  const userExceptions = ref('')
   const drafts = new Map<PikewayModerationEngine, Snapshot>()
   const visited = new Set<PikewayModerationEngine>()
   const target = form as unknown as Record<string, unknown>
@@ -100,6 +101,7 @@ export function usePikewayEngineDraft(
     }
   }
   function reset(config: ContentModerationConfig) {
+    userExceptions.value = config.cyber_policy_user_allowlist ?? ''
     drafts.clear()
     visited.clear()
     engine.value = config.engine ?? 'openai'
@@ -133,9 +135,10 @@ export function usePikewayEngineDraft(
       if ('error' in request) return request
       profiles[selected] = request.payload
     }
+    current.payload.cyber_policy_user_allowlist = userExceptions.value
     current.payload.engine = engine.value
     current.payload.engine_configs = profiles
     return current
   }
-  return { engine, reset, select, build }
+  return { engine, userExceptions, reset, select, build }
 }

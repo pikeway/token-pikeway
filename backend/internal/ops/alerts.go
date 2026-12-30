@@ -140,9 +140,8 @@ func (s *OpsService) GetAlertEventByID(ctx context.Context, eventID int64) (*Ops
 }
 
 // CreateAlertSilence persists an exact alert scope after monitoring and storage
-// checks. Input requires a positive rule identity, nonblank platform, and
-// nonzero deadline; this wrapper passes the supplied scope and deadline through
-// to repository validation.
+// checks. Input requires a positive rule identity and nonzero deadline. Scope
+// comes from the stored rule, including an empty platform for unfiltered rules.
 func (s *OpsService) CreateAlertSilence(ctx context.Context, input *OpsAlertSilence) (*OpsAlertSilence, error) {
 	if err := s.RequireMonitoringEnabled(ctx); err != nil {
 		return nil, err
@@ -156,13 +155,14 @@ func (s *OpsService) CreateAlertSilence(ctx context.Context, input *OpsAlertSile
 	if input.RuleID <= 0 {
 		return nil, infraerrors.BadRequest("INVALID_RULE_ID", "invalid rule id")
 	}
-	if strings.TrimSpace(input.Platform) == "" {
-		return nil, infraerrors.BadRequest("INVALID_PLATFORM", "invalid platform")
-	}
 	if input.Until.IsZero() {
 		return nil, infraerrors.BadRequest("INVALID_UNTIL", "invalid until")
 	}
 
+	input, err := s.pikewaySilenceScope(ctx, input) // Pikeway: use the actual rule's nullable scope.
+	if err != nil {
+		return nil, err
+	}
 	created, err := s.opsRepo.CreateAlertSilence(ctx, input)
 	if err != nil {
 		return nil, err
@@ -171,8 +171,8 @@ func (s *OpsService) CreateAlertSilence(ctx context.Context, input *OpsAlertSile
 }
 
 // IsAlertSilenced checks a saved scope at now after monitoring, storage, and
-// positive-rule validation. A blank platform returns false without a query; the
-// repository owns exact nullable group/region matching and deadline comparison.
+// positive-rule validation. The repository owns exact platform and nullable
+// group/region matching and deadline comparison; an empty platform is a valid scope.
 func (s *OpsService) IsAlertSilenced(ctx context.Context, ruleID int64, platform string, groupID *int64, region *string, now time.Time) (bool, error) {
 	if err := s.RequireMonitoringEnabled(ctx); err != nil {
 		return false, err
@@ -182,9 +182,6 @@ func (s *OpsService) IsAlertSilenced(ctx context.Context, ruleID int64, platform
 	}
 	if ruleID <= 0 {
 		return false, infraerrors.BadRequest("INVALID_RULE_ID", "invalid rule id")
-	}
-	if strings.TrimSpace(platform) == "" {
-		return false, nil
 	}
 	return s.opsRepo.IsAlertSilenced(ctx, ruleID, platform, groupID, region, now)
 }
