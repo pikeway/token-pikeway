@@ -121,9 +121,9 @@ MCP 图标/长 ID 与审计筛选若要补，应以当前 admin 流程独立做 
 - `18c42a29d2`：轻量 scheduler snapshot 已去 hydrated group graph，`scheduler/rediscache/codec/snapshot.go:121`，不应重复改兼容的完整快照 JSON。是否进一步压缩完整 payload 需独立版本评估。
 - `89654873ff`：上游 map pointer+signature invalidation cache 已非当前模型策略结构；当前 model_policy/modelmap 以传入 snapshot 解析、没有该 modelMappingSignature。不要引入自定义非加密 hash 副本。
 - `f7f1112cda daa7915749 7b879c56a6 82069ca8bc d85cebecc4`：版本已更新或依赖移除：Vue 3.5.42、source-map-js >=1.2.2、follow-redirects 1.16.2、parse5 8.1.1，前端不再依赖 xlsx；x/tools 0.53.0 高于源 0.50.0。不降级当前锁文件。
-- `6a69dd051a`：涉及绕过本地安全会话阻断的用户豁免，按本次任务的禁止边界不迁移，不给操作细节。
-- `0d2459d986`：源包含用于解锁客户端扩展的特殊 actor authorization 标记；按本次任务“不实现身份伪装/绕过访问控制”的边界不迁该部分。正常 API-key TOML/CCSwitch 导出已由 `clientConfig.ts` 提供，另一 commit 的 live search 可单独迁。
-- `efda6f6fb0`：源为缺失 Gemini 签名注入跳过验证标记。按本次任务边界不提供此类绕过验证的实现；正常保留真实上游签名/原生 Gemini 路线可独立研究，本轮不建议迁注入逻辑。
+- `6a69dd051a`：修改本站管理员配置的审核与会话封禁豁免，不是绕过上游鉴权。此前按“禁止边界”排除的理由不成立；未实现，须按本地策略、权限与审计契约继续评估。
+- `0d2459d986`：涉及 Codex 自定义提供商的图片配置与 CCSwitch 导出。特殊标记本身不足以证明身份伪装；须核实客户端正式支持及认证含义，未实现，不能宣称无法迁移。
+- `efda6f6fb0`：涉及 AI Studio 的工具历史签名兼容。须核实供应商对兼容占位符的正式约定与真实签名保留语义；不能仅凭标记名称判定绕过安全控制，未实现。
 
 ## E. 范围边界与剩余核验
 
@@ -195,7 +195,7 @@ ProviderMode 对 OAuth 返回 default，`searchtools/emulator.go:200` 仍可按 
 - B Grok 观测/诊断可迁（须按当前架构适配）：13 条
 - C 已识别行为但尚需当前等价/独立性核验：55 条
 - D 已核实已有等效处理/原样迁移冲突：50 条
-- D 本次禁止边界不迁移（无操作细节）：3 条
+- D 原排除理由不足，待契约核实：3 条
 - E 依赖 ask 基础功能，本分支不裁决：10 条
 - E 源替代/回滚关系已见，当前最终行为仍需核验：22 条
 - F 无改动的 CI retrigger：3 条
@@ -376,13 +376,13 @@ ProviderMode 对 OAuth 返回 default，`searchtools/emulator.go:200` 仍可按 
 | `eefa7dd9dc` | #7618 | refactor(platform): 平台白名单由数据库约束改为应用层校验 |
 | `aae31c7438` | #8430 | fix(gemini): preserve tool media in native function responses |
 
-### D 本次禁止边界不迁移（无操作细节）
+### D 原排除理由不足，待契约核实
 
 | commit | PR | 源提交主题 |
 | --- | --- | --- |
-| `6a69dd051a` | #7679 | 涉及本次明确排除的身份/来源/验证边界，见 D 组说明 |
-| `0d2459d986` | #8380 | 涉及本次明确排除的身份/来源/验证边界，见 D 组说明 |
-| `efda6f6fb0` | #9132 | 涉及本次明确排除的身份/来源/验证边界，见 D 组说明 |
+| `6a69dd051a` | #7679 | 本站审核与封禁的管理员豁免策略，未实现 |
+| `0d2459d986` | #8380 | Codex 图片配置与 CCSwitch 导出，待客户端契约核实 |
+| `efda6f6fb0` | #9132 | AI Studio 工具历史签名兼容，待供应商契约核实 |
 
 ### E 依赖 ask 基础功能，本分支不裁决
 

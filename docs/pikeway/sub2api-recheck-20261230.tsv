@@ -468,7 +468,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-29	2cc459e24f	#7683	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 风格/注释/构建接线/旧架构整理，无已确认的独立功能; Lint only.
 2026-09-29	514ad0aa8e	#7726	have	-	previously-covered	-	Our reset cell came from the final version of this change.
 2026-09-29	6073704fd7	#7680	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	We do not export a Codex model catalog file.
-2026-09-29	6a69dd051a	#7679	skip	-	excluded-identity-or-control-bypass	sub2api_skip_recheck.md	D 本次禁止边界不迁移（无操作细节）; Niche: a list of users exempt from OpenAI cyber-policy session blocking; we have few customers and can switch the block off.
+2026-09-29	6a69dd051a	#7679	skip	-	pending-local-policy-review	sub2api_skip_recheck.md	Changes administrator-managed local moderation and session-block exemptions, not upstream authentication. The earlier categorical exclusion was unsupported. Not implemented; assess local authorization, audit and policy semantics.
 2026-09-29	8490a81867	#7683	have	-	previously-covered	-	Sonnet 5.5 is in the catalog with adaptive_between_tools mode, sampling fields are removed and enabled is changed to adaptive; the history rule is on c4c2e66070.
 2026-09-29	9688571a83	#7730	have	-	previously-covered	-	GPT-6.1 Sol is listed; rules at provider/modelrules/openai.go:87
 2026-09-29	a4ea8059b7	#7703	ported	a4015e6df9	previously-covered	a4015e6df9	thinking_signature_invalid about encrypted content triggers the same single retry.
@@ -828,7 +828,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-10-26	9c7380732d	#8358	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Tests only
 2026-10-26	b8de5e1700	#8346	have	-	previously-covered	-	The key list is shown first and usage is loaded separately without blocking; the covering index is only a tuning matter at our size.
 2026-10-26	cde6ddfd8f	#8348	ported	a3545dc966	previously-covered	a3545dc966	Parts up to 50 MiB are accepted and larger ones are refused, never cut.
-2026-10-27	0d2459d986	#8380	skip	-	excluded-identity-or-control-bypass	sub2api_skip_recheck.md	D 本次禁止边界不迁移（无操作细节）; Extra config for the local Codex image extension; a niche client option.
+2026-10-27	0d2459d986	#8380	skip	-	pending-client-contract-verification	sub2api_skip_recheck.md	Codex custom-provider image configuration and CCSwitch export. A special header alone does not establish identity deception or an access-control bypass. Verify the supported client contract; not implemented.
 2026-10-27	14a5fe3050	#8362	ported	63ac84ff8c	previously-covered	63ac84ff8c	Buffered replies fail on an invalid call without output.
 2026-10-27	1afe5ffe35	#8380	skip	-	implemented-verified-local	frontend/src/utils/pikewayClientConfig.ts;frontend/src/utils/clientConfig.ts	Live web_search is exported in Codex TOML and embedded WebSocket configuration; no model capability or authorization is bypassed.
 2026-10-27	1e0f56d76f	#8380	have	-	previously-covered	-	The Codex export takes its model from the models of the key's group instead of a hard-coded name.
@@ -1223,7 +1223,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-11-27	bb58d8103e	#9129	have	-	previously-covered	-	Checked by conversion: object arguments are accepted.
 2026-11-27	c2f3bcfe3f	#9127	have	-	previously-covered	-	QUOTA_EXHAUSTED blocks the provider and switches at once.
 2026-11-27	cbe5bfd1cb	#9115	have	-	previously-covered	-	UpdateWindow samples the Claude usage headers on converted Responses requests.
-2026-11-27	efda6f6fb0	#9132	skip	-	excluded-identity-or-control-bypass	sub2api_skip_recheck.md	D 本次禁止边界不迁移（无操作细节）; Niche: AI Studio's OpenAI-compatible endpoint configured as an OpenAI provider; the native Gemini provider type already fills missing signatures.
+2026-11-27	efda6f6fb0	#9132	skip	-	pending-supplier-contract-verification	sub2api_skip_recheck.md	AI Studio tool-history thought-signature compatibility. Verify the supplier-supported placeholder contract and preservation of real signatures; its name alone does not establish a security bypass. Not implemented.
 2026-11-27	fa375e60e1	#8355	ported	5774e64752	previously-covered	5774e64752	Effort none is removed for K3.1, which cannot stop thinking.
 2026-11-27	fd2f9770a2	#9118	ported	bab7492560	previously-covered	bab7492560	Reimplemented: fix(accounts): show proxy account counts on the right and keep them fresh
 2026-11-28	1e8f5f3c39	#9138	have	-	previously-covered	-	The test returns the last supplier error wrapped in its message.
