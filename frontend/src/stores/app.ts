@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import type { Toast, ToastType } from '@/types/ui'
 import type { PublicSettings } from '@/api/settings.types'
 import { getLocale } from '@/i18n'
+import { usePikewayBillingSettings } from '@/composables/pikewaySiteBillingMode' // Pikeway
 import {
   checkUpdates as checkUpdatesAPI,
   type VersionInfo,
@@ -63,6 +64,7 @@ export const useAppStore = defineStore('app', () => {
 
   // Presentation selectors derive backend restrictions and site branding from
   // the current shared settings.
+  const { subscriptionEnabled, siteBillingMode } = usePikewayBillingSettings(cachedPublicSettings) // Pikeway
   const backendModeEnabled = computed(
     () => cachedPublicSettings.value?.backend_mode_enabled ?? false,
   )
@@ -334,6 +336,8 @@ export const useAppStore = defineStore('app', () => {
     versionCheckFailed,
     releaseInfo,
     backendModeEnabled,
+    subscriptionEnabled, // Pikeway
+    siteBillingMode, // Pikeway
     toggleMobileSidebar,
     setMobileOpen,
     showSuccess,

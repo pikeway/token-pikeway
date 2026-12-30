@@ -40,6 +40,7 @@ func httpTransportOptions(cfg *config.Config) *transport.Options {
 	gateway := cfg.Gateway
 	http2 := gateway.OpenAI.HTTP2
 	return &transport.Options{
+		PikewayGzipRequestHosts: append([]string(nil), gateway.Pikeway.UpstreamGzipRequestHosts...), // Pikeway
 		// These deployment flags govern the configured resolved-IP check. Allowing
 		// private hosts clears this option; request-specific policy belongs to the
 		// transport's per-request policy handling.

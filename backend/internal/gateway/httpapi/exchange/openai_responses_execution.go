@@ -106,7 +106,7 @@ func (s *OpenAIResponsesExecutor) Forward(ctx context.Context, c *gin.Context, p
 		timing.ObserveProviderPrepare(ctx, time.Since(attemptPrepStart))
 		return s.Grok.ForwardResponses(ctx, c, provider, body, originalModel, reqStream, startTime)
 	case prepared.Upstream == protocol.ProtocolAnthropicMessages:
-		return s.Text.NativeResponses(ctx, c, provider, body, reqModel)
+		return s.Text.NativeResponses(ctx, c, provider, body, pikewayAnthropicFallbackModel(reqModel)) // Pikeway: normalized mapping-miss billing identity.
 	case prepared.Passthrough:
 		return s.Text.passthroughWithPreludeState(ctx, c, provider, originalBody, canonicalImageIntentBody, reqModel, prepared.ImageIntentInvalidated, prepared.ReasoningEffort, reqStream, startTime, prepared.SanitizedToolSchemasPlatform, prepared.SanitizedReasoningReplay, prepared.SanitizedInputItemIDs, tlsRouterMatch)
 	}

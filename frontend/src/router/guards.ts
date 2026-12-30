@@ -1,3 +1,4 @@
+import { pikewaySubscriptionRouteDisabled } from '@/utils/pikewaySiteBillingMode' // Pikeway
 import type { Router } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -158,6 +159,7 @@ export function installRouteGuards(router: Router): void {
     // Initial navigation can precede the shell settings read, so feature routes await
     // settings before evaluating availability.
     const requiresPublicFeature =
+      to.meta.requiresSubscription ||
       to.meta.requiresPayment ||
       to.meta.requiresRiskControl ||
       to.meta.requiresTeam ||
@@ -173,6 +175,10 @@ export function installRouteGuards(router: Router): void {
     }
     const settings = appStore.cachedPublicSettings
     const failOpen = { loaded: appStore.publicSettingsLoaded, defaultWhenUnloaded: true }
+    if (pikewaySubscriptionRouteDisabled(to.meta, settings)) {
+      next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+      return
+    } // Pikeway
     const failClose = { loaded: appStore.publicSettingsLoaded, defaultWhenUnloaded: false }
     if (to.meta.requiresPayment && !resolveFeatureEnabled(settings?.payment_enabled, failOpen)) {
       next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')

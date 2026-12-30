@@ -87,6 +87,9 @@ func (s *OpenAIResponseHealth) ApplyTempRules(ctx context.Context, provider *pro
 	if s == nil || s.Health == nil || s.Health.Core == nil || provider == nil {
 		return false
 	}
+	if d := s.pikewayCapacityDecision(ctx, provider, status, body, model); d != nil {
+		return d.StopScheduling
+	} // Pikeway: explicit model overload rules only.
 	stateCtx, cancel := ProviderStateContext(ctx)
 	defer cancel()
 	return s.Health.Core.HandleTempUnschedulable(stateCtx, provider, status, body, model)
@@ -109,7 +112,7 @@ func (s *OpenAIResponseHealth) ApplyTempRules(ctx context.Context, provider *pro
 // default handling leaves scheduling active.
 func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore.Record, input OpenAIResponseHealthInput) providercore.UpstreamErrorDecision {
 	statusCode, headers, responseBody := input.Observation.Status, input.Observation.Headers, input.Observation.Body
-	canonicalModel, suppressDefaultRateLimitState := input.Models, input.SuppressDefaultRateLimit
+	canonicalModel, suppressDefaultRateLimitState := input.Models, pikewaySuppressDefaultRateLimit(provider, statusCode, responseBody, input.SuppressDefaultRateLimit) // Pikeway: typed quota exhaustion retains fallback cooling.
 
 	customStatusMatched := provider != nil && provider.IsCustomErrorCodesEnabled() && provider.ShouldHandleErrorCode(statusCode)
 	if input.ContentRejected {
@@ -122,12 +125,9 @@ func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore
 	if s != nil {
 		s.recordActivity(provider)
 	}
-	// Capacity shedding belongs to the request retry path. Returning before
-	// provider-state handling keeps a temporary capacity response from disabling
-	// the account.
-	if provider != nil && provider.Platform == capability.PlatformOpenAI && openai.IsOpenAIRequestScopedCapacityShed("", responseBody) {
-		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone}
-	}
+	if d := s.pikewayCapacityDecision(ctx, provider, statusCode, responseBody, pikewayFirstCanonicalModel(canonicalModel)); d != nil {
+		return *d
+	} // Pikeway: explicit model rules precede capacity recovery.
 	// State observations can outlive the response context. Use the bounded
 	// detached provider-state budget so request cancellation does not discard an
 	// accepted health update.

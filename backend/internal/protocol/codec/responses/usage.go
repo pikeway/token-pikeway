@@ -232,6 +232,7 @@ func projectAccumulatorUsage(acc *openai.UsageAccumulator, snap *openai.Response
 			}
 		}
 	}
+	out.CacheWrite5m, out.CacheWrite1h = fwd.PikewayCacheCreationUsage.Pointers() // Pikeway: accumulated TTLs survive sparse tails.
 	return out
 }
 

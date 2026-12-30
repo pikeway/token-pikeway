@@ -1,3 +1,5 @@
+import { pikewayRegistrationEmailBlacklistErrors } from './pikewayRegistrationEmailBlacklist' // Pikeway
+import { pikewayBillingNavigation } from './pikewaySiteBillingMode' // Pikeway
 // common.ts supplies Simplified Chinese messages shared by controls, navigation,
 // authentication, and sensitive-action verification. Common actions and
 // authentication states live in separate namespaces so interface components and
@@ -214,6 +216,7 @@ export default {
     github: 'GitHub',
     mySubscriptions: '我的订阅',
     buySubscription: '充值/订阅',
+    ...pikewayBillingNavigation, // Pikeway
     docs: '文档',
     myOrders: '我的订单',
     orderManagement: '订单管理',
@@ -256,6 +259,7 @@ export default {
     loginFailed: '登录失败，请检查您的凭据后重试。',
     errors: {
       USER_NOT_ACTIVE: '账号已被禁用',
+      ...pikewayRegistrationEmailBlacklistErrors, // Pikeway
     },
     registrationFailed: '注册失败，请重试。',
     emailDomainRegistrationLimit:

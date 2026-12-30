@@ -18,6 +18,7 @@ interface FeatureRouteCase {
 // setting that gates it and the redirect used when that feature is disabled.
 const featureRoutes: FeatureRouteCase[] = [
   { path: '/purchase', flag: 'payment_enabled', target: '/dashboard', isAdmin: false },
+  { path: '/subscriptions', flag: 'subscription_enabled', target: '/dashboard', isAdmin: false },
   { path: '/admin/orders', flag: 'payment_enabled', target: '/admin/dashboard', isAdmin: true },
   {
     path: '/admin/risk-control',
@@ -50,6 +51,15 @@ beforeEach(async () => {
 })
 
 describe('feature route guard', () => {
+  it('keeps administrator subscription management reachable with presentation disabled', async () => {
+    authStore.isAdmin = true
+    appStore.publicSettingsLoaded = true
+    appStore.cachedPublicSettings = { subscription_enabled: false }
+    const { navigation, next } = runGuard('/admin/subscriptions')
+    await navigation
+    expect(next).toHaveBeenCalledExactlyOnceWith()
+  })
+
   // The first purchase navigation arrives before public settings are available.
   // Navigation waits for the pending settings request and uses the enabled
   // response when it arrives.

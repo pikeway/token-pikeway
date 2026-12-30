@@ -33,6 +33,9 @@ type ContentModerationHandler struct {
 // contentModerationConfigRequest carries partial administrator changes whose
 // field presence is retained during service conversion.
 type contentModerationConfigRequest struct {
+	moderation.PikewayRiskExceptionInput // Pikeway
+
+	moderation.PikewayEngineInput // Pikeway
 	// Enabled, Mode, BaseURL, and Model override the saved values when their
 	// pointers are present. Omitted or JSON-null fields remain nil and leave the
 	// corresponding saved values unchanged.
@@ -145,6 +148,7 @@ type contentModerationConfigRequest struct {
 // contentModerationAPIKeyTestRequest supplies temporary audit credentials,
 // endpoint overrides, and administrator test content.
 type contentModerationAPIKeyTestRequest struct {
+	moderation.PikewayEngineTestInput // Pikeway
 	// APIKeys selects supplied nonblank credentials, or the saved pool when the
 	// list normalizes to empty. A saved pool with audit content tests one
 	// scheduled usable key.
@@ -201,6 +205,9 @@ func (h *ContentModerationHandler) UpdateConfig(c *gin.Context) {
 		return
 	}
 	cfg, err := h.service.UpdateConfig(c.Request.Context(), moderation.UpdateContentModerationConfigInput{
+		PikewayEngineInput:        req.PikewayEngineInput,        // Pikeway
+		PikewayRiskExceptionInput: req.PikewayRiskExceptionInput, // Pikeway
+
 		Enabled:                 req.Enabled,
 		Mode:                    req.Mode,
 		BaseURL:                 req.BaseURL,
@@ -261,13 +268,14 @@ func (h *ContentModerationHandler) TestAPIKeys(c *gin.Context) {
 		return
 	}
 	result, err := h.service.TestAPIKeys(c.Request.Context(), moderation.TestContentModerationAPIKeysInput{
-		APIKeys:   req.APIKeys,
-		BaseURL:   req.BaseURL,
-		Model:     req.Model,
-		TimeoutMS: req.TimeoutMS,
-		ProxyID:   req.ProxyID,
-		Prompt:    req.Prompt,
-		Images:    req.Images,
+		PikewayEngineTestInput: req.PikewayEngineTestInput, // Pikeway
+		APIKeys:                req.APIKeys,
+		BaseURL:                req.BaseURL,
+		Model:                  req.Model,
+		TimeoutMS:              req.TimeoutMS,
+		ProxyID:                req.ProxyID,
+		Prompt:                 req.Prompt,
+		Images:                 req.Images,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

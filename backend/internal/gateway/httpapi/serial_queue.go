@@ -25,7 +25,7 @@ type UserMsgQueueHelper struct {
 }
 
 // NewUserMsgQueueHelper binds the shared message queue and keepalive settings.
-// Nonpositive intervals select DefaultPingInterval, while an empty ping format
+// Negative intervals select DefaultPingInterval; zero or an empty ping format
 // disables wait output; the queue service is required by acquisition and
 // throttling methods.
 func NewUserMsgQueueHelper(
@@ -33,7 +33,7 @@ func NewUserMsgQueueHelper(
 	pingFormat SSEPingFormat,
 	pingInterval time.Duration,
 ) *UserMsgQueueHelper {
-	if pingInterval <= 0 {
+	if pingInterval < 0 { // Pikeway: zero disables wait heartbeats.
 		pingInterval = DefaultPingInterval
 	}
 	return &UserMsgQueueHelper{

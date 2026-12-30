@@ -30,6 +30,7 @@ func buildSystemSettingsResponse(
 	totpConfigured bool,
 ) settingsdto.SystemSettings {
 	return settingsdto.SystemSettings{
+		FrontendURLAllowlist:                             settings.FrontendURLAllowlist, // Pikeway
 		RegistrationEnabled:                              settings.RegistrationEnabled,
 		EmailVerifyEnabled:                               settings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:                 settings.RegistrationEmailSuffixWhitelist,
@@ -155,6 +156,7 @@ func buildSystemSettingsResponse(
 		DocURL:                                           settings.DocURL,
 		HomeContent:                                      settings.HomeContent,
 		HideCcsImportButton:                              settings.HideCcsImportButton,
+		SubscriptionEnabled:                              settings.SubscriptionEnabled, // Pikeway
 		PurchaseSubscriptionEnabled:                      settings.PurchaseSubscriptionEnabled,
 		PurchaseSubscriptionURL:                          settings.PurchaseSubscriptionURL,
 		TableDefaultPageSize:                             settings.TableDefaultPageSize,
@@ -280,8 +282,11 @@ func buildSystemSettingsResponse(
 		PaymentOrderTimeoutMin:                           paymentCfg.OrderTimeoutMin,
 		PaymentMaxPendingOrders:                          paymentCfg.MaxPendingOrders,
 		PaymentEnabledTypes:                              paymentCfg.EnabledTypes,
-		PaymentBalanceDisabled:                           paymentCfg.BalanceDisabled,
+		PaymentBalanceDisabled:                           paymentCfg.BalanceDisabled, // Pikeway
 		PaymentBalanceRechargeMultiplier:                 paymentCfg.BalanceRechargeMultiplier,
+		PaymentRechargeBonusTiers:                        paymentCfg.RechargeBonusTiers,  // Pikeway
+		PaymentRechargeBonusMode:                         paymentCfg.RechargeBonusMode,   // Pikeway
+		PaymentRechargeBonusNotice:                       paymentCfg.RechargeBonusNotice, // Pikeway
 		PaymentBaseCurrency:                              paymentCfg.EffectiveBaseCurrency(),
 		PaymentExchangeRates:                             paymentCfg.EffectiveExchangeRates(),
 		PaymentExchangeRateAutoCurrencies:                paymentCfg.ExchangeRateAutoCurrencies,

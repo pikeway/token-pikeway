@@ -671,6 +671,10 @@
                 t('admin.settings.customMenu.visibilityHint')
               }}</p>
             </div>
+            <label class="flex items-center gap-2 text-sm sm:col-span-2">
+              <input v-model="item.hide_open_button" type="checkbox" class="checkbox" />
+              {{ t('admin.settings.customMenu.hideOpenButton') }}
+            </label>
             <div class="sm:col-span-2">
               <p class="input-label">{{ t('admin.settings.customMenu.iconSvg') }}</p>
               <ImageUpload

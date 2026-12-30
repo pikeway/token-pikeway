@@ -34,6 +34,9 @@ import (
 // ContentModerationConfig stores ordinary audit policy, credential selection,
 // review retention, and separate Cyber warning controls.
 type ContentModerationConfig struct {
+	PikewayRiskExceptionConfig // Pikeway
+
+	PikewayEngineConfig // Pikeway: independent moderation profiles.
 	// Enabled and Mode gate ordinary Check after the separate risk-control master
 	// switch. Cyber warning and session-scope helpers use their own switches and
 	// scope rules instead of these ordinary audit gates.
@@ -139,11 +142,14 @@ type ContentModerationConfig struct {
 // ContentModerationConfigView is the administrator policy view with credential
 // masks and process-local health observations.
 type ContentModerationConfigView struct {
-	Enabled bool   `json:"enabled"`  // ordinary audit enablement switch
-	Mode    string `json:"mode"`     // ordinary audit execution mode
-	BaseURL string `json:"base_url"` // external moderation endpoint base
-	Model   string `json:"model"`    // external moderation model name
-	ProxyID *int64 `json:"proxy_id"` // selected outbound proxy identifier
+	PikewayRiskExceptionConfig // Pikeway
+
+	PikewayEngineView        // Pikeway
+	Enabled           bool   `json:"enabled"`  // ordinary audit enablement switch
+	Mode              string `json:"mode"`     // ordinary audit execution mode
+	BaseURL           string `json:"base_url"` // external moderation endpoint base
+	Model             string `json:"model"`    // external moderation model name
+	ProxyID           *int64 `json:"proxy_id"` // selected outbound proxy identifier
 	// APIKeyConfigured, APIKeyMasked, APIKeyCount, APIKeyMasks, and APIKeyStatuses
 	// describe the normalized saved pool. Masks and statuses follow its order,
 	// while each health entry is sampled independently by configView.
@@ -292,6 +298,7 @@ type ContentModerationAPIKeyLoad struct {
 // TestContentModerationAPIKeysInput supplies administrator probe content and
 // temporary connection or credential choices.
 type TestContentModerationAPIKeysInput struct {
+	PikewayEngineTestInput // Pikeway
 	// APIKeys selects supplied nonblank credentials, or the saved pool when the
 	// list normalizes to empty. A saved pool with audit content tests one
 	// scheduled usable key.
@@ -329,7 +336,8 @@ type TestContentModerationAPIKeysResult struct {
 // ContentModerationTestAuditResult records locally evaluated scores and
 // effective thresholds for administrator probe display.
 type ContentModerationTestAuditResult struct {
-	Flagged bool `json:"flagged"` // local known-threshold hit
+	PikewayEngineMeta *PikewayEngineMeta `json:"engine_meta,omitempty"` // Pikeway
+	Flagged           bool               `json:"flagged"`               // local known-threshold hit
 	// displayed maximum score category
 	HighestCategory string `json:"highest_category"`
 	// HighestScore and CompositeScore hold the same displayed maximum. Unknown
@@ -348,6 +356,9 @@ type ContentModerationTestAuditResult struct {
 // UpdateContentModerationConfigInput retains field presence and credential-edit
 // commands for partial administrator policy updates.
 type UpdateContentModerationConfigInput struct {
+	PikewayRiskExceptionInput // Pikeway
+
+	PikewayEngineInput // Pikeway
 	// Enabled, Mode, BaseURL, and Model override the saved values when their
 	// pointers are present. Omitted or JSON-null fields remain nil and leave the
 	// corresponding saved values unchanged.
@@ -512,7 +523,7 @@ func compileRuntimeSnapshotFields(cfg *ContentModerationConfig) (
 			}
 		}
 	}
-	return newContentModerationKeywordMatcher(cfg.BlockedKeywords), groupSet, filter.Type, modelSet, cfg.apiKeyEntries()
+	return newContentModerationKeywordMatcher(cfg.BlockedKeywords), groupSet, filter.Type, modelSet, cfg.pikewayEffectiveConfig(cfg.Engine).apiKeyEntries() // Pikeway
 }
 
 func (s *contentModerationRuntimeSnapshot) includesGroup(groupID *int64) bool {
@@ -583,7 +594,7 @@ func (s *ContentModerationService) GetConfig(ctx context.Context) (*ContentModer
 	if err != nil {
 		return nil, err
 	}
-	return s.configView(cfg), nil
+	return s.pikewayConfigView(cfg), nil
 }
 
 // UpdateConfig applies supplied fields to a newly loaded policy and persists
@@ -600,188 +611,7 @@ func (s *ContentModerationService) GetConfig(ctx context.Context) (*ContentModer
 // updates and replacements have no persisted revision ordering, so callers
 // coordinate conflicting administrator edits.
 func (s *ContentModerationService) UpdateConfig(ctx context.Context, input UpdateContentModerationConfigInput) (*ContentModerationConfigView, error) {
-	cfg, err := s.loadConfig(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateContentModerationAPIKeyInputs(input.APIKeyEntries, input.APIKeyUpdates); err != nil {
-		return nil, err
-	}
-	if err := validateContentModerationAuditTextLimit(input.AuditUserTextMaxChars, "user text"); err != nil {
-		return nil, err
-	}
-	if err := validateContentModerationAuditTextLimit(input.AuditToolOutputMaxChars, "tool output"); err != nil {
-		return nil, err
-	}
-	if input.Enabled != nil {
-		cfg.Enabled = *input.Enabled
-	}
-	if input.Mode != nil {
-		cfg.Mode = strings.TrimSpace(*input.Mode)
-	}
-	if input.BaseURL != nil {
-		cfg.BaseURL = strings.TrimSpace(*input.BaseURL)
-	}
-	if input.Model != nil {
-		cfg.Model = strings.TrimSpace(*input.Model)
-	}
-	if input.ProxyID != nil {
-		if *input.ProxyID > 0 {
-			proxyID := *input.ProxyID
-			cfg.ProxyID = &proxyID
-		} else {
-			cfg.ProxyID = nil
-		}
-	}
-	if input.TimeoutMS != nil {
-		cfg.TimeoutMS = *input.TimeoutMS
-	}
-	if input.SampleRate != nil {
-		cfg.SampleRate = *input.SampleRate
-	}
-	if input.WorkerCount != nil {
-		cfg.WorkerCount = *input.WorkerCount
-	}
-	if input.QueueSize != nil {
-		cfg.QueueSize = *input.QueueSize
-	}
-	if input.BlockStatus != nil {
-		cfg.BlockStatus = *input.BlockStatus
-	}
-	if input.BlockMessage != nil {
-		cfg.BlockMessage = strings.TrimSpace(*input.BlockMessage)
-	}
-	if input.EmailOnHit != nil {
-		cfg.EmailOnHit = *input.EmailOnHit
-	}
-	if input.AutoBanEnabled != nil {
-		cfg.AutoBanEnabled = *input.AutoBanEnabled
-	}
-	if input.BanThreshold != nil {
-		cfg.BanThreshold = *input.BanThreshold
-	}
-	if input.ViolationWindowHours != nil {
-		cfg.ViolationWindowHours = *input.ViolationWindowHours
-	}
-	if input.RetryCount != nil {
-		cfg.RetryCount = *input.RetryCount
-	}
-	if input.HitRetentionDays != nil {
-		cfg.HitRetentionDays = *input.HitRetentionDays
-	}
-	if input.NonHitRetentionDays != nil {
-		cfg.NonHitRetentionDays = *input.NonHitRetentionDays
-	}
-	if input.PreHashCheckEnabled != nil {
-		cfg.PreHashCheckEnabled = *input.PreHashCheckEnabled
-	}
-	if input.CyberWarningEnabled != nil {
-		cfg.CyberWarningEnabled = *input.CyberWarningEnabled
-	}
-	if input.CyberAutoBanEnabled != nil {
-		cfg.CyberAutoBanEnabled = *input.CyberAutoBanEnabled
-	}
-	if input.CyberBanThreshold != nil {
-		cfg.CyberBanThreshold = *input.CyberBanThreshold
-	}
-	if input.CyberWindowHours != nil {
-		cfg.CyberWindowHours = *input.CyberWindowHours
-	}
-	if input.BlockedKeywords != nil {
-		cfg.BlockedKeywords = normalizeBlockedKeywords(*input.BlockedKeywords)
-	}
-	if input.KeywordBlockingMode != nil {
-		cfg.KeywordBlockingMode = strings.TrimSpace(*input.KeywordBlockingMode)
-	}
-	if input.ModelFilter != nil {
-		cfg.ModelFilter = *input.ModelFilter
-	}
-	if input.AuditUserTextMaxChars != nil {
-		cfg.AuditUserTextMaxChars = *input.AuditUserTextMaxChars
-	}
-	if input.AuditImages != nil {
-		cfg.AuditImages = *input.AuditImages
-	}
-	if input.AuditToolOutputs != nil {
-		cfg.AuditToolOutputs = *input.AuditToolOutputs
-	}
-	if input.AuditToolOutputMaxChars != nil {
-		cfg.AuditToolOutputMaxChars = *input.AuditToolOutputMaxChars
-	}
-	if input.AllGroups != nil {
-		cfg.AllGroups = *input.AllGroups
-	}
-	if input.GroupIDs != nil {
-		cfg.GroupIDs = normalizeInt64IDs(*input.GroupIDs)
-	}
-	if input.RecordNonHits != nil {
-		cfg.RecordNonHits = *input.RecordNonHits
-	}
-	if input.Thresholds != nil {
-		cfg.Thresholds = mergeContentModerationThresholds(ContentModerationDefaultThresholds(), *input.Thresholds)
-	}
-	// Clear or replacement removes prior metadata with the old pool. Append
-	// retains existing order; later metadata alignment discards attributes for
-	// removed keys so they cannot attach by an obsolete list position.
-	if input.ClearAPIKey {
-		cfg.APIKey = ""
-		cfg.APIKeys = []string{}
-		cfg.APIKeyMetadata = []ContentModerationAPIKeyMetadata{}
-	} else {
-		apiKeysMode := normalizeContentModerationAPIKeysMode(input.APIKeysMode)
-		if input.DeleteAPIKeyHashes != nil && apiKeysMode != contentModerationAPIKeysModeReplace {
-			cfg.APIKeys = deleteModerationAPIKeysByHash(cfg.apiKeys(), *input.DeleteAPIKeyHashes)
-			cfg.APIKey = ""
-		}
-		entries := normalizeContentModerationAPIKeyEntryInputs(input.APIKeyEntries)
-		newKeys := make([]string, 0, len(entries))
-		if input.APIKeys != nil {
-			newKeys = append(newKeys, *input.APIKeys...)
-		}
-		for _, entry := range entries {
-			newKeys = append(newKeys, entry.APIKey)
-		}
-		if input.APIKeys != nil || input.APIKeyEntries != nil {
-			if apiKeysMode == contentModerationAPIKeysModeReplace {
-				cfg.APIKeys = normalizeModerationAPIKeys(newKeys)
-				cfg.APIKeyMetadata = []ContentModerationAPIKeyMetadata{}
-			} else {
-				cfg.APIKeys = normalizeModerationAPIKeys(append(cfg.apiKeys(), newKeys...))
-			}
-			cfg.APIKey = ""
-		}
-		if input.APIKey != nil && strings.TrimSpace(*input.APIKey) != "" {
-			cfg.APIKeys = normalizeModerationAPIKeys(append(cfg.APIKeys, *input.APIKey))
-			cfg.APIKey = ""
-		}
-		if input.APIKeyUpdates != nil {
-			if err := applyContentModerationAPIKeyMetadataUpdates(cfg, *input.APIKeyUpdates); err != nil {
-				return nil, err
-			}
-		}
-		// Supplied entry attributes override saved key metadata so an
-		// existing key can receive a new
-		// weight or note.
-		applyContentModerationAPIKeyEntryMetadata(cfg, entries)
-	}
-	if err := s.validateConfig(ctx, cfg); err != nil {
-		return nil, err
-	}
-	cfg.normalize()
-	raw, err := json.Marshal(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("marshal content moderation config: %w", err)
-	}
-	// Save policy before publishing its copied runtime entry; a storage failure
-	// leaves the request snapshot available with its previously loaded configuration.
-	if err := s.settingRepo.Set(ctx, SettingKeyContentModerationConfig, string(raw)); err != nil {
-		return nil, fmt.Errorf("save content moderation config: %w", err)
-	}
-	s.replaceRuntimeConfig(cfg, raw)
-	// Invalidate the resolved proxy entry and bump its revision after saving
-	// policy so an already running lookup cannot overwrite the invalidation.
-	s.InvalidateProxyCache()
-	return s.configView(cfg), nil
+	return s.pikewayUpdateConfig(ctx, input) // Pikeway
 }
 
 // loadConfig reads dedicated moderation JSON using the supplied context. A
@@ -1189,6 +1019,7 @@ func cloneContentModerationConfig(cfg *ContentModerationConfig) *ContentModerati
 		return nil
 	}
 	clone := *cfg
+	clone.TypeSafe = pikewayCloneProfile(cfg.TypeSafe) // Pikeway
 	clone.ProxyID = cloneInt64Ptr(cfg.ProxyID)
 	clone.APIKeys = append([]string(nil), cfg.APIKeys...)
 	clone.APIKeyMetadata = append([]ContentModerationAPIKeyMetadata(nil), cfg.APIKeyMetadata...)
@@ -1215,6 +1046,8 @@ func cloneContentModerationConfig(cfg *ContentModerationConfig) *ContentModerati
 // whitespace-only base/model values can normalize to empty after their initial
 // default checks.
 func (cfg *ContentModerationConfig) normalize() {
+	cfg.pikewayCompileRiskExceptions() // Pikeway
+	cfg.pikewayNormalizeProfiles()     // Pikeway
 	if cfg.APIKey != "" {
 		cfg.APIKeys = normalizeModerationAPIKeys(append(cfg.APIKeys, cfg.APIKey))
 		cfg.APIKey = ""
@@ -1416,6 +1249,8 @@ func (s *ContentModerationService) configView(cfg *ContentModerationConfig) *Con
 		apiKeyMasked = masks[0]
 	}
 	return &ContentModerationConfigView{
+		PikewayRiskExceptionConfig: PikewayRiskExceptionConfig{CyberPolicyUserAllowlist: cfg.CyberPolicyUserAllowlist}, // Pikeway
+
 		Enabled:                 cfg.Enabled,
 		Mode:                    cfg.Mode,
 		BaseURL:                 cfg.BaseURL,

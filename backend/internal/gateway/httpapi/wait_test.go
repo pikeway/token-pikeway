@@ -462,6 +462,15 @@ func TestConcurrencyHelper_ProtocolPingFormatsAndInterval(t *testing.T) {
 	require.Equal(t, SSEPingFormatGemini, SSEPingFormatForProtocol(protocol.ProtocolGeminiGenerateContent))
 	require.Equal(t, SSEPingFormatComment, SSEPingFormatForProtocol(protocol.ProtocolOpenAIResponses))
 
+	// Pikeway: explicit zero disables every wait callback, including flusher checks.
+	zero := NewConcurrencyHelper(nil, SSEPingFormatComment, 0).ForProtocol(protocol.ProtocolAnthropicMessages)
+	require.Zero(t, zero.pingInterval)
+	disabledObserver := WaitObserver(nil, zero.pingFormat, zero.pingInterval, true, nil, true)
+	require.Nil(t, disabledObserver.Begin)
+	require.Nil(t, disabledObserver.Heartbeat)
+	queue := NewUserMsgQueueHelper(nil, SSEPingFormatClaude, 0)
+	require.Zero(t, queue.pingInterval)
+	require.Equal(t, DefaultPingInterval, NewConcurrencyHelper(nil, SSEPingFormatComment, -1).pingInterval)
 	base := NewConcurrencyHelper(nil, SSEPingFormatComment, 7*time.Second)
 	gemini := base.WithPingFormat(SSEPingFormatGemini)
 	require.Equal(t, 7*time.Second, gemini.pingInterval)

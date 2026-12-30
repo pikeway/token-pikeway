@@ -399,6 +399,9 @@ func (p *OpenAIResponseOutput) TerminalProviderEffects(
 
 func (p *OpenAIResponseOutput) terminalEffects(c *gin.Context, provider *gatewayprovider.ExecutionProvider, failure openai.StreamFailure, headers http.Header, canonicalModel ...string) (int, bool) {
 	statusCode, payload, message := failure.Status, failure.Payload, failure.Message
+	if blocked, capacity := p.pikewayCapacityEffects(c, provider, failure, canonicalModel); capacity {
+		return statusCode, blocked
+	} // Pikeway: explicit model overload rules only.
 	switch statusCode {
 	case http.StatusForbidden:
 		// A permission error needs structured provider-failure evidence before

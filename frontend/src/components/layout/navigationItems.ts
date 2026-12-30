@@ -2,6 +2,7 @@ import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { IconName } from '@/components/icons/registry'
 import { resolveFeatureEnabled } from '@/router/featureFlags'
+import { purchaseTitleKey, resolveSiteBillingMode } from '@/utils/pikewaySiteBillingMode' // Pikeway
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import { useAppStore } from '@/stores/app'
 import { usePluginsStore } from '@/stores/plugins'
@@ -133,12 +134,17 @@ export function useNavigationItems(): NavigationItems {
       },
       { path: '/usage', label: t('nav.usage'), icon: 'chart' as const },
       { path: '/pool-status', label: t('poolStatus.nav'), icon: 'server' as const }, // Pikeway
-      { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: 'creditCard' as const },
+      {
+        path: '/subscriptions',
+        label: t('nav.mySubscriptions'),
+        icon: 'creditCard' as const,
+        featureFlag: () => appStore.cachedPublicSettings?.subscription_enabled !== false,
+      },
       ...(flagPaymentAccess()
         ? [
             {
               path: '/purchase',
-              label: t('nav.buySubscription'),
+              label: t(purchaseTitleKey(resolveSiteBillingMode(appStore.cachedPublicSettings))),
               icon: 'recharge' as const,
             },
             {
@@ -219,6 +225,7 @@ export function useNavigationItems(): NavigationItems {
       },
       {
         path: '/admin/subscriptions',
+        featureFlag: () => appStore.cachedPublicSettings?.subscription_enabled !== false,
         label: t('nav.subscriptions'),
         icon: 'creditCard' as const,
         children: [

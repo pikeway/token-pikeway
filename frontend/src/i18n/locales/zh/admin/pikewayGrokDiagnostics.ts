@@ -1,0 +1,23 @@
+// pikewayGrokDiagnostics.ts supplies advisory model catalog labels.
+export default {
+  title: 'Grok 模型目录',
+  advisory: '目录观测仅供参考。未列出的模型不会被自动拒绝，也不会改变您的映射。',
+  fresh: '目录有效',
+  stale: '目录已过期',
+  source_changed: '目录来源已变化',
+  unknown: '目录尚不可核验',
+  listed: '已列出',
+  not_listed: '未列出',
+  unverifiable: '无法核验',
+  details: '目录详情',
+  history: '历史目录详情',
+  refresh: '刷新诊断',
+  sync: '同步目录',
+  loading: '加载中…',
+  failed: '无法刷新目录诊断。',
+  saveFirst: '请先保存连接变更再同步。映射和已选模型草稿会保留。',
+  draft: '状态按当前草稿与已保存连接的目录比较。',
+  fetched: '观测时间',
+  attempt: '最近尝试',
+  empty: '尚无观测到的模型 ID。',
+}

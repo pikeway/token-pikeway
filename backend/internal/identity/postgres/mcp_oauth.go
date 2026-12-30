@@ -225,6 +225,9 @@ func (s *MCPOAuthStore) pending(ctx context.Context, query string, args ...any) 
 // committed reauthorization. An expired explicit grant deadline is cleared when
 // the owner authorizes that application again.
 func (s *MCPOAuthStore) SaveGrant(ctx context.Context, userID int64, client *identity.MCPOAuthClient, resource string, permissions []string) (*identity.MCPOAuthGrant, error) {
+	if err := s.pikewayLockMCPConsentUser(ctx, userID); err != nil {
+		return nil, err
+	} // Pikeway
 	raw, err := json.Marshal(permissions)
 	if err != nil {
 		return nil, err

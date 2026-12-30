@@ -69,10 +69,18 @@
         </div>
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-gray-900 dark:text-dark-50">
-            {{ t('nav.buySubscription') }}
+            {{ t(purchaseTitleKey(resolveSiteBillingMode(appStore.cachedPublicSettings))) }}
           </p>
           <p class="text-xs text-gray-500 dark:text-dark-400">
-            {{ t('dashboard.purchasePlanOrRecharge') }}
+            {{
+              t(
+                appStore.siteBillingMode === 'recharge_only'
+                  ? 'purchase.rechargeDescription'
+                  : appStore.siteBillingMode === 'subscription_only'
+                    ? 'purchase.subscriptionDescription'
+                    : 'dashboard.purchasePlanOrRecharge',
+              )
+            }}
           </p>
         </div>
         <Icon
@@ -113,6 +121,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { purchaseTitleKey, resolveSiteBillingMode } from '@/utils/pikewaySiteBillingMode' // Pikeway
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'

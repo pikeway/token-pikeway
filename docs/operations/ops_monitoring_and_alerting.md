@@ -7,6 +7,8 @@
 - [信号流水线](#ops_signal_pipeline)：指标、错误与系统日志的采集与退避规则。
 - [实时与历史查询](#实时与历史查询)：dashboard、错误详情与实时流量接口的查询口径。
 - [流量速率](#traffic_rates)：QPS/TPS 的窗口、峰值、趋势与降级规则。
+- [单请求输出速度分位](#request_output_tps)：原始 timings 的 P5/P10/P50 与空值语义。
+- [提供商每日失败尝试](#provider_failed_attempts)：独立 attempt 计数、日历日期和查询降级。
 - [请求时长分布](#request_duration_histogram)：成功请求的时长口径、分桶边界与默认值。
 - [告警评估](#告警评估)：告警规则、静默与通知投递边界。
 - [计划报告](#计划报告)：日报、周报、Cron 防重与生命周期。
@@ -45,6 +47,22 @@
 - 实时卡片在同一条 SQL 中读取三项速率。历史概览的延迟、峰值独立降级。峰值查询超出预算时单独查询最后一分钟，`peak` 返回 `null`，报告显示 `-`。实测零保留为零。
 - 概览、吞吐与错误趋势的组合快照缓存 30 秒并按键合并并发未命中。预设时间窗按桶粒度对齐 UTC 缓存键（查询仍用原区间），显式起止时间保留秒以下精度；键含解析后的查询模式与忽略状态码。各子查询可以看到不同提交时刻的数据。
 
+<a id="request_output_tps"></a>
+### 单请求输出速度分位
+
+概览及组合快照的 `output_tps` 对所选全区间原始 `usage_logs.timings` 计算 P5/P10/P50，复用[输出速度口径](../domains/routing_and_billing.md)。仅纳入正常完成、用量完整、输出 token 和观测时长为正的流式用户尝试；不使用 `duration_ms`，不平均小时分位。
+
+独立查询预算为 2 秒。`status=observed` 时 `samples` 为实测数量；无样本时为 0、三个分位均为 null。查询失败或超时分别返回 `query_failed` / `timed_out`，样本数和分位全部 null。页面保留一位小数、未知显示「—」。
+
+<a id="provider_failed_attempts"></a>
+### 提供商每日失败尝试
+
+`POST /api/v1/admin/ops/pikeway/provider-errors` 接受 1–500 个正数 `provider_ids` 和 1–90 天 `days`。按服务器时区生成日历日期，末日截至查询开始时刻；只读 PostgreSQL，不调用上游。管理列表显示今日数，统计弹窗独立显示每日表格，包含没有成功用量的日期。
+
+`definition=retained_upstream_failure_attempts` 仅计 `ops_upstream_attempts` 的 upstream/provider_auth（兼容 account_auth）失败尝试，排除 count-token 探针；包含最终恢复成功之前的失败、HTTP 200 流内失败及业务排除尝试。不混入最终请求失败或旧汇总行，也不据逻辑 HTTP 状态二次筛选。
+
+这是保留观测数，不是完整审计：监控停用、队列丢弃和历史清理会降低覆盖。独立查询预算 2 秒；仅成功查询后补空日期为 0。`monitoring_disabled`、`unavailable`、`query_failed`、`timed_out` 时今日、总数和每日计数均为 null；页面显示「—」，不会把未知改为 0。
+
 <a id="request_duration_histogram"></a>
 ### 请求时长分布
 
@@ -74,7 +92,7 @@ Responses WebSocket 使用已接纳的逻辑轮次隔离错误。连接池、独
 
 - 评估流程：告警规则包含 `enabled`、metric type、operator、threshold、window、sustained minutes、scope/filter 与通知动作。评估器竞争任务锁周期运行，连续超阈值达到持续时间后创建或更新 active 事件，恢复后关闭或标为 resolved。
 - 通知级别：规则的 P0、P1、P2/P3 分别按 `critical`、`warning`、`info` 比较邮件最低级别。空值与 `info` 均接受全部优先级。`email_sent=false` 表示未发送，不能推断是静默、限流还是投递失败。
-- 静默与通知：静默仅在匹配范围与时间窗口内抑制通知与动作，不影响原始指标采集。邮件通知受全局与运行时限流约束，发送失败写入 heartbeat 与日志且不标为已送达。
+- 静默与通知：静默范围取保存的规则自身 platform/group/region，空 platform 是无平台过滤规则的精确范围；不信任调用方覆盖范围。静默仅在匹配时间内抑制通知与动作，不影响原始指标。邮件受全局与运行时限流，失败不标已送达。
 - 监控跳过边界：`skip_monitoring` 跳过指定客户端错误的常规监控记录；`skip_sla` 保留记录但标为 `is_business_limited` 以排除出 SLA 与错误率。两者均不影响健康、访问、计费与安全审计（见[网关错误响应策略](../interfaces/gateway_error_policy.md)）。
 
 ## 计划报告

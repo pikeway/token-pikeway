@@ -84,7 +84,7 @@ func FetchObservedModels(ctx context.Context, o ModelsRequest) ([]string, error)
 	if resp.StatusCode >= 400 {
 		return nil, nil
 	}
-	return ExtractModelIDs(body), nil
+	return ParsePikewayModelCatalog(body) // Pikeway
 }
 
 // ExtractModelIDs reads model IDs from a data array, otherwise iterates the

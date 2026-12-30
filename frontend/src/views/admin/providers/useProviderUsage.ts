@@ -2,6 +2,7 @@ import { ref, onUnmounted, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
+import { pikewayAttachTodayErrors } from '@/api/admin/pikewayObservations' // Pikeway
 import { buildProviderUsageRefreshKey } from '@/utils/providerUsageRefresh'
 import { useDesktopTableViewport } from '@/composables/useDesktopTableViewport'
 import { enqueueUsageRequest } from '@/utils/usageLoadQueue'
@@ -342,6 +343,8 @@ export function useProviderUsage(
         const key = String(providerID)
         nextStats[key] = serverStats[key] ?? buildDefaultTodayStats()
       }
+      await pikewayAttachTodayErrors(providerIDs, nextStats)
+      if (reqSeq !== todayStatsReqSeq.value) return // Pikeway
       todayStatsByProviderId.value = nextStats
     } catch (error) {
       if (reqSeq !== todayStatsReqSeq.value) return

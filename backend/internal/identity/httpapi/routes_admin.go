@@ -34,6 +34,7 @@ func RegisterUserAttributeRoutes(admin *gin.RouterGroup, endpoint *UserAttribute
 // authentication and common limits and auditing before invoking this
 // registrar.
 func RegisterUserManagementRoutes[K any](admin *gin.RouterGroup, endpoint *AdminUserHandler[K], attributes *UserAttributeHandler) {
+	registerEmailBlacklistRoutes(admin, endpoint) // Pikeway
 	users := admin.Group("/users")
 	{
 		adminapi.Register(users, ManagementOperations["users.batch_concurrency.create"], endpoint.BatchUpdateConcurrency)

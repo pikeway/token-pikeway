@@ -153,7 +153,9 @@ func provideProviderModelSync(catalog *catalogprovider.Service, store *providerp
 		Transport: transport, Profiles: profiles, ClaudeTokens: claude, GeminiTokens: gemini, GrokTokens: grok, AntigravityTokens: antigravity, DefaultGrokBaseURL: gatewaygrok.GrokDefaultBaseURLReader(settings), EnsureTask: tasks.Ensure,
 		Options: provideradapter.ModelCatalogueOptions{ValidateURL: policy.Validate, OperatorValidator: policy.Validate, BodyLimit: limit, CodexModelsURL: provideradapter.DefaultCodexModelsURL},
 	}
+	queries.GrokObserver = provideradapter.NewPikewayGrokCatalogObserver(store, &provideradapter.GrokQuotaTransport{DefaultBaseURL: queries.DefaultGrokBaseURL}) // Pikeway
 	core := provider.NewModelSyncService(queries.FetchUpstreamSupportedModels)
+	core.GrokObserver = queries.GrokObserver // Pikeway
 	core.Qoder = qoderCatalog
 	core.Suggest = provider.OpenCodeProtocolSuggestions(func(mode string) map[string]string {
 		return modelrules.NewView(catalog.Publication()).OpenCodeProtocols(mode)

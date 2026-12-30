@@ -5,6 +5,10 @@
 
 export default {
   riskControl: {
+    pikewayEngine: '审核引擎',
+    pikewayTypeSafeCoverage:
+      'TypeSafe 仅审核文本，图片明确记为未审核；包含图片的结果不表示完整安全审核。类别判断、分数与阈值独立于 OpenAI 政策，默认阈值仅为本地起始配置，需自行校准。',
+    pikewayUnauditedImages: '审核不完整：{count} 张图片未审核',
     title: '风控中心',
     description: '配置内容审计策略并查看审核记录',
     loadFailed: '加载风控中心失败',
@@ -559,6 +563,9 @@ export default {
       fastModeMultiplierRequiresPrice: '模型 {models} 配置 Fast 模式倍率时，必须至少填写一项价格',
       fastMultiplier: 'Fast / Priority 倍率',
       ultrafastMultiplier: 'Ultrafast 倍率',
+      reasoningEffortMultiplier: '{effort} 推理倍率',
+      invalidReasoningEffort: '不支持的推理档位',
+      reasoningTokenOnly: '推理倍率仅支持 token 计费',
       maxReasoningEffortMultiplier: 'Max 推理倍率',
       defaultMaxReasoningMultiplier: '默认 {multiplier}',
       fable51DefaultMaxReasoningMultiplier: '默认 3',

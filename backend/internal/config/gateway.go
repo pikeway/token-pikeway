@@ -58,6 +58,7 @@ const (
 // GatewayConfig supplies process defaults for forwarding limits, provider
 // selection, and completion work.
 type GatewayConfig struct {
+	Pikeway   GatewayPikewayConfig   `yaml:"pikeway"`   // Pikeway
 	Anthropic GatewayAnthropicConfig `yaml:"anthropic"` // gateway anthropic settings
 	Failover  GatewayFailoverConfig  `yaml:"failover"`  // gateway failover settings
 	Gemini    GatewayGeminiConfig    `yaml:"gemini"`    // gateway provider.gemini settings
@@ -1212,15 +1213,9 @@ func (c *Config) validateGateway() error {
 	return nil
 }
 
-// validateStreamingWaitPing checks that gateway.streaming.wait_ping_interval_seconds
-// lies within 5..30 seconds.
+// validateStreamingWaitPing validates queue heartbeat and compatibility settings.
 func (c *Config) validateStreamingWaitPing() error {
-	// Concurrency waiting sends SSE keepalives at this cadence before a request
-	// obtains its slot.
-	if c.Gateway.Streaming.WaitPingIntervalSeconds < 5 || c.Gateway.Streaming.WaitPingIntervalSeconds > 30 {
-		return fmt.Errorf("gateway.streaming.wait_ping_interval_seconds must be between 5-30 seconds")
-	}
-	return nil
+	return c.validatePikewayGatewayCompatibility() // Pikeway
 }
 
 // validateGrokFreeQuota checks rolling Grok free-tier quota settings.

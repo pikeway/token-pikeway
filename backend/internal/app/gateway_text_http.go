@@ -38,7 +38,7 @@ import (
 // supplied ping seconds configure the helper, while the image limiter starts
 // with its zero state.
 func provideOpenAIHTTPResources(concurrency *scheduler.ConcurrencyService, cfg *config.Config) *gatewayhttp.OpenAIHTTPResources {
-	ping := time.Duration(0)
+	ping := gatewayhttp.DefaultPingInterval // Pikeway: absent configuration keeps the default.
 	imageOptions := openAIImageAdmissionOptions(cfg)
 	if cfg != nil {
 		// Waiting response heartbeats use the configured ping interval in seconds.

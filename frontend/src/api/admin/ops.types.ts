@@ -1,4 +1,5 @@
 import type { PaginatedResponse } from '@/api/common.types'
+import type { PikewayOutputTPS } from './pikewayObservations' // Pikeway
 
 /**
  * ops.types.ts defines request filters, dashboard snapshots, alert rules,
@@ -39,6 +40,7 @@ export interface OpsDashboardFilterParams {
  * observations for one selected operations window.
  */
 export interface OpsDashboardOverview {
+  output_tps?: PikewayOutputTPS | null // Pikeway: exact raw request percentiles.
   start_time: string // Requested interval start.
   end_time: string // Requested interval end.
   platform: string // Provider platform identifier.

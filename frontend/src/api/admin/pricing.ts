@@ -108,6 +108,7 @@ export interface ModelPricingEntry {
    * applies when the final forwarded reasoning effort is max.
    */
   max_reasoning_effort_multiplier?: number | null // Max reasoning effort multiplier.
+  reasoning_effort_multipliers?: Record<string, number> // Pikeway: final-effort token factors.
   input_price: number | null // USD per input token.
   output_price: number | null // USD per output token.
   cache_write_price: number | null // USD per uniform cache-write token.
@@ -271,6 +272,7 @@ export interface ModelDefaultPricing {
   cache_write_12h_price?: number | null // USD per 12h cache-write token.
   cache_read_price?: number // USD per cache-read token.
   max_reasoning_effort_multiplier?: number | null // Max reasoning effort multiplier.
+  reasoning_effort_multipliers?: Record<string, number> // Pikeway: final-effort token factors.
   image_input_price?: number // USD per image-input token.
   image_output_price?: number // USD per image-output token.
 }

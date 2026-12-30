@@ -107,6 +107,9 @@ server:
   response_write_timeout_seconds: 120
   # Keep-alive idle timeout in seconds.
   idle_timeout_seconds: 120
+  # Wait for active HTTP requests before forced close (1–3600 seconds). External
+  # service/container stop timeouts must also cover the separate 30-second cleanup.
+  graceful_shutdown_seconds: 5
 site:
   # Fallback public site URL when the database value is empty or unavailable.
   # Used for email links and MCP OAuth origins; it is not an upstream API address.
@@ -359,6 +362,17 @@ outbound_proxy:
 # Gateway Configuration
 # =============================================================================
 gateway:
+  # Pikeway: optional compatibility choices; changes require a restart.
+  pikeway:
+    # Exact destination hostnames; empty disables gzip for outbound JSON requests.
+    upstream_gzip_request_hosts: []
+    disable_openai_transport_error_cooldown: false
+    # Standalone Alpha search queues before shared user slots and funds; 0 disables.
+    alpha_search_max_concurrent_per_user: 3
+    alpha_search_wait_timeout_seconds: 15
+    # Floor for positive cross-protocol Responses output limits; 0 preserves them.
+    min_output_tokens: 128
+    antigravity_gemini_omit_include_thoughts: false
   # The local Grok free-tier soft gate filters scheduling only. Admin quota
   # queries and import probes bypass it.
   # Enabled by default; a provider is classified as free only when
@@ -526,7 +540,7 @@ gateway:
     # Stream keepalive interval (seconds), 0=disable
     keepalive_interval_seconds: 10
     # SSE ping interval during concurrency wait (seconds)
-    wait_ping_interval_seconds: 10
+    wait_ping_interval_seconds: 10 # Pikeway: 0 disables concurrency and serial-queue wait pings.
   # Max bytes to read for upstream model-list responses (default: 8MB)
   models_list_response_max_bytes: 8388608
   transport:

@@ -44,6 +44,7 @@ var (
 		"internal/routing":                          "internal/routing/provider",
 		"internal/routing/httpapi":                  "github.com/tidwall/gjson",
 		"internal/search":                           "internal/search/provider",
+		"internal/search/provider":                  "github.com/alicebob/miniredis/v2", // Pikeway: local quota fixtures only.
 		"internal/server/middleware":                "internal/protocol/systemone github.com/tidwall/gjson",
 		"internal/upstream/anthropic":               "github.com/imroc/req/v3 internal/protocol/convert internal/protocol/ir",
 		"internal/usage/httpapi/admin":              "database/sql",

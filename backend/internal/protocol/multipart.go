@@ -24,7 +24,7 @@ func AmbiguousMultipartName(dispositions []string) bool {
 		case '"':
 			quoted = !quoted
 		case ';':
-			parameter := strings.TrimLeft(value[i+1:], " \t")
+			parameter := pikewayMIMEParameterStart(value[i+1:]) // Pikeway: match MIME whitespace.
 			if !quoted && len(parameter) > len("name") && strings.EqualFold(parameter[:len("name*")], "name*") {
 				return true
 			}

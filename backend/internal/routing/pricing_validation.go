@@ -135,6 +135,9 @@ func validatePricingBillingMode(pricing []pricing.ModelPricingEntry) error {
 // token-only service-tier and reasoning multipliers must be finite and
 // positive.
 func CheckBillingModeRequirements(p pricing.ModelPricingEntry) error {
+	if err := checkReasoningEffortMultipliers(p); err != nil { // Pikeway.
+		return err
+	}
 	if p.BillingMode == pricing.BillingModePerRequest || p.BillingMode == pricing.BillingModeImage || p.BillingMode == pricing.BillingModeVideo {
 		if p.PerRequestPrice == nil && len(p.Intervals) == 0 {
 			return infraerrors.BadRequest(
@@ -258,10 +261,10 @@ func (v PricingConfigValidation) ProviderStatsPricing(entries []pricing.ModelPri
 				"service tier multipliers are not supported for provider stats pricing",
 			)
 		}
-		if p.MaxReasoningEffortMultiplier != nil {
+		if p.MaxReasoningEffortMultiplier != nil || len(p.ReasoningEffortMultipliers) > 0 {
 			return infraerrors.BadRequest(
 				"PROVIDER_STATS_REASONING_MULTIPLIER_UNSUPPORTED",
-				"max_reasoning_effort_multiplier is not supported for provider stats pricing",
+				"reasoning effort multipliers are not supported for provider stats pricing",
 			)
 		}
 	}

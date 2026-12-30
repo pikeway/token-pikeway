@@ -32,6 +32,7 @@ type Handler struct {
 	Diagnoser          routing.ModelAvailabilityDiagnoser
 	ReplaceModelInBody func([]byte, string) []byte
 	RecordSwitch       func()
+	pikewaySearch      pikewaySearchLimiter // Pikeway: independent per-user search admission.
 
 	gatewayhttp.Operation
 	ForwardEmbeddings  func(context.Context, *gin.Context, *gatewaycapture.ExecutionProvider, []byte, string) (*gatewayexecution.Observation, error)
@@ -116,6 +117,15 @@ func (h *Handler) AlphaSearch(c *gin.Context) {
 		return
 	}
 
+	searchRelease := req.pikewayAcquireSearch() // Pikeway: queue before shared slots and funds.
+	if searchRelease == nil {
+		if c.Request.Context().Err() == nil {
+			c.Header("Retry-After", "1")
+			gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 429, "rate_limit_error", "Alpha search queue full or wait timed out")
+		}
+		return
+	}
+	defer searchRelease()
 	forward := body
 	if req.groupMapping.Mapped {
 		forward = h.ReplaceModelInBody(body, req.groupMapping.MappedModel)

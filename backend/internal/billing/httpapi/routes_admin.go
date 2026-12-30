@@ -41,6 +41,7 @@ func RegisterRedeemCodeRoutes(admin *gin.RouterGroup, endpoint *AdminRedeemHandl
 // policy and auditing and supplies initialized endpoints.
 func RegisterSubscriptionRoutes(admin *gin.RouterGroup, endpoint *AdminSubscriptionHandler) {
 	subscriptions := admin.Group("/subscriptions")
+	pikewayRegisterSubscriptionBulkRoutes(subscriptions, endpoint) // Pikeway
 	{
 		adminapi.Register(subscriptions, ManagementOperations["subscriptions.list"], endpoint.List)
 		adminapi.Register(subscriptions, ManagementOperations["subscriptions.get"], endpoint.GetByID)

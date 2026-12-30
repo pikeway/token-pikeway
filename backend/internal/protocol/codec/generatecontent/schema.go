@@ -31,37 +31,39 @@ import (
 // [undefined] pruning to protocol/gemini so native Gemini and cross-protocol
 // Antigravity paths share one canonical seven-key schema cleaner.
 
-// geminiSchemaKeys lists the fields of the documented Gemini and Vertex AI Schema
-// type that CleanGeminiSchema keeps at schema object levels. Any other keyword in
-// a function declaration makes the upstream reject the whole request with 400.
-var geminiSchemaKeys = map[string]bool{
-	"type": true, "format": true, "title": true, "description": true, "nullable": true, "default": true,
-	"items": true, "enum": true, "properties": true, "propertyOrdering": true, "required": true,
-	"minProperties": true, "maxProperties": true, "minimum": true, "maximum": true,
-	"pattern": true, "example": true, "anyOf": true,
-}
+var (
+	// geminiSchemaKeys lists the fields of the documented Gemini and Vertex AI Schema
+	// type that CleanGeminiSchema keeps at schema object levels. Any other keyword in
+	// a function declaration makes the upstream reject the whole request with 400.
+	geminiSchemaKeys = map[string]bool{
+		"type": true, "format": true, "title": true, "description": true, "nullable": true, "default": true,
+		"items": true, "enum": true, "properties": true, "propertyOrdering": true, "required": true,
+		"minProperties": true, "maxProperties": true, "minimum": true, "maximum": true,
+		"pattern": true, "example": true, "anyOf": true,
+	}
 
-// geminiSilentSchemaKeys lists keywords that disappear without a description hint:
-// reference plumbing, annotations, and length bounds that tool authors often emit.
-var geminiSilentSchemaKeys = map[string]bool{
-	"definitions":          true,
-	"additionalProperties": true,
-	"patternProperties":    true,
-	"minLength":            true,
-	"maxLength":            true,
-	"minItems":             true,
-	"maxItems":             true,
-	"exclusiveMinimum":     true,
-	"deprecated":           true,
-	"examples":             true,
-}
+	// geminiSilentSchemaKeys lists keywords that disappear without a description hint:
+	// reference plumbing, annotations, and length bounds that tool authors often emit.
+	geminiSilentSchemaKeys = map[string]bool{
+		"definitions":          true,
+		"additionalProperties": true,
+		"patternProperties":    true,
+		"minLength":            true,
+		"maxLength":            true,
+		"minItems":             true,
+		"maxItems":             true,
+		"exclusiveMinimum":     true,
+		"deprecated":           true,
+		"examples":             true,
+	}
 
-// geminiSchemaFormats lists the documented format values per schema type.
-var geminiSchemaFormats = map[string][]string{
-	"STRING":  {"email", "byte", "date", "date-time", "password", "enum"},
-	"NUMBER":  {"float", "double"},
-	"INTEGER": {"int32", "int64"},
-}
+	// geminiSchemaFormats lists the documented format values per schema type.
+	geminiSchemaFormats = map[string][]string{
+		"STRING":  {"email", "byte", "date", "date-time", "password", "enum"},
+		"NUMBER":  {"float", "double"},
+		"INTEGER": {"int32", "int64"},
+	}
+)
 
 // schemaNumber preserves exact raw JSON numeric tokens across schema decoding,
 // integer exclusiveMinimum increments, and deterministic re-serialization.
@@ -98,6 +100,9 @@ func CleanGeminiSchema(raw jsontext.Value) (jsontext.Value, bool, error) {
 		return nil, false, err
 	}
 
+	if err := gemini.ValidatePikewayStringConstraints(parsed); err != nil {
+		return nil, false, err
+	} // Pikeway: reject conflicting literals.
 	cleaned := CleanGeminiSchemaMap(parsed)
 	outBytes, err := marshalDeterministic(cleaned)
 	if err != nil {
@@ -248,6 +253,9 @@ func cleanGeminiSchemaValue(schema any) any {
 // Schema has no const. It keeps only values an existing enum allows. Constants of
 // other types cannot be written as an enum and are dropped.
 func foldGeminiConst(cleaned, source map[string]any) {
+	if gemini.FoldPikewayStringConst(cleaned, source) {
+		return
+	} // Pikeway: intersect string constraints.
 	value, ok := source["const"].(string)
 	if !ok {
 		return
@@ -440,7 +448,10 @@ func CleanAntigravitySchema(raw jsontext.Value) (jsontext.Value, bool, error) {
 	}
 
 	gemini.DeepCleanUndefined(parsed)
-	cleaned := gemini.CleanJSONSchema(parsed)
+	cleaned, err := gemini.CleanPikewayJSONSchema(parsed)
+	if err != nil {
+		return nil, false, err
+	} // Pikeway: reject conflicting literals.
 	outBytes, err := marshalDeterministic(cleaned)
 	if err != nil {
 		return nil, false, err

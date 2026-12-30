@@ -521,5 +521,5 @@ func isGeminiTierBaseModel(sent, declared string) bool {
 		return false
 	}
 	tier, ok := strings.CutPrefix(sent, declared)
-	return ok && slices.Contains(geminiThinkingTiers, tier)
+	return (ok && slices.Contains(geminiThinkingTiers, tier)) || pikewayHeliumTierBase(sent, declared) // Pikeway: observed Helium base alias.
 }

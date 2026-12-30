@@ -60,7 +60,8 @@ func (r *Record) VertexLocation(model string) string {
 // this provider uses, relative to the catalogue price. It is one except for Vertex
 // Gemini requests on a multi-region endpoint.
 func (r *Record) UpstreamPriceFactor(model string) float64 {
-	if r != nil && r.Platform == capability.PlatformGemini && r.Type == capability.ProviderTypeServiceAccount &&
+	if r != nil && !r.isPikewayVertexExpress() && // Pikeway: Express ignores configured regional pricing.
+		r.Platform == capability.PlatformGemini && r.Type == capability.ProviderTypeServiceAccount &&
 		google.VertexServesMultiRegion(r.VertexLocation(model), model) {
 		return google.VertexMultiRegionPriceFactor
 	}
@@ -111,6 +112,9 @@ func (r *Record) VertexProjectID(parseProject func([]byte) (string, error)) stri
 	}
 	if v := strings.TrimSpace(r.GetCredential("project_id")); v != "" {
 		return v
+	}
+	if r.IsVertexAPIKey() { // Pikeway
+		return ""
 	}
 	raw, err := VertexServiceAccountJSON(r)
 	if err != nil {

@@ -69,6 +69,7 @@ export interface PricingFormEntry {
   fast_multiplier?: number | string | null // Fast service-tier factor
   ultrafast_multiplier?: number | string | null // Ultrafast service-tier factor
   max_reasoning_effort_multiplier?: number | string | null // maximum reasoning price factor
+  reasoning_effort_multipliers?: Record<string, number | string | null> // Pikeway: final-effort draft factors.
   input_price: number | string | null // USD per million input tokens
   output_price: number | string | null // USD per million output tokens
   cache_write_price: number | string | null // USD per million uniform cache-write tokens

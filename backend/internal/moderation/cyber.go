@@ -28,6 +28,7 @@ import (
 // ContentModerationCyberWarning retains upstream Cyber evidence and the
 // independently counted account-policy outcome.
 type ContentModerationCyberWarning struct {
+	PikewayRiskEvidence // Pikeway
 	// ID is assigned during warning insertion before the Cyber transaction
 	// commits. Caller storage can retain it after rollback or an uncertain commit
 	// result.
@@ -259,11 +260,12 @@ func (s *ContentModerationService) RecordCyberWarning(ctx context.Context, input
 		warningText = "cyber_policy"
 	}
 	warning := s.buildCyberWarning(input, warningText)
+	warning.RiskLogOnly = cfg.pikewayRiskException(input.UserID) // Pikeway
 	if len(warning.Media) > 0 {
 		warning.Media = s.snapshotMedia(ctx, cfg, warning.Media)
 	}
 	autoBanJustApplied, err := s.repo.CreateCyberWarningAndApplyUserBan(ctx, warning, ContentModerationCyberWarningPolicy{
-		AutoBanEnabled: cfg.CyberAutoBanEnabled,
+		AutoBanEnabled: cfg.CyberAutoBanEnabled && !warning.RiskLogOnly, // Pikeway
 		BanThreshold:   cfg.CyberBanThreshold,
 		WindowHours:    cfg.CyberWindowHours,
 	})
@@ -272,7 +274,7 @@ func (s *ContentModerationService) RecordCyberWarning(ctx context.Context, input
 	}
 	// The warning and policy transaction has committed; authentication and notice
 	// failures now remain independent of its persisted evidence and account outcome.
-	s.applyCyberWarningPostCommitSideEffects(ctx, cfg, warning, autoBanJustApplied)
+	s.applyCyberWarningPostCommitSideEffects(ctx, cfg, warning, autoBanJustApplied && !warning.RiskLogOnly) // Pikeway
 	return warning, nil
 }
 

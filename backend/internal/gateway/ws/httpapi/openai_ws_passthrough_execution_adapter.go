@@ -519,14 +519,7 @@ func (p *wsPassthroughAdapter) BeforeWrite(ctx context.Context, routingModel str
 			p.service.shouldFailoverOpenAIWSError(p.provider, terminalPolicy.StatusCode, payload),
 		) {
 			p.observeFailover(terminalPolicy.StatusCode, payload)
-			return health.NewOpenAIUpstreamFailure(
-				p.provider,
-				terminalPolicy.StatusCode,
-				handshakeHeaders,
-				payload,
-				openai.ExtractOpenAISSEErrorMessage(payload),
-				terminalPolicy.Decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), terminalPolicy.StatusCode),
-			)
+			return pikewayWSFailure(p.provider, terminalPolicy.StatusCode, handshakeHeaders, payload, openai.ExtractOpenAISSEErrorMessage(payload), terminalPolicy.Decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), terminalPolicy.StatusCode), terminalPolicy.Decision.BlocksReuse()) // Pikeway: preserve model-rule retry veto.
 		}
 	}
 	// Standalone errors still update provider policy after output; the following
@@ -556,14 +549,7 @@ func (p *wsPassthroughAdapter) BeforeWrite(ctx context.Context, routingModel str
 			errorStatus, transport.TruncateOpenAIWSLogValue(errCodeRaw, transport.OpenAIWSLogValueMaxLen), transport.TruncateOpenAIWSLogValue(errTypeRaw, transport.OpenAIWSLogValueMaxLen), transport.TruncateOpenAIWSLogValue(errMsgRaw, transport.OpenAIWSLogValueMaxLen),
 		)
 		p.observeFailover(errorStatus, payload)
-		return health.NewOpenAIUpstreamFailure(
-			p.provider,
-			errorStatus,
-			handshakeHeaders,
-			append([]byte(nil), payload...),
-			errMsgRaw,
-			errorDecision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), errorStatus),
-		)
+		return pikewayWSFailure(p.provider, errorStatus, handshakeHeaders, append([]byte(nil), payload...), errMsgRaw, errorDecision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), errorStatus), errorDecision.BlocksReuse()) // Pikeway: preserve model-rule retry veto.
 	}
 	return nil
 }

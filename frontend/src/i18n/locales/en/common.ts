@@ -1,3 +1,5 @@
+import { pikewayRegistrationEmailBlacklistErrors } from './pikewayRegistrationEmailBlacklist' // Pikeway
+import { pikewayBillingNavigation } from './pikewaySiteBillingMode' // Pikeway
 // common.ts supplies English messages shared by controls, navigation,
 // authentication, and sensitive-action verification. Common actions and
 // authentication states live in separate namespaces so interface components and
@@ -214,6 +216,7 @@ export default {
     github: 'GitHub',
     mySubscriptions: 'My Subscriptions',
     buySubscription: 'Top Up / Plans',
+    ...pikewayBillingNavigation, // Pikeway
     docs: 'Docs',
     myOrders: 'My Orders',
     orderManagement: 'Orders',
@@ -257,6 +260,7 @@ export default {
     loginFailed: 'Login failed. Please check your credentials and try again.',
     errors: {
       USER_NOT_ACTIVE: 'Account has been disabled.',
+      ...pikewayRegistrationEmailBlacklistErrors, // Pikeway
     },
     registrationFailed: 'Registration failed. Please try again.',
     emailDomainRegistrationLimit:

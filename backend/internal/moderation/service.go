@@ -222,6 +222,7 @@ type ContentModerationDecision struct {
 // ContentModerationLog retains ordinary decision, audit completeness, review
 // content, and separately attributed account identities.
 type ContentModerationLog struct {
+	PikewayEngineMeta *PikewayEngineMeta `json:"engine_meta,omitempty"` // Pikeway
 	// ID can be assigned before media writes and commit. A persistence error can
 	// leave this generated identity populated without establishing a saved row.
 	ID int64 `json:"id"` // stored audit row identifier
@@ -713,7 +714,7 @@ func failRemoteSnapshotMedia(media []contract.ContentModerationMedia, cause erro
 // API decisions allow when every unit fails, and a confirmed threshold hit can
 // block even if another unit is incomplete.
 // @project-doc docs/domains/content_moderation.md#content_moderation_decision_pipeline
-func (s *ContentModerationService) Check(ctx context.Context, input ContentModerationCheckInput) (*ContentModerationDecision, error) {
+func (s *ContentModerationService) Check(ctx context.Context, input ContentModerationCheckInput) (decision *ContentModerationDecision, err error) { // Pikeway
 	allow := &ContentModerationDecision{Allowed: true, Action: ContentModerationActionAllow}
 	if s == nil || s.settingRepo == nil || s.repo == nil {
 		slog.Info("content_moderation.skip_unavailable",
@@ -746,7 +747,8 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 			"protocol", input.Protocol)
 		return allow, nil
 	}
-	cfg := runtimeSnapshot.config
+	cfg := runtimeSnapshot.config.pikewayEffectiveConfig(runtimeSnapshot.config.Engine) // Pikeway
+	defer pikewayRiskDecision(input.pikewayCaptureRisk(cfg), &decision)                 // Pikeway
 	inGroupScope := runtimeSnapshot.includesGroup(input.GroupID)
 	inModelScope := runtimeSnapshot.includesModel(input.Model)
 	slog.Debug("content_moderation.config_loaded",
@@ -856,7 +858,7 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 	if cfg.Mode == ContentModerationModePreBlock {
 		if cfg.KeywordBlockingMode != ContentModerationKeywordModeAPIOnly && len(cfg.BlockedKeywords) > 0 {
 			if keyword, hit := runtimeSnapshot.matchBlockedKeyword(content.Text); hit {
-				s.recordPreBlockSyncMetric(0, ContentModerationActionKeywordBlock)
+				s.recordPreBlockSyncMetric(0, pikewayRiskMetric(input, ContentModerationActionKeywordBlock)) // Pikeway
 				slog.Info("content_moderation.keyword_block",
 					"user_id", input.UserID,
 					"api_key_id", input.APIKeyID,
@@ -908,7 +910,7 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 		}
 		if matched {
 			if cfg.Mode == ContentModerationModePreBlock {
-				s.recordPreBlockSyncMetric(0, ContentModerationActionHashBlock)
+				s.recordPreBlockSyncMetric(0, pikewayRiskMetric(input, ContentModerationActionHashBlock)) // Pikeway
 			}
 			slog.Info("content_moderation.hash_block",
 				"user_id", input.UserID,
@@ -1060,12 +1062,12 @@ func (s *ContentModerationService) checkSync(ctx context.Context, input ContentM
 	blocked := false
 	if allowBlock && flagged && cfg.Mode == ContentModerationModePreBlock {
 		action = ContentModerationActionBlock
-		blocked = true
+		blocked = !input.riskLogOnly // Pikeway
 	} else if !flagged && !result.AuditComplete {
 		action = ContentModerationActionIncomplete
 	}
 	if trackPreBlock {
-		s.recordPreBlockSyncMetric(latency, action)
+		s.recordPreBlockSyncMetric(latency, pikewayRiskMetric(input, action)) // Pikeway
 	}
 	slog.Info("content_moderation.audit_result",
 		"user_id", input.UserID,
@@ -1319,6 +1321,7 @@ func (s *ContentModerationService) buildStructuredLog(input ContentModerationChe
 		apiKeyID = &input.APIKeyID
 	}
 	log := &ContentModerationLog{
+		PikewayEngineMeta: pikewayAuditMeta(cfg, audit), // Pikeway
 		RequestID:         input.RequestID,
 		UserID:            userID,
 		UserEmail:         input.UserEmail,
@@ -1366,6 +1369,7 @@ func (s *ContentModerationService) buildStructuredLog(input ContentModerationChe
 		log.FailedUnits = append([]ContentModerationFailedUnit(nil), audit.FailedUnits...)
 		log.FailedUnitCount = len(log.FailedUnits)
 	}
+	pikewayRiskLog(input, log) // Pikeway
 	return log
 }
 
@@ -1386,6 +1390,7 @@ func (s *ContentModerationService) persistContentModerationLog(ctx context.Conte
 	if s == nil || log == nil {
 		return
 	}
+	recordHash, applySideEffects = pikewayRiskEffects(log, recordHash, applySideEffects) // Pikeway
 	// Hash storage precedes ordinary actions and final log insertion. Its errors
 	// are logged while already selected admission and later independent
 	// effects continue.

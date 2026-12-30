@@ -1,0 +1,23 @@
+scope	command_or_selection	result	limitations
+source_inventory	git rev-list --no-merges ab99d56e9626e6cd731592dae8553c9758a0efa2..bc026cca91877a4a5d252628797b412952cbc54d versus recheck TSV	passed	1614 unique source entries exactly equal; merge decisions separate
+frontend_regressions	34 new/affected Vitest files	passed	339 tests; no real browser or iOS device validation
+frontend_typecheck	pnpm --dir frontend run typecheck	passed	No production bundle build claimed
+frontend_static	format:check; eslint; check:comments; check:imports; check:ui	passed	Last UI token violation fixed and check:ui rerun successfully
+architecture	go -C tools/architecture test -count=1 ./...	passed	Final frozen source; independent thread changes present
+backend_format	make fmt-go-check	passed	421 handwritten Go files checked
+project_docs	make check-docs; git diff --check	passed	No deployment or publication
+money_and_identity_pg	TestReasoningEffortMigrationAndRoundTrip; TestReasoningPricingSettlementPrecisionAndRollback; TestRechargeOfferFulfillmentAndRefund; TestEmailBlacklist*; TestPikewaySubscriptionBulk*; TestPikewayAffiliateWithdrawal*	passed	Real PostgreSQL and Redis; isolated fixtures
+response_disclosure_pg	TestUsageResponseModelDisclosure	passed	Real PostgreSQL; original Ent executor fixture mismatch fixed before rerun
+moderation_and_ops_pg	TestPikewayEngine*; TestPikewayOutputTPS*; TestPikewayProviderError*	passed	Real PostgreSQL and Redis; provider/postgres Grok selection had no matching test and is not counted
+protocol_full	protocol; protocol/openai; protocol/gemini; codec/chat; codec/responses; codec/generatecontent	passed	Complete package tests; source-count assertion now scans nonempty full production set rather than hardcoded count
+mcp_full	go test ./tests/integration/mcp	passed	Complete metadata and sensitive-field classification contracts
+gateway_targeted	TestPikeway* across gateway HTTP/exchange/WS/inference/completion, provider, moderation, OpenAI and relay	passed	Provider HTTP filter selected no tests; no full repository Go suite claimed
+alpha_search_queue	isolated search admission race tests	passed	Process-local independent queue; shared resource ordering covered by integration hook
+vertex	Vertex API-key core/upstream/provider tests and 10 frontend workflow cases	passed	No real Google credentials; Express model discovery remains unavailable
+external_protocols	Interactions and explicit cachedContents	withheld	Runtime drafts withdrawn; documented accounting/resource consistency gaps
+production_delivery	build from pushed commit; deploy	not_performed	No production build or deployment authorized or executed; commit/push delivery tracked separately in Git
+isolated_delivery_frontend	33 selected Vitest files; vue-tsc -b	passed	242 tests on the staged migration snapshot; separate from the earlier shared-worktree run
+isolated_delivery_architecture	go -C tools/architecture test -count=1 ./...; tools/check_docs.py; golangci-lint fmt --diff	passed	Migration-only staged snapshot; independent CLIProxyAPI code excluded
+isolated_delivery_backend	protocol; protocol/convert; codec/generatecontent; protocol/openai; gateway/httpapi/exchange; gateway/ws/httpapi; internal/app	passed	TestPikeway and source-scan selections; app compile-only with no tests selected; modelinput compiled with no tests selected; initial combined runs failed after cache cleanup, then smaller batches passed
+isolated_delivery_frontend_static	lint:check; test:tools	passed	Formatting, ESLint, comments, imports and UI tokens passed on the isolated migration snapshot
+source_delivery	commits on feat/sub2api-recheck-20261230	committed	User authorized commit/push on 2026-12-31; Git history and remote refs are authoritative for push completion; no deployment

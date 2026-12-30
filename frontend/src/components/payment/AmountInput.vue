@@ -7,11 +7,13 @@
         :key="amt"
         type="button"
         :aria-pressed="modelValue === amt"
-        class="choice-chip relative flex h-9 min-w-0 items-center justify-center gap-1 rounded-control px-1 text-sm font-medium tabular-nums sm:text-base"
+        class="choice-chip relative flex min-h-9 min-w-0 flex-wrap items-center justify-center gap-1 rounded-control px-1 py-2 text-sm font-medium tabular-nums sm:text-base"
         @click="selectAmount(amt)"
       >
         <span class="text-xs">{{ symbol }}</span>
         <span>{{ formatNumberLocaleString(amt) }}</span>
+        <slot name="preset" :amount="amt" />
+        <!-- Pikeway -->
         <!-- The corner check leaves the full button width available for currency codes on phones. -->
         <Icon
           v-if="modelValue === amt"

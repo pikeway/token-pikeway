@@ -1,3 +1,4 @@
+import { createPikewayVertexDraft, resetPikewayVertexDraft } from './pikewayVertex' // Pikeway
 import { ref, reactive } from 'vue'
 import { readResponsesZstd } from '@/components/provider/form/responsesZstd'
 import { readImageStreamModes } from '@/components/provider/form/imageStreamModes'
@@ -161,6 +162,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     editBedrockRegion: ref(mode === 'create' ? 'us-east-1' : ''), // AWS signing region value.
     editBedrockForceGlobal: ref(false), // AWS global endpoint switch.
     editBedrockApiKeyValue: ref(''), // Bedrock API key input.
+    ...createPikewayVertexDraft(), // Pikeway
     editVertexProjectId: ref(''), // Vertex service project identifier.
     editVertexClientEmail: ref(''), // Vertex service account email.
     editVertexLocation: ref(mode === 'create' ? 'global' : 'us-central1'), // Vertex request location identifier.
@@ -392,6 +394,7 @@ export function resetPlatformScopedDraft(
   draft.editBedrockForceGlobal.value = false
   draft.editBedrockApiKeyValue.value = ''
 
+  resetPikewayVertexDraft(draft) // Pikeway
   draft.editVertexProjectId.value = ''
   draft.editVertexClientEmail.value = ''
   draft.editVertexLocation.value = 'global'

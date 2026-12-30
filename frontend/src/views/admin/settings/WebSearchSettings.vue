@@ -41,10 +41,7 @@
               />
               <Select
                 v-model="provider.type"
-                :options="[
-                  { value: 'brave', label: 'Brave Search' },
-                  { value: 'tavily', label: 'Tavily' },
-                ]"
+                :options="pikewaySearchProviderOptions(t)"
                 :aria-label="t('admin.settings.webSearchEmulation.providers')"
                 class="w-36"
                 @click.stop
@@ -279,6 +276,7 @@
 </template>
 
 <script setup lang="ts">
+import { pikewaySearchProviderOptions } from './pikewaySearchProviders' // Pikeway
 import { vContentReveal } from '@/directives/contentReveal'
 import Collapse from '@/components/common/Collapse.vue'
 import SettingToggleRow from '@/components/common/settings/SettingToggleRow.vue'

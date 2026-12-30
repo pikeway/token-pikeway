@@ -62,10 +62,11 @@ type OpsPercentiles struct {
 // OpsDashboardOverview carries selected traffic metrics and separately
 // collected system and job diagnostics.
 type OpsDashboardOverview struct {
-	StartTime time.Time `json:"start_time"` // inclusive selected range start
-	EndTime   time.Time `json:"end_time"`   // exclusive selected range end
-	Platform  string    `json:"platform"`   // selected recorded execution platform
-	GroupID   *int64    `json:"group_id"`   // optional selected group identity
+	PikewayOutputTPSFields           // Pikeway
+	StartTime              time.Time `json:"start_time"` // inclusive selected range start
+	EndTime                time.Time `json:"end_time"`   // exclusive selected range end
+	Platform               string    `json:"platform"`   // selected recorded execution platform
+	GroupID                *int64    `json:"group_id"`   // optional selected group identity
 
 	// HealthScore is the rounded 0-100 diagnostic score from
 	// computeDashboardHealthScore. Traffic health contributes seventy percent,

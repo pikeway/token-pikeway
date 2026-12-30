@@ -1093,6 +1093,7 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 
 	// Merge purchase entry and destination before validating them together so
 	// disabling the entry can coexist with an empty URL while supplied destinations remain checked.
+	subscriptionEnabled := pikewaySubscriptionEnabled(req.SubscriptionEnabled, previousSettings.SubscriptionEnabled) // Pikeway
 	purchaseEnabled := previousSettings.PurchaseSubscriptionEnabled
 	if req.PurchaseSubscriptionEnabled != nil {
 		purchaseEnabled = *req.PurchaseSubscriptionEnabled
@@ -1266,6 +1267,7 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 	// preparation. Nil pointer closures retain prior values; raw-presence filtering
 	// later prevents omitted non-pointer zero values from becoming registered writes.
 	settings := &composite.Snapshot{
+		FrontendURLAllowlist:         req.FrontendURLAllowlist, // Pikeway
 		ProviderSchedulingThresholds: req.ProviderSchedulingThresholds,
 
 		RegistrationEnabled:                 req.RegistrationEnabled,
@@ -1396,6 +1398,7 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 		DocURL:                                 req.DocURL,
 		HomeContent:                            req.HomeContent,
 		HideCcsImportButton:                    req.HideCcsImportButton,
+		SubscriptionEnabled:                    subscriptionEnabled, // Pikeway
 		PurchaseSubscriptionEnabled:            purchaseEnabled,
 		PurchaseSubscriptionURL:                purchaseURL,
 		TableDefaultPageSize:                   req.TableDefaultPageSize,

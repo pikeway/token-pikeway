@@ -1,3 +1,4 @@
+import type { PikewaySearchProviderType } from './pikewaySearch.types' // Pikeway
 import type { LocalizedUpdate } from '@/i18n/content'
 import type { CreativeOperation } from '../creative'
 import type {
@@ -256,6 +257,7 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   promo_code_enabled: boolean // Promo code enabled.
   password_reset_enabled: boolean // Password reset enabled.
   frontend_url: string // Configured frontend url.
+  frontend_url_allowlist?: string[] // Pikeway: approved password-reset bases.
   invitation_code_enabled: boolean // Invitation code enabled.
   totp_enabled: boolean // TOTP authentication settings.
   totp_encryption_key_configured: boolean // TOTP encryption-key configuration state.
@@ -444,6 +446,7 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   bstats_log_sent_data: boolean // Configured bStats payload logging.
   bstats_log_response_status_text: boolean // Configured bStats response logging.
   /** Page feature switches control the user and administrator navigation entries. */
+  subscription_enabled: boolean // User subscription presentation switch.
   team_enabled: boolean // Configured team enabled.
   creative_enabled: boolean // Configured creative enabled.
   creative_model_settings: CreativeModelSetting[] // Creative model settings.
@@ -462,6 +465,9 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   payment_max_pending_orders: number // Payment max pending orders.
   payment_enabled_types: string[] // Payment enabled types.
   payment_balance_disabled: boolean // Payment balance disabled.
+  payment_recharge_bonus_tiers?: import('@/api/payment.types').RechargeBonusTier[] // Campaign thresholds.
+  payment_recharge_bonus_mode?: string // Campaign mode.
+  payment_recharge_bonus_notice?: string // Campaign Markdown.
   payment_balance_recharge_multiplier: number // Payment balance recharge multiplier.
   payment_subscription_usd_to_cny_rate: number // Payment subscription USD to cny rate.
   payment_recharge_fee_rate: number // Payment recharge fee rate.
@@ -553,6 +559,7 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   promo_code_enabled?: boolean // Promo code enabled.
   password_reset_enabled?: boolean // Password reset enabled.
   frontend_url?: string // Requested frontend url.
+  frontend_url_allowlist?: string[] // Pikeway: approved password-reset bases.
   invitation_code_enabled?: boolean // Invitation code enabled.
   totp_enabled?: boolean // TOTP authentication settings.
   session_binding_enabled?: boolean // Session IP and user-agent binding.
@@ -740,6 +747,7 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   bstats_log_sent_data?: boolean // Requested bStats payload logging.
   bstats_log_response_status_text?: boolean // Requested bStats response logging.
   /** Page feature updates preserve omitted switches through the combined settings API. */
+  subscription_enabled?: boolean // Omission preserves subscription presentation.
   team_enabled?: boolean // Requested team enabled.
   creative_enabled?: boolean // Requested creative enabled.
   creative_worker_count?: number // Creative worker count.
@@ -756,6 +764,9 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   payment_max_pending_orders?: number // Payment max pending orders.
   payment_enabled_types?: string[] // Payment enabled types.
   payment_balance_disabled?: boolean // Payment balance disabled.
+  payment_recharge_bonus_tiers?: import('@/api/payment.types').RechargeBonusTier[] // Campaign thresholds.
+  payment_recharge_bonus_mode?: string // Campaign mode.
+  payment_recharge_bonus_notice?: string // Campaign Markdown.
   payment_balance_recharge_multiplier?: number // Payment balance recharge multiplier.
   payment_subscription_usd_to_cny_rate?: number // Payment subscription USD to cny rate.
   payment_recharge_fee_rate?: number // Payment recharge fee rate.
@@ -993,9 +1004,9 @@ export interface RectifierSettings {
  * quota window and proxy selection.
  */
 export interface WebSearchProviderConfig {
-  type: 'brave' | 'tavily' // Represented record category.
+  type: 'brave' | 'tavily' | PikewaySearchProviderType // Pikeway
   /**
-   * Administrator responses include the Brave or Tavily secret. Saving an
+   * Administrator responses include the supplier secret. Saving an
    * exactly empty string retains the stored key for the same provider type.
    */
   api_key: string // Search supplier credential.

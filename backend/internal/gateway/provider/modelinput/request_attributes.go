@@ -258,6 +258,7 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 	}
 
 	return ir.Dialect{
+		Pikeway:             pikewayConversionCompatibility(ctx, platform, antigravityModel), // Pikeway
 		Name:                name,
 		ProviderID:          providerID,
 		Tools:               conversionTools(target, routeTarget.ServiceID(), platform, providerType, upstream),

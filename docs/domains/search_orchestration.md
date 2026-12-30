@@ -1,6 +1,6 @@
 # 搜索编排与供应商额度
 
-本文说明 Brave/Tavily 搜索的配置发布、供应商选择、额度和退出行为，以及它与网关工具模拟的分工。Grok 原生搜索、独立的 Web/X 搜索和 OpenAI AlphaSearch 由各自的网关和上游代码执行。
+本文说明 Brave/Tavily/Exa/SearchApi 搜索的配置发布、供应商选择、额度和退出行为，以及它与网关工具模拟的分工。Grok 原生搜索、独立的 Web/X 搜索和 OpenAI AlphaSearch 由各自的网关和上游代码执行。
 
 ## 章节导航
 
@@ -14,8 +14,10 @@
 <a id="search_ownership"></a>
 ## 职责与入口
 
-- 模块分工：`search` 维护配置快照、运行实例注册表、供应商选择与额度规则，并封装 Brave/Tavily HTTP 调用、Redis 计数/代理故障状态及管理接口（配置、测试、额度查询与重置）。
+- 模块分工：`search` 维护配置快照、运行实例注册表、供应商选择与额度规则，并封装 Brave/Tavily/Exa/SearchApi HTTP 调用、Redis 计数/代理故障状态及管理接口（配置、测试、额度查询与重置）。
 - 网关工具编排：网关搜索工具层负责识别工具、判定提供商与分组启用策略，并生成客户端协议事件与合成用量。Anthropic API Key 提供商支持 `default`、`enabled`、`disabled` 三态（历史布尔 `true` 视为 `enabled`，`false` 归为 `default`），最终是否执行同时受分组和全局开关约束。
+- 原生搜索资格：OpenAI 非 API Key 凭据（包括 OAuth、Setup Token）不进入自定义搜索模拟，优先于全局开关、提供商模式和分组继承；API Key 仍按现有模式与分组裁决。
+- 供应商适配：Exa 使用 `x-api-key` 的 POST 与 highlights 摘要；SearchApi 使用 Bearer 的 Google 搜索 GET，结果数本地截断，无结果视为成功。两者响应上限 1 MiB，拒绝重定向以防凭据转发，供应商错误正文不进入诊断。
 - 账务隔离：搜索额度仅统计对外部搜索供应商的调用次数；用户扣费由 `billing` 独立结算，搜索计数不代表资金已提交。网关调用顺序见[审核与搜索协作](../architecture/gateway_request_lifecycle.md#moderation_search_boundaries)。
 
 <a id="search_publication"></a>

@@ -175,7 +175,7 @@ func (r *Runtime) buildPassthroughRequest(ctx context.Context, output HTTPBounda
 			if err != nil {
 				return "", err
 			}
-			return validated + "/v1/messages?beta=true", nil
+			return anthropic.PikewayMessagesEndpoint(validated, "/v1/messages"), nil // Pikeway: Cloudflare REST compatibility.
 		}
 		return anthropic.ClaudeAPIURL, nil
 	}
@@ -378,7 +378,7 @@ func (r *Runtime) requestURL(target *gatewayadapter.ExecutionProvider, count, pa
 			if err != nil {
 				return "", err
 			}
-			endpoint = validated + path + "?beta=true"
+			endpoint = anthropic.PikewayMessagesEndpoint(validated, path) // Pikeway: Cloudflare REST compatibility.
 		}
 	} else if target.View().IsCustomBaseURLEnabled() {
 		custom := target.View().GetCustomBaseURL()

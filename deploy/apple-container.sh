@@ -16,6 +16,7 @@ set -euo pipefail
 # volume removal and confirms that destructive operation.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pikeway/apple-network.sh" # Pikeway: optional subnet support.
 ENV_FILE="${TOKENROUTER_ENV_FILE:-${SUB2API_ENV_FILE:-${SCRIPT_DIR}/.env}}"
 
 STACK_LABEL_KEY="org.tokenrouter.stack"
@@ -259,15 +260,7 @@ preflight_stack_ownership() {
 }
 
 ensure_network() {
-    if resource_exists network "${NETWORK_NAME}"; then
-        assert_resource_owned network "${NETWORK_NAME}"
-        return
-    fi
-
-    info "Creating network ${NETWORK_NAME}..."
-    container network create \
-        --label "${STACK_LABEL_KEY}=${STACK_LABEL_VALUE}" \
-        "${NETWORK_NAME}" >/dev/null
+    pikeway_ensure_apple_network # Pikeway: preserve ownership and reject subnet mismatches.
 }
 
 ensure_volume() {

@@ -123,8 +123,8 @@ func (s *ContentModerationService) nextUsableAPIKey(cfg *ContentModerationConfig
 // key-health mutex. Blank keys or nil services are ignored; callModerationBatch
 // pairs an accepted begin with finishModerationAPIKeyCall after its audit
 // attempt returns.
-func (s *ContentModerationService) beginModerationAPIKeyCall(key string) {
-	hash := moderationAPIKeyHash(key)
+func (s *ContentModerationService) beginModerationAPIKeyCall(key string, engine ...string) {
+	hash := moderationAPIKeyHash(pikewayHealthKey(key, engine...)) // Pikeway
 	if hash == "" || s == nil {
 		return
 	}
@@ -140,8 +140,8 @@ func (s *ContentModerationService) beginModerationAPIKeyCall(key string) {
 // nonnegative latency. It decreases positive active count, then increments
 // totals and success or error counts under keyHealthMu; repeated calls still
 // add outcomes and are not idempotent.
-func (s *ContentModerationService) finishModerationAPIKeyCall(key string, latencyMS int, success bool) {
-	hash := moderationAPIKeyHash(key)
+func (s *ContentModerationService) finishModerationAPIKeyCall(key string, latencyMS int, success bool, engine ...string) {
+	hash := moderationAPIKeyHash(pikewayHealthKey(key, engine...)) // Pikeway
 	if hash == "" || s == nil {
 		return
 	}
@@ -171,8 +171,8 @@ func (s *ContentModerationService) finishModerationAPIKeyCall(key string, latenc
 // keyHealthMu. It clears failure count, diagnostic error, and freeze,
 // increments cumulative success, and records latency/status; blank credentials
 // or nil services contribute nothing.
-func (s *ContentModerationService) markAPIKeySuccess(key string, latencyMS int, httpStatus int) {
-	hash := moderationAPIKeyHash(key)
+func (s *ContentModerationService) markAPIKeySuccess(key string, latencyMS int, httpStatus int, engine ...string) {
+	hash := moderationAPIKeyHash(pikewayHealthKey(key, engine...)) // Pikeway
 	if hash == "" || s == nil {
 		return
 	}
@@ -201,8 +201,8 @@ func (s *ContentModerationService) markAPIKeySuccess(key string, latencyMS int, 
 // an authentication freeze. Nonfreezable errors still replace LastError and
 // attempt fields, so the displayed error can coexist with an older active
 // freeze.
-func (s *ContentModerationService) markAPIKeyError(key string, errText string, latencyMS int, httpStatus int) {
-	hash := moderationAPIKeyHash(key)
+func (s *ContentModerationService) markAPIKeyError(key string, errText string, latencyMS int, httpStatus int, engine ...string) {
+	hash := moderationAPIKeyHash(pikewayHealthKey(key, engine...)) // Pikeway
 	if hash == "" || s == nil {
 		return
 	}
@@ -260,7 +260,7 @@ func (s *ContentModerationService) preBlockAPIKeyAvailableCount(cfg *ContentMode
 	now := time.Now()
 	var count int64
 	for _, entry := range cfg.apiKeyEntries() {
-		if !s.isAPIKeyFrozen(entry.Key, now) {
+		if !s.isAPIKeyFrozen(entry.Key, now, cfg.Engine) { // Pikeway
 			count++
 		}
 	}
@@ -332,7 +332,7 @@ func (cfg *ContentModerationConfig) apiKeyEntries() []contentModerationAPIKeyRun
 		}
 		entries = append(entries, contentModerationAPIKeyRuntimeEntry{
 			Key:      key,
-			KeyHash:  hash,
+			KeyHash:  moderationAPIKeyHash(pikewayHealthKey(key, cfg.Engine)), // Pikeway
 			Priority: priority,
 			Note:     note,
 		})
@@ -343,8 +343,8 @@ func (cfg *ContentModerationConfig) apiKeyEntries() []contentModerationAPIKeyRun
 // isAPIKeyFrozen reports whether the hashed credential has a freeze after the
 // supplied instant. Blank keys and nil services return false; key health is
 // read under its mutex, and equality means the freeze has ended.
-func (s *ContentModerationService) isAPIKeyFrozen(key string, now time.Time) bool {
-	hash := moderationAPIKeyHash(key)
+func (s *ContentModerationService) isAPIKeyFrozen(key string, now time.Time, engine ...string) bool {
+	hash := moderationAPIKeyHash(pikewayHealthKey(key, engine...)) // Pikeway
 	if hash == "" || s == nil {
 		return false
 	}

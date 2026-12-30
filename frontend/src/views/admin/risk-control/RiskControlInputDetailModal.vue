@@ -6,6 +6,8 @@
     @close="emit('close')"
   >
     <div v-if="row" class="space-y-5">
+      <PikewayAuditCoverage :meta="row.engine_meta" />
+      <!-- Pikeway -->
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div
           class="rounded-surface border border-gray-100 bg-surface-subtle p-4 dark:border-dark-700"
@@ -189,6 +191,7 @@
 </template>
 
 <script setup lang="ts">
+import PikewayAuditCoverage from './PikewayAuditCoverage.vue' // Pikeway
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'

@@ -1,3 +1,5 @@
+import { pikewayVertexMessages } from './pikewayVertex' // Pikeway
+import { pikewayManualRefreshMessages } from './pikewayManualRefresh' // Pikeway
 // providers.ts supplies Simplified Chinese text for provider administration
 // controls. Shared entries describe provider credentials, model rules,
 // scheduling, quota limits, and connectivity tests so creation, editing, and
@@ -6,6 +8,7 @@
 export default {
   // Providers Management
   providers: {
+    ...pikewayManualRefreshMessages, // Pikeway
     opencode: {
       baseUrlHint:
         '留空使用当前模式的官方地址。自定义根地址填到 /inference 或 /inference/go，各协议地址可在「请求与协议」中单独覆盖。',
@@ -958,7 +961,8 @@ export default {
     vertexAnthropicHint:
       '使用 Google Cloud Service Account JSON 通过 Vertex AI 调用 Anthropic Claude。建议配置提供商模型映射，将客户端 Claude 模型名映射到 Vertex 模型 ID。',
     vertexGeminiHint:
-      '使用 Google Cloud Service Account JSON 访问 Vertex AI Gemini。建议将 Vertex 提供商放入独立分组，避免和 AI Studio/Gemini OAuth 同模型混调。',
+      '使用 Google Cloud Service Account JSON 或 Vertex API Key 访问 Vertex AI Gemini。建议将 Vertex 提供商放入独立分组，避免和 AI Studio/Gemini OAuth 同模型混调。',
+    ...pikewayVertexMessages, // Pikeway
     vertexSaJsonLabel: 'Service Account JSON',
     vertexSaJsonLoaded: '已读取 Service Account JSON',
     vertexSaJsonDrop: '拖入 Service Account JSON',
@@ -1259,7 +1263,8 @@ export default {
       '仅在池模式下生效。以英文逗号分隔的 HTTP 状态码（100-599），命中时触发同提供商重试。留空使用默认值（{default}）。',
     customErrorCodes: '自定义错误码',
     customErrorCodesHint: '仅对选中的错误码停止调度',
-    customErrorCodesWarning: '仅选中的错误码会停止调度，其他错误将返回 500。',
+    customErrorCodesWarning:
+      '自定义错误码只筛选常规提供商错误处理（如停止调度或限流标记），重试与切换提供商另行判断。最终客户端状态码取决于网关路径和错误透传规则。列表为空时不做筛选。',
     customErrorCodes429Warning:
       '429 已有内置的限流处理机制。添加到自定义错误码后，将直接停止调度而非临时限流。确定要添加吗？',
     customErrorCodes529Warning:

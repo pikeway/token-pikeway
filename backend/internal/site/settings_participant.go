@@ -46,6 +46,7 @@ func SettingsParticipant() settings.Participant {
 		SettingKeyFooterLinks,
 		SettingKeyFooterText,
 		settings.SettingKeyFrontendURL,
+		PikewayFrontendURLAllowlistKey, // Pikeway
 		SettingKeyHideCcsImportButton,
 		SettingKeyHomeContent,
 		SettingKeyHomeFeaturedModels,
@@ -53,6 +54,7 @@ func SettingsParticipant() settings.Participant {
 		SettingKeyLoginAgreementEnabled,
 		SettingKeyLoginAgreementMode,
 		SettingKeyLoginAgreementUpdatedAt,
+		SettingKeySubscriptionEnabled, // Pikeway
 		SettingKeyPurchaseSubscriptionEnabled,
 		SettingKeyPurchaseSubscriptionURL,
 		SettingKeySiteLogo,

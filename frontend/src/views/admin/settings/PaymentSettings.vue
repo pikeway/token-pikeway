@@ -228,6 +228,19 @@
         </div>
       </SettingsSection>
 
+      <!-- Pikeway -->
+      <SettingsSection :title="t('admin.settings.payment.offerTitle')">
+        <PikewayRechargeOfferEditor
+          :model-value="form.payment_recharge_bonus_tiers ?? []"
+          :mode="form.payment_recharge_bonus_mode ?? 'bonus'"
+          :notice="form.payment_recharge_bonus_notice ?? ''"
+          :currency="paymentBaseCurrency"
+          @update:model-value="form.payment_recharge_bonus_tiers = $event"
+          @update:mode="form.payment_recharge_bonus_mode = $event"
+          @update:notice="form.payment_recharge_bonus_notice = $event"
+        />
+      </SettingsSection>
+
       <SettingsSection
         :title="t('admin.settings.payment.exchangeRatesTitle')"
         :hint="
@@ -726,6 +739,7 @@ import PaymentProviderList from '@/components/admin/payment/PaymentProviderList.
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import { formatPaymentAmount, paymentCurrencyFractionDigits } from '@/utils/payment/currency'
 import { formatRechargeMultiplier } from '@/utils/payment/rechargeCredit'
+import PikewayRechargeOfferEditor from '@/components/admin/payment/PikewayRechargeOfferEditor.vue' // Pikeway
 import type { usePaymentSettings, PaymentSettingsForm } from './usePaymentSettings'
 
 /**

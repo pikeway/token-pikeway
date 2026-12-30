@@ -111,6 +111,9 @@ func (h *CyberHandler) GroupInScope(c *gin.Context, key *apikey.APIKey) bool {
 	if h == nil || h.moderator == nil || c == nil || c.Request == nil || key == nil {
 		return false
 	}
+	if PikewayRiskException(c.Request.Context(), h.moderator, key) {
+		return false
+	} // Pikeway
 	scope, err := h.moderator.CyberSessionBlockGroupInScope(c.Request.Context(), key.GroupID)
 	if err != nil {
 		RequestLogger(c, "handler.openai_gateway.cyber_session_block").Warn("content_moderation.cyber_session_block_scope_check_failed", zap.Error(err))
@@ -220,7 +223,7 @@ func (h *CyberHandler) RecordPolicy(c *gin.Context, in CyberPolicyCall) bool {
 	c.Set(CyberPolicyRecordedKey, true)
 	// The runtime ignores empty plans. Never replay a scope as an exact
 	// session key in the deferred task.
-	h.runtime.MarkBeforeScope(in.Plan)
+	h.runtime.MarkBeforeScope(h.pikewayRiskBlockPlan(c.Request.Context(), in.Key, in.Plan)) // Pikeway
 	RecordOpenAICyberWarningWithSnapshot(h.endpoints, h.moderator, c, RequestLogger(c, "handler.openai_gateway.cyber_policy"), in.Key, in.Provider, in.Model, mark.UpstreamStatus, []byte(mark.Body), mark.Message, excerpt, CurrentOpenAICyberWarningSnapshot(c))
 	h.runtime.Dispatch(c.Request.Context(), moderationflow.PolicyCompletion{Usage: in.Usage, Meta: meta, Mark: *mark, ForwardErrored: in.ForwardErrored})
 	return true

@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     replace: vi.fn(),
   },
   appStore: {
-    cachedPublicSettings: null,
+    cachedPublicSettings: null as { subscription_enabled?: boolean } | null,
     siteLogo: '',
     siteName: 'Test Site',
     fetchPublicSettings: vi.fn(),
@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   subscriptionStore: {
     fetchActiveSubscriptions: vi.fn(),
     startPolling: vi.fn(),
+    stopPolling: vi.fn(),
     clear: vi.fn(),
   },
   announcementStore: {
@@ -62,9 +63,10 @@ vi.mock('vue-router', () => ({
 }))
 
 let reactiveAuthStore: typeof mocks.authStore
+let reactiveAppStore: typeof mocks.appStore
 
 vi.mock('@/stores/app', () => ({
-  useAppStore: () => mocks.appStore,
+  useAppStore: () => reactiveAppStore,
 }))
 
 vi.mock('@/stores/auth', () => ({
@@ -131,8 +133,30 @@ function mountApp(path: string, name?: string) {
 }
 
 describe('App announcement popup visibility', () => {
+  it('stops subscription reads while disabled and resumes them after re-enabling', async () => {
+    reactiveAppStore.cachedPublicSettings = { subscription_enabled: false }
+    const wrapper = mountApp('/dashboard', 'Dashboard')
+    await flushPromises()
+    expect(mocks.subscriptionStore.fetchActiveSubscriptions).not.toHaveBeenCalled()
+    expect(mocks.subscriptionStore.startPolling).not.toHaveBeenCalled()
+
+    reactiveAppStore.cachedPublicSettings.subscription_enabled = true
+    await flushPromises()
+    expect(mocks.subscriptionStore.fetchActiveSubscriptions).toHaveBeenCalledTimes(1)
+    expect(mocks.subscriptionStore.startPolling).toHaveBeenCalledTimes(1)
+
+    reactiveAppStore.cachedPublicSettings.subscription_enabled = false
+    await flushPromises()
+    expect(mocks.subscriptionStore.stopPolling).toHaveBeenCalledTimes(3)
+    window.dispatchEvent(new Event('locale-changed'))
+    await flushPromises()
+    expect(mocks.subscriptionStore.fetchActiveSubscriptions).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
+    reactiveAppStore = reactive({ ...mocks.appStore, cachedPublicSettings: null })
     reactiveAuthStore = reactive({
       isAuthenticated: true,
       isAdmin: false,

@@ -177,7 +177,7 @@ func (h *ManagementHandler) GetByID(c *gin.Context) {
 		}
 	}
 
-	response.Success(c, h.presenter.Present(c.Request.Context(), provider))
+	response.Success(c, h.pikewayProviderDetail(c.Request.Context(), provider)) // Pikeway
 }
 
 // Delete removes the provider selected by the decimal path identifier.

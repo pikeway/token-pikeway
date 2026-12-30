@@ -2,6 +2,7 @@ package pricing
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -103,8 +104,10 @@ type ModelPricingEntry struct {
 	// finite positive token-mode factor.
 	// configured max-effort scaling factor
 	MaxReasoningEffortMultiplier *float64 `json:"max_reasoning_effort_multiplier,omitempty"`
-	InputPrice                   *float64 `json:"input_price"`  // USD per text-input token
-	OutputPrice                  *float64 `json:"output_price"` // USD per text-output token
+	// ReasoningEffortMultipliers overrides individual final-effort token factors.
+	ReasoningEffortMultipliers map[string]float64 `json:"reasoning_effort_multipliers,omitempty"`
+	InputPrice                 *float64           `json:"input_price"`  // USD per text-input token
+	OutputPrice                *float64           `json:"output_price"` // USD per text-output token
 	// CacheWritePrice overrides uniform cache-write pricing across inherited TTL
 	// buckets unless an explicit TTL field is also supplied at the same level.
 	CacheWritePrice    *float64 `json:"cache_write_price"`     // USD per uniform cache-write token
@@ -300,7 +303,7 @@ func (p *ModelPricingEntry) HasEffectivePricing() bool {
 			p.ImageOutputPrice != nil ||
 			p.FastMultiplier != nil ||
 			p.UltrafastMultiplier != nil ||
-			p.MaxReasoningEffortMultiplier != nil ||
+			p.MaxReasoningEffortMultiplier != nil || len(p.ReasoningEffortMultipliers) > 0 ||
 			(p.TimePricing != nil && len(p.TimePricing.Periods) > 0) {
 			return true
 		}
@@ -328,6 +331,7 @@ func (p *ModelPricingEntry) HasEffectivePricing() bool {
 // the resulting nested values independently.
 func (p ModelPricingEntry) Clone() ModelPricingEntry {
 	cp := p
+	cp.ReasoningEffortMultipliers = maps.Clone(p.ReasoningEffortMultipliers) // Pikeway: immutable price snapshots.
 	// Independent amount and multiplier pointers let callers alter the cloned card
 	// while the cached source remains readable.
 	ClonePricingAmounts(&cp.PriceMultiplier, &cp.FastModeMultiplier, &cp.FastMultiplier, &cp.UltrafastMultiplier,

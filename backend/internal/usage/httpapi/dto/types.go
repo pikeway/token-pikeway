@@ -32,6 +32,9 @@ type UsageLog struct {
 	ProviderID int64  `json:"provider_id"`       // execution provider identifier
 	Platform   string `json:"platform"`          // stored execution platform
 	RequestID  string `json:"request_id"`        // local diagnostic request identifier
+	// ResponseModel exposes only the final model when the recorded group's current
+	// policy opts in and it differs from Model. Mapping and cost evidence stay private.
+	ResponseModel *string `json:"response_model,omitempty"` // optional final response model
 	// Model is the client display name selected by FromUsage. Nonempty
 	// RequestedModel wins; historical records with an empty display name use
 	// their stored Model.

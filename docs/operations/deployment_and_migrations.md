@@ -97,7 +97,7 @@
 备份编排（配置、记录、定时、恢复）归 `backup`，`pg_dump`/`psql`、压缩分卷和本地/S3 传输归 `backup/provider`；系统更新与回退归 `ops/maintenance`，在可执行文件目录下载替换。
 
 - 在线更新与指定版本回退：归档和 `checksums.txt` 的初始地址及每次跳转均要求 HTTPS、无用户信息和显式端口。允许 `github.com`、`objects.githubusercontent.com` 及其子域，另精确允许 `release-assets.githubusercontent.com`。附件请求不携带更新令牌，跳转时移除 `Authorization`。
-- 按附件名选择格式并匹配校验清单。Windows ZIP 提取 `tokenrouter.exe`，兼容 `sub2api.exe`；tar 归档沿用新旧名称兼容。只向固定暂存路径写入非空普通文件，下载和解压后的程序分别上限 500 MiB。格式未知、校验或写入失败不得进入替换阶段。
+- 在线安装强制要求 `checksums.txt` 包含所选归档；缺失、下载失败或不匹配均拒绝更新，已安装程序保持原样。按附件名选择格式并匹配校验清单。Windows ZIP 提取 `tokenrouter.exe`，兼容 `sub2api.exe`；tar 归档沿用新旧名称兼容。只向固定暂存路径写入非空普通文件，下载和解压后的程序分别上限 500 MiB。格式未知、校验或写入失败不得进入替换阶段。
 - 管理端按 `RELEASE_ASSET_*` 原因区分地址拒绝、下载失败、校验失败、无效归档、临时目录创建和本地存储失败，不向客户端返回签名地址或本机路径。
 - 两种官方运行镜像均以 `tokenrouter`（UID 1000）执行应用。`/app` 与入口脚本归 root，应用可写 `/app/bin` 和 `/app/data`。`/app/tokenrouter` 和旧入口 `/app/sub2api` 指向 `/app/bin/tokenrouter`，更新器在该目录内暂存、备份和替换，不能只授权二进制文件。
 - 在线更新和回退修改容器可写层，不改镜像。重启同一容器保留替换结果；重建容器时使用所选镜像的程序，不继承原容器的程序和 `.backup`。持久化数据不随程序回退。详见[容器升级](../guides/deployment/index.md#升级-1)。

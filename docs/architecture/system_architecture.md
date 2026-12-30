@@ -100,7 +100,7 @@ TokenRouter 部署为一个 Go 后端进程和一个 Vue 前端实例，前后�
 
 ### 关闭顺序
 
-SIGINT、SIGTERM、监听失败和 Linux 手动重启共用同一关闭流程。HTTP 优雅关闭预算 5 秒，之后的后台清理总预算 30 秒，两个预算分开计算。
+SIGINT、SIGTERM、监听失败和 Linux 手动重启共用同一关闭流程。HTTP 优雅关闭预算由 `server.graceful_shutdown_seconds` 配置（默认 5 秒，范围 1–3600 秒），之后的后台清理总预算 30 秒，两个预算分开计算。外部进程或容器的停止超时应覆盖两者之和。
 
 后台清理顺序：
 

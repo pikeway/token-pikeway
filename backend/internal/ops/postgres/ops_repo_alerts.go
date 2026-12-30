@@ -741,7 +741,7 @@ func (r *Store) UpdateAlertEventEmailSent(ctx context.Context, eventID int64, em
 }
 
 // CreateAlertSilence inserts an exact saved scope with a positive rule,
-// nonblank platform, and nonzero deadline. Platform and optional text are
+// optional platform, and nonzero deadline. Platform and optional text are
 // trimmed; group zero and missing group both become SQL NULL. A deadline in the
 // past is accepted by this storage method.
 //
@@ -761,9 +761,6 @@ func (r *Store) CreateAlertSilence(ctx context.Context, input *ops.OpsAlertSilen
 		return nil, fmt.Errorf("invalid rule_id")
 	}
 	platform := strings.TrimSpace(input.Platform)
-	if platform == "" {
-		return nil, fmt.Errorf("invalid platform")
-	}
 	if input.Until.IsZero() {
 		return nil, fmt.Errorf("invalid until")
 	}
@@ -833,7 +830,7 @@ RETURNING id, rule_id, platform, group_id, region, until, COALESCE(reason,''), c
 
 // IsAlertSilenced reports whether an exact rule/platform/group/region scope has
 // a deadline strictly after now. Positive rule identity is required; blank
-// platform returns false, and zero now selects current UTC time. Group zero and
+// platform matches an unfiltered rule, and zero now selects current UTC time. Group zero and
 // nil both encode as SQL NULL, while nil or blank region also becomes NULL.
 //
 // IS NOT DISTINCT FROM compares nullable dimensions as values, so absent group
@@ -849,9 +846,6 @@ func (r *Store) IsAlertSilenced(ctx context.Context, ruleID int64, platform stri
 		return false, fmt.Errorf("invalid rule id")
 	}
 	platform = strings.TrimSpace(platform)
-	if platform == "" {
-		return false, nil
-	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}

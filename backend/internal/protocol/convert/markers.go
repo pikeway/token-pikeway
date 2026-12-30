@@ -168,6 +168,12 @@ func stripClientMarkers(req *ir.Request, coords *sourceCoords, route Route) []ir
 					Path:   coords.origSystemPath(i),
 					Detail: label,
 				})
+				if p, retained := pikewayClientMarkerRemainder(p); retained { // Pikeway: retain the task suffix and source coordinates.
+					keptSys = append(keptSys, p)
+					if coords != nil && i < len(coords.systemIdx) {
+						keptIdx = append(keptIdx, coords.systemIdx[i])
+					}
+				}
 				continue
 			}
 			keptSys = append(keptSys, p)
@@ -209,6 +215,12 @@ func stripClientMarkers(req *ir.Request, coords *sourceCoords, route Route) []ir
 						Path:   coords.origPartPath(m, p),
 						Detail: label,
 					})
+					if part, retained := pikewayClientMarkerRemainder(part); retained { // Pikeway: retain mixed-block instructions.
+						parts = append(parts, part)
+						if coords != nil && m < len(coords.partIdx) && p < len(coords.partIdx[m]) {
+							pIndices = append(pIndices, coords.partIdx[m][p])
+						}
+					}
 					continue
 				}
 				parts = append(parts, part)

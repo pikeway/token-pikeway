@@ -85,6 +85,11 @@
       />
     </SettingsSection>
 
+    <!-- Pikeway: independently saved blacklist and explicit account disabling. -->
+    <PikewayRegistrationEmailBlacklistEditor />
+    <PikewayFrontendURLAllowlistEditor />
+    <!-- Pikeway -->
+
     <!-- The frontend address remains editable when email verification is disabled because other email links also use it. -->
     <SettingsSection>
       <div>
@@ -581,6 +586,8 @@
 </template>
 
 <script setup lang="ts">
+import PikewayRegistrationEmailBlacklistEditor from './PikewayRegistrationEmailBlacklistEditor.vue' // Pikeway
+import PikewayFrontendURLAllowlistEditor from './PikewayFrontendURLAllowlistEditor.vue' // Pikeway
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
 import Collapse from '@/components/common/Collapse.vue'
 import SettingRow from '@/components/common/settings/SettingRow.vue'

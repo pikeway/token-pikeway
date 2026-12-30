@@ -60,6 +60,7 @@ func BuildCheckoutDraft(req CreateOrderRequest, user *Buyer, plan *billing.Subsc
 	if order.ProviderSnapshot == nil {
 		order.ProviderSnapshot = map[string]any{}
 	}
+	pikewaySnapshotRechargeOffer(&order, req, user, cfg) // Pikeway
 	baseCurrency := cfg.EffectiveBaseCurrency()
 	exchangeRates := cfg.EffectiveExchangeRates()
 	pricingCurrency, pricingErr := ResolveOrderPricingCurrency(req.OrderType, plan, cfg)

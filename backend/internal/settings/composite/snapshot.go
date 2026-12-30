@@ -33,6 +33,7 @@ import (
 // value transfers retain slice, map, and pointer references unless a helper
 // performs its own copy.
 type Snapshot struct {
+	FrontendURLAllowlist []string // Pikeway: approved password-reset bases
 	// ResponsesWS keeps override JSON separate from ResponsesWSEffective. Parse
 	// retains valid overrides even after resolution fails, then selects deployed or
 	// current runtime parameters for the effective field.
@@ -197,6 +198,7 @@ type Snapshot struct {
 	DocURL                      string                          // source documentation destination text
 	HomeContent                 string                          // source custom homepage content
 	HideCcsImportButton         bool                            // CCS import control visibility switch
+	SubscriptionEnabled         bool                            // User subscription presentation switch. // Pikeway
 	PurchaseSubscriptionEnabled bool                            // subscription purchase entry switch
 	PurchaseSubscriptionURL     string                          // subscription purchase destination address
 	TableDefaultPageSize        int                             // default table row count

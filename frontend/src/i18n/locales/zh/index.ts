@@ -16,6 +16,8 @@ import pikewayConversations from './pikewayConversations' // Pikeway
 import pikewayPlatformQuota from './pikewayPlatformQuota' // Pikeway
 import pikewayCodexAutoReset from './pikewayCodexAutoReset' // Pikeway
 import pikewayRedeemDays from './pikewayRedeemDays' // Pikeway
+import pikewayBulk from './pikewayBulk' // Pikeway
+import pikewayEntitlements from './pikewayEntitlements' // Pikeway
 
 // index.ts assembles the Simplified Chinese interface catalog from domain
 // dictionaries and shared legal and localization messages. Named request and
@@ -112,4 +114,6 @@ export default {
   ...pikewayPlatformQuota, // Pikeway
   ...pikewayCodexAutoReset, // Pikeway
   ...pikewayRedeemDays, // Pikeway
+  ...pikewayBulk, // Pikeway
+  ...pikewayEntitlements, // Pikeway
 }

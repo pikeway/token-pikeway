@@ -33,6 +33,7 @@ import (
 // Pointer nil values can represent omission or JSON null, and UpdateSettings
 // merges them according to each owning module's preparation rules.
 type UpdateSettingsRequest struct {
+	FrontendURLAllowlist []string `json:"frontend_url_allowlist"` // Pikeway: approved password-reset bases
 	// ResponsesWS retains submitted JSON bytes, including null, while omission
 	// leaves a nil value. The registered WebSocket participant validates supplied
 	// objects and combines them with its deployment defaults.
@@ -197,6 +198,7 @@ type UpdateSettingsRequest struct {
 	// PurchaseSubscriptionEnabled and PurchaseSubscriptionURL use the prior
 	// Snapshot when nil. Enabled purchase requires a nonempty absolute HTTP(S) URL,
 	// while supplied URLs are validated even when the entry is disabled.
+	SubscriptionEnabled         *bool   `json:"subscription_enabled"`          // Omission preserves subscription presentation. // Pikeway
 	PurchaseSubscriptionEnabled *bool   `json:"purchase_subscription_enabled"` // subscription purchase entry switch
 	PurchaseSubscriptionURL     *string `json:"purchase_subscription_url"`     // subscription purchase destination address
 	TableDefaultPageSize        int     `json:"table_default_page_size"`       // default table row count
@@ -375,6 +377,9 @@ type UpdateSettingsRequest struct {
 	PaymentEnabledTypes               []string                     `json:"payment_enabled_types"`                 // enabled payment method type list
 	PaymentBalanceDisabled            *bool                        `json:"payment_balance_disabled"`              // subscription balance-payment disable switch
 	PaymentBalanceRechargeMultiplier  *float64                     `json:"payment_balance_recharge_multiplier"`   // recharge balance grant multiplier
+	PaymentRechargeBonusTiers         *[]payment.RechargeBonusTier `json:"payment_recharge_bonus_tiers"`          // recharge campaign thresholds // Pikeway
+	PaymentRechargeBonusMode          *string                      `json:"payment_recharge_bonus_mode"`           // recharge campaign mode // Pikeway
+	PaymentRechargeBonusNotice        *string                      `json:"payment_recharge_bonus_notice"`         // recharge campaign Markdown // Pikeway
 	PaymentBaseCurrency               *string                      `json:"payment_base_currency"`                 // three-letter ISO pricing base currency
 	PaymentExchangeRates              payment.ExchangeRateSettings `json:"payment_exchange_rates"`                // foreign currency rates in base currency
 	PaymentExchangeRateAutoCurrencies []string                     `json:"payment_exchange_rate_auto_currencies"` // server-managed currency codes

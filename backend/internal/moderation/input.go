@@ -27,7 +27,8 @@ import (
 // ContentModerationCheckInput carries request content, actor identity, and
 // payment ownership into ordinary audit admission.
 type ContentModerationCheckInput struct {
-	RequestID string // platform request correlation identifier
+	pikewayRiskAdmission        // Pikeway
+	RequestID            string // platform request correlation identifier
 	// UserID, UserEmail, BillingUserID, and TeamID separate the acting account
 	// from payment ownership. Ordinary and Cyber risk actions target UserID;
 	// billing and team values provide retained accounting context.

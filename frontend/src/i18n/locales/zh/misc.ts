@@ -1,3 +1,4 @@
+import { pikewayPurchaseCopy, pikewayPaymentCopy } from './pikewaySiteBillingMode' // Pikeway
 // misc.ts supplies Simplified Chinese text for marketplace discovery,
 // subscriptions, announcements, onboarding, and payments. These namespaces
 // combine public discovery labels with account purchase and guidance messages so
@@ -250,6 +251,7 @@ export default {
   },
   // Recharge / Subscription Page
   purchase: {
+    ...pikewayPurchaseCopy, // Pikeway
     title: '充值/订阅',
     description: '充值余额或订阅套餐',
     openInNewTab: '新窗口打开',
@@ -580,6 +582,9 @@ export default {
     convertedAmount: '折算本金',
     exchangeRateApplied: '折算本金（{rate}）',
     exchangeRateMissing: '未配置 {currency} 汇率',
+    rechargeBonus: '赠送额度',
+    rechargeDiscount: '充值折扣',
+    rechargeBonusIncluded: '含赠送 {amount}',
     creditedBalance: '到账余额',
     customAmount: '自定义金额',
     enterAmount: '输入金额',
@@ -706,6 +711,7 @@ export default {
     activeSubscription: '当前订阅',
     noActiveSubscription: '暂无有效订阅',
     tabTopUp: '按量充值',
+    ...pikewayPaymentCopy, // Pikeway
     tabSubscribe: '订阅',
     subscriptionSavingsBadge: '更省',
     checkoutUnavailable: '无法加载购买选项。',

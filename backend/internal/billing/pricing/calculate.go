@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
@@ -184,18 +183,9 @@ func ApplyCostBreakdownMultiplier(cost *CostBreakdown, multiplier float64) {
 	cost.ActualCost *= multiplier
 }
 
-// MaxReasoningEffortBillingMultiplier returns a positive configured factor for
-// normalized max effort. Other efforts, absent pricing, absent factors, and
-// nonpositive factors return one. The model argument does not participate in
-// selection, and callers validate finiteness.
+// MaxReasoningEffortBillingMultiplier retains the legacy entry point for all final efforts.
 func MaxReasoningEffortBillingMultiplier(model, effort string, pricing *ModelPricing) float64 {
-	if protocol.NormalizeClaudeOutputEffort(effort) == nil || !strings.EqualFold(strings.TrimSpace(effort), "max") {
-		return 1
-	}
-	if pricing != nil && pricing.MaxReasoningEffortMultiplier != nil && *pricing.MaxReasoningEffortMultiplier > 0 {
-		return *pricing.MaxReasoningEffortMultiplier
-	}
-	return 1
+	return ReasoningEffortBillingMultiplier(effort, pricing) // Pikeway: fixed-effort overrides.
 }
 
 // ConfigTierOverridePrice derives a priority amount from a replaced standard
@@ -793,11 +783,7 @@ func requestDisplayDefault(resolved *ResolvedPricing) (float64, bool) {
 // their references.
 func withTokenDisplayModifiers(display ModelDisplayPricing, resolved *ResolvedPricing) ModelDisplayPricing {
 	if resolved.BasePricing != nil {
-		multiplier := resolved.BasePricing.MaxReasoningEffortMultiplier
-		if multiplier != nil && *multiplier > 0 && *multiplier != 1 {
-			value := *multiplier
-			display.MaxReasoningEffortMultiplier = &value
-		}
+		applyReasoningDisplayModifiers(&display, resolved.BasePricing) // Pikeway: effort quotes.
 	}
 	if resolved.ConfigPricing != nil {
 		config := resolved.ConfigPricing.TimePricing
@@ -1044,6 +1030,7 @@ func (root *ModelPricing) ContextTierPricing(band *ModelPricing) *ModelPricing {
 	out.FastMultiplier = root.FastMultiplier
 	out.UltrafastMultiplier = root.UltrafastMultiplier
 	out.MaxReasoningEffortMultiplier = root.MaxReasoningEffortMultiplier
+	out.ReasoningEffortMultipliers = root.ReasoningEffortMultipliers // Pikeway: retain effort overrides.
 	return &out
 }
 

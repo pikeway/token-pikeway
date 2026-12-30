@@ -97,18 +97,15 @@
           >
             Ultrafast {{ entry.ultrafast_multiplier }}x
           </span>
-          <span
-            v-if="
-              props.enableTierMultipliers &&
-              entry.billing_mode === 'token' &&
-              entry.max_reasoning_effort_multiplier !== null &&
-              entry.max_reasoning_effort_multiplier !== undefined &&
-              entry.max_reasoning_effort_multiplier !== ''
-            "
-            class="flex-shrink-0 rounded-compact bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-          >
-            Max {{ entry.max_reasoning_effort_multiplier }}x
-          </span>
+          <template v-if="props.enableTierMultipliers && entry.billing_mode === 'token'">
+            <span
+              v-for="(factor, effort) in configuredReasoningMultipliers(entry)"
+              :key="effort"
+              class="flex-shrink-0 rounded-compact bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            >
+              {{ effort }} {{ factor }}x
+            </span>
+          </template>
         </template>
       </div>
 
@@ -443,27 +440,14 @@
                   :placeholder="t('admin.pricing.form.multiplierPlaceholder', '沿用默认')"
                 />
               </div>
-              <div>
-                <label class="text-xs text-gray-400">
-                  {{ t('admin.pricing.form.maxReasoningEffortMultiplier', 'Max 推理倍率') }}
-                </label>
-                <input
-                  :value="entry.max_reasoning_effort_multiplier"
-                  @input="
-                    emitField(
-                      'max_reasoning_effort_multiplier',
-                      ($event.target as HTMLInputElement).value,
-                    )
-                  "
-                  type="number"
-                  step="any"
-                  min="0.000001"
-                  class="input mt-0.5 text-sm"
-                  data-testid="max-reasoning-effort-multiplier"
-                  :placeholder="maxReasoningEffortMultiplierPlaceholder"
-                />
-              </div>
             </div>
+            <!-- Pikeway: final-effort overrides share one editor and copied draft map. -->
+            <PikewayReasoningMultipliers
+              v-if="props.enableTierMultipliers"
+              :entry="entry"
+              :max-placeholder="maxReasoningEffortMultiplierPlaceholder"
+              @update="emit('update', $event)"
+            />
 
             <!-- Group and shared price configurations use the same context interval editor. -->
             <RuleListEditor
@@ -593,6 +577,8 @@
 </template>
 
 <script setup lang="ts">
+import PikewayReasoningMultipliers from './PikewayReasoningMultipliers.vue' // Pikeway.
+import { configuredReasoningMultipliers } from './pikewayReasoning' // Pikeway.
 import ModelReferenceInput from '@/components/admin/model-attributes/ModelReferenceInput.vue'
 import Collapse from '@/components/common/Collapse.vue'
 import { vSegmented } from '@/directives/segmented'
@@ -929,6 +915,8 @@ function onBillingModeUpdate(billingMode: BillingMode) {
     ultrafast_multiplier: billingMode === 'token' ? props.entry.ultrafast_multiplier : null,
     max_reasoning_effort_multiplier:
       billingMode === 'token' ? props.entry.max_reasoning_effort_multiplier : null,
+    reasoning_effort_multipliers:
+      billingMode === 'token' ? props.entry.reasoning_effort_multipliers : undefined,
     intervals: [],
     time_pricing:
       billingMode === 'token'

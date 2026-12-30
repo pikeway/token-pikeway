@@ -182,6 +182,7 @@
 
       <!-- Subscriptions fill the remaining wide-layout space below redemption and follow history in the narrow document layout. -->
       <section
+        v-if="appStore.cachedPublicSettings?.subscription_enabled !== false"
         data-testid="redeem-subscriptions"
         class="card flex min-w-0 flex-col overflow-hidden lg:col-start-1 lg:row-start-2 lg:min-h-0"
       >
@@ -511,8 +512,9 @@ onBeforeUnmount(() => {
 
 onMounted(() => {
   fetchHistory()
-  subscriptionStore.fetchActiveSubscriptions().catch((error) => {
-    console.error('Failed to load subscriptions on redeem page:', error)
-  })
+  if (appStore.cachedPublicSettings?.subscription_enabled !== false)
+    subscriptionStore
+      .fetchActiveSubscriptions()
+      .catch((error) => console.error('Failed to load subscriptions on redeem page:', error)) // Pikeway
 })
 </script>

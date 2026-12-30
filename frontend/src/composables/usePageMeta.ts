@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { resolveRouteMetaKeys } from '@/utils/pikewaySiteBillingMode' // Pikeway
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
@@ -37,7 +38,7 @@ export function usePageMeta() {
       if (menuItem?.label) return menuItem.label
     }
 
-    const titleKey = route.meta.titleKey as string
+    const { titleKey } = resolveRouteMetaKeys(route, appStore.siteBillingMode) // Pikeway
     if (titleKey) return t(titleKey)
     // Routes without a translation key use their literal heading, and absent metadata
     // leaves the layout with an empty title.
@@ -45,7 +46,7 @@ export function usePageMeta() {
   })
 
   const pageDescription = computed(() => {
-    const descriptionKey = route.meta.descriptionKey as string
+    const { descriptionKey } = resolveRouteMetaKeys(route, appStore.siteBillingMode) // Pikeway
     if (descriptionKey) return t(descriptionKey)
     // A description translation key wins when supplied; otherwise literal metadata
     // provides display text and missing descriptions stay empty.

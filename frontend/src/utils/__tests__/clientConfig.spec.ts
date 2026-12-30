@@ -72,6 +72,7 @@ describe('客户端配置', () => {
   it('Codex 默认使用 auth.json，显式认证与 WS 可独立打开', () => {
     const original = buildClientConfig({ ...base, client: 'codex', protocol: 'openai_responses' })
     expect(JSON.parse(original[1].content)).toEqual({ OPENAI_API_KEY: 'secret' })
+    expect(original[0].content).toContain('\nweb_search = "live"\n')
     const direct = buildClientConfig({
       ...base,
       client: 'codex',
@@ -81,6 +82,9 @@ describe('客户端配置', () => {
     })
     expect(direct).toHaveLength(1)
     expect(direct[0].content).toContain('experimental_bearer_token = "secret"')
+    expect(direct[0].content).toContain('image_generation = true')
+    expect(direct[0].content).toContain('"x-openai-actor-authorization" = "local-image-extension"')
+    expect(original[0].content).not.toContain('x-openai-actor-authorization')
     expect(direct[0].content).toContain('responses_websockets_v2 = true')
     expect(direct[0].content).toContain('https://api.example.com/v1')
     expect(direct[0].content).not.toContain('/v1/v1')

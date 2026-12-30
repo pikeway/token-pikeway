@@ -99,7 +99,7 @@ func (s *Checkout) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Cr
 		if err != nil {
 			return nil, err
 		}
-		orderAmount = CalculateCreditedBalance(req.Amount, rates.Effective)
+		orderAmount, limitAmount = pikewayRechargeOrderAmounts(cfg, req.Amount, rates.Effective) // Pikeway
 		// Validate the rounded entitlement before creating an external payment;
 		// zero or oversized credits cannot be delivered by the redemption wallet.
 		if !IsValidCreditedBalance(orderAmount) {
@@ -965,6 +965,7 @@ func BuildCreateOrderResponse(order *Order, req CreateOrderRequest, payAmount fl
 	return &CreateOrderResponse{
 		OrderID:        order.ID,
 		Amount:         order.Amount,
+		BonusAmount:    OrderBonusAmount(order), // Pikeway
 		AmountCurrency: PaymentOrderAmountCurrency(order),
 		PayAmount:      payAmount,
 		FeeRate:        order.FeeRate,

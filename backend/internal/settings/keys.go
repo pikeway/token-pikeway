@@ -53,6 +53,7 @@ const (
 	SettingKeyInvitationCodeEnabled      = "invitation_code_enabled"
 	SettingKeyOpsAdvancedSettings        = "ops_advanced_settings"
 	SettingKeyPaymentEnabled             = "payment_enabled"
+	SettingKeyPaymentBalanceDisabled     = "BALANCE_PAYMENT_DISABLED" // Pikeway
 	SettingKeyPromoCodeEnabled           = "promo_code_enabled"
 	SettingKeyRiskControlEnabled         = "risk_control_enabled"
 )

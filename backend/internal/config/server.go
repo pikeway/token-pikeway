@@ -40,6 +40,7 @@ type ServerConfig struct {
 	// client does not accept, in seconds; zero disables them.
 	RequestBodyIdleTimeoutSeconds int `yaml:"request_body_idle_timeout_seconds"`
 	ResponseWriteTimeoutSeconds   int `yaml:"response_write_timeout_seconds"`
+	GracefulShutdownSeconds       int `yaml:"graceful_shutdown_seconds"` // Active HTTP request drain budget before forced close.
 }
 
 // ServerClientIPConfig combines startup forwarding policy, explicit proxy presence, and live policy publication.
@@ -404,6 +405,9 @@ func (c *Config) validateServerIngress() error {
 	}
 	if c.Server.ResponseWriteTimeoutSeconds < 0 || c.Server.ResponseWriteTimeoutSeconds > 3600 {
 		return fmt.Errorf("server.response_write_timeout_seconds must be between 0 and 3600 seconds")
+	}
+	if c.Server.GracefulShutdownSeconds < 1 || c.Server.GracefulShutdownSeconds > 3600 {
+		return fmt.Errorf("server.graceful_shutdown_seconds must be between 1 and 3600 seconds")
 	}
 	// Server construction also uses this ingress limit for the HTTP/2 header-list
 	// size.

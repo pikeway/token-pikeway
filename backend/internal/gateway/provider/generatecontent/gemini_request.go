@@ -10,8 +10,8 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
+	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	gemininative "github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
-	"github.com/TokenFlux/TokenRouter/internal/upstream/vertex"
 )
 
 // gemini_request.go builds credential-aware Gemini request plans for the
@@ -42,9 +42,10 @@ func (s *Gemini) geminiRequestPlan(ctx context.Context, value *gatewayprovider.E
 		},
 		ValidateURL: s.validateUpstreamBaseURL,
 		VertexURL: func(action string, stream bool) (string, error) {
-			return vertex.BuildVertexGeminiURL(gatewayprovider.ExecutionProtocolRecord(value).VertexProjectID(vertex.ServiceAccountProjectID), gatewayprovider.ExecutionProtocolRecord(value).VertexLocation(model), model, action, stream)
+			return provideradapter.BuildVertexGeminiRecordURL(gatewayprovider.ExecutionProtocolRecord(value), model, action, stream) // Pikeway
 		},
 	}
+	applyPikewayVertexAPIKeyPlan(&plan, value.View()) // Pikeway
 	plan.Token = func(ctx context.Context) (gemininative.TokenSnapshot, error) {
 		if s.Tokens == nil {
 			return gemininative.TokenSnapshot{}, errors.New("gemini token provider not configured")

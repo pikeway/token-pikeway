@@ -191,6 +191,11 @@
             ><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.amount') }}</p
             ><p class="text-sm font-medium text-gray-900 dark:text-white">{{
               formatOrderAmount(selectedOrder.amount, selectedOrder)
+            }}</p
+            ><p v-if="selectedOrder.bonus_amount" class="text-xs">{{
+              t('payment.rechargeBonusIncluded', {
+                amount: formatOrderAmount(selectedOrder.bonus_amount, selectedOrder),
+              })
             }}</p></div
           >
           <div

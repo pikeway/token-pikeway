@@ -70,11 +70,11 @@ func RecordStreamHeartbeat(c *gin.Context, written int) {
 }
 
 // NewConcurrencyHelper binds slot management and wait output to HTTP requests.
-// Nonpositive intervals use DefaultPingInterval. A nonnil first supplied
+// Negative intervals use DefaultPingInterval; zero disables wait heartbeats. A nonnil first supplied
 // resolver replaces effective-Key lookup; later variadic entries are ignored
 // even when the first is nil, and absent effective keys resolve to zero.
 func NewConcurrencyHelper(concurrencyService *scheduler.ConcurrencyService, pingFormat SSEPingFormat, pingInterval time.Duration, keyID ...func(*gin.Context) int64) *ConcurrencyHelper {
-	if pingInterval <= 0 {
+	if pingInterval < 0 { // Pikeway: zero disables wait heartbeats.
 		pingInterval = DefaultPingInterval
 	}
 	resolveKey := func(c *gin.Context) int64 {
@@ -213,7 +213,7 @@ func (h *ConcurrencyHelper) AcquireProviderSlotWithWaitTimeout(c *gin.Context, p
 // A write error returns before byte accounting, leaving the started flag set
 // for error handling.
 func WaitObserver(c *gin.Context, format SSEPingFormat, interval time.Duration, isStream bool, started *bool, strict bool) scheduler.WaitObserver {
-	if !isStream || format == "" {
+	if !isStream || format == "" || interval <= 0 { // Pikeway: no callbacks or ticker when disabled.
 		return scheduler.WaitObserver{}
 	}
 	var flusher http.Flusher
@@ -271,7 +271,7 @@ func SSEPingFormatForProtocol(source protocol.ProtocolID) SSEPingFormat {
 // receiver produces a helper using format and DefaultPingInterval.
 func (h *ConcurrencyHelper) WithPingFormat(format SSEPingFormat) *ConcurrencyHelper {
 	if h == nil {
-		return NewConcurrencyHelper(nil, format, 0)
+		return NewConcurrencyHelper(nil, format, DefaultPingInterval) // Pikeway: preserve absent-helper default.
 	}
 	if h.pingFormat == format {
 		return h

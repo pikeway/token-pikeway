@@ -50,11 +50,14 @@
 
     <!-- No data -->
     <div v-else class="text-xs text-gray-400">-</div>
+    <PikewayProviderFailuresCell :count="props.stats?.upstream_failed_attempts" />
+    <!-- Pikeway -->
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import PikewayProviderFailuresCell from './PikewayProviderFailuresCell.vue' // Pikeway
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import type { WindowStats } from '@/api/admin/providers.types'
 import { formatNumber } from '@/utils/format'

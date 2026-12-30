@@ -1,3 +1,4 @@
+import { resolveRouteMetaKeys } from '@/utils/pikewaySiteBillingMode' // Pikeway
 import { describe, expect, it } from 'vitest'
 import type { PluginUI } from '@/api/plugins.types'
 import { resolveDocumentTitle, resolveRouteDocumentTitle } from '@/router/title'
@@ -102,4 +103,17 @@ it('uses audience-specific plugin titles after discovery', () => {
       [plugin],
     ),
   ).toBe('Plugin - Site')
+})
+
+// Page headings and browser titles select the same purchase-mode translation key.
+it.each([
+  ['recharge_only', 'nav.recharge', 'purchase.rechargeDescription'],
+  ['subscription_only', 'nav.subscribe', 'purchase.subscriptionDescription'],
+  ['recharge_and_subscription', 'nav.buySubscription', 'purchase.description'],
+] as const)('resolves purchase metadata for %s', (mode, titleKey, descriptionKey) => {
+  const route = { name: 'PurchaseSubscription', params: {}, meta: { title: 'Purchase' } }
+  expect(resolveRouteMetaKeys(route, mode)).toEqual({ titleKey, descriptionKey })
+  expect(resolveRouteDocumentTitle(route, 'Site', [], [], mode)).toBe(
+    resolveDocumentTitle('Purchase', 'Site', titleKey),
+  )
 })

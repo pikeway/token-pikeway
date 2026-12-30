@@ -56,5 +56,8 @@ func ClassifyOpenAI429(headers http.Header, body []byte) (provider.OpenAI429Disp
 		reset := time.Unix(*unix, 0)
 		return provider.OpenAI429QuotaReset, &reset
 	}
+	if openai.IsUsageLimitReachedError(body) {
+		return provider.OpenAI429UsageLimit, nil
+	} // Pikeway: explicit exhaustion needs no reset.
 	return provider.OpenAI429Transient, nil
 }

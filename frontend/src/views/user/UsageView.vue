@@ -189,7 +189,11 @@
                   @change="applyFilters"
                 />
               </FilterField>
-              <FilterField :label="t('admin.usage.billingType')" icon="creditCard">
+              <FilterField
+                v-if="appStore.cachedPublicSettings?.subscription_enabled !== false"
+                :label="t('admin.usage.billingType')"
+                icon="creditCard"
+              >
                 <FilterOptions
                   v-model="filters.billing_type"
                   :options="billingTypeOptions"

@@ -154,7 +154,7 @@ func IsExplicitZeroOpenAIUsage(raw gjson.Result, counts ForwardUsage) bool {
 		usageHasAny(raw, "output_tokens", "completion_tokens") &&
 		raw.Get("total_tokens").Int() == 0 &&
 		counts.InputTokens == 0 && counts.OutputTokens == 0 &&
-		counts.CacheCreationInputTokens == 0 && !counts.CacheWriteDetails.HasTokens() &&
+		counts.CacheCreationInputTokens == 0 && !counts.CacheWriteDetails.HasTokens() && !counts.PikewayCacheCreationUsage.HasTokens() && // Pikeway: TTL-only is not zero.
 		counts.CacheReadInputTokens == 0 &&
 		counts.ImageInputTokens == 0 && counts.ImageCacheReadTokens == 0 && counts.ImageOutputTokens == 0 &&
 		!counts.ServerToolUse.HasCalls()
@@ -162,6 +162,7 @@ func IsExplicitZeroOpenAIUsage(raw gjson.Result, counts ForwardUsage) bool {
 
 // applyObservedCacheWriteDetails joins sparse writes before stream terminal selection.
 func applyObservedCacheWriteDetails(previous, current *ForwardUsage, raw gjson.Result) {
+	pikewayApplyCacheCreation(previous, current, raw) // Pikeway: carry compatible lifetime evidence.
 	// Leave a complete zero intact so each consumer can detect its existing reset
 	// or placeholder rule before cached counters make the observation appear positive.
 	if previous.CacheWriteDetails == nil || IsExplicitZeroOpenAIUsage(raw, *current) {

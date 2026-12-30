@@ -421,30 +421,18 @@ func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.
 		} else if req.Output.Verbosity == "" {
 			req.Output.Verbosity = "medium"
 		}
-		// Enforce the 128-token Responses output floor on positive limits.
-		if req.MaxOutputTokens != nil && *req.MaxOutputTokens > 0 && *req.MaxOutputTokens < minResponsesMaxOutputTokens {
-			floor := int64(minResponsesMaxOutputTokens)
-			req.MaxOutputTokens = &floor
-		}
+		pikewayApplyResponsesOutputFloor(req, dialect) // Pikeway
 		applyMessagesToResponsesReasoningDefaults(req, dialect)
 
 	case protocol.ProtocolOpenAIChatCompletions:
 		req.Stream = true
-		// Enforce the 128-token Responses output floor on positive limits.
-		if req.MaxOutputTokens != nil && *req.MaxOutputTokens > 0 && *req.MaxOutputTokens < minResponsesMaxOutputTokens {
-			floor := int64(minResponsesMaxOutputTokens)
-			req.MaxOutputTokens = &floor
-		}
+		pikewayApplyResponsesOutputFloor(req, dialect) // Pikeway
 		if req.Reasoning != nil && strings.TrimSpace(req.Reasoning.Effort) != "" && req.Reasoning.Summary == "" {
 			req.Reasoning.Summary = "auto"
 		}
 
 	case protocol.ProtocolGeminiGenerateContent:
-		// Enforce the 128-token Responses output floor on positive limits.
-		if req.MaxOutputTokens != nil && *req.MaxOutputTokens > 0 && *req.MaxOutputTokens < minResponsesMaxOutputTokens {
-			floor := int64(minResponsesMaxOutputTokens)
-			req.MaxOutputTokens = &floor
-		}
+		pikewayApplyResponsesOutputFloor(req, dialect) // Pikeway
 		applyGeminiToResponsesReasoningDefaults(req, dialect)
 	}
 

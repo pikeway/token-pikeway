@@ -144,6 +144,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { SELECT_PANEL_MAX_HEIGHT, Z_INDEX } from '@/constants/overlay'
 import type { SelectOption } from '@/types/ui'
 import { matchesOptionQuery } from './filterPanel'
+import { pikewaySelectSearchable, pikewaySelectValueMatches } from './pikewaySelect' // Pikeway.
 
 // Select.vue renders a controlled option picker with searching, keyboard navigation,
 // and a teleported menu. Option values and labels can come from caller-selected record
@@ -173,8 +174,8 @@ interface Props {
   placeholder?: string // Empty field placeholder text.
   disabled?: boolean // Disables user control interaction.
   error?: boolean // Visible field error feedback.
-  // Enables search or chooses auto, which displays search when the options collection
-  // contains more than five entries.
+  // Enables search or chooses auto, which displays search for manual entry or
+  // when the options collection contains more than five entries.
   searchable?: boolean | 'auto'
   searchPlaceholder?: string // Search field placeholder text.
   emptyText?: string // Empty collection message text.
@@ -240,11 +241,9 @@ const searchPlaceholderText = computed(
 )
 const emptyTextDisplay = computed(() => props.emptyText ?? t('common.noOptionsFound'))
 
-const isSearchable = computed(() => {
-  // Automatic search appears after five options to keep short menus compact.
-  if (props.searchable === 'auto') return props.options.length > 5
-  return props.searchable
-})
+const isSearchable = computed(() =>
+  pikewaySelectSearchable(props.searchable, props.creatable, props.options.length),
+) // Pikeway: manual entries need an input even when the catalog is empty.
 
 // dropdownStyle converts measured trigger geometry into fixed menu placement, with an
 // estimated width used before rendered menu measurement is available.
@@ -355,7 +354,11 @@ const filteredOptions = computed(() => {
   let opts = props.options as any[]
   if (isSearchable.value && searchQuery.value) {
     const query = searchQuery.value.toLowerCase()
-    opts = opts.filter((opt) => matchesOptionQuery(opt, getOptionLabel(opt), query))
+    opts = opts.filter(
+      (opt) =>
+        matchesOptionQuery(opt, getOptionLabel(opt), query) ||
+        pikewaySelectValueMatches(getOptionValue(opt), query), // Pikeway: search the configured value key.
+    )
 
     // A nonblank query adds an independent creation entry ahead of matches, allowing
     // the user to submit that text even when supplied options also match.

@@ -172,6 +172,8 @@
           :hint="t('admin.groups.settings.codexModelCatalogHint')"
           setting="codex_model_catalog"
         />
+        <PikewayResponseModelToggle v-model="form.routing_policy" :id-prefix="idPrefix" />
+        <!-- Pikeway -->
       </SettingsSection>
       <GroupModelsListFields
         :id-prefix="idPrefix"
@@ -660,6 +662,7 @@ import Select from '@/components/common/Select.vue'
 import ProviderIcon from '@/components/common/ProviderIcon.vue'
 import Collapse from '@/components/common/Collapse.vue'
 import ProfitControlFields from '@/components/pikeway/ProfitControlFields.vue' // Pikeway
+import PikewayResponseModelToggle from '@/components/pikeway/PikewayResponseModelToggle.vue' // Pikeway
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { defaultProviderBrandOptions } from '@/utils/providerBrand'

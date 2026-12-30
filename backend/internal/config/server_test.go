@@ -45,6 +45,7 @@ func TestLoadHTTPIngressSafetyDefaults(t *testing.T) {
 	require.Equal(t, 10, cfg.Server.ReadHeaderTimeoutSeconds)
 	require.Equal(t, 60, cfg.Server.RequestBodyIdleTimeoutSeconds)
 	require.Equal(t, 120, cfg.Server.ResponseWriteTimeoutSeconds)
+	require.Equal(t, 5, cfg.Server.GracefulShutdownSeconds)
 	require.Equal(t, 64*1024, cfg.Server.MaxHeaderBytes)
 	require.Empty(t, cfg.Server.ClientIP.TrustedProxies)
 	require.False(t, cfg.Server.ClientIP.TrustedProxiesConfigured)
@@ -54,6 +55,27 @@ func TestLoadHTTPIngressSafetyDefaults(t *testing.T) {
 	require.True(t, cfg.APIKey.InvalidKeyAbuse.Enabled)
 	require.Equal(t, 120, cfg.APIKey.InvalidKeyAbuse.Threshold)
 	require.Equal(t, 16384, cfg.APIKey.InvalidKeyAbuse.Capacity)
+}
+
+// TestGracefulShutdownConfig rejects unbounded drain budgets and keeps an
+// explicitly configured longer budget through YAML decoding.
+func TestGracefulShutdownConfig(t *testing.T) {
+	for _, seconds := range []int{0, -1, 3601, 300} {
+		t.Run(fmt.Sprint(seconds), func(t *testing.T) {
+			fixture := newConfigFixture(t)
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			raw := fmt.Sprintf("config_version: %d\nserver:\n  graceful_shutdown_seconds: %d\nauth:\n  jwt:\n    secret: %s\n", CurrentConfigVersion, seconds, strings.Repeat("x", 32))
+			require.NoError(t, os.WriteFile(path, []byte(raw), 0o600))
+			fixture.Setenv("CONFIG_FILE", path)
+			cfg, err := fixture.Load()
+			if seconds == 300 {
+				require.NoError(t, err)
+				require.Equal(t, seconds, cfg.Server.GracefulShutdownSeconds)
+				return
+			}
+			require.ErrorContains(t, err, "server.graceful_shutdown_seconds")
+		})
+	}
 }
 
 // TestNormalizeForwardedClientIPHeaders supplies padded and differently cased

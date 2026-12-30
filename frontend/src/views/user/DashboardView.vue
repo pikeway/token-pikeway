@@ -27,7 +27,7 @@
         <!-- The last account card stretches to align with the announcement column on desktop. -->
         <div class="flex min-w-0 flex-col gap-4 lg:order-2 lg:col-span-1">
           <section
-            v-if="subscriptionStore.initialLoading || hasPlans"
+            v-if="subscriptionEnabled && (subscriptionStore.initialLoading || hasPlans)"
             id="dashboard-subscriptions"
             class="card"
             :aria-label="
@@ -45,7 +45,7 @@
             </div>
             <UserDashboardSubscriptions v-else :plans="plans" />
           </section>
-          <template v-if="!subscriptionStore.initialLoading">
+          <template v-if="!subscriptionEnabled || !subscriptionStore.initialLoading">
             <UserDashboardQuickActions :class="{ 'lg:flex-1': hasPlans }" />
             <UserDashboardContact v-if="!hasPlans" class="lg:flex-1" />
           </template>
@@ -62,6 +62,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSubscriptionUsage } from '@/composables/useSubscriptionUsage'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import { useAnnouncementStore } from '@/stores/announcements'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import Skeleton from '@/components/common/Skeleton.vue'
@@ -96,6 +97,10 @@ import UserDashboardContact from '@/components/user/dashboard/UserDashboardConta
 const authStore = useAuthStore()
 const announcementStore = useAnnouncementStore()
 const subscriptionStore = useSubscriptionStore()
+const appStore = useAppStore()
+const subscriptionEnabled = computed(
+  () => appStore.cachedPublicSettings?.subscription_enabled !== false,
+)
 
 // Only active plans participate in the preview and account card layout.
 const { t } = useI18n()
@@ -103,7 +108,7 @@ const { rankByUsage } = useSubscriptionUsage()
 const plans = computed(() =>
   rankByUsage(subscriptionStore.activeSubscriptions.filter((plan) => plan.status === 'active')),
 )
-const hasPlans = computed(() => plans.value.length > 0)
+const hasPlans = computed(() => subscriptionEnabled.value && plans.value.length > 0)
 
 // usageState is provided once by this page so the heading toolbar and body chart share
 // filter and interval selections.
@@ -141,7 +146,7 @@ const refreshAll = async () => {
     // the toolbar does not stop indicating refresh while a slower section remains busy.
     await Promise.allSettled([
       refreshUser(),
-      subscriptionStore.fetchActiveSubscriptions(true),
+      ...(subscriptionEnabled.value ? [subscriptionStore.fetchActiveSubscriptions(true)] : []),
       usageState.load(),
       heatmapRef.value?.reload(),
       liveStatsRef.value?.reload(),

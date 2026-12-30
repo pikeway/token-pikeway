@@ -158,6 +158,7 @@ async function mountView() {
 async function fillRequiredFields(wrapper: ReturnType<typeof mount>) {
   await wrapper.get('#email').setValue('alice@example.com')
   await wrapper.get('#password').setValue('secret123')
+  await wrapper.get('#confirmPassword').setValue('secret123')
 }
 
 describe('RegisterView', () => {
@@ -202,6 +203,22 @@ describe('RegisterView', () => {
   // authentication scenario.
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('rejects missing and mismatched password confirmations before signup', async () => {
+    const wrapper = await mountView()
+    await fillRequiredFields(wrapper)
+    await wrapper.get('#confirmPassword').setValue('')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(showErrorMock).toHaveBeenCalledWith('auth.confirmPasswordRequired')
+    expect(registerMock).not.toHaveBeenCalled()
+    await wrapper.get('#confirmPassword').setValue('different')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(showErrorMock).toHaveBeenCalledWith('auth.passwordsDoNotMatch')
+    expect(registerMock).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   // Public settings enable optional referral attribution without mandatory
@@ -371,6 +388,7 @@ describe('RegisterView', () => {
     const wrapper = await mountView()
     await wrapper.get('#email').setValue('first@custom.example')
     await wrapper.get('#password').setValue('secret123')
+    await wrapper.get('#confirmPassword').setValue('secret123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
@@ -409,6 +427,7 @@ describe('RegisterView', () => {
     const wrapper = await mountView()
     await wrapper.get('#email').setValue('second@custom.example')
     await wrapper.get('#password').setValue('secret123')
+    await wrapper.get('#confirmPassword').setValue('secret123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
@@ -439,6 +458,7 @@ describe('RegisterView', () => {
     const wrapper = await mountView()
     await wrapper.get('#email').setValue('first@custom.example')
     await wrapper.get('#password').setValue('secret123')
+    await wrapper.get('#confirmPassword').setValue('secret123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
@@ -471,6 +491,7 @@ describe('RegisterView', () => {
     const wrapper = await mountView()
     await wrapper.get('#email').setValue('user@allowed.example')
     await wrapper.get('#password').setValue('secret123')
+    await wrapper.get('#confirmPassword').setValue('secret123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 

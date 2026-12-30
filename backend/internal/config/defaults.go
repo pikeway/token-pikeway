@@ -32,6 +32,7 @@ func defaultConfig() Config {
 	cfg.Server.ReadHeaderTimeoutSeconds = 10 // 10-second header read timeout.
 	cfg.Server.RequestBodyIdleTimeoutSeconds = 60
 	cfg.Server.ResponseWriteTimeoutSeconds = 120
+	cfg.Server.GracefulShutdownSeconds = 5
 	cfg.Server.MaxHeaderBytes = 64 * 1024
 	cfg.Server.IdleTimeoutSeconds = 120 // 120-second idle timeout.
 	cfg.Server.MaxRequestBodyBytes = 256 * 1024 * 1024
@@ -564,5 +565,6 @@ func defaultConfig() Config {
 	cfg.Auth.OAuth.DingTalk.SyncCorpEmail = false
 	cfg.Auth.OAuth.DingTalk.SyncCorpEmailAttrKey = ""
 	cfg.Auth.OAuth.DingTalk.SyncCorpEmailAttrName = ""
+	cfg.setPikewayGatewayDefaults() // Pikeway
 	return cfg
 }

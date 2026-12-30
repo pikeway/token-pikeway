@@ -104,6 +104,8 @@ func (h *PublicHandler) GetPublicSettings(c *gin.Context) {
 		DocURL:                              settings.DocURL,
 		HomeContent:                         settings.HomeContent,
 		HideCcsImportButton:                 settings.HideCcsImportButton,
+		SubscriptionEnabled:                 settings.SubscriptionEnabled,    // Pikeway
+		PaymentBalanceDisabled:              settings.PaymentBalanceDisabled, // Pikeway
 		PurchaseSubscriptionEnabled:         settings.PurchaseSubscriptionEnabled,
 		PurchaseSubscriptionURL:             settings.PurchaseSubscriptionURL,
 		TableDefaultPageSize:                settings.TableDefaultPageSize,

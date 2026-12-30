@@ -302,6 +302,8 @@ type TeamUsageLogItem struct {
 	InputTokens  int       `json:"input_tokens"`  // recorded input token count
 	OutputTokens int       `json:"output_tokens"` // recorded output token count
 	CreatedAt    time.Time `json:"created_at"`    // recorded request creation time
+	// ResponseModel is the final model permitted by the current group policy.
+	ResponseModel *string `json:"response_model,omitempty"` // Pikeway
 }
 
 // TeamUsagePage retains scoped usage records and their total with normalized

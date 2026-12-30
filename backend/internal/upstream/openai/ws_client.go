@@ -10,7 +10,6 @@ import (
 	"time"
 
 	coderws "github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	proxyurl "github.com/TokenFlux/TokenRouter/internal/infra/httpclient/proxy"
@@ -429,7 +428,7 @@ func (c *coderOpenAIWSClientConn) WriteJSON(ctx context.Context, value any) erro
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return wsjson.Write(ctx, c.conn, value)
+	return pikewayWriteWSJSON(ctx, c.conn, value) // Pikeway: detach completed request values from idle sockets.
 }
 
 // ReadMessage returns one text or binary message payload under ctx. Nil ctx

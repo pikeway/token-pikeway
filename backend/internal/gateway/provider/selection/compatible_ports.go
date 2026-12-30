@@ -49,6 +49,7 @@ func (s *compatiblePicker) platformSelectorForContext(reqCtx context.Context) (*
 	available := s != nil && s.service != nil
 	var listedGroupID *int64
 	var listedPlatform string
+	pikewayCooldowns := &pikewayCompatibleCooldowns{} // Pikeway
 	diagnostics := schedulercore.Diagnostics{
 		Logf:  logging.LegacyPrintf,
 		Event: logging.Event,
@@ -79,10 +80,10 @@ func (s *compatiblePicker) platformSelectorForContext(reqCtx context.Context) (*
 			return s.service.UpstreamRoutingModelRestricted(ctx, id, scope.oldProvider(a), model, compact)
 		},
 		BasicEligible: func(ctx context.Context, a *schedulercore.FlowProvider, platform, model string, compact bool, capability provider.OpenAIEndpointCapability) bool {
-			return s.service.basicCandidateEligibilityReason(ctx, scope.oldProvider(a), platform, model, compact, capability) == ""
+			return pikewayCooldowns.observe(ctx, scope.oldProvider(a), model, s.service.basicCandidateEligibilityReason(ctx, scope.oldProvider(a), platform, model, compact, capability)) == "" // Pikeway
 		},
 		BasicFailureReason: func(ctx context.Context, a *schedulercore.FlowProvider, platform, model string, compact bool, capability provider.OpenAIEndpointCapability) string {
-			return s.service.basicCandidateEligibilityReason(ctx, scope.oldProvider(a), platform, model, compact, capability)
+			return pikewayCooldowns.observe(ctx, scope.oldProvider(a), model, s.service.basicCandidateEligibilityReason(ctx, scope.oldProvider(a), platform, model, compact, capability)) // Pikeway
 		},
 		CompleteAcquired: func(ctx context.Context, a *schedulercore.FlowProvider, release func()) (*schedulercore.FlowSelection, error) {
 			v, err := s.service.newAcquiredSelectionResult(ctx, scope.oldProvider(a), release)
@@ -102,7 +103,7 @@ func (s *compatiblePicker) platformSelectorForContext(reqCtx context.Context) (*
 			return scope.selection(v), err
 		},
 		RequestCompatible: func(ctx context.Context, a *schedulercore.FlowProvider, input schedulercore.PlatformSelectionInput) (bool, string) {
-			return s.isProviderRequestCompatibleReason(ctx, scope.oldProvider(a), input)
+			return pikewayCooldowns.observeCompatible(ctx, scope.oldProvider(a), requestRoutingModel(input), func() (bool, string) { return s.isProviderRequestCompatibleReason(ctx, scope.oldProvider(a), input) }) // Pikeway
 		},
 		TransportCompatible: func(a *schedulercore.FlowProvider, transport string) bool {
 			return s.isProviderTransportCompatible(scope.oldProvider(a), egress.OpenAIUpstreamTransport(transport))
@@ -182,7 +183,7 @@ func (s *compatiblePicker) platformSelectorForContext(reqCtx context.Context) (*
 			resolvePolicy := func() *routing.GroupPolicyView {
 				return rejectionPolicy(ctx, s.service.groupPolicies, groupID)
 			}
-			return noAvailableOpenAISelectionErrorForPool(ctx, s.service.providerRepo, groupID, platform, resolvePolicy, requested, model, compact, details, converted...)
+			return noAvailableOpenAISelectionErrorForPool(ctx, s.service.providerRepo, groupID, platform, resolvePolicy, requested, model, compact, pikewayCooldowns.summary(ctx, details), converted...) // Pikeway
 		},
 	}
 	var concurrency *schedulercore.ConcurrencyService

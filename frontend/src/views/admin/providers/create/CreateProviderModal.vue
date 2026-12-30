@@ -645,102 +645,13 @@
               </div>
             </div>
 
-            <!-- Vertex Service Account -->
-            <div v-if="isServiceAccountCategory" class="space-y-4">
-              <div data-provider-field="vertex-sa-json">
-                <span class="input-label">{{ t('admin.providers.vertexSaJsonLabel') }}</span>
-                <input
-                  ref="vertexServiceAccountFileInput"
-                  type="file"
-                  accept="application/json,.json"
-                  class="hidden"
-                  @change="handleVertexServiceAccountFile"
-                />
-                <div
-                  :class="[
-                    'rounded-control border-2 border-dashed px-4 py-4 transition-colors',
-                    vertexServiceAccountDragActive
-                      ? 'border-gray-900 bg-surface-strong dark:border-dark-300'
-                      : 'control-surface bg-surface-subtle',
-                  ]"
-                  @dragenter.prevent="vertexServiceAccountDragActive = true"
-                  @dragover.prevent="vertexServiceAccountDragActive = true"
-                  @dragleave.prevent="vertexServiceAccountDragActive = false"
-                  @drop.prevent="handleVertexServiceAccountDrop"
-                >
-                  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-2 text-sm font-medium text-ink-ui">
-                        <Icon name="upload" size="sm" />
-                        <span>{{
-                          vertexClientEmail
-                            ? t('admin.providers.vertexSaJsonLoaded')
-                            : t('admin.providers.vertexSaJsonDrop')
-                        }}</span>
-                      </div>
-                      <p class="input-hint">
-                        {{
-                          vertexClientEmail
-                            ? t('admin.providers.vertexSaJsonKeyHidden')
-                            : t('admin.providers.vertexSaJsonDropHint')
-                        }}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn-secondary shrink-0"
-                      @click="vertexServiceAccountFileInput?.click()"
-                    >
-                      <Icon name="upload" size="sm" />
-                      {{ t('admin.providers.vertexSaJsonSelectBtn') }}
-                    </button>
-                  </div>
-                  <div
-                    v-if="vertexClientEmail"
-                    class="mt-3 rounded-control border border-gray-200 bg-surface px-3 py-2 text-xs text-gray-700 dark:border-dark-600 dark:text-gray-300"
-                  >
-                    <div class="truncate">
-                      {{ t('admin.providers.vertexProjectId') }}:
-                      <span class="font-mono">{{ vertexProjectId }}</span>
-                    </div>
-                    <div class="truncate">
-                      {{ t('admin.providers.vertexClientEmail') }}:
-                      <span class="font-mono">{{ vertexClientEmail }}</span>
-                    </div>
-                  </div>
-                </div>
-                <p class="input-hint">{{ t('admin.providers.vertexSaJsonUploadHint') }}</p>
-              </div>
-
-              <div class="grid gap-4 md:grid-cols-2">
-                <div>
-                  <label for="create-vertex-project-id" class="input-label">{{
-                    t('admin.providers.vertexProjectId')
-                  }}</label>
-                  <input
-                    id="create-vertex-project-id"
-                    v-model="vertexProjectId"
-                    type="text"
-                    class="input font-mono"
-                    readonly
-                    :placeholder="t('admin.providers.vertexProjectIdPlaceholder')"
-                  />
-                </div>
-                <div data-provider-field="vertex-location">
-                  <label for="create-vertex-location" class="input-label">{{
-                    t('admin.providers.vertexLocation')
-                  }}</label>
-                  <Select
-                    id="create-vertex-location"
-                    v-model="vertexLocation"
-                    :options="vertexLocationOptions"
-                    class="font-mono"
-                    searchable
-                  />
-                  <p class="input-hint">{{ t('admin.providers.vertexLocationHint') }}</p>
-                </div>
-              </div>
-            </div>
+            <!-- Pikeway: Vertex credentials share create/edit field ownership. -->
+            <PikewayVertexCredentials
+              v-if="isServiceAccountCategory"
+              :draft="draft"
+              mode="create"
+              @invalid="failAt"
+            />
 
             <!-- API Key credentials; Antigravity uses its upstream fields above. -->
             <template v-if="isApiKeyCredentials">
@@ -1842,6 +1753,8 @@
 </template>
 
 <script setup lang="ts">
+import PikewayVertexCredentials from '../form-model/PikewayVertexCredentials.vue' // Pikeway
+import { buildPikewayVertexCredentials } from '../form-model/pikewayVertex' // Pikeway
 import { vContentReveal } from '@/directives/contentReveal'
 import Collapse from '@/components/common/Collapse.vue'
 
@@ -1985,11 +1898,7 @@ import {
   type ProviderMode,
 } from '@/components/provider/form/providerEndpoints'
 import { formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/utils/format'
-import {
-  BEDROCK_REGION_OPTIONS,
-  VERTEX_LOCATION_OPTIONS,
-  groupedProviderSelectOptions,
-} from '@/constants/provider'
+import { BEDROCK_REGION_OPTIONS, groupedProviderSelectOptions } from '@/constants/provider'
 import {
   buildUpstreamBalanceAlert,
   supportsUpstreamBalanceAlert,
@@ -2038,9 +1947,6 @@ const {
   editBedrockRegion: bedrockRegion,
   editBedrockForceGlobal: bedrockForceGlobal,
   editBedrockApiKeyValue: bedrockApiKeyValue,
-  editVertexProjectId: vertexProjectId,
-  editVertexClientEmail: vertexClientEmail,
-  editVertexLocation: vertexLocation,
   modelMappings,
   stripEffortOnEffortModelMapping,
   openAICompactModelMappings,
@@ -2222,7 +2128,6 @@ const isGeminiThirdPartyBaseUrl = (value: string) => {
 
 // Cloud region choices come from shared provider constants so create and edit
 // forms submit the same supported location identifiers.
-const vertexLocationOptions = groupedProviderSelectOptions(VERTEX_LOCATION_OPTIONS)
 const bedrockRegionOptions = groupedProviderSelectOptions(BEDROCK_REGION_OPTIONS)
 // Props supplies dialog visibility and shared administrator choices for
 // provider creation.
@@ -2517,7 +2422,7 @@ watch(
   { immediate: true },
 )
 
-// Manual Qoder, Bedrock auth-mode, Vertex JSON upload, and Gemini OAuth UI state
+// Manual Qoder, Bedrock auth-mode, and Gemini OAuth UI state
 // stay local to the create dialog while shared draft refs live in draft.
 const qoderProviderType = ref<'oauth' | 'manual'>('oauth')
 const qoderPAT = ref('')
@@ -2527,9 +2432,6 @@ const qoderUidAid = ref('')
 const qoderRefreshToken = ref('')
 const qoderUserType = ref('personal_standard')
 const bedrockAuthMode = ref<'sigv4' | 'apikey'>('sigv4')
-const vertexServiceAccountFileInput = ref<HTMLInputElement | null>(null)
-const vertexServiceAccountJson = ref('')
-const vertexServiceAccountDragActive = ref(false)
 const geminiOAuthType = ref<'code_assist' | 'ai_studio'>('code_assist')
 const geminiAIStudioOAuthEnabled = ref(false)
 
@@ -3038,7 +2940,6 @@ watch(
     if (apiKeyPreset(newPlatform).apiKeyOnly) providerCategory.value = 'apikey'
 
     bedrockAuthMode.value = 'sigv4'
-    vertexServiceAccountJson.value = ''
 
     oauth.resetState()
     openaiOAuth.resetState()
@@ -3268,7 +3169,6 @@ const resetForm = () => {
   qoderRefreshToken.value = ''
   qoderUserType.value = 'personal_standard'
   bedrockAuthMode.value = 'sigv4'
-  vertexServiceAccountJson.value = ''
   geminiOAuthType.value = 'code_assist'
   geminiTierGcp.value = 'gcp_standard'
   oauth.resetState()
@@ -3365,67 +3265,6 @@ const doCreateProvider = async (
 ): Promise<boolean> => {
   if (!isCurrent()) return false
   return submitCreateProvider(payload, isCurrent)
-}
-
-// applyVertexServiceAccountJson validates service-account identity and stores
-// normalized JSON. Empty input clears displayed identity fields; invalid JSON
-// or missing project, email, or private key reports the relevant field error
-// without replacing accepted identity.
-const applyVertexServiceAccountJson = (value: string) => {
-  const raw = value.trim()
-  if (!raw) {
-    vertexProjectId.value = ''
-    vertexClientEmail.value = ''
-    return false
-  }
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    const projectId = typeof parsed.project_id === 'string' ? parsed.project_id.trim() : ''
-    const clientEmail = typeof parsed.client_email === 'string' ? parsed.client_email.trim() : ''
-    const privateKey = typeof parsed.private_key === 'string' ? parsed.private_key.trim() : ''
-    if (!projectId || !clientEmail || !privateKey) {
-      failAt(t('admin.providers.vertexSaJsonMissingFields'), 'vertex-sa-json')
-      return false
-    }
-    vertexProjectId.value = projectId
-    vertexClientEmail.value = clientEmail
-    vertexServiceAccountJson.value = JSON.stringify(parsed)
-    return true
-  } catch {
-    failAt(t('admin.providers.vertexSaJsonInvalid'), 'vertex-sa-json')
-    return false
-  }
-}
-
-// parseVertexServiceAccountJson validates the currently edited service-account JSON.
-// It returns the shared parser result, including false after field navigation
-// reports invalid JSON or missing required identity and private-key values.
-const parseVertexServiceAccountJson = () =>
-  applyVertexServiceAccountJson(vertexServiceAccountJson.value)
-// handleVertexServiceAccountFile reads the first selected file and validates
-// its JSON. The file input is cleared after reading even when reading fails,
-// allowing the same file to be selected again.
-const handleVertexServiceAccountFile = async (event: Event) => {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  try {
-    applyVertexServiceAccountJson(await file.text())
-  } finally {
-    // Release the file selection after reading so selecting the same corrected
-    // file again triggers the input event instead of retaining its previous value.
-    input.value = ''
-  }
-}
-
-// handleVertexServiceAccountDrop ends drag highlighting and reads the first
-// dropped file. Missing files leave credentials unchanged, while supplied text
-// uses the same service-account validation as pasted or selected-file input.
-const handleVertexServiceAccountDrop = async (event: DragEvent) => {
-  vertexServiceAccountDragActive.value = false
-  const file = event.dataTransfer?.files?.[0]
-  if (!file) return
-  applyVertexServiceAccountJson(await file.text())
 }
 
 // handleSubmit validates the visible provider draft and chooses its creation
@@ -3564,20 +3403,10 @@ const handleSubmit = async () => {
       failAt(t('admin.providers.pleaseEnterProviderName'), 'name')
       return
     }
-    if (!parseVertexServiceAccountJson()) {
-      return
-    }
-    if (!vertexLocation.value.trim()) {
-      failAt(t('admin.providers.vertexLocationRequired'), 'vertex-location')
-      return
-    }
-    const credentials: Record<string, unknown> = {
-      service_account_json: vertexServiceAccountJson.value.trim(),
-      project_id: vertexProjectId.value.trim(),
-      client_email: vertexClientEmail.value.trim(),
-      location: vertexLocation.value.trim(),
-      tier_id: 'vertex',
-    }
+    const credentials = buildPikewayVertexCredentials(draft, 'create', undefined, (key, field) =>
+      failAt(t(key), field),
+    ) // Pikeway
+    if (!credentials) return
     applyPersistedModelRestriction(credentials)
     applyInterceptWarmup(credentials, interceptWarmupRequests.value, 'create')
     await createProviderAndFinish(form.platform, 'service_account' as ProviderType, credentials)

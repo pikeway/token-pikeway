@@ -119,7 +119,7 @@ func (s *AuthService) AuthLoginOrRegisterVerifiedEmailOAuth(
 	if IsReservedEmail(email) {
 		return nil, nil, ErrEmailReserved
 	}
-	if err := s.AuthValidateRegistrationEmailPolicy(ctx, email); err != nil {
+	if err := s.pikewayValidateRegistrationEmailSuffix(ctx, email); err != nil { // Pikeway: blacklist applies only to creation.
 		return nil, nil, err
 	}
 
@@ -212,6 +212,9 @@ func (s *AuthService) AuthLoginOrRegisterVerifiedEmailOAuth(
 // distinguish a usable returned account from proof that this helper created
 // it when choosing later signup-only effects.
 func (s *AuthService) AuthCreateEmailOAuthUser(ctx context.Context, email, username, providerType, invitationCode, affiliateCode string) (*User, error) {
+	if err := s.AuthValidateRegistrationEmailBlacklist(ctx, email); err != nil { // Pikeway
+		return nil, err
+	}
 	if s.Settings == nil || !s.Settings.IsRegistrationEnabled(ctx) {
 		return nil, ErrRegDisabled
 	}
@@ -249,6 +252,9 @@ func (s *AuthService) AuthCreateEmailOAuthUser(ctx context.Context, email, usern
 		// Another create can occupy this email after lookup; reload its current
 		// account for the caller without rerunning this helper's
 		// successful-creation bootstrap effects.
+		if errors.Is(err, ErrEmailBlocked) { // Pikeway
+			return nil, ErrEmailBlocked
+		}
 		if errors.Is(err, ErrEmailExists) {
 			existing, loadErr := s.Users.GetByEmail(ctx, email)
 			if loadErr != nil {

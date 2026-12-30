@@ -1,4 +1,5 @@
 import { createPinia } from 'pinia'
+import { reactive } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
@@ -134,8 +135,15 @@ vi.mock('@/stores/subscriptions', () => ({
   }),
 }))
 
+let publicSettings = reactive({ subscription_enabled: true })
+beforeEach(() => {
+  publicSettings = reactive({ subscription_enabled: true })
+})
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
+    get cachedPublicSettings() {
+      return publicSettings
+    },
     showError,
     showInfo,
     showWarning,
@@ -401,6 +409,7 @@ async function mountSubscriptionConfirm(
   const wrapper = shallowMount(PaymentView, {
     global: {
       stubs: {
+        PikewayBillingUnavailable: false,
         Collapse: false,
         RetainedContent: false,
         PaymentHelpNote: false,
@@ -1267,6 +1276,7 @@ describe('PaymentView Stripe billing form', () => {
     const wrapper = shallowMount(PaymentView, {
       global: {
         stubs: {
+          PikewayBillingUnavailable: false,
           Collapse: false,
           Disclosure: false,
           RetainedContent: false,
@@ -1395,6 +1405,7 @@ describe('PaymentView Stripe billing form', () => {
     const wrapper = shallowMount(PaymentView, {
       global: {
         stubs: {
+          PikewayBillingUnavailable: false,
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
@@ -1417,6 +1428,7 @@ describe('PaymentView Stripe billing form', () => {
     const wrapper = shallowMount(PaymentView, {
       global: {
         stubs: {
+          PikewayBillingUnavailable: false,
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
@@ -1489,6 +1501,7 @@ describe('PaymentView Stripe billing form', () => {
     const wrapper = shallowMount(PaymentView, {
       global: {
         stubs: {
+          PikewayBillingUnavailable: false,
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
@@ -1517,6 +1530,7 @@ describe('PaymentView Stripe billing form', () => {
     const wrapper = shallowMount(PaymentView, {
       global: {
         stubs: {
+          PikewayBillingUnavailable: false,
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
@@ -1915,5 +1929,42 @@ describe('PaymentView multi-currency base pricing and Infini USD settlement', ()
 
     expect(wrapper.get('#payment-custom-amount').attributes('placeholder')).toBe('≥ 76')
     wrapper.unmount()
+  })
+})
+
+describe('site purchase mode', () => {
+  it('honors recharge-only direct links without preloading subscriptions and reconciles live toggles', async () => {
+    publicSettings.subscription_enabled = false
+    const wrapper = await mountSubscriptionConfirm()
+    expect(wrapper.findComponent(SubscriptionPlanCard).exists()).toBe(false)
+    expect(wrapper.findComponent(AmountInput).exists()).toBe(true)
+    expect(fetchActiveSubscriptions).not.toHaveBeenCalled()
+
+    publicSettings.subscription_enabled = true
+    await flushPromises()
+    const vm = wrapper.vm as unknown as { activeTab: string }
+    vm.activeTab = 'subscription'
+    await flushPromises()
+    expect(wrapper.findComponent(SubscriptionPlanCard).exists()).toBe(true)
+
+    publicSettings.subscription_enabled = false
+    await flushPromises()
+    expect(vm.activeTab).toBe('recharge')
+    expect(wrapper.findComponent(SubscriptionPlanCard).exists()).toBe(false)
+    expect(wrapper.findComponent(AmountInput).exists()).toBe(true)
+  })
+
+  it('shows no purchase form when both choices are closed and restores subscription-only', async () => {
+    publicSettings.subscription_enabled = false
+    const wrapper = await mountSubscriptionConfirm({ checkout: { balance_disabled: true } })
+    expect(wrapper.find('[data-testid="billing-unavailable"]').exists()).toBe(true)
+    expect(wrapper.findComponent(AmountInput).exists()).toBe(false)
+    expect(wrapper.findComponent(SubscriptionPlanCard).exists()).toBe(false)
+
+    publicSettings.subscription_enabled = true
+    await flushPromises()
+    expect(wrapper.find('[data-testid="billing-unavailable"]').exists()).toBe(false)
+    expect(wrapper.findComponent(SubscriptionPlanCard).exists()).toBe(true)
+    expect(wrapper.findComponent(AmountInput).exists()).toBe(false)
   })
 })

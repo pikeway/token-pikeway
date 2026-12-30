@@ -39,8 +39,9 @@ type Application struct {
 	// Server and lifecycle are assembled before Run. Request tracking registers
 	// Server's shutdown work with lifecycle before startup seals further hook
 	// registration, so both share the constructed application's resource ordering.
-	Server    *http.Server       // application HTTP server
-	lifecycle *lifecycle.Manager // ordered resource lifecycle
+	Server          *http.Server       // application HTTP server
+	lifecycle       *lifecycle.Manager // ordered resource lifecycle
+	shutdownTimeout time.Duration      // active HTTP request drain budget
 }
 
 // Initialize constructs the application graph using cfg, build metadata, and
@@ -84,7 +85,12 @@ func Initialize(ctx context.Context, cfg *config.Config, buildInfo BuildInfo, re
 			err = errors.Join(err, manager.Rollback(cleanupCtx))
 		}
 	}()
-	return initializeApplication(ctx, cfg, buildInfo, manager, restarter, tasks)
+	application, err := initializeApplication(ctx, cfg, buildInfo, manager, restarter, tasks)
+	if err != nil {
+		return nil, err
+	}
+	application.shutdownTimeout = time.Duration(cfg.Server.GracefulShutdownSeconds) * time.Second
+	return application, nil
 }
 
 // provideApplication attaches HTTP request tracking using the supplied manager.
@@ -154,7 +160,7 @@ func (a *Application) Run(ctx context.Context) (err error) {
 		return ctx.Err()
 	}
 	started = true
-	return lifecycle.Serve(ctx, a.Server)
+	return lifecycle.PikewayServeWithShutdownTimeout(ctx, a.Server, a.shutdownTimeout) // Pikeway: configured HTTP drain.
 }
 
 // Cleanup requests the lifecycle manager's normal stop for constructed

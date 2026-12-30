@@ -1,3 +1,8 @@
+import {
+  reasoningDraftFromAPI,
+  reasoningDraftToAPI,
+  validateReasoningDraft,
+} from './pikewayReasoning' // Pikeway.
 import { validateModelReferences } from '@/components/admin/model-attributes/modelReferences'
 import type { ModelPricingEntry } from '@/api/admin/pricing'
 import {
@@ -49,6 +54,7 @@ export function pricingEntryFromAPI(entry: ModelPricingEntry): PricingFormEntry 
     fast_multiplier: entry.fast_multiplier ?? null,
     ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
     max_reasoning_effort_multiplier: entry.max_reasoning_effort_multiplier ?? null,
+    reasoning_effort_multipliers: reasoningDraftFromAPI(entry.reasoning_effort_multipliers), // Pikeway.
     input_price: perTokenToMTok(entry.input_price),
     output_price: perTokenToMTok(entry.output_price),
     cache_write_price: perTokenToMTok(entry.cache_write_price),
@@ -98,6 +104,7 @@ export function pricingEntryToAPI(entry: PricingFormEntry): ModelPricingEntry {
     fast_multiplier: toNullableNumber(entry.fast_multiplier),
     ultrafast_multiplier: toNullableNumber(entry.ultrafast_multiplier),
     max_reasoning_effort_multiplier: toNullableNumber(entry.max_reasoning_effort_multiplier),
+    reasoning_effort_multipliers: reasoningDraftToAPI(entry.reasoning_effort_multipliers), // Pikeway.
     input_price: mTokToPerToken(entry.input_price),
     output_price: mTokToPerToken(entry.output_price),
     cache_write_price: mTokToPerToken(entry.cache_write_price),
@@ -204,6 +211,8 @@ function validatePricingEntry(entry: PricingFormEntry, t: TranslateFn): string |
   ) {
     return t('admin.pricing.form.tierMultiplierMustBePositive', { models })
   }
+  const reasoningError = validateReasoningDraft(entry, t) // Pikeway.
+  if (reasoningError) return reasoningError
   return (
     validateIntervals(entry.intervals, entry.billing_mode, t) ||
     validateTimePricing(entry.time_pricing, t)

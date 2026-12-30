@@ -44,6 +44,11 @@
             {{
               formatOrderAmount(paidOrder.amount, paidOrder.order_type, paidOrder.amount_currency)
             }}
+            <span v-if="paidOrder.bonus_amount" class="block text-xs">{{
+              t('payment.rechargeBonusIncluded', {
+                amount: formatBalanceAmount(paidOrder.bonus_amount, { fractionDigits: 2 }),
+              })
+            }}</span>
           </dd>
         </div>
         <div class="flex justify-between gap-4 py-2.5">

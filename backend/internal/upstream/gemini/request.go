@@ -90,7 +90,7 @@ type (
 	}
 )
 
-// BuildRequest returns the authenticated generation request and request-ID
+// buildRequest returns the authenticated generation request and request-ID
 // header name for plan. Callers supply callbacks for the selected credential
 // and endpoint path, and leave borrowed body bytes unchanged until the request
 // has been sent.
@@ -101,7 +101,7 @@ type (
 // wrapping embeds the validated raw JSON, while unwrapped compatibility requests
 // delegate REST normalization. Credential, base-validation, payload-decode, or
 // URL-construction errors return before network exchange.
-func BuildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Request, string, error) {
+func buildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Request, string, error) { // Pikeway: exported dispatcher lives in pikeway_vertex.go.
 	action, stream := plan.Action, plan.UpstreamStream
 	if !plan.Native {
 		stream = plan.ClientStream

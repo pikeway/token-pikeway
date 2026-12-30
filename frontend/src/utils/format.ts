@@ -1,4 +1,5 @@
 import { i18n, getLocale } from '@/i18n'
+import { pikewayByteUnitIndex } from './pikewayFormat' // Pikeway.
 
 /**
  * format.ts formats dates, elapsed time, numeric counts, and reasoning effort for
@@ -91,7 +92,7 @@ export function formatBytes(bytes: number, decimals: number = 2): string {
   /**
    * Select the applicable binary magnitude before rounding its displayed value.
    */
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
+  const i = pikewayByteUnitIndex(bytes, sizes.length) // Pikeway: fractional bytes still use B.
 
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i]
 }

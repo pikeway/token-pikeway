@@ -18,6 +18,7 @@ export interface CustomMenuItem {
   icon_svg: string // Inline SVG markup.
   url: string // Destination resource URL.
   page_slug?: string // Custom page identifier.
+  hide_open_button?: boolean // Pikeway: hide the embedded page external-link control.
   visibility: 'user' | 'admin' // Permitted navigation audience.
   sort_order: number // Display sorting position.
 }
@@ -119,6 +120,8 @@ export interface PublicSettings {
   doc_url: string // Site documentation URL.
   home_content: string // Homepage content markup.
   hide_ccs_import_button: boolean // CCS import hiding switch.
+  subscription_enabled?: boolean // User subscription presentation; defaults to enabled.
+  payment_balance_disabled?: boolean // Balance checkout disable switch.
   payment_enabled: boolean // Payment checkout availability.
   team_enabled?: boolean // Team feature availability.
   team_self_service_enabled?: boolean // Self-service team creation availability.

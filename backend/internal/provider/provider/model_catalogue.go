@@ -40,9 +40,14 @@ import (
 // routes, and upstream failures, and non-success HTTP diagnostics report status
 // without copying the upstream response body into the error.
 
-// DefaultCodexModelsURL supplies the OAuth manifest endpoint configured for
-// administrative model synchronization and authenticated catalogue queries.
-const DefaultCodexModelsURL = "https://chatgpt.com/backend-api/codex/models"
+const (
+	// DefaultCodexModelsURL supplies the OAuth manifest endpoint configured for
+	// administrative model synchronization and authenticated catalogue queries.
+	DefaultCodexModelsURL = "https://chatgpt.com/backend-api/codex/models"
+
+	// vertexModelListPages bounds the pages read from one Vertex model list.
+	vertexModelListPages = 20
+)
 
 // upstreamModelEntry represents alternate identities found in upstream
 // catalogue list entries.
@@ -92,7 +97,8 @@ type ModelCatalogueOptions struct {
 // ModelCatalogue prepares authenticated platform requests and extracts upstream
 // supported model identifiers.
 type ModelCatalogue struct {
-	Options ModelCatalogueOptions // model-list preparation and limits
+	GrokObserver *providercore.PikewayGrokCatalogObserver // Pikeway
+	Options      ModelCatalogueOptions                    // model-list preparation and limits
 	// Transport sends generic model-list queries. Its absence is a configuration
 	// error after the Antigravity native-client branch has been considered.
 	Transport QoderTransport
@@ -147,7 +153,7 @@ func newUpstreamModelSyncUpstreamError(message string, err error) error {
 // empty decoded lists. Native Antigravity rejects a missing model map before
 // normalizing its keys, so a map containing only blank keys can return an empty
 // slice without an error.
-func (s *ModelCatalogue) FetchUpstreamSupportedModels(ctx context.Context, value *providercore.Record) ([]string, error) {
+func (s *ModelCatalogue) fetchUpstreamSupportedModels(ctx context.Context, value *providercore.Record) ([]string, error) { // Pikeway: shared observation wrapper
 	if s == nil {
 		return nil, newUpstreamModelSyncConfigError("Provider test service is not configured", nil)
 	}
@@ -223,13 +229,13 @@ func (s *ModelCatalogue) readUpstreamModels(req *http.Request, value *providerco
 	return body, nil
 }
 
-// vertexModelListPages bounds the pages read from one Vertex model list.
-const vertexModelListPages = 20
-
 // fetchVertexGeminiModels lists the Gemini models that Google publishes in the
 // configured Vertex location. Regional lists also hold other model families, which
 // a Gemini provider cannot serve.
 func (s *ModelCatalogue) fetchVertexGeminiModels(ctx context.Context, value *providercore.Record) ([]string, error) {
+	if err := pikewayVertexModelDiscovery(value); err != nil { // Pikeway
+		return nil, err
+	}
 	if _, err := ParseVertexServiceAccountKey(value); err != nil {
 		return nil, newUpstreamModelSyncConfigError("Invalid Vertex service account credentials", err)
 	}
@@ -766,7 +772,7 @@ func extractUpstreamModelIDs(body []byte) ([]string, error) {
 // extractGrokUpstreamModelIDs extracts Grok protocol identities from supported
 // upstream catalogue JSON shapes.
 func extractGrokUpstreamModelIDs(body []byte) ([]string, error) {
-	return extractUpstreamModelIDsWithSelector(body, grokUpstreamModelEntryID)
+	return parsePikewayGrokCatalogue(body) // Pikeway
 }
 
 // extractUpstreamModelIDsWithSelector parses object wrappers or a top-level

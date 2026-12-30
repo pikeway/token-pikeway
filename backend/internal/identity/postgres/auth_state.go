@@ -208,6 +208,9 @@ func (s *AuthState) AuthCreateRegisteredUser(ctx context.Context, user *identity
 	}
 
 	run := func(runCtx context.Context) error {
+		if err := s.pikewayValidateRegistrationEmailBlacklist(runCtx, user.Email); err != nil {
+			return err
+		} // Pikeway
 		domainLimit := ""
 		if artifacts.EnforceEmailDomainQuota {
 			var err error

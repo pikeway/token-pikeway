@@ -42,9 +42,10 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Input:       adminapi.Arguments("/api/v1/admin/risk-control/config", []string{}, nil),
 	}),
 	"risk_control.config.update": adminapi.Define(adminapi.Operation{
-		ID:     "risk_control.config.update",
-		Module: "risk-control",
-		Title:  "Update Config",
+		ID:        "risk_control.config.update",
+		Sensitive: true, // Pikeway: administrator risk exceptions require MCP confirmation.
+		Module:    "risk-control",
+		Title:     "Update Config",
 		Description: "UpdateConfig decodes partial administrator configuration and passes its presence-aware " +
 			"fields to the service. Invalid JSON returns a bad request; persistence or validation errors " +
 			"use the common error response, and success returns the resulting masked view. Omitted body " +

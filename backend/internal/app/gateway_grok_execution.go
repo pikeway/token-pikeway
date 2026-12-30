@@ -38,7 +38,7 @@ func provideGrokExecutor(cfg *config.Config, credentials *gatewaycredentials.Res
 	if readers != nil {
 		attributes = readers.Attributes
 	}
-	return &gatewayexchange.GrokExecutor{Attributes: attributes, FastPolicy: &modelinput.ExecutionFastPolicy{Attributes: attributes, Prices: prices}, Credentials: credentials, Transport: transport, Output: output, Health: health, Routes: routes, TLS: tls, Dialer: connections.Dialer(), Enter: activity.Enter, Failure: &gatewayexchange.UpstreamTransportFailure{Health: &provideradapter.TransportHealth{Runtime: blocks, Deferred: deferred, Store: store}}}
+	return &gatewayexchange.GrokExecutor{Attributes: attributes, FastPolicy: &modelinput.ExecutionFastPolicy{Attributes: attributes, Prices: prices}, Credentials: credentials, Transport: transport, Output: output, Health: health, Routes: routes, TLS: tls, Dialer: connections.Dialer(), Enter: activity.Enter, Failure: &gatewayexchange.UpstreamTransportFailure{Health: pikewayTransportHealth(cfg, &provideradapter.TransportHealth{Runtime: blocks, Deferred: deferred, Store: store})}}
 }
 
 // provideGrokRoutes supplies Grok destination validation and optional request-

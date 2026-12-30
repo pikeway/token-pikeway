@@ -29,7 +29,7 @@
           v-if="
             selectableIntervals.length > 0 ||
             availableServiceTiers.length > 0 ||
-            hasMaxEffortPricing ||
+            hasEffortPricing ||
             timeOptions.length > 0
           "
           class="mb-3 flex flex-wrap items-center justify-end gap-2"
@@ -76,30 +76,11 @@
               {{ tier.label }}
             </button>
           </div>
-          <div
-            v-segmented
-            v-if="hasMaxEffortPricing"
-            class="segmented max-w-full flex-wrap"
-            data-testid="pricing-effort-switch"
-          >
-            <button
-              type="button"
-              class="segmented-item px-2 py-0.5 text-xs font-semibold"
-              :class="{ 'segmented-item-active': !maxEffortMode }"
-              @click="maxEffortMode = false"
-            >
-              {{ t('marketplace.pricingDefaultEffort') }}
-            </button>
-            <button
-              type="button"
-              class="segmented-item px-2 py-0.5 text-xs font-semibold"
-              :class="{ 'segmented-item-active': maxEffortMode }"
-              :title="t('marketplace.pricingMaxEffortHint')"
-              @click="maxEffortMode = true"
-            >
-              {{ t('marketplace.pricingMaxEffort') }}
-            </button>
-          </div>
+          <!-- Pikeway: select effective fixed-effort quote factors. -->
+          <PikewayReasoningEffortSwitch
+            :pricing="model.pricing"
+            @update="selectedEffortFactor = $event"
+          />
           <div
             v-segmented
             v-if="timeOptions.length > 0"
@@ -154,6 +135,8 @@
 </template>
 
 <script setup lang="ts">
+import PikewayReasoningEffortSwitch from './PikewayReasoningEffortSwitch.vue' // Pikeway.
+import { reasoningPricingOptions } from './pikewayReasoningPricing' // Pikeway.
 import { vSegmented } from '@/directives/segmented'
 import Collapse from '@/components/common/Collapse.vue'
 import { computed, ref } from 'vue'
@@ -208,7 +191,7 @@ const { balanceUnitName } = useBalanceDisplay()
 // closing the collapse preserves these choices for the next expansion.
 const expanded = ref(false)
 const selectedServiceTier = ref('standard')
-const maxEffortMode = ref(false)
+const selectedEffortFactor = ref(1) // Pikeway.
 const selectedIntervalIndex = ref(0)
 
 // PricingRow pairs a stable display identity with a translated label and amount.
@@ -621,11 +604,7 @@ function currentZonedTime(timezone: string): {
 
 // Reasoning controls require a positive multiplier on token pricing. Time choices
 // separately map configured periods into ordered bounds and an optional neutral fallback.
-const hasMaxEffortPricing = computed(
-  () =>
-    pricingKind(props.model.pricing) === 'token' &&
-    hasPositiveValue(props.model.pricing.max_reasoning_effort_multiplier),
-)
+const hasEffortPricing = computed(() => reasoningPricingOptions(props.model.pricing).length > 0) // Pikeway.
 
 const timeOptions = computed<TimeOption[]>(() => {
   const timePricing = props.model.pricing.time_pricing
@@ -690,11 +669,7 @@ const activeTimeIndex = computed(() =>
 // multiplier; missing selections use one so they do not scale the quote.
 const tokenPriceFactor = computed(() => {
   const timeMultiplier = timeOptions.value[activeTimeIndex.value]?.multiplier ?? 1
-  const effortMultiplier =
-    maxEffortMode.value && hasMaxEffortPricing.value
-      ? (props.model.pricing.max_reasoning_effort_multiplier ?? 1)
-      : 1
-  return timeMultiplier * effortMultiplier
+  return timeMultiplier * selectedEffortFactor.value // Pikeway.
 })
 
 // The note explains the selected schedule's timezone and weekday policy. Row

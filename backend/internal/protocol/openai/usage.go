@@ -48,9 +48,10 @@ var (
 // supplies accounting, while Snapshot projects the supported client wire fields.
 // @project-doc docs/interfaces/protocol_capabilities.md#client_usage_cache
 type UsageAccumulator struct {
-	state protocol.UsageState // validated presence across sparse observations
-	usage ResponsesUsage      // accumulated inclusive token counters
-	seen  bool                // object-shaped usage observed
+	pikewayCacheCreation PikewayCacheCreationUsage // Pikeway: sparse compatible TTL evidence.
+	state                protocol.UsageState       // validated presence across sparse observations
+	usage                ResponsesUsage            // accumulated inclusive token counters
+	seen                 bool                      // object-shaped usage observed
 
 	// rawCacheWriteTotal and rawCacheWriteDetails retain the upstream outer
 	// write count and nested TTL split for ForwardUsage accounting even when
@@ -128,7 +129,7 @@ func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *Responses
 	hasWrite := usageHasAny(value, cacheWriteDetailPaths...) || usageHasAny(value, cacheWriteAliasPaths...)
 	hasWriteDetails := value.Get(cacheWriteDetailsPath).Exists()
 	if hasInput && hasOutput && current.InputTokens == 0 && current.OutputTokens == 0 &&
-		current.TotalTokens == 0 && current.CacheCreationInputTokens == 0 && !counters.CacheWriteDetails.HasTokens() &&
+		current.TotalTokens == 0 && current.CacheCreationInputTokens == 0 && !counters.CacheWriteDetails.HasTokens() && !counters.PikewayCacheCreationUsage.HasTokens() && // Pikeway: TTL-only is observed usage.
 		counters.ImageInputTokens == 0 && counters.ImageOutputTokens == 0 &&
 		!counters.ServerToolUse.HasCalls() &&
 		(current.InputTokensDetails == nil || current.InputTokensDetails.CachedTokens == 0) {
@@ -136,6 +137,7 @@ func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *Responses
 		// tail; retaining earlier cache buckets would contradict its zero prompt total.
 		a.usage = current
 		a.rawCacheWriteTotal = 0
+		a.pikewayCacheCreation = PikewayCacheCreationUsage{} // Pikeway: complete zero resets TTL evidence.
 		a.rawCacheWriteDetails = nil
 		a.imageInputTokens = 0
 		a.imageCacheReadTokens = 0
@@ -190,6 +192,7 @@ func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *Responses
 			a.usage.InputTokensDetails.AudioTokens = current.InputTokensDetails.AudioTokens
 		}
 	}
+	a.pikewayObserveCacheCreation(value) // Pikeway: retain compatible TTL buckets across sparse frames.
 	if current.OutputTokensDetails != nil {
 		a.usage.OutputTokensDetails = current.OutputTokensDetails
 	}
@@ -260,6 +263,7 @@ func (a *UsageAccumulator) State() protocol.UsageState { return a.state }
 // and cannot mutate this accumulator.
 func (a *UsageAccumulator) ForwardUsage() ForwardUsage {
 	usage := CopyForwardUsage(&a.usage)
+	usage.PikewayCacheCreationUsage = a.pikewayCacheCreation // Pikeway: preserve compatible TTL accounting.
 
 	usage.CacheCreationInputTokens = a.rawCacheWriteTotal
 	if a.rawCacheWriteDetails != nil {

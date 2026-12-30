@@ -257,7 +257,7 @@ func (a *entryAttempt) afterTurn(capture TurnCapture) {
 	}
 	cyberPolicyHandled := a.selection.Target.RecordMarked(turnCtx, turnModel, turnErr != nil, turnRequestBody, turnGroupMapping.ToUsageFields(turnModel, ""), billing.HashUsageRequestPayload(turnRequestBody))
 
-	if cyberPolicyHandled {
+	if pikewaySessionBlocked(turnCtx, a.session.ports, cyberPolicyHandled) { // Pikeway
 		a.session.blocked.Store(true)
 	}
 	defer a.session.clearCyber(turn)

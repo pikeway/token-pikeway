@@ -198,6 +198,8 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 		// earlier reads, preserving their specific rejection identities when
 		// another request or current policy changed the outcome.
 		switch {
+		case errors.Is(err, ErrEmailBlocked): // Pikeway
+			return "", nil, ErrEmailBlocked
 		case errors.Is(err, ErrEmailExists):
 			return "", nil, ErrEmailExists
 		case errors.Is(err, ErrEmailDomainRegistrationLimit):
@@ -601,6 +603,9 @@ func (s *AuthService) AuthLoginOrRegisterOAuthWithTokenPair(ctx context.Context,
 				// A create conflict can follow an earlier missing-account read; reload
 				// the winner while leaving created false so this path skips
 				// successful-creation signup effects.
+				if errors.Is(err, ErrEmailBlocked) { // Pikeway
+					return nil, nil, ErrEmailBlocked
+				}
 				if errors.Is(err, ErrEmailExists) {
 					user, err = s.Users.GetByEmail(ctx, email)
 					if err != nil {
@@ -959,6 +964,9 @@ func AuthInferLegacySignupSource(email string) string {
 // input and an empty whitelist allows any suffix; registration-domain quota
 // is a separate policy used by creation/challenge flows.
 func (s *AuthService) AuthValidateRegistrationEmailPolicy(ctx context.Context, email string) error {
+	if err := s.AuthValidateRegistrationEmailBlacklist(ctx, email); err != nil { // Pikeway
+		return err
+	}
 	if s.Settings == nil {
 		return nil
 	}
@@ -981,6 +989,9 @@ func (s *AuthService) AuthValidateRegistrationEmailPolicy(ctx context.Context, e
 // policy and capacity inside its persistence sequence before committing the
 // account.
 func (s *AuthService) AuthValidateRegistrationEmailQuota(ctx context.Context, email string) error {
+	if err := s.AuthValidateRegistrationEmailBlacklist(ctx, email); err != nil { // Pikeway
+		return err
+	}
 	if s == nil || s.Settings == nil {
 		return nil
 	}
