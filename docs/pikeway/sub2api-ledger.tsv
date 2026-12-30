@@ -31,7 +31,7 @@ date	commit	pull_request	result	our_commit	note
 2026-09-05	666a5c6f87	#6669	ported	702ecefa26	Failed redeem attempts count within a fixed 10 minute window (still 20 attempts).
 2026-09-05	7a70de401c	#6670	have	-	Payment fulfilment uses IssueAndRedeem, which bypasses the public redeem limits.
 2026-09-05	a16070ccf6	#6648	ported	f45bece401	Reimplemented: fix(auth): show a loading placeholder for Turnstile
-2026-09-05	a6430bfe20	#6667	refused	-	Client version bump used for imitation of the official client.
+2026-09-05	a6430bfe20	#6667	not-needed	a86e496ed5	Rechecked 2026-12-30: the historical 2.9.1 default is superseded by the existing 2.42.0 update in a86e496ed5; no old version is restored. See sub2api-refused-review.tsv.
 2026-09-05	b1ce821c49	#6643	not-applicable	-	No Codex manifest editor in the frontend here
 2026-09-05	b97a798ebc	#6661	have	-	Bound video selection checks ownership and eligibility before the slot is taken, and slots are released.
 2026-09-05	c7343d2aa2	#6668	not-applicable	-	Channel monitor with hand-built Gemini probes does not exist; group availability probes use the typed encoder that always writes roles

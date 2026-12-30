@@ -54,6 +54,11 @@ which part was adopted. `skip`, `not-applicable`, `not-needed` and `refused` ret
 `ask` and `deferred` are still unresolved, with the required decision or verification recorded in the note.
 A recorded decision does not mean the feature was implemented or deployed.
 
+The 2026-12-30 recheck of the 24 entries previously marked `refused` is recorded in
+[`docs/pikeway/sub2api-refused-review.tsv`](docs/pikeway/sub2api-refused-review.tsv).
+One historical version bump is superseded by the existing implementation (`not-needed`);
+23 remain unadopted. This recheck adds no runtime behavior.
+
 ## Deployment
 
 `TOKEN_PIKEWAY_DEPLOY_SSH=<user@host> deploy/pikeway/deploy.sh` from a clean checkout of a commit on `origin/main`:
