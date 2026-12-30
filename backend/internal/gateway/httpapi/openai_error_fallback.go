@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/health"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
 )
 
@@ -158,15 +160,23 @@ func OpenAIForwardErrorAlreadyCommunicated(c *gin.Context, writerSizeBeforeForwa
 	if GetOpsCyberPolicy(c) != nil {
 		return true
 	}
+	return hasReportedFailurePrefix(err)
+}
 
-	msg := strings.TrimSpace(err.Error())
-	for _, prefix := range []string{
-		"upstream response failed:",
-		"non-streaming openai protocol error:",
-	} {
-		if strings.HasPrefix(msg, prefix) {
-			return true
-		}
+// UpstreamReportedFailure reports whether err carries a failure the upstream
+// stated in its response. Transport errors do not qualify, because a client that
+// disconnects can cause them.
+func UpstreamReportedFailure(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
 	}
-	return false
+	_, inBand := errors.AsType[*upstream.InBandError](err)
+	return inBand || hasReportedFailurePrefix(err)
+}
+
+// hasReportedFailurePrefix recognizes the errors stream readers build from a
+// failure event.
+func hasReportedFailurePrefix(err error) bool {
+	msg := strings.TrimSpace(err.Error())
+	return strings.HasPrefix(msg, "upstream response failed:") || strings.HasPrefix(msg, "non-streaming openai protocol error:")
 }
