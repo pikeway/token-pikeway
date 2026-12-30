@@ -18,4 +18,6 @@ external_protocols	Interactions and explicit cachedContents	withheld	Runtime dra
 production_delivery	build from pushed commit; deploy	not_performed	No production build or deployment authorized or executed; commit/push delivery tracked separately in Git
 isolated_delivery_frontend	33 selected Vitest files; vue-tsc -b	passed	242 tests on the staged migration snapshot; separate from the earlier shared-worktree run
 isolated_delivery_architecture	go -C tools/architecture test -count=1 ./...; tools/check_docs.py; golangci-lint fmt --diff	passed	Migration-only staged snapshot; independent CLIProxyAPI code excluded
-source_delivery	commit/push to feat/sub2api-recheck-20261230	prepared	User requested commit/push on 2026-12-31; Git history and remote refs are authoritative for completion
+isolated_delivery_backend	protocol; protocol/convert; codec/generatecontent; protocol/openai; gateway/httpapi/exchange; gateway/ws/httpapi; internal/app	passed	TestPikeway and source-scan selections; app compile-only with no tests selected; modelinput compiled with no tests selected; initial combined runs failed after cache cleanup, then smaller batches passed
+isolated_delivery_frontend_static	lint:check; test:tools	passed	Formatting, ESLint, comments, imports and UI tokens passed on the isolated migration snapshot
+source_delivery	commits on feat/sub2api-recheck-20261230	committed	User authorized commit/push on 2026-12-31; Git history and remote refs are authoritative for push completion; no deployment
