@@ -22,6 +22,7 @@ var (
 		"internal/backup":                           "database/sql internal/backup/provider",
 		"internal/billing":                          "internal/billing/postgres",
 		"internal/gateway/completion":               "internal/gateway/provider internal/gateway/provider/capture internal/gateway/provider/modelidentity",
+		"internal/gateway/harness_regression":       "github.com/gin-gonic/gin internal/egress internal/gateway/httpapi internal/gateway/httpapi/exchange internal/gateway/modeldisplay/httpapi internal/gateway/provider internal/gateway/provider/catalogue internal/gateway/provider/compat internal/gateway/provider/modelinput internal/gateway/provider/responses internal/infra/httpclient internal/modelcatalog internal/modelcatalog/testkit internal/protocol/sse internal/protocol/testkit internal/upstream/anthropic internal/upstream/openai",
 		"internal/gateway/httpapi/exchange":         "internal/modelcatalog/testkit",
 		"internal/gateway/modeldisplay/httpapi":     "internal/modelcatalog/testkit",
 		"internal/gateway/provider/catalogue":       "internal/modelcatalog/testkit",
