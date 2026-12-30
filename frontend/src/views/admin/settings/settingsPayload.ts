@@ -153,12 +153,12 @@ export function createSettingsPayload(form: SettingsForm, controllers: SettingsP
       }),
       ...buildIdentitySettingsPayload(form, wechatStoredMode),
       ...buildGatewaySettingsPayload(form, { normalizeUserPromptReplacementConfigForSave }),
+      ...buildPaymentSettingsPayload(form, controllers.payment.ratesDirty.value), // Pikeway: mode normalization follows payment fields.
       ...buildFeaturesSettingsPayload(
         form,
         normalizedCreativeModelSettings,
         normalizedCreativeWorkerCount,
       ),
-      ...buildPaymentSettingsPayload(form, controllers.payment.ratesDirty.value),
       ...buildEmailSettingsPayload(form),
     }
 

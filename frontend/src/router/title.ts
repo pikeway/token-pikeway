@@ -1,4 +1,5 @@
 import { i18n } from '@/i18n'
+import { resolveRouteMetaKeys, type SiteBillingMode } from '@/utils/pikewaySiteBillingMode' // Pikeway
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type { CustomMenuItem } from '@/api/settings.types'
 import type { PluginUI } from '@/api/plugins.types'
@@ -48,6 +49,7 @@ export function resolveRouteDocumentTitle(
   siteName: string | undefined,
   customMenuItems: CustomMenuItem[] = [],
   plugins: readonly PluginUI[] = [],
+  billingMode?: SiteBillingMode, // Pikeway
 ): string {
   if (route.meta.pluginEntry) return resolveDocumentTitle(route.meta.title, siteName)
   if (route.name === 'PluginPage' || route.name === 'AdminPluginPage') {
@@ -66,7 +68,7 @@ export function resolveRouteDocumentTitle(
   return resolveDocumentTitle(
     menuTitle || route.meta.title,
     siteName,
-    menuTitle ? undefined : (route.meta.titleKey as string),
+    menuTitle ? undefined : resolveRouteMetaKeys(route, billingMode).titleKey, // Pikeway
   )
 }
 
@@ -88,6 +90,7 @@ export function applyDocumentTitle(
     appStore.siteName,
     customMenuItems,
     pluginsStore.plugins,
+    appStore.siteBillingMode, // Pikeway
   )
   if (typeof document !== 'undefined') {
     document.title = title

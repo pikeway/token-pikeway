@@ -271,6 +271,9 @@ func (s *Admin) UpdateProvider(ctx context.Context, id int64, input *UpdateProvi
 	// unified set, so saved modern fields cannot override an older client's
 	// requested protocol change.
 	ApplyLegacyProtocolPatch(provider, input.Credentials, input.Extra)
+	if err := ValidateVertexCredentials(provider); err != nil { // Pikeway
+		return nil, err
+	}
 	if err := NormalizeTextEndpointCredentials(provider, false); err != nil {
 		return nil, err
 	}

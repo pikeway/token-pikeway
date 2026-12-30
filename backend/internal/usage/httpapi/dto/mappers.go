@@ -145,6 +145,7 @@ func FromUsage(l *usage.UsageLog, language ...string) *UsageLog {
 		return nil
 	}
 	u := usageLogFromServiceUser(l, language...)
+	u.pikewayApplyResponseModel(l) // Pikeway
 	return &u
 }
 

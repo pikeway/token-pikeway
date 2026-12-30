@@ -110,6 +110,8 @@
             </div>
           </div>
           <span v-else class="font-medium text-gray-900 dark:text-white">{{ row.model }}</span>
+          <PikewayResponseModel :model="row.model" :response-model="row.response_model" />
+          <!-- Pikeway -->
           <!-- The returned model is a separate observation displayed when it differs from the final forwarded model. -->
           <div
             v-if="row.upstream_model_mismatch === true && row.upstream_response_model"
@@ -880,13 +882,13 @@
                 <div class="flex items-center justify-between gap-4">
                   <span class="text-gray-400">{{ t('usage.imageUnitPrice') }}</span>
                   <span class="font-medium text-sky-300"
-                    >${{ imageUnitPrice(tooltipData).toFixed(6) }}</span
+                    >${{ imageUnitPrice(tooltipData).toFixed(8) }}</span
                   >
                 </div>
                 <div class="flex items-center justify-between gap-4">
                   <span class="text-gray-400">{{ t('usage.imageTotalPrice') }}</span>
                   <span class="font-medium text-white"
-                    >${{ tooltipData.total_cost?.toFixed(6) || '0.000000' }}</span
+                    >${{ tooltipData.total_cost?.toFixed(8) || '0.00000000' }}</span
                   >
                 </div>
               </template>
@@ -1150,6 +1152,7 @@
 </template>
 
 <script setup lang="ts">
+import PikewayResponseModel from '@/components/pikeway/PikewayResponseModel.vue' // Pikeway
 import RequestTimingDetails from '@/components/requests/RequestTimingDetails.vue'
 import RequestIdLink from '@/components/common/RequestIdLink.vue'
 import MotionTransition from '@/components/common/MotionTransition.vue'
@@ -1704,22 +1707,22 @@ const formatUserAgent = (ua: string): string => {
   return ua
 }
 
-// formatDetailedBalance formats six-decimal charges using the configured balance symbol.
+// formatDetailedBalance formats eight-decimal charges using the configured balance symbol.
 // Missing values use a symbol-prefixed zero string so the detailed cost table keeps
 // consistent numeric precision across rows.
 const formatDetailedBalance = (value: number | null | undefined): string =>
   formatBalanceAmount(value, {
-    fractionDigits: 6,
-    fallback: prefixBalanceSymbol('0.000000'),
+    fractionDigits: 8,
+    fallback: prefixBalanceSymbol('0.00000000'),
   })
 
-// formatDetailedUsdAmount formats six-decimal provider amounts using the USD formatter.
+// formatDetailedUsdAmount formats eight-decimal provider amounts using the USD formatter.
 // Missing values use a USD-prefixed zero string to match the precision of other provider
 // charge breakdown cells.
 const formatDetailedUsdAmount = (value: number | null | undefined): string =>
   formatUsdAmount(value, {
-    fractionDigits: 6,
-    fallback: `${usdUnitSymbol}0.000000`,
+    fractionDigits: 8,
+    fallback: `${usdUnitSymbol}0.00000000`,
   })
 
 // formatDuration renders milliseconds, seconds, or compact minute and hour labels. Missing

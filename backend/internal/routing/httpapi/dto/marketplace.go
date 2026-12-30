@@ -79,7 +79,8 @@ type ModelMarketplacePricing struct {
 	// MaxReasoningEffortMultiplier is an optional positive non-unit factor
 	// carried separately from the quoted token amounts for the marketplace's
 	// effort selector.
-	MaxReasoningEffortMultiplier *float64 `json:"max_reasoning_effort_multiplier,omitempty"` // optional max-effort token factor
+	MaxReasoningEffortMultiplier *float64           `json:"max_reasoning_effort_multiplier,omitempty"` // optional max-effort token factor
+	ReasoningEffortMultipliers   map[string]float64 `json:"reasoning_effort_multipliers,omitempty"`    // Pikeway: final-effort token factors
 	// TimePricing carries configured card periods separately from token amounts
 	// so the marketplace can show the applicable time-dependent multiplier.
 	TimePricing *ModelMarketplaceTimePricing `json:"time_pricing,omitempty"` // optional daily token schedule
@@ -469,6 +470,7 @@ func modelMarketplacePricingFromRouting(pricing pricing.ModelDisplayPricing) Mod
 		FastImageOutputPricePerToken:   pricing.FastImageOutputPricePerToken,
 		ContextIntervals:               intervals,
 		MaxReasoningEffortMultiplier:   pricing.MaxReasoningEffortMultiplier,
+		ReasoningEffortMultipliers:     pricing.ReasoningEffortMultipliers, // Pikeway.
 		TimePricing:                    modelMarketplaceTimePricingFromRouting(pricing.TimePricing),
 		ImagePricesByQuality:           pricing.ImagePricesByQuality, InputPricePerImage: pricing.InputPricePerImage,
 		ImagePrice1K: imagePriceValue(pricing, "1K", pricing.ImagePrice1K),

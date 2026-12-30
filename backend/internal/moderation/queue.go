@@ -39,7 +39,8 @@ type ContentModerationCleanupResult struct {
 // ContentModerationRuntimeStatus combines configured policy with independently
 // sampled queue, audit, credential, and cleanup observations.
 type ContentModerationRuntimeStatus struct {
-	Enabled bool `json:"enabled"` // ordinary audit enablement switch
+	Engine  string `json:"engine"`  // Pikeway: health belongs to the active engine.
+	Enabled bool   `json:"enabled"` // ordinary audit enablement switch
 	// separately read risk center switch
 	RiskControlEnabled bool   `json:"risk_control_enabled"`
 	Mode               string `json:"mode"` // ordinary audit policy mode
@@ -318,7 +319,7 @@ func (s *ContentModerationService) worker(id int) {
 			}
 			continue
 		}
-		cfg := runtimeSnapshot.config
+		cfg := runtimeSnapshot.config.pikewayEffectiveConfig(runtimeSnapshot.config.Engine) // Pikeway
 		task, ok := s.dequeueAsyncTask(ctx, time.Second)
 		if !ok {
 			cancel()
@@ -492,6 +493,7 @@ func (s *ContentModerationService) GetStatus(ctx context.Context) (*ContentModer
 	if err != nil {
 		return nil, err
 	}
+	cfg = cfg.pikewayEffectiveConfig(cfg.Engine) // Pikeway
 	riskEnabled := s.isRiskControlEnabled(ctx)
 	// Clamp sampled work for administrator occupancy under the current worker
 	// limit.
@@ -529,6 +531,7 @@ func (s *ContentModerationService) GetStatus(ctx context.Context) (*ContentModer
 		lastCleanupAt = &t
 	}
 	return &ContentModerationRuntimeStatus{
+		Engine:                       pikewayEngine(cfg.Engine), // Pikeway
 		Enabled:                      cfg.Enabled,
 		RiskControlEnabled:           riskEnabled,
 		Mode:                         cfg.Mode,

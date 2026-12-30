@@ -69,6 +69,13 @@ Chat 转 Responses 时，只有缺少显式会话标识和 `prompt_cache_key` �
 
 Messages 转 OpenAI 的提示缓存摘要按提供商与 API Key 隔离命名空间，取最长有效前缀并按 TTL 过期，替换时先写新链再删旧链（纯内存、无后台清理）。
 
+<a id="pikeway_chat_affinity"></a>
+### Chat 中继亲和
+
+OpenAI API Key 提供商的 `extra.openai_chat_session_id=true` 为可信中继启用 `X-Session-ID`，默认关闭。仅表达会话亲和，不添加官方客户端身份。值按客户端 API Key 与提供商 ID 哈希隔离；无已认证 Key 或无会话则省略。
+
+会话依次取 `session-id`、`session_id`、`conversation_id`、OpenCode、CodeBuddy、`x-session-affinity`、`x-session-id` 头，再取转换前的 `prompt_cache_key` 或 `metadata.user_id`。转换为 Chat 后仍保留原始会话来源。头覆写继续受[传输安全](../operations/upstream_transport_security.md#header-与凭据)约束。
+
 <a id="openai_protocol_dispatch"></a>
 ## 协议与传输
 
@@ -336,7 +343,9 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - 瞬时失败累计：按提供商+模型组合累计（第 1 次仅计数、第 2 次短冷却、第 3 次及以上长冷却），任意成功立即清零；TTL 仅回收长期不活跃条目，不作为短时间重置条件。
 - 流内错误与静默拒绝：
   - HTTP 200 SSE 含 `rate_limit_exceeded` 视作 429 触发 failover 与池模式重试，不用正常配额头写默认冷却。
-  - `server_is_overloaded` 与 `slow_down` 在未输出业务内容前留在缓冲并触发同提供商重试或换号，不冷却提供商；已输出或重试耗尽后，发给客户端的副本改写为可重试的 `server_error`（原始事件保留给观测）。
+  - `server_is_overloaded` 与 `slow_down` 默认仅在请求内恢复。首个匹配的临时规则显式指定 `scope=model` 且本次派发有确切上游模型时，仅冷却该模型并禁止同号重试；写入失败也不扩大到整号。HTTP、SSE、WS 和 HTTP 桥共用此边界。
+  - overload 规则匹配和原因只使用错误字段，排除 output、instructions 与 metadata。规则未命中、未启用或缺少模型时保留默认恢复。已输出或重试耗尽后，客户端副本改写为可重试的 `server_error`，原始事件保留给观测。
+  - 结构化 `error` 或 `response.error` 的 `type`/`code=usage_limit_reached` 即使没有 reset 也表示额度耗尽，跳过瞬时同号重试并使用既有有限 429 冷却；普通 burst limit 不变。消息和输出中的同名字样不构成耗尽证据。
   - 仅含心跳字节的流仍允许未提交前重试，最终失败追加 `response.failed`（详见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
   - Responses 流若只收到前导事件和不含 output/usage/error 的空终态且未写出业务内容，按静默拒绝换号，不记 0/0 成功。
 - WS 退出顺序：入站下行写入不继承租约取消信号（仅受写超时限制），确保租约丢失时客户端先收到终态事件再收到 `1013` 关闭帧；上行写入继承控制面取消以快速回收上游连接。

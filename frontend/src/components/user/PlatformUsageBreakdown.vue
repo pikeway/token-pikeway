@@ -5,45 +5,44 @@
       <span class="font-medium text-gray-900 dark:text-white">{{
         formatBalanceAmount(today, { fractionDigits: 4 })
       }}</span>
-      <Icon
+      <HelpTooltip
         v-if="hasBreakdown"
-        name="infoCircle"
-        size="xs"
-        class="text-gray-400 dark:text-gray-500"
-      />
+        trigger="both"
+        interactive
+        :accessible-label="t('admin.users.platformBreakdown')"
+      >
+        <template #trigger="{ open, panelId }">
+          <button
+            type="button"
+            :aria-label="t('admin.users.platformBreakdown')"
+            :aria-expanded="open"
+            :aria-controls="panelId"
+            class="inline-flex items-center text-gray-400 dark:text-dark-500"
+          >
+            <Icon name="infoCircle" size="xs" />
+          </button>
+        </template>
+        <div class="mb-1.5 pr-5 font-medium">{{ t('admin.users.platformBreakdown') }}</div>
+        <div
+          v-for="item in sortedBreakdown"
+          :key="item.platform"
+          class="flex flex-wrap justify-between gap-3 py-0.5"
+        >
+          <span>{{
+            item.isOther ? t('admin.users.platformOther') : usagePlatformLabel(item.platform)
+          }}</span>
+          <span class="font-mono"
+            >{{ formatBalanceAmount(item.today_actual_cost, { fractionDigits: 4 }) }} /
+            {{ formatBalanceAmount(item.total_actual_cost, { fractionDigits: 4 }) }}</span
+          >
+        </div>
+      </HelpTooltip>
     </div>
     <div class="mt-0.5 flex items-center gap-1.5">
       <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.total') }}:</span>
       <span class="font-medium text-gray-900 dark:text-white">{{
         formatBalanceAmount(total, { fractionDigits: 4 })
       }}</span>
-    </div>
-
-    <div
-      v-if="hasBreakdown"
-      class="pointer-events-none absolute left-full top-0 z-50 ml-2 min-w-[220px] whitespace-nowrap tooltip-panel rounded-control px-3 py-2 text-xs opacity-0 shadow-xl transition-opacity duration-fast group-hover/usage:opacity-100"
-    >
-      <div
-        class="mb-1.5 flex items-center justify-between gap-3 border-b border-white/10 pb-1 text-xs opacity-80"
-      >
-        <span>{{ t('admin.users.platformBreakdown') }}</span>
-        <span class="font-mono">{{ t('admin.users.today') }} / {{ t('admin.users.total') }}</span>
-      </div>
-      <div
-        v-for="item in sortedBreakdown"
-        :key="item.platform"
-        class="flex items-center justify-between gap-3 py-0.5"
-        :class="{ 'opacity-70 italic': item.isOther }"
-      >
-        <span class="capitalize">
-          {{ item.isOther ? t('admin.users.platformOther') : usagePlatformLabel(item.platform) }}
-        </span>
-        <span class="font-mono">
-          {{ formatBalanceAmount(item.today_actual_cost, { fractionDigits: 4 }) }}
-          <span class="opacity-50">/</span>
-          {{ formatBalanceAmount(item.total_actual_cost, { fractionDigits: 4 }) }}
-        </span>
-      </div>
     </div>
   </div>
 </template>
@@ -52,6 +51,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import HelpTooltip from '@/components/common/HelpTooltip.vue' // Pikeway: touch and keyboard details.
 import type { PlatformUsage } from '@/api/admin/dashboard'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { usagePlatformLabel } from '@/utils/platformColors'

@@ -1,3 +1,4 @@
+import { hydratePikewayVertexDraft, resetPikewayVertexDraft } from './pikewayVertex' // Pikeway
 import { readResponsesZstd } from '@/components/provider/form/responsesZstd'
 import { readImageStreamModes } from '@/components/provider/form/imageStreamModes'
 import { ALL_CLAUDE_CODE_CLIENT_TYPES, normalizeClaudeCodeClientTypes } from '@/api/groups.types'
@@ -467,6 +468,7 @@ export function hydrateProviderFormDraft(
   qoderSite.value = newProvider.platform === 'qoder' && credentials?.site === 'cn' ? 'cn' : 'global'
   interceptWarmupRequests.value = credentials?.intercept_warmup_requests === true
   autoPauseOnExpired.value = newProvider.auto_pause_on_expired === true
+  resetPikewayVertexDraft(draft) // Pikeway
   editVertexProjectId.value = ''
   editVertexClientEmail.value = ''
   editVertexLocation.value = 'us-central1'
@@ -847,6 +849,7 @@ export function hydrateProviderFormDraft(
     newProvider.credentials
   ) {
     const saCreds = newProvider.credentials as Record<string, unknown>
+    hydratePikewayVertexDraft(draft, newProvider) // Pikeway
     editVertexProjectId.value = (saCreds.project_id as string) || ''
     editVertexClientEmail.value = (saCreds.client_email as string) || ''
     editVertexLocation.value =

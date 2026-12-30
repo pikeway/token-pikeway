@@ -71,5 +71,6 @@ func OrderFromEntity(v *dbent.PaymentOrder) *payment.Order {
 		CreatedAt:            v.CreatedAt,
 		UpdatedAt:            v.UpdatedAt,
 	}
+	value.BonusAmount = payment.OrderBonusAmount(value) // Pikeway
 	return value.Clone()
 }

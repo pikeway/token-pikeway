@@ -21,6 +21,7 @@ import (
 // parent group.
 func RegisterAffiliateRoutes(admin *gin.RouterGroup, endpoint *AffiliateHandler) {
 	affiliates := admin.Group("/affiliates")
+	pikewayRegisterAffiliateWithdrawal(affiliates, endpoint) // Pikeway
 	{
 		adminapi.Register(affiliates, ManagementOperations["affiliates.users.list"], endpoint.ListUsers)
 		adminapi.Register(affiliates, ManagementOperations["affiliates.users.lookup.list"], endpoint.LookupUsers)

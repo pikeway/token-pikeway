@@ -75,6 +75,9 @@ func (v *qoderCredentialValidator) validate(ctx context.Context, value *provider
 // edits. CN PAT validation uses CN20; Global validation prefers configured shared
 // transport over the optional test callback.
 func (v *qoderCredentialValidator) validateEdit(ctx context.Context, value *provider.Record, deferPAT bool) error {
+	if err := ValidateVertexConfiguration(value); err != nil { // Pikeway
+		return err
+	}
 	if value != nil {
 		value.Credentials = provider.CloneValues(value.Credentials)
 		value.Extra = provider.CloneValues(value.Extra)

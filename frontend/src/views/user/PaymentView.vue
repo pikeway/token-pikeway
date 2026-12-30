@@ -74,6 +74,9 @@
               @settled="onPaymentSettled"
             />
 
+            <PikewayBillingUnavailable v-else-if="tabs.length === 0" />
+            <!-- Pikeway -->
+
             <!-- Subscription plans available for selection. -->
             <template v-else-if="activeTab === 'subscription' && !selectedPlan">
               <div v-if="checkout.plans.length === 0" class="card empty-state">
@@ -237,13 +240,29 @@
                   <h2 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">{{
                     t('payment.amountLabel')
                   }}</h2>
+                  <!-- Pikeway -->
+                  <div
+                    v-if="renderedOfferNotice"
+                    class="prose prose-sm mb-4 dark:prose-invert"
+                    v-html="renderedOfferNotice"
+                  />
                   <AmountInput
                     v-model="amount"
                     :amounts="[10, 20, 50, 100, 200, 500, 1000, 2000, 5000]"
                     :min="globalMinAmount"
                     :max="globalMaxAmount"
                     :currency="baseCurrency"
-                  />
+                  >
+                    <!-- Pikeway -->
+                    <template #preset="{ amount: presetAmount }"
+                      ><PikewayRechargePreset
+                        :amount="presetAmount"
+                        :currency="baseCurrency"
+                        :tiers="checkout.recharge_bonus_tiers"
+                        :mode="checkout.recharge_bonus_mode"
+                        :multiplier="balanceRechargeMultiplier"
+                    /></template>
+                  </AmountInput>
                   <p v-if="amountError" class="mt-2 text-xs text-amber-600 dark:text-amber-300">{{
                     amountError
                   }}</p>
@@ -393,6 +412,13 @@
                         </dd>
                       </dl>
                     </Collapse>
+                    <!-- Pikeway -->
+                    <PikewayRechargeOfferSummary
+                      v-if="!isSubscriptionCheckout"
+                      :percent="rechargeOffer.percent"
+                      :bonus="rechargeOffer.bonus"
+                      :mode="checkout.recharge_bonus_mode"
+                    />
                     <!-- Each fee row collapses with its spacing, so the total follows the visible breakdown. -->
                     <Collapse
                       v-for="fee in checkoutFeeRows"
@@ -619,11 +645,7 @@ import Collapse from '@/components/common/Collapse.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
-import {
-  calculateRechargeCredit,
-  formatRechargeMultiplier,
-  isValidRechargeCredit,
-} from '@/utils/payment/rechargeCredit'
+import { formatRechargeMultiplier, isValidRechargeCredit } from '@/utils/payment/rechargeCredit'
 import { useRoute } from 'vue-router'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -633,9 +655,15 @@ import { useAppStore } from '@/stores/app'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { BillingInfo, SubscriptionPlan, CheckoutInfoResponse } from '@/api/payment.types'
+import { usePikewayPurchaseMode } from './payment/pikewaySiteBillingMode' // Pikeway
+import PikewayBillingUnavailable from '@/components/pikeway/PikewayBillingUnavailable.vue' // Pikeway
 import LoadErrorState from '@/components/common/LoadErrorState.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import { quoteRechargeOffer } from '@/utils/payment/pikewayRechargeOffer' // Pikeway
+import { usePikewayRechargeOffer } from './payment/pikewayRechargeOffer' // Pikeway
+import PikewayRechargeOfferSummary from '@/components/payment/PikewayRechargeOfferSummary.vue' // Pikeway
 import AmountInput from '@/components/payment/AmountInput.vue'
+import PikewayRechargePreset from '@/components/payment/PikewayRechargePreset.vue' // Pikeway
 import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
 import {
   METHOD_ORDER,
@@ -711,7 +739,10 @@ const checkoutLoadFailed = ref(false)
 
 // The URL determines the initial tab and whether plan confirmation can own the page header.
 const requestedTab = computed(() =>
-  route.query.tab === 'subscription' ? 'subscription' : 'recharge',
+  appStore.cachedPublicSettings?.subscription_enabled !== false &&
+  route.query.tab === 'subscription'
+    ? 'subscription'
+    : 'recharge',
 )
 const directPlanCheckout = computed(
   () => requestedTab.value === 'subscription' && Boolean(route.query.plan || route.query.group),
@@ -799,17 +830,15 @@ const {
 
 // Reactive checkout presentation combines the selected plan, amount, currency, and configured
 // fees for the page's existing controls and summary.
-const tabs = computed(() => {
-  const result: {
-    key: 'recharge' | 'subscription' // localized tab or status key
-
-    label: string // localized checkout tab label
-  }[] = []
-  if (!checkout.value.balance_disabled)
-    result.push({ key: 'recharge', label: t('payment.tabTopUp') })
-  result.push({ key: 'subscription', label: t('payment.tabSubscribe') })
-  return result
-})
+const { tabs, subscriptionAvailable } = usePikewayPurchaseMode({
+  checkout,
+  activeTab,
+  selectedPlan,
+  paymentPhase,
+  showRenewalModal,
+  closeDuplicatePlanDialog,
+  t,
+}) // Pikeway
 
 const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
 const enabledMethods = computed(() => Object.keys(visibleMethods.value))
@@ -831,7 +860,9 @@ const defaultBalanceRechargeMultiplier = computed(
 const showRechargeRate = computed(
   () =>
     !isSubscriptionCheckout.value &&
-    (hasPersonalRechargeRate.value || balanceRechargeMultiplier.value !== 1),
+    (hasPersonalRechargeRate.value ||
+      balanceRechargeMultiplier.value !== 1 ||
+      rechargeOffer.value.percent > 0),
 )
 // The subscription rate is CNY per USD. Zero disables conversion and charges the stored plan
 // price, matching the backend opt-in condition.
@@ -839,9 +870,14 @@ const subscriptionUsdToCnyRate = computed(() => {
   const rate = checkout.value.subscription_usd_to_cny_rate
   return Number.isFinite(rate) && rate > 0 ? rate : 0
 })
-const creditedAmount = computed(() =>
-  calculateRechargeCredit(validAmount.value, balanceRechargeMultiplier.value),
-)
+const { rechargeOffer, renderedOfferNotice, hasRechargeOffer, hasRechargeDiscount } =
+  usePikewayRechargeOffer(
+    checkout,
+    validAmount,
+    balanceRechargeMultiplier,
+    computed(() => baseCurrency.value),
+  ) // Pikeway
+const creditedAmount = computed(() => rechargeOffer.value.credited) // Pikeway
 const hasHelpContent = computed(() =>
   Boolean(checkout.value.help_text || checkout.value.help_image_url),
 )
@@ -931,6 +967,7 @@ function isWithinConfiguredRechargeBounds(principal: number): boolean {
 // recharge input bounds shown on AmountInput.
 const globalMinAmount = computed(() => {
   const configuredMin = Math.max(0, Number(checkout.value.min_amount) || 0)
+  if (hasRechargeDiscount.value) return configuredMin // Pikeway
   const convertibleLimits = Object.values(visibleMethods.value).filter(
     (limit) =>
       limit.available !== false &&
@@ -980,6 +1017,7 @@ const globalMinAmount = computed(() => {
 })
 const globalMaxAmount = computed(() => {
   const configuredMax = Math.max(0, Number(checkout.value.max_amount) || 0)
+  if (hasRechargeDiscount.value) return configuredMax // Pikeway
   const convertibleLimits = Object.values(visibleMethods.value).filter(
     (limit) =>
       limit.available !== false &&
@@ -1277,13 +1315,13 @@ function buildMethodOption(
 
 const methodOptions = computed<PaymentMethodOption[]>(() =>
   enabledMethods.value.map((type) =>
-    buildMethodOption(type, validAmount.value, baseCurrency.value),
+    buildMethodOption(type, rechargeOffer.value.payBase, baseCurrency.value),
   ),
 )
 
 const rechargeSettlementConversion = computed(() =>
   convertPaymentCurrency(
-    validAmount.value,
+    rechargeOffer.value.payBase,
     baseCurrency.value,
     selectedCurrency.value,
     baseCurrency.value,
@@ -1333,6 +1371,7 @@ const amountError = computed(() => {
 const canSubmit = computed(
   () =>
     validAmount.value > 0 &&
+    rechargeOffer.value.payBase > 0 &&
     isWithinConfiguredRechargeBounds(validAmount.value) &&
     isValidRechargeCredit(creditedAmount.value) &&
     methodOptions.value.some(
@@ -1424,7 +1463,10 @@ const animatedRechargeAmount = useCountUp(
   () => `${activeTab.value}:${selectedMethod.value}:${selectedCurrency.value}`,
 )
 const isRechargeAmountAnimating = computed(
-  () => activeTab.value === 'recharge' && animatedRechargeAmount.value !== validAmount.value,
+  () =>
+    activeTab.value === 'recharge' &&
+    !hasRechargeOffer.value && // Pikeway
+    animatedRechargeAmount.value !== validAmount.value,
 )
 const displayedSettlementBase = computed(() => {
   if (!isRechargeAmountAnimating.value) return checkoutSettlementBase.value
@@ -1445,7 +1487,7 @@ const displayedCheckoutFeeBreakdown = computed(() =>
 )
 const displayedCreditedAmount = computed(() =>
   isRechargeAmountAnimating.value
-    ? calculateRechargeCredit(animatedRechargeAmount.value, balanceRechargeMultiplier.value)
+    ? quoteRechargeOffer(animatedRechargeAmount.value, balanceRechargeMultiplier.value).credited
     : creditedAmount.value,
 )
 
@@ -1573,7 +1615,13 @@ function hasPlanQuota(value: number | null | undefined): boolean {
  * the current positive amount and balance order type.
  */
 async function handleSubmitRecharge() {
-  if (!canSubmit.value || submitting.value) return
+  if (
+    checkout.value.balance_disabled ||
+    !tabs.value.some((tab) => tab.key === 'recharge') ||
+    !canSubmit.value ||
+    submitting.value
+  )
+    return
   if (!validateStripeBillingInfo()) return
   await createOrder(validAmount.value, 'balance')
 }
@@ -1584,7 +1632,8 @@ async function handleSubmitRecharge() {
  */
 async function confirmSubscribe() {
   const plan = selectedPlan.value
-  if (!plan || submitting.value || !canSubmitSubscription.value) return
+  if (!subscriptionAvailable.value || !plan || submitting.value || !canSubmitSubscription.value)
+    return
   if (!validateStripeBillingInfo()) return
   await createOrder(plan.price, 'subscription', plan.id, {
     confirm: () => confirmSubscriptionPurchase(plan),
@@ -1608,10 +1657,17 @@ async function loadCheckout() {
     }
     restorePayment()
     const resumed = await resumeWechatPaymentFromQuery()
-    if (checkout.value.balance_disabled || (resumed && selectedPlan.value)) {
+    if (
+      tabs.value.some((tab) => tab.key === 'subscription') &&
+      (checkout.value.balance_disabled || (resumed && selectedPlan.value))
+    ) {
       activeTab.value = 'subscription'
     }
-    if (!resumed && route.query.tab === 'subscription') {
+    if (
+      !resumed &&
+      tabs.value.some((tab) => tab.key === 'subscription') &&
+      route.query.tab === 'subscription'
+    ) {
       activeTab.value = 'subscription'
       const planId = Number(route.query.plan)
       if (planId > 0) {
@@ -1643,7 +1699,7 @@ async function loadCheckout() {
   }
   // A background subscription refresh can fail independently of checkout loading; the existing
   // store list remains available to the plan cards.
-  subscriptionStore.fetchActiveSubscriptions().catch(() => {})
+  if (subscriptionAvailable.value) subscriptionStore.fetchActiveSubscriptions().catch(() => {}) // Pikeway
 }
 onMounted(() => void loadCheckout())
 useLocaleRefresh(async () => {

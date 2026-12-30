@@ -12,7 +12,7 @@
   - [已退役和改名的键](#retired_and_renamed_keys)：v2 移除或改名的配置项速查。
 - [首次初始化](#首次初始化)：setup 锁定规则、自动/交互安装和 JWT secret 引导。
 - [数据库运行时设置](#runtime_settings)：热更新策略、保存事务和各功能域运行时参数。
-  - [bStats 安装统计](#bstats_reporting)、[站点图标](#site_favicon)、[社交分享](#社交分享)、[通知与 SMTP](#notification_delivery)、[搜索配置发布](#search_configuration)、[高级调度参数](#高级调度参数)。
+  - [站点购买模式](#site_billing_mode)、[bStats 安装统计](#bstats_reporting)、[站点图标](#site_favicon)、[社交分享](#社交分享)、[通知与 SMTP](#notification_delivery)、[搜索配置发布](#search_configuration)、[高级调度参数](#高级调度参数)。
 - [领域配置](#领域配置)：业务实体专用表与进程/运行时设置的边界。
 - [前端变量](#前端变量)：`VITE_*` 构建变量与后端公开配置的区分。
 - [新增配置检查清单](#新增配置检查清单)：新增或迁移配置时的核对项。
@@ -120,7 +120,22 @@ database:
 
 - 非流式断开：`gateway.nonstream_disconnect_timeout_seconds`（默认 `1800` 秒，允许 `30` 到 `3600` 秒，`0` 关闭）规定非流式文本请求在客户端断开后继续等待上游响应的上限。等待期间保留用户与提供商槽位，取得的用量照常结算；行为见[租约规则](../architecture/gateway_request_lifecycle.md#account_selection_and_failover)。
 
-排队心跳和图片专用配置各自保留。提前提交 200 的条件、错误格式和心跳计数见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)。
+排队心跳 `gateway.streaming.wait_ping_interval_seconds` 默认 `10` 秒，允许 `5` 到 `30` 秒或 `0` 关闭。关闭时并发排队、串行队列和 RPM 延迟均不产生等待心跳。图片专用配置独立。提前提交 200 的条件、错误格式和心跳计数见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)。
+
+<a id="pikeway_gateway_compatibility"></a>
+### Pikeway 网关兼容配置
+
+`gateway.pikeway` 是启动时读取、修改需重启的可选兼容设置：
+
+| 字段 | 默认值与行为 |
+| --- | --- |
+| `disable_openai_transport_error_cooldown` | `false`；启用后只跳过 OpenAI 网络/代理失败的本地和持久停调，仍记录失败并执行换号；HTTP 认证、额度、模型冷却和 Grok 健康不受影响 |
+| `alpha_search_max_concurrent_per_user` | `3`；独立 Alpha 搜索的每用户活动上限（0–1000，0 关闭），每用户最多另排队 20 个请求；排队不占共享用户槽或资金 |
+| `alpha_search_wait_timeout_seconds` | `15`；启用独立上限时允许 1–300 秒，排队满或超时返回 429；取消不发上游请求 |
+| `min_output_tokens` | `128`；非负整数，仅对跨协议 Responses 的正数输出上限取下限；`0` 保留客户端原值，未传上限不补造。原生 Responses 与 Chat 上游保持现有规则 |
+| `antigravity_gemini_omit_include_thoughts` | `false`；启用后 Antigravity Gemini 省略自动添加的 `includeThoughts:true`，保留客户端显式摘要请求及 `false`，标准 Gemini 和 Claude 模型族不受影响 |
+
+配置在网关请求开始时固定为值快照，再转换为纯协议选项；protocol 不读取进程配置或全局变量。会话亲和的提供商级开关见 [Chat 中继亲和](openai_upstream.md#pikeway_chat_affinity)。
 
 <a id="image_response_limits"></a>
 ### 图片响应容量
@@ -219,6 +234,7 @@ database:
 | 地址来源 | 适用场景 | 解析与回退规则 |
 | --- | --- | --- |
 | `frontend_url` | 邮件链接、退订链接 | 数据库非空值优先，其次部署配置 `site.frontend_url`。退订链接每次生成时保留路径前缀并追加 `/api/v1/settings/email-unsubscribe`（公开入口须转发至后端）；两处均空时保留相对链接。 |
+| `frontend_url_allowlist` | 密码重置邮件 | 管理员保存最多 32 个 http(s) 基础 URL，同一 origin 只允许一个基础路径。请求 `Origin` 精确匹配时使用批准地址并保留路径；未知、缺失、读取失败或列表无效时回到固定 `frontend_url`。不影响其他邮件或 OAuth。 |
 | 请求公开 origin | 微信登录与支付 OAuth 自动回调 | 使用当前请求公开 origin 拼接固定 `/api/v1/auth/oauth/...`，不读 `frontend_url` 或 `api_base_url`，反向代理负责可信 Host 与协议头；微信登录显式回调配置优先。此设计避免分域或带路径前缀时状态 Cookie 错位。 |
 | 浏览器 `VITE_API_BASE_URL` | 管理页 LinuxDo/GitHub/Google/微信/OIDC 回调建议 | 默认 `/api/v1`，相对路径按当前浏览器 origin 解析；不覆盖已填回调字段。自定义反代路径时需保持对外回调路径和 Cookie Path 一致。 |
 | `api_base_url` | 客户端接入展示与配置导出 | 可含模型 API 的 `/v1` 前缀，不参与站点链接和 OAuth 回调生成。修改上述地址不重写已发邮件或已存回调。 |
@@ -295,6 +311,23 @@ setup 与主服务共用配置文件查找规则（含 `CONFIG_FILE` 与 `/etc/t
 - 协议参考：遵循官方 [MetricsBase v3.2.1](https://github.com/Bastian/bstats-metrics/blob/v3.2.1/base/src/main/java/org/bstats/MetricsBase.java)（MIT 见 `backend/internal/bstats/LICENSE`）。
 - 调度与传输：首次延迟 `[3,6)` 分钟，第二次再延迟 `[0,30)` 分钟，此后每 30 分钟执行；HTTP 超时 10 秒、禁止重定向、有界读体、支持取消，失败不即时重试，无手动触发。
 
+<a id="site_billing_mode"></a>
+### 站点购买模式
+
+后台功能设置将两个运行时开关组合为三态，默认同时提供充值和订阅。`subscription_enabled` 由 `site` 参与者持有，缺省或空值开启，仅显式 `false` 关闭；更新省略保留原值。
+
+| 模式 | `subscription_enabled` | `payment_balance_disabled` |
+| --- | --- | --- |
+| 充值与订阅 | `true` | `false` |
+| 仅充值 | `false` | `false` |
+| 仅订阅 | `true` | `true` |
+
+`payment_balance_disabled` 由支付参与者持有，保存到既有 `BALANCE_PAYMENT_DISABLED`；仅显式 `true` 禁止新余额订单。综合设置在同一批事务写入两项，公开设置和 HTML 注入从同一原始快照返回它们，无需鉴权即可确定入口。
+
+- 用户侧：模式控制导航、购买标题与页签、订阅徽章和预加载、仪表盘订阅卡片及用量计费类型筛选。关闭订阅时，直达 `/subscriptions` 返回仪表盘；管理员订阅导航隐藏，管理路由和 API 仍可用。
+- 购买页：可用项变化时收敛当前选择，只有一个页签时隐藏切换器；两项均关闭时显示不可购买空态，已有支付恢复继续显示。后台将该组合显示为仅充值，保存时重新开放充值。
+- 权益边界：`subscription_enabled` 只控制展示，不限制订阅购买 API、兑换发放、已有订单履约、订阅消费和计费；余额充值开关也不影响兑换、返利或人工加款。模式不是资金与授权策略。
+
 ### 用户可见文案
 
 站点文案用 `site_texts`，独立运营文案用 `localized_settings`，见[用户侧国际化](user_localization.md#content_owners)。`default_locale` 初始 `en`；站点名、标题和副标题拒绝 `_zh`、`_en` 写入，返回 `REMOVED_SETTING_FIELD`。
@@ -353,7 +386,7 @@ Turnstile、腾讯天御和阿里云验证码 2.0 三者互斥，同时只能启
 联网搜索配置服务持有唯一配置缓存、singleflight 和当前搜索管理器注册表（编排与额度规则见[搜索编排](../domains/search_orchestration.md)）。
 
 - 发布一致性：保存成功推进进程内发布代次（不落库、不写 Redis），阻止较早开始的回源或注册表构建覆盖新配置。保存、读取、展示和 provider 配置均深拷贝可变指针和 slice，隔离调用方修改。
-- 密钥与代理：空 `api_key` 保留原值；专用管理 GET/PUT 返回含 `api_key` 的配置与用量，其余路径使用脱敏副本。管理测试不扣额度；代理不可解析时跳过该商（不回退直连），提供商代理优先于搜索供应商代理；配置仅作用于 Brave 与 Tavily，不影响 Grok 与 AlphaSearch。
+- 密钥与代理：空 `api_key` 保留原值；专用管理 GET/PUT 返回含 `api_key` 的配置与用量，其余路径使用脱敏副本。管理测试不扣额度；代理不可解析时跳过该商（不回退直连），提供商代理优先于搜索供应商代理；配置仅作用于 Brave、Tavily、Exa 与 SearchApi，不影响 Grok 与 AlphaSearch。
 
 ### 首页、创作台和用量排行
 

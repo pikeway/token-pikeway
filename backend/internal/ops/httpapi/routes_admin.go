@@ -21,6 +21,7 @@ import (
 // requests.
 func RegisterOpsRoutes(admin *gin.RouterGroup, endpoint *OpsHandler) {
 	ops := admin.Group("/ops")
+	registerPikewayProviderErrorRoutes(ops, endpoint) // Pikeway
 	{
 		// Realtime operational signals.
 		adminapi.Register(ops, ManagementOperations["ops.concurrency.list"], endpoint.GetConcurrencyStats)

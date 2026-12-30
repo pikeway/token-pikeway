@@ -1,3 +1,5 @@
+import { pikewayVertexMessages } from './pikewayVertex' // Pikeway
+import { pikewayManualRefreshMessages } from './pikewayManualRefresh' // Pikeway
 // providers.ts supplies English text for provider administration controls.
 // Shared entries describe provider credentials, model rules, scheduling, quota
 // limits, and connectivity tests so creation, editing, and list views use
@@ -6,6 +8,7 @@
 export default {
   // Providers
   providers: {
+    ...pikewayManualRefreshMessages, // Pikeway
     opencode: {
       baseUrlHint:
         'Leave blank for the selected service mode. A custom root should end at /inference or /inference/go. Set individual protocol addresses in Requests & protocols.',
@@ -900,7 +903,8 @@ export default {
     vertexAnthropicHint:
       'Use a Google Cloud Service Account JSON to call Anthropic Claude via Vertex AI. It is recommended to configure provider model mapping to map client Claude model names to Vertex model IDs.',
     vertexGeminiHint:
-      'Use a Google Cloud Service Account JSON to access Vertex AI Gemini. It is recommended to place Vertex providers in a separate group to avoid mixing with AI Studio/Gemini OAuth on the same models.',
+      'Use a Google Cloud Service Account JSON or Vertex API key to access Vertex AI Gemini. It is recommended to place Vertex providers in a separate group to avoid mixing with AI Studio/Gemini OAuth on the same models.',
+    ...pikewayVertexMessages, // Pikeway
     vertexSaJsonLabel: 'Service Account JSON',
     vertexSaJsonLoaded: 'Service Account JSON loaded',
     vertexSaJsonDrop: 'Drop Service Account JSON here',
@@ -1222,7 +1226,7 @@ export default {
     customErrorCodes: 'Custom Error Codes',
     customErrorCodesHint: 'Only stop scheduling for selected error codes',
     customErrorCodesWarning:
-      'Only selected error codes will stop scheduling. Other errors will return 500.',
+      'Custom error codes filter normal provider-error handling, such as stopping scheduling or marking rate limits. Retries and provider switches are decided separately. The final client status depends on the gateway path and error-passthrough rules. An empty list applies no filtering.',
     customErrorCodes429Warning:
       '429 already has built-in rate limit handling. Adding it to custom error codes will disable the provider instead of temporary rate limiting. Are you sure?',
     customErrorCodes529Warning:

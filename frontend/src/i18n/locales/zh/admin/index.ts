@@ -8,6 +8,7 @@ import ops from './ops'
 import settings from './settings'
 import audit from './audit'
 import plugins from './plugins'
+import pikewayGrokDiagnostics from './pikewayGrokDiagnostics' // Pikeway
 
 // index.ts assembles the Simplified Chinese administrator catalog and defines
 // protocol-control messages. Imported domain dictionaries contribute their top-
@@ -16,6 +17,7 @@ import plugins from './plugins'
 // forms.
 
 export default {
+  pikewayGrokDiagnostics, // Pikeway
   plugins,
   protocols: {
     imageModes: {

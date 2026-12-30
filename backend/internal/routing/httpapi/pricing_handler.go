@@ -113,8 +113,9 @@ type modelPricingRequest struct {
 	// token-card factors; nil retains inherited metadata. Supplied factors must
 	// be finite and positive, and the Max factor applies when the final forwarded
 	// effort is max. Provider-statistics writes reject these factors.
-	UltrafastMultiplier          *float64 `json:"ultrafast_multiplier" binding:"omitempty,gt=0"`            // configured Ultrafast scaling factor
-	MaxReasoningEffortMultiplier *float64 `json:"max_reasoning_effort_multiplier" binding:"omitempty,gt=0"` // final max-effort scaling factor
+	UltrafastMultiplier          *float64           `json:"ultrafast_multiplier" binding:"omitempty,gt=0"`            // configured Ultrafast scaling factor
+	MaxReasoningEffortMultiplier *float64           `json:"max_reasoning_effort_multiplier" binding:"omitempty,gt=0"` // final max-effort scaling factor
+	ReasoningEffortMultipliers   map[string]float64 `json:"reasoning_effort_multipliers,omitempty"`                   // Pikeway: final-effort token factors
 	// InputPrice, OutputPrice, CacheWritePrice, CacheWrite1hPrice, and
 	// CacheReadPrice retain optional amount presence through conversion. Nil
 	// leaves a bucket unspecified; a supplied zero remains available for its
@@ -269,8 +270,9 @@ type modelPricingResponse struct {
 	// token factors. Nil retains inherited metadata; the supplied Max factor
 	// scales token costs when the final forwarded effort is max. Provider
 	// statistics writes reject these factors.
-	UltrafastMultiplier          *float64 `json:"ultrafast_multiplier"`            // configured Ultrafast scaling factor
-	MaxReasoningEffortMultiplier *float64 `json:"max_reasoning_effort_multiplier"` // final max-effort scaling factor
+	UltrafastMultiplier          *float64           `json:"ultrafast_multiplier"`                   // configured Ultrafast scaling factor
+	MaxReasoningEffortMultiplier *float64           `json:"max_reasoning_effort_multiplier"`        // final max-effort scaling factor
+	ReasoningEffortMultipliers   map[string]float64 `json:"reasoning_effort_multipliers,omitempty"` // Pikeway: final-effort token factors
 	// InputPrice, OutputPrice, CacheWritePrice, CacheWrite1hPrice, and
 	// CacheReadPrice retain optional amount presence through conversion. Nil
 	// leaves a bucket unspecified; a supplied zero remains available for its
@@ -483,6 +485,7 @@ func pricingToResponse(p *pricing.ModelPricingEntry) modelPricingResponse {
 		FastMultiplier:               firstNonNilFloat(p.FastMultiplier, p.FastModeMultiplier),
 		UltrafastMultiplier:          p.UltrafastMultiplier,
 		MaxReasoningEffortMultiplier: p.MaxReasoningEffortMultiplier,
+		ReasoningEffortMultipliers:   p.ReasoningEffortMultipliers, // Pikeway.
 		InputPrice:                   p.InputPrice,
 		OutputPrice:                  p.OutputPrice,
 		CacheWritePrice:              p.CacheWritePrice,
@@ -589,6 +592,7 @@ func pricingRequestToService(reqs []modelPricingRequest) []pricing.ModelPricingE
 			FastMultiplier:               firstNonNilFloat(r.FastMultiplier, r.FastModeMultiplier),
 			UltrafastMultiplier:          r.UltrafastMultiplier,
 			MaxReasoningEffortMultiplier: r.MaxReasoningEffortMultiplier,
+			ReasoningEffortMultipliers:   r.ReasoningEffortMultipliers, // Pikeway.
 			InputPrice:                   r.InputPrice,
 			OutputPrice:                  r.OutputPrice,
 			CacheWritePrice:              r.CacheWritePrice,

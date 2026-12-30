@@ -59,17 +59,24 @@ describe('ccswitchImport utils', () => {
    * must retain the model, API endpoint, and original script text for the
    * external client.
    */
-  it('adds the Codex model parameter for OpenAI imports', () => {
+  it.each([
+    ['https://api.example.com', 'https://api.example.com'],
+    ['https://api.example.com/', 'https://api.example.com'],
+    ['https://api.example.com/v1', 'https://api.example.com/v1'],
+    ['https://api.example.com/v1/', 'https://api.example.com/v1'],
+    ['https://api.example.com/api/v1/', 'https://api.example.com/api/v1'],
+  ])('preserves the Codex provider endpoint for %s', (baseUrl, endpoint) => {
     const params = paramsFromDeeplink(
       buildCcSwitchImportDeeplink({
         ...baseInput,
+        baseUrl,
         clientType: 'codex',
       }),
     )
 
     expect(params.get('resource')).toBe('provider')
     expect(params.get('app')).toBe('codex')
-    expect(params.get('endpoint')).toBe(`${baseInput.baseUrl}/v1`)
+    expect(params.get('endpoint')).toBe(endpoint)
     expect(params.get('model')).toBe('configured-model')
     expect(decodeBase64Utf8(params.get('usageScript') || '')).toBe(baseInput.usageScript)
   })
@@ -148,6 +155,7 @@ describe('ccswitchImport utils', () => {
     const embedded = JSON.parse(decodeBase64Utf8(websocket.get('config') || ''))
     expect(embedded.auth.OPENAI_API_KEY).toBe(baseInput.apiKey)
     expect(embedded.config).toContain('supports_websockets = true')
+    expect(embedded.config).toContain('web_search = "live"')
     expect(embedded.config).toContain('model = "configured-model"')
   })
 })

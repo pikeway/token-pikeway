@@ -59,6 +59,15 @@ The 2026-12-30 recheck of the 24 entries previously marked `refused` is recorded
 One historical version bump is superseded by the existing implementation (`not-needed`);
 23 remain unadopted. This recheck adds no runtime behavior.
 
+## Sub2API recheck on 2026-12-30
+
+The new [review report](docs/pikeway/sub2api_recheck_20261230.md) and
+[per-commit outcomes](docs/pikeway/sub2api-recheck-20261230.tsv) cover all 1614 non-merge commits through
+`bc026cca91877a4a5d252628797b412952cbc54d`. The historical ledger above remains unchanged.
+The [merge-resolution review](docs/pikeway/sub2api-merge-review-20261230.tsv) separately records 75 merges
+with additional resolution changes. Unverified platform, performance and protocol differences remain explicit;
+this is not a claim that every possible feature was migrated. Local implementations are not deployments.
+
 ## Deployment
 
 `TOKEN_PIKEWAY_DEPLOY_SSH=<user@host> deploy/pikeway/deploy.sh` from a clean checkout of a commit on `origin/main`:

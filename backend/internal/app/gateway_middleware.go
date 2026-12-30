@@ -53,6 +53,7 @@ func provideGatewayRouteMiddleware(
 		// downstream idle timer and the independent upstream inactivity cutoff.
 		DownstreamKeepalive: gatewayhttp.DownstreamSSEKeepalive(time.Duration(cfg.Gateway.Streaming.KeepaliveIntervalSeconds)*time.Second, time.Duration(cfg.Gateway.Streaming.DataIdleTimeoutSeconds)*time.Second),
 		ModelAttributes: func(c *gin.Context) {
+			pikewayGatewayCompatibility(c, cfg) // Pikeway
 			c.Request = c.Request.WithContext(routing.WithModelAttributes(c.Request.Context(), attributes))
 			c.Next()
 		},

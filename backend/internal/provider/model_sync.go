@@ -22,7 +22,8 @@ import (
 // ModelSyncService tracks request-triggered model queries through an injected
 // fetch function.
 type ModelSyncService struct {
-	Qoder *QoderCatalogService // account model synchronization owner
+	GrokObserver *PikewayGrokCatalogObserver // Pikeway
+	Qoder        *QoderCatalogService        // account model synchronization owner
 	// fetch receives the service-owned provider copy for one registered query.
 	// It observes cancellation so shutdown can wait for the call to return.
 	fetch func(context.Context, *Record) ([]string, error)

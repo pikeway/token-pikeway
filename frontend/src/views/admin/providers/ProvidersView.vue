@@ -720,6 +720,7 @@
 
 <script setup lang="ts">
 import { useProviderList } from './useProviderList'
+import { usePikewayManualTokenRefresh } from '@/composables/pikewayManualTokenRefresh' // Pikeway
 
 import { useProviderUpstreamUsage } from './useProviderUpstreamUsage'
 import { useProviderUsage } from './useProviderUsage'
@@ -806,6 +807,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 // actions, while domain controllers retain their own request state.
 const { t } = useI18n()
 const appStore = useAppStore()
+const pikewayManualTokenRefresh = usePikewayManualTokenRefresh() // Pikeway
 
 // proxies and groups supply modal choices loaded independently after the first
 // list request starts, allowing either metadata source to fail separately.
@@ -2240,6 +2242,7 @@ const handleDuplicateProvider = async (a: Provider) => {
 // provider credential. Success patches the row, starts the silent refresh
 // window and reports an incomplete refresh; a request failure is logged for diagnosis.
 const handleRefresh = async (a: Provider) => {
+  pikewayManualTokenRefresh(a.id) // Pikeway: advisory only; refresh still executes.
   try {
     invalidateUpstreamUsageCache(a.id)
     const { provider, warning } = await adminAPI.providers.refreshCredentials(a.id)

@@ -39,6 +39,7 @@ declare module 'vue-router' {
 
     // requiresPayment waits for public settings when needed and redirects only after
     // payment availability has loaded as false.
+    requiresSubscription?: boolean // User subscription presentation check; administrators retain management access.
     requiresPayment?: boolean // Internal payment availability check.
 
     // requiresRiskControl rejects a loaded false risk-control flag; administrator

@@ -107,6 +107,8 @@ APPLE_CONTAINER_POSTGRES_IMAGE=postgres:18-alpine
 APPLE_CONTAINER_REDIS_IMAGE=redis:8-alpine
 ```
 
+可选 `APPLE_CONTAINER_NETWORK_SUBNET=10.88.0.0/24` 为新建网络指定 IPv4 CIDR。留空使用 Apple 默认分配。已有网络必须与显式值一致，否则停止并提示；脚本不会删除或重建网络来套用新网段，调整前须安排停机并保留数据卷。
+
 普通 `up` 会重新创建应用容器。安装后在数据卷中的 `/app/storage/data/config.yaml` 修改应用设置；`.env` 只传递安装输入和显式引用所需的敏感变量，其余应用变量不会进入容器。修改 PostgreSQL、Redis 容器镜像或 Redis 运行配置时，应使用 `up --recreate`。持久化数据仍保留在命名卷中。
 
 `POSTGRES_USER`、`POSTGRES_PASSWORD` 和 `POSTGRES_DB` 只在 PostgreSQL 初始化空数据卷时应用。修改 `.env` 并重建容器不会改变现有数据库。密码应通过 `ALTER ROLE` 轮换，用户或数据库变更应制定明确的迁移方案。若确实需要初始化全新空数据库，先备份旧数据，再使用 `destroy --volumes`。

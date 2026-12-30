@@ -8,6 +8,7 @@ import ops from './ops'
 import settings from './settings'
 import audit from './audit'
 import plugins from './plugins'
+import pikewayGrokDiagnostics from './pikewayGrokDiagnostics' // Pikeway
 
 // index.ts assembles the English administrator catalog and defines protocol-
 // control messages. Imported domain dictionaries contribute their top-level
@@ -15,6 +16,7 @@ import plugins from './plugins'
 // conversion choices, and image-tool policies used by configuration forms.
 
 export default {
+  pikewayGrokDiagnostics, // Pikeway
   plugins,
   protocols: {
     imageModes: {

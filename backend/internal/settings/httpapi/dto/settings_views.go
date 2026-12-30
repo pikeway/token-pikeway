@@ -33,6 +33,7 @@ import (
 // Its collection fields can share mapper inputs until serialization; the owning
 // conversion helpers describe their copied outer lists and retained nested values.
 type SystemSettings struct {
+	FrontendURLAllowlist []string `json:"frontend_url_allowlist"` // Pikeway: approved password-reset bases
 	// ResponsesWS keeps saved override JSON beside ResponsesWSEffective for
 	// administrator inspection. Parse can select a current runtime effective value
 	// while keeping valid but unresolved override JSON in the response.
@@ -174,6 +175,7 @@ type SystemSettings struct {
 	DocURL                      string                          `json:"doc_url"`                         // source documentation destination text
 	HomeContent                 string                          `json:"home_content"`                    // source custom homepage content
 	HideCcsImportButton         bool                            `json:"hide_ccs_import_button"`          // CCS import control visibility switch
+	SubscriptionEnabled         bool                            `json:"subscription_enabled"`            // User subscription presentation switch. // Pikeway
 	PurchaseSubscriptionEnabled bool                            `json:"purchase_subscription_enabled"`   // subscription purchase entry switch
 	PurchaseSubscriptionURL     string                          `json:"purchase_subscription_url"`       // subscription purchase destination address
 	TableDefaultPageSize        int                             `json:"table_default_page_size"`         // default table row count
@@ -307,6 +309,9 @@ type SystemSettings struct {
 	PaymentEnabledTypes               []string                              `json:"payment_enabled_types"`                 // enabled payment method type list
 	PaymentBalanceDisabled            bool                                  `json:"payment_balance_disabled"`              // subscription balance-payment disable switch
 	PaymentBalanceRechargeMultiplier  float64                               `json:"payment_balance_recharge_multiplier"`   // recharge balance grant multiplier
+	PaymentRechargeBonusTiers         []payment.RechargeBonusTier           `json:"payment_recharge_bonus_tiers"`          // recharge campaign thresholds // Pikeway
+	PaymentRechargeBonusMode          string                                `json:"payment_recharge_bonus_mode"`           // recharge campaign mode // Pikeway
+	PaymentRechargeBonusNotice        string                                `json:"payment_recharge_bonus_notice"`         // recharge campaign Markdown // Pikeway
 	PaymentBaseCurrency               string                                `json:"payment_base_currency"`                 // three-letter ISO pricing base currency
 	PaymentExchangeRates              payment.ExchangeRateSettings          `json:"payment_exchange_rates"`                // foreign currency rates in base currency
 	PaymentExchangeRateAutoCurrencies []string                              `json:"payment_exchange_rate_auto_currencies"` // server-managed currency codes

@@ -920,7 +920,7 @@ func AffiliateRebateBasePoints(o *Order) float64 {
 	if !ok {
 		return 0
 	}
-	return points
+	return pikewayRebatePurchasedPoints(o, points) // Pikeway
 }
 
 // MarkFailed attempts a best-effort failure update for recharging state with

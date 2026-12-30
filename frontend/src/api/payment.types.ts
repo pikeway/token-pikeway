@@ -13,6 +13,12 @@ export type PlanCopy = {
   product_name: string // Payment product display name.
 }
 
+// RechargeBonusTier applies to original base-currency recharge principal.
+export interface RechargeBonusTier {
+  min_amount: number // Inclusive campaign threshold.
+  bonus_percent: number // Extra credit or price reduction percentage.
+}
+
 // OrderStatus identifies the payment and refund lifecycle state of an order.
 export type OrderStatus =
   | 'PENDING'
@@ -59,6 +65,9 @@ export interface PaymentConfig {
   max_pending_orders: number // Maximum pending orders.
   order_timeout_minutes: number // Order timeout minutes.
   balance_disabled: boolean // Wallet recharge disabled.
+  recharge_bonus_tiers?: RechargeBonusTier[] // Campaign thresholds.
+  recharge_bonus_mode?: string // Bonus or discount.
+  recharge_bonus_notice?: string // Campaign Markdown.
   balance_recharge_multiplier: number // Balance recharge multiplier.
   subscription_usd_to_cny_rate: number // Subscription USD to CNY rate.
   recharge_fee_rate: number // Recharge fee rate.
@@ -113,6 +122,9 @@ export interface CheckoutInfoResponse {
   exchange_rates?: Record<string, number> // Foreign-to-base exchange rates.
   plans: SubscriptionPlan[] // Purchasable subscription plans.
   balance_disabled: boolean // Wallet recharge disabled.
+  recharge_bonus_tiers?: RechargeBonusTier[] // Campaign thresholds.
+  recharge_bonus_mode?: string // Bonus or discount.
+  recharge_bonus_notice?: string // Campaign Markdown.
   balance_recharge_multiplier: number // Effective balance recharge rate.
   // CNY conversion rate per USD; zero disables conversion and charges the plan price
   // directly.
@@ -135,6 +147,7 @@ export interface PaymentOrder {
   id: number // Record numeric identifier.
   user_id: number // Owning account identifier.
   amount: number // Purchased resource face amount.
+  bonus_amount?: number // Free units included in the credited total.
   // Subscription face amounts use their saved plan currency. Balance orders omit
   // this field because the site settings define their display unit.
   amount_currency?: string // Subscription price currency.
@@ -295,6 +308,7 @@ export interface WechatJSAPIPayload {
 export interface CreateOrderResult {
   order_id: number // Created order identifier.
   amount: number // Credited balance or subscription face amount.
+  bonus_amount?: number // Free units included in the credited total.
   amount_currency?: string // Persisted subscription price currency.
   pay_url?: string // Hosted checkout URL.
   qr_code?: string // QR-code payment content.

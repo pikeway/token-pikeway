@@ -85,6 +85,10 @@
           </div>
 
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <PikewaySubscriptionBulk
+              :ids="pikewaySelectedSubscriptions"
+              @completed="loadSubscriptions"
+            /><!-- Pikeway -->
             <button
               @click="loadSubscriptions"
               :disabled="loading"
@@ -180,6 +184,9 @@
       <template #table>
         <DataTable
           column-order-storage-key="admin-subscriptions-column-order"
+          v-model:selected-keys="pikewaySelectedSubscriptions"
+          :selectable="true"
+          row-key="id"
           :columns="columns"
           :data="subscriptions"
           :loading="loading"
@@ -745,6 +752,7 @@
 
 <script setup lang="ts">
 import MotionTransition from '@/components/common/MotionTransition.vue'
+import PikewaySubscriptionBulk from '@/components/pikeway/PikewaySubscriptionBulk.vue' // Pikeway
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -1013,6 +1021,7 @@ const statusOptions = computed<FilterOption[]>(() => [
 // Subscription rows and plan choices load separately; abortController identifies the
 // replaceable main-list request and its loading state.
 const subscriptions = ref<UserSubscription[]>([])
+const pikewaySelectedSubscriptions = ref<Array<string | number>>([]) // Pikeway
 const plans = ref<SubscriptionPlan[]>([])
 const loading = ref(false)
 let abortController: AbortController | null = null

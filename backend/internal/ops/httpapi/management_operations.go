@@ -15,6 +15,7 @@ import (
 // ManagementOperations supplies stable permission identities and parameter descriptions
 // for this module. Registrars mount these descriptions together with existing HTTP handlers.
 var ManagementOperations = map[string]*adminapi.Operation{
+	"ops.pikeway_provider_errors.query": pikewayProviderErrorsOperation, // Pikeway
 	"ops.advanced_settings.list": adminapi.Define(adminapi.Operation{
 		ID:     "ops.advanced_settings.list",
 		Module: "ops",
@@ -267,7 +268,7 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Module: "ops",
 		Title:  "Get Dashboard Overview",
 		Description: "GetDashboardOverview returns window counts, rates, and available system observations after " +
-			"the monitoring check. It defaults the time range to one hour, trims platform, and requires a " +
+			"the monitoring check. output_tps contains exact raw-timings P5/P10/P50, nullable measurements and an observation status; hourly percentiles are never averaged. It defaults the time range to one hour, trims platform, and requires a " +
 			"positive supplied group ID before querying the service. This operation is available through " +
 			"read_operation.",
 		Method:      "GET",

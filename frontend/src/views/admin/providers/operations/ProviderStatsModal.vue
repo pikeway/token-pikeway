@@ -460,6 +460,8 @@
         icon-name="chartBar"
         :title="t('admin.providers.stats.noData')"
       />
+      <PikewayProviderErrorHistory :provider-id="provider?.id ?? null" :show="show" />
+      <!-- Pikeway -->
     </div>
 
     <template #footer>
@@ -474,6 +476,7 @@
 
 <script setup lang="ts">
 import ChartSkeleton from '@/components/common/ChartSkeleton.vue'
+import PikewayProviderErrorHistory from './PikewayProviderErrorHistory.vue' // Pikeway
 import Skeleton from '@/components/common/Skeleton.vue'
 import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'

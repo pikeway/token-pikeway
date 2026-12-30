@@ -72,6 +72,7 @@ describe('客户端配置', () => {
   it('Codex 默认使用 auth.json，显式认证与 WS 可独立打开', () => {
     const original = buildClientConfig({ ...base, client: 'codex', protocol: 'openai_responses' })
     expect(JSON.parse(original[1].content)).toEqual({ OPENAI_API_KEY: 'secret' })
+    expect(original[0].content).toContain('\nweb_search = "live"\n')
     const direct = buildClientConfig({
       ...base,
       client: 'codex',

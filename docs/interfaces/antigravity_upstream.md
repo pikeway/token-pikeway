@@ -51,7 +51,7 @@ Claude Code 将 base URL 设为部署地址的 `/antigravity` 并填写 TokenRou
 - 输出上限：省略上限时不注入默认 `maxOutputTokens`；显式上限不高于正数思考预算时先抬升至 `thinkingBudget + 1000`，再与目录值及路线封顶取较小值（覆盖规则见[统一解析器](model_catalog_and_marketplace.md#model_attributes)）。
 - 路线封顶值：`claude-*` 模型或 Chat 转换路线受 `64000` 封顶；非 `claude-*` 的 Messages 与 Responses 路线受 `65000` 封顶。
 - Claude 模型族思考连续性：Opus 4.6/4.7/4.8 adaptive 用 `24576` 预算；`claude-*` 使用独立 `trc1:antigravity_claude` 信封（无令牌思考降级为文本并清空当轮 `thinkingConfig`，可恢复失败依次剥离思考、降级工具文本或修正预算）。
-- Gemini 模型族思考连续性：`gemini-*` 与标准 Gemini 共用 `trc1:gemini` 信封，可恢复失败执行占位签名替换或 `404` 备用模型切换。
+- Gemini 模型族思考连续性：`gemini-*` 与标准 Gemini 共用 `trc1:gemini` 信封，可恢复失败执行占位签名替换或 `404` 备用模型切换。自动摘要可通过 [Pikeway 启动配置](configuration.md#pikeway_gateway_compatibility)省略；客户端显式参数保留。
 - 模块归属：通用报文、中间表示、七键 schema 白名单清理与流状态归 `protocol/{gemini,google,ir,codec,convert}`；`v1internal` 外壳、幂等身份补丁、模型回退与恢复策略归 `upstream/antigravity`；授权、项目发现与健康归 `provider`。
 
 ## 跨平台分组选号与模型额度

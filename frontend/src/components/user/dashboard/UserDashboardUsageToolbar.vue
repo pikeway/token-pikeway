@@ -52,7 +52,11 @@
           @change="applyFilters"
         />
       </FilterField>
-      <FilterField :label="t('admin.usage.billingType')" icon="creditCard">
+      <FilterField
+        v-if="appStore.cachedPublicSettings?.subscription_enabled !== false"
+        :label="t('admin.usage.billingType')"
+        icon="creditCard"
+      >
         <FilterOptions
           v-model="filters.billing_type"
           :options="billingTypeOptions"
@@ -94,6 +98,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useAppStore } from '@/stores/app'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import FilterDropdown from '@/components/common/FilterDropdown.vue'
 import FilterField from '@/components/common/FilterField.vue'
@@ -118,6 +123,7 @@ const emit = defineEmits<{ (event: 'refresh'): void }>()
 // Translations and injected chart controls keep the heading picker and filters attached to
 // the page-owned usage selection.
 const { t } = useI18n()
+const appStore = useAppStore()
 const { pickerStart, pickerEnd, filterState, applyFilters, resetFilters, selectCustomRange } =
   injectUsageChartState()
 const {

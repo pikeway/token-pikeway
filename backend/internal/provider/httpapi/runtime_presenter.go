@@ -12,8 +12,9 @@ import (
 // ProviderWithConcurrency combines a redacted provider view with live
 // scheduling and usage display observations.
 type ProviderWithConcurrency struct {
-	*dto.Provider          // shared redacted provider view
-	CurrentConcurrency int `json:"current_concurrency"` // current occupied provider request slots
+	PikewayGrokDiagnosticFields     // Pikeway
+	*dto.Provider                   // shared redacted provider view
+	CurrentConcurrency          int `json:"current_concurrency"` // current occupied provider request slots
 	// SchedulerScore, SchedulerScores, CurrentWindowCost, ActiveSessions and
 	// CurrentRPM retain pointers or slice storage from the loaded RuntimeStatus.
 	// Callers keep all five observations stable until response encoding finishes.

@@ -153,7 +153,7 @@ func ValidateGroupRoutingPolicy(p accessview.GroupRoutingPolicy) error {
 			return apperror.BadRequest("INVALID_ROUTING_POLICY", "invalid model allowlist pattern")
 		}
 	}
-	return nil
+	return pikewayValidateResponseModelPolicy(p) // Pikeway
 }
 
 // BuildGroupPolicyView copies routing, custom-list, and protocol admission

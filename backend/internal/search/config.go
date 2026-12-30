@@ -48,7 +48,7 @@ const (
 
 // validProviderTypes enumerates the literal supplier identifiers accepted by
 // ValidateConfig before configuration persistence and Manager publication.
-var validProviderTypes = map[string]bool{contract.ProviderTypeBrave: true, contract.ProviderTypeTavily: true}
+var validProviderTypes = map[string]bool{contract.ProviderTypeBrave: true, contract.ProviderTypeTavily: true, contract.ProviderTypeExa: true, contract.ProviderTypeSearchAPI: true} // Pikeway
 
 // ConfigRepository reads and replaces serialized search settings in persistent
 // storage.

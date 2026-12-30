@@ -62,14 +62,15 @@ type FrameConn interface {
 
 // Usage holds the token counters accumulated from observed upstream snapshots.
 type Usage struct {
-	CacheWriteDetails        *openai.CacheWriteTokensDetails // validated lifetime details
-	InputTokens              int                             // upstream input tokens
-	ImageInputTokens         int                             // image subset of input tokens
-	ImageCacheReadTokens     int                             // image subset of cache read tokens
-	OutputTokens             int                             // upstream output tokens
-	CacheCreationInputTokens int                             // reported cache creation tokens
-	CacheReadInputTokens     int                             // reported cache read tokens
-	ImageOutputTokens        int                             // reported image output tokens
+	openai.PikewayCacheCreationUsage                                 // Pikeway: compatible cache lifetime evidence.
+	CacheWriteDetails                *openai.CacheWriteTokensDetails // validated lifetime details
+	InputTokens                      int                             // upstream input tokens
+	ImageInputTokens                 int                             // image subset of input tokens
+	ImageCacheReadTokens             int                             // image subset of cache read tokens
+	OutputTokens                     int                             // upstream output tokens
+	CacheCreationInputTokens         int                             // reported cache creation tokens
+	CacheReadInputTokens             int                             // reported cache read tokens
+	ImageOutputTokens                int                             // reported image output tokens
 }
 
 // RelayResult combines settled session usage with the latest retained upstream
@@ -1628,7 +1629,7 @@ func parseUsageAndAccumulate(
 	// the usage the hosted image tool reports beside the main snapshot.
 	imageUsage := openai.ImageUsageFromResponse(message, usageResult)
 
-	requireTotals := isTerminalEvent(strings.TrimSpace(eventType)) && state.turnUsage.CacheWriteDetails == nil
+	requireTotals := isTerminalEvent(strings.TrimSpace(eventType)) && !pikewayRelayHasCacheDetails(state.turnUsage) // Pikeway: sparse TTL tail.
 	inputTokens, inputOK := parseUsageIntField(inputResult, requireTotals)
 	outputTokens, outputOK := parseUsageIntField(outputResult, requireTotals)
 	cachedTokens, cachedOK := parseUsageIntField(cachedResult, false)
@@ -1690,6 +1691,7 @@ func parseUsageAndAccumulate(
 		ImageOutputTokens:        imageUsage.ImageOutputTokens,
 	}
 
+	pikewayRelayCacheCreation(state.turnUsage, &parsedUsage, usageResult) // Pikeway: compatible TTL buckets survive sparse tails.
 	// Terminal selection uses one whole snapshot so zero counterpart counters can
 	// replace earlier progress values; a snapshot with no positive counter retains
 	// prior positive evidence.
@@ -1714,7 +1716,7 @@ func parseUsageAndAccumulate(
 // cache-write lifetime details is positive.
 func relayUsageHasTokens(usage Usage) bool {
 	return usage.InputTokens > 0 || usage.OutputTokens > 0 ||
-		usage.CacheCreationInputTokens > 0 || usage.CacheWriteDetails.HasTokens() ||
+		usage.CacheCreationInputTokens > 0 || usage.CacheWriteDetails.HasTokens() || usage.PikewayCacheCreationUsage.HasTokens() || // Pikeway: TTL-only receipt.
 		usage.CacheReadInputTokens > 0 || usage.ImageInputTokens > 0 || usage.ImageOutputTokens > 0
 }
 
@@ -1731,6 +1733,7 @@ func mergeRelayUsageNonZero(dst *Usage, src Usage) {
 	if dst == nil {
 		return
 	}
+	dst.PikewayCacheCreationUsage.Merge(src.PikewayCacheCreationUsage) // Pikeway: sparse compatible TTL evidence.
 	// Progress fields can arrive in separate events; positive replacements assemble
 	// their latest available evidence without treating individual snapshots as
 	// additive token deltas.
@@ -1774,6 +1777,7 @@ func finalizeRelayTurnUsage(state *relayState) Usage {
 	// Keep the held snapshot as a value while all five totals change and then reset
 	// it, letting later progress begin a separate accounting settlement.
 	turnUsage := state.turnUsage
+	state.usage.PikewayCacheCreationUsage.Add(turnUsage.PikewayCacheCreationUsage) // Pikeway: independent turn TTL counts.
 	state.usage.InputTokens += turnUsage.InputTokens
 	state.usage.OutputTokens += turnUsage.OutputTokens
 	priorTotal := state.usage.CacheCreationInputTokens

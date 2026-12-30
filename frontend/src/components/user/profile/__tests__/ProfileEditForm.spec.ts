@@ -107,6 +107,35 @@ describe('ProfileEditForm', () => {
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 
+  // A pending save publishes its account snapshot without discarding the next draft.
+  it('preserves edits made while the save is pending and after prop updates', async () => {
+    let resolve!: (user: User) => void
+    updateProfileMock.mockReturnValue(new Promise<User>((done) => (resolve = done)))
+    const wrapper = mount(ProfileEditForm, { props: { initialUsername: 'alice' } })
+    await wrapper.get('#username').setValue('  alice-new  ')
+    await wrapper.get('form').trigger('submit')
+    expect(updateProfileMock).toHaveBeenCalledWith({ username: 'alice-new' })
+    await wrapper.get('#username').setValue('alice-next')
+    resolve(createUser())
+    await flushPromises()
+    await wrapper.setProps({ initialUsername: 'alice-new' })
+    expect((wrapper.get('#username').element as HTMLInputElement).value).toBe('alice-next')
+    expect(authStoreState.user?.username).toBe('alice-new')
+    wrapper.unmount()
+  })
+
+  it('updates clean drafts and normalizes a completed submitted draft', async () => {
+    const wrapper = mount(ProfileEditForm, { props: { initialUsername: 'alice' } })
+    await wrapper.setProps({ initialUsername: 'external' })
+    expect((wrapper.get('#username').element as HTMLInputElement).value).toBe('external')
+    updateProfileMock.mockResolvedValue(createUser())
+    await wrapper.get('#username').setValue('  alice-new  ')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect((wrapper.get('#username').element as HTMLInputElement).value).toBe('alice-new')
+    wrapper.unmount()
+  })
+
   // The API client rejects with a flat error whose message explains the failure.
   it('shows the message of a rejected update', async () => {
     updateProfileMock.mockRejectedValue({ status: 409, message: 'Username is taken' })

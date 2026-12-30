@@ -1,3 +1,9 @@
+import type {
+  PikewayModerationConfig,
+  PikewayModerationUpdate,
+  PikewayModerationProvenance,
+  PikewayModerationEngine,
+} from './pikewayModeration' // Pikeway
 import { apiClient } from '../client'
 
 /**
@@ -38,7 +44,7 @@ export interface ContentModerationModelFilter {
  * ContentModerationConfig contains current moderation policy, credential
  * summaries, execution limits and retention settings.
  */
-export interface ContentModerationConfig {
+export interface ContentModerationConfig extends PikewayModerationConfig {
   enabled: boolean // Feature activation flag.
   mode: ModerationMode // Selected operating mode.
   base_url: string // Configured base url.
@@ -134,6 +140,7 @@ export interface ContentModerationAPIKeyMetadataUpdate {
  * configuration, while zero requests direct access for this test.
  */
 export interface TestContentModerationAPIKeysPayload {
+  engine?: PikewayModerationEngine // Pikeway
   api_keys?: string[] // Moderation service credentials.
   base_url?: string // Recorded base url.
   model?: string // Model identifier value.
@@ -161,7 +168,7 @@ export interface TestContentModerationAPIKeysResponse {
  * ContentModerationTestAuditResult combines a test's flagged decision with
  * category scores and the thresholds applied.
  */
-export interface ContentModerationTestAuditResult {
+export interface ContentModerationTestAuditResult extends PikewayModerationProvenance {
   flagged: boolean // Moderation hit flag.
   highest_category: string // Recorded highest category.
   highest_score: number // Recorded highest score.
@@ -176,7 +183,7 @@ export interface ContentModerationTestAuditResult {
  * and deletions remain separate so the form can express append, replacement or
  * clearing.
  */
-export interface UpdateContentModerationConfig {
+export interface UpdateContentModerationConfig extends PikewayModerationUpdate {
   enabled?: boolean // Feature activation flag.
   mode?: ModerationMode // Selected operating mode.
   base_url?: string // Configured base url.
@@ -250,6 +257,7 @@ export interface UpdateContentModerationConfig {
  * synchronous checks and credential activity counters.
  */
 export interface ContentModerationRuntimeStatus {
+  engine?: PikewayModerationEngine // Pikeway
   enabled: boolean // Feature activation flag.
   risk_control_enabled: boolean // Risk control enabled.
   mode: ModerationMode // Selected operating mode.
@@ -305,7 +313,7 @@ export interface ContentModerationAPIKeyLoad {
  * ContentModerationLog records a moderation decision with request identity,
  * inspected content metadata and enforcement outcome.
  */
-export interface ContentModerationLog {
+export interface ContentModerationLog extends PikewayModerationProvenance {
   id: number // Record identifier value.
   request_id: string // Unified request identifier.
   user_id: number | null // Owning user identifier.

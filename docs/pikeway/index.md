@@ -1,0 +1,11 @@
+# Pikeway 上游迁移复查
+
+> 上级目录：[工程文档](../index.md)
+
+本目录记录 Pikeway 对 Sub2API 源提交的复查证据与迁移处置。静态审查、工作区实现、测试验收和部署是独立状态，不得互相代替。
+
+- [2026-12-30 迁移结果](sub2api_recheck_20261230.md)：本轮实现、保留边界、真实未结案项与验收限制。读取时机：交付或复核本轮迁移结果时读取。
+- [旧跳过项复查](sub2api_skip_recheck.md)：390 条旧 skip 的实施前源码证据、可迁移候选与未核实边界。读取时机：核对旧跳过理由或追溯本轮补迁移依据时读取。
+- [旧不适用项与源范围复查](sub2api_architecture_recheck.md)：241 条旧 not-applicable/not-needed 复查及非合并提交范围、合并冲突盲区。读取时机：检查架构差异理由或源集合完整性时读取。
+
+逐提交数据见 [2026-12-30 复查表](sub2api-recheck-20261230.tsv)；75 个含冲突解决的合并提交见 [合并复查表](sub2api-merge-review-20261230.tsv)。历史实施提交关系保留在 [原台账](sub2api-ledger.tsv)，身份与来源改写排除项见 [专项复查](sub2api-refused-review.tsv)。本轮实际检查与限制见 [验收表](sub2api-verification-20261230.tsv)。

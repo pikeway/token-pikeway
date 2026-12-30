@@ -407,10 +407,11 @@ type AffiliateRebateRecord struct {
 // AffiliateTransferRecord carries a transfer receipt and its optional stored
 // fund snapshots.
 type AffiliateTransferRecord struct {
-	LedgerID  int64  `json:"ledger_id"`  // transfer ledger row identifier
-	UserID    int64  `json:"user_id"`    // credited account identifier
-	UserEmail string `json:"user_email"` // credited account email
-	Username  string `json:"username"`   // credited account display name
+	PikewayAffiliateRecordKind        // Pikeway
+	LedgerID                   int64  `json:"ledger_id"`  // transfer ledger row identifier
+	UserID                     int64  `json:"user_id"`    // credited account identifier
+	UserEmail                  string `json:"user_email"` // credited account email
+	Username                   string `json:"username"`   // credited account display name
 	// transferred reasoning point quota
 	Amount float64 `json:"amount"`
 	// BalanceAfter, AvailableQuotaAfter, FrozenQuotaAfter, and HistoryQuotaAfter

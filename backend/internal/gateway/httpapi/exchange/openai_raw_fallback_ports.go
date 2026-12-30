@@ -172,6 +172,7 @@ func (p *openAIConvertedRawChatAdapter) SourceError(source protocol.ProtocolID, 
 // provider attempt. Successful lookup publishes base capabilities onto
 // p.provider.Capabilities, and missing HTTP requests fall back to Background.
 func (p *openAIConvertedRawChatAdapter) ResolveChatDialect(model string, body []byte) (ir.Dialect, error) {
+	pikewayRememberChatSession(p.c, p.provider, body) // Pikeway
 	ctx := context.Background()
 	if p.c != nil && p.c.Request != nil {
 		ctx = p.c.Request.Context()

@@ -852,6 +852,10 @@ func (r *UserStore) IdentityUpdateWithNormalizationGuard(ctx context.Context, us
 		return translatePersistenceError(err, billing.ErrUserNotFound, identitycore.ErrEmailExists)
 	}
 
+	if err := r.pikewayRevokeChangedUserMCP(txCtx, existing, updated, fields); err != nil {
+		return err
+	} // Pikeway
+
 	if fields.AllowedGroups {
 		if err := r.IdentitySyncUserAllowedGroupsWithClient(txCtx, txClient, updated.ID, userIn.AllowedGroups); err != nil {
 			return err

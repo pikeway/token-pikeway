@@ -65,6 +65,8 @@
 
 目标协议要求的移位、重排、配对修复和附件迁移都按[原始坐标记账](#loss_accounting)。同协议直编保留本协议允许的结构，例如连续的 Chat 助手消息。跨协议默认值只在转换管线注入。
 
+Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesOutputTokens` 显式传入非负值（`0` 禁止抬升）；同协议及未传上限不受影响。网关配置见 [Pikeway 兼容配置](../interfaces/configuration.md#pikeway_gateway_compatibility)。
+
 流式转换还要保留客户端拼接增量所依赖的信息。
 
 - **Messages** 只给实际输出的块分配连续索引。签名在对应的 `content_block_stop` 前发出，异常时也先关闭活动块。

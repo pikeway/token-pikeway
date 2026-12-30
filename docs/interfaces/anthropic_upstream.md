@@ -26,7 +26,7 @@ Anthropic 管理端正式支持五类提供商：
 | `setup-token` | 推理范围 setup token | 按保存的 access token 转发，不支持自动刷新 |
 | `apikey` | Anthropic API Key 或 Bearer 方案 | 支持自定义 base URL 与 Header override |
 | `bedrock` | `sigv4`（AWS 凭据与区域签名）或 `apikey` | 支持全局端点开关与独立模型映射 |
-| `service_account` | Google Service Account 换取 Vertex token | 携带 project 与 location 等 Vertex 上下文 |
+| `service_account` | Google Service Account 换取 Vertex token | 携带 project 与 location；仅支持 SA JSON，拒绝 `auth_mode=apikey` |
 
 凭据与端点规则：
 

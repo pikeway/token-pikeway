@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { RouterView, useRouter, useRoute } from 'vue-router'
 import { computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import {
+  usePikewaySubscriptionPolling,
+  pikewaySubscriptionRefresh,
+} from '@/composables/pikewaySiteBillingMode' // Pikeway
 import Toast from '@/components/common/Toast.vue'
 import NavigationProgress from '@/components/common/NavigationProgress.vue'
 import { applyDocumentTitle } from '@/router/title'
@@ -60,7 +64,7 @@ async function onLocaleChanged() {
   if (authStore.isAuthenticated) {
     const tasks: Promise<unknown>[] = [
       announcementStore.fetchAnnouncements(true),
-      subscriptionStore.fetchActiveSubscriptions(true),
+      ...pikewaySubscriptionRefresh(appStore, subscriptionStore), // Pikeway
     ]
     if (authStore.isAdmin) {
       tasks.push(adminSettingsStore.fetch(true))
@@ -92,6 +96,7 @@ watch(
     () => route.meta.title,
     () => route.meta.titleKey,
     () => appStore.siteName,
+    () => appStore.siteBillingMode, // Pikeway
     () => appStore.cachedPublicSettings?.custom_menu_items,
     () => authStore.isAdmin,
     () => adminSettingsStore.customMenuItems,
@@ -144,12 +149,6 @@ watch(
       // Switching directly between two accounts clears the prior account's cached data.
       resetAuthenticatedCaches()
     }
-    // Authentication starts subscription loading and polling; a failed initial read is
-    // logged while the periodic poller can perform later refreshes.
-    subscriptionStore.fetchActiveSubscriptions().catch((error) => {
-      console.error('Failed to preload subscriptions:', error)
-    })
-    subscriptionStore.startPolling()
     if (oldSessionKey === null) {
       // A fresh sign-in delays forced announcement loading by three seconds; logging out
       // or unmounting cancels the timer, and the callback rechecks authentication.
@@ -168,6 +167,8 @@ watch(
   },
   { immediate: true },
 )
+
+usePikewaySubscriptionPolling(authStore, appStore, subscriptionStore) // Pikeway
 
 router.afterEach(() => {
   if (authStore.isAuthenticated) {

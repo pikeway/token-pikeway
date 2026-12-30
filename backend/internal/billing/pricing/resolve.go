@@ -117,7 +117,7 @@ func ApplyPricingModifiers(resolved *ResolvedPricing, config *ModelPricingEntry)
 		return
 	}
 	if config.FastMultiplier == nil && config.FastModeMultiplier == nil && config.UltrafastMultiplier == nil &&
-		config.MaxReasoningEffortMultiplier == nil && config.TimePricing == nil {
+		config.MaxReasoningEffortMultiplier == nil && len(config.ReasoningEffortMultipliers) == 0 && config.TimePricing == nil {
 		return
 	}
 	pricing := *resolved.BasePricing
@@ -136,10 +136,7 @@ func ApplyPricingModifiers(resolved *ResolvedPricing, config *ModelPricingEntry)
 	if config.UltrafastMultiplier != nil {
 		merged.UltrafastMultiplier = config.UltrafastMultiplier
 	}
-	if config.MaxReasoningEffortMultiplier != nil {
-		merged.MaxReasoningEffortMultiplier = config.MaxReasoningEffortMultiplier
-		pricing.MaxReasoningEffortMultiplier = config.MaxReasoningEffortMultiplier
-	}
+	applyReasoningCardModifiers(&pricing, &merged, config) // Pikeway: shared effort precedence.
 	if config.TimePricing != nil && len(config.TimePricing.Periods) > 0 {
 		merged.TimePricing = config.Clone().TimePricing
 		// Replace any built-in catalog schedule on the shallow base copy so only
@@ -299,9 +296,7 @@ func ApplyTokenOverrides(chPricing *ModelPricingEntry, resolved *ResolvedPricing
 
 	ApplyConfigTokenPriceOverrides(resolved.BasePricing, chPricing)
 	resolved.SupportsCacheBreakdown = resolved.BasePricing.SupportsCacheBreakdown
-	if chPricing.MaxReasoningEffortMultiplier != nil {
-		resolved.BasePricing.MaxReasoningEffortMultiplier = chPricing.MaxReasoningEffortMultiplier
-	}
+	ApplyConfigReasoningEffortMultipliers(resolved.BasePricing, chPricing) // Pikeway: effort overrides.
 }
 
 // applyConfigImagePriceOverrides writes card image defaults into a non-nil
@@ -633,6 +628,7 @@ func IntervalToModelPricingWithBase(iv *PricingInterval, supportsCacheBreakdown 
 		applyConfigImagePriceOverrides(pricing, chPricing)
 		ApplyConfigFastModeMultiplier(pricing, chPricing)
 		ApplyConfigUltrafastMultiplier(pricing, chPricing)
+		ApplyConfigReasoningEffortMultipliers(pricing, chPricing) // Pikeway: interval effort overrides.
 	}
 	retainFixedCalendarRates(pricing, &ModelPricingEntry{
 		InputPrice: iv.InputPrice, OutputPrice: iv.OutputPrice, CacheReadPrice: iv.CacheReadPrice,
@@ -832,8 +828,6 @@ func ApplyConfigPrice(pricing *ModelPricing, configPricing *ModelPricingEntry) *
 	}
 	ApplyConfigFastModeMultiplier(pricing, configPricing)
 	ApplyConfigUltrafastMultiplier(pricing, configPricing)
-	if configPricing.MaxReasoningEffortMultiplier != nil {
-		pricing.MaxReasoningEffortMultiplier = configPricing.MaxReasoningEffortMultiplier
-	}
+	ApplyConfigReasoningEffortMultipliers(pricing, configPricing) // Pikeway: effort overrides.
 	return pricing
 }

@@ -28,6 +28,7 @@ const (
 // GrokObservedModelsSnapshot records fetched model IDs and discovery
 // observation metadata.
 type GrokObservedModelsSnapshot struct {
+	PikewayGrokCatalogMetadata // Pikeway
 	// Models is borrowed while SyncGrokObservedModels serializes its fetched list.
 	// JSON decoding then supplies the map values passed to UpdateExtra rather than
 	// retaining that original slice.
@@ -42,6 +43,7 @@ type GrokObservedModelsSnapshot struct {
 // GrokModelsOptions supplies shared scheduling, model fetch, token acquisition,
 // and persistence.
 type GrokModelsOptions struct {
+	Observer *PikewayGrokCatalogObserver // Pikeway
 	// Runtime tracks keyed discovery admission and cancellation. The production
 	// factory shares it with quota probes; owners supply a usable runtime and
 	// stop its registered work during service shutdown.
@@ -94,6 +96,9 @@ func ScheduleGrokObservedModels(o GrokModelsOptions, provider *Record) {
 // helper supplies no full credential CAS, and a dependency that ignores
 // cancellation can extend work beyond the context deadline.
 func SyncGrokObservedModels(ctx context.Context, o GrokModelsOptions, provider *Record) error {
+	if o.Observer != nil {
+		return syncPikewayGrokObservedModels(ctx, o, provider)
+	} // Pikeway
 	if provider == nil {
 		return nil
 	}
@@ -167,7 +172,7 @@ func ParseGrokObservedModels(extra map[string]any) *GrokObservedModelsSnapshot {
 	if err := json.Unmarshal(b, &snap); err != nil {
 		return nil
 	}
-	if len(snap.Models) == 0 {
+	if len(snap.Models) == 0 && snap.LastAttempt == nil { // Pikeway
 		return nil
 	}
 	return &snap

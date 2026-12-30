@@ -282,6 +282,8 @@ func (s *PublicService) GetPublicSettings(ctx context.Context) (*PublicSettings,
 		DocURL:                      settings[SettingKeyDocURL],
 		HomeContent:                 settings[SettingKeyHomeContent],
 		HideCcsImportButton:         settings[SettingKeyHideCcsImportButton] == "true",
+		SubscriptionEnabled:         pikewaySubscriptionEnabled(settings),                              // Pikeway
+		PaymentBalanceDisabled:      settings[settingscore.SettingKeyPaymentBalanceDisabled] == "true", // Pikeway
 		PurchaseSubscriptionEnabled: settings[SettingKeyPurchaseSubscriptionEnabled] == "true",
 		PurchaseSubscriptionURL:     strings.TrimSpace(settings[SettingKeyPurchaseSubscriptionURL]),
 		TableDefaultPageSize:        tableDefaultPageSize,
@@ -609,6 +611,8 @@ func (s *PublicService) GetPublicSettingsForInjection(ctx context.Context) (any,
 		DocURL                              string                               `json:"doc_url,omitempty"`                       // resolved documentation link
 		HomeContent                         string                               `json:"home_content,omitempty"`                  // resolved homepage content
 		HideCcsImportButton                 bool                                 `json:"hide_ccs_import_button"`                  // hide import action
+		SubscriptionEnabled                 bool                                 `json:"subscription_enabled"`                    // User subscription presentation switch. // Pikeway
+		PaymentBalanceDisabled              bool                                 `json:"payment_balance_disabled"`                // Balance checkout availability. // Pikeway
 		PurchaseSubscriptionEnabled         bool                                 `json:"purchase_subscription_enabled"`           // subscription purchase switch
 		PurchaseSubscriptionURL             string                               `json:"purchase_subscription_url,omitempty"`     // resolved purchase destination
 		TableDefaultPageSize                int                                  `json:"table_default_page_size"`                 // default rows per page
@@ -704,6 +708,8 @@ func (s *PublicService) GetPublicSettingsForInjection(ctx context.Context) (any,
 		DocURL:                              settings.DocURL,
 		HomeContent:                         settings.HomeContent,
 		HideCcsImportButton:                 settings.HideCcsImportButton,
+		SubscriptionEnabled:                 settings.SubscriptionEnabled,    // Pikeway
+		PaymentBalanceDisabled:              settings.PaymentBalanceDisabled, // Pikeway
 		PurchaseSubscriptionEnabled:         settings.PurchaseSubscriptionEnabled,
 		PurchaseSubscriptionURL:             settings.PurchaseSubscriptionURL,
 		TableDefaultPageSize:                settings.TableDefaultPageSize,
@@ -1018,6 +1024,8 @@ func PublicValueKeys() []string {
 		SettingKeyLoginAgreementUpdatedAt,
 		settingscore.SettingKeyPasswordResetEnabled,
 		settingscore.SettingKeyPromoCodeEnabled,
+		SettingKeySubscriptionEnabled,                 // Pikeway
+		settingscore.SettingKeyPaymentBalanceDisabled, // Pikeway
 		SettingKeyPurchaseSubscriptionEnabled,
 		SettingKeyPurchaseSubscriptionURL,
 		settingscore.SettingKeyRegistrationEmailDomainQuotaEnabled,

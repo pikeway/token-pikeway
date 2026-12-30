@@ -541,6 +541,7 @@ func DiffSettings(before *composite.Snapshot, after *composite.Snapshot, beforeA
 	if before.BackendModeEnabled != after.BackendModeEnabled {
 		changed = append(changed, "backend_mode_enabled")
 	}
+	changed = pikewayBillingModeAudit(changed, before.SubscriptionEnabled, after.SubscriptionEnabled) // Pikeway
 	if before.PurchaseSubscriptionEnabled != after.PurchaseSubscriptionEnabled {
 		changed = append(changed, "purchase_subscription_enabled")
 	}

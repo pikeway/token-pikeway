@@ -671,7 +671,7 @@ func (r *affiliateRepository) ListAffiliateRebateRecords(ctx context.Context, fi
 	baseJoin := `
 FROM user_affiliate_ledger ual
 LEFT JOIN payment_orders po ON po.id = ual.source_order_id
-JOIN users invitee ON invitee.id = ual.source_user_id
+LEFT JOIN users invitee ON invitee.id = ual.source_user_id -- Pikeway
 JOIN users inviter ON inviter.id = ual.user_id
 WHERE ual.action = 'accrue'`
 	// The base query already restricts accrual actions, so append optional
@@ -707,7 +707,7 @@ SELECT COALESCE(po.id, 0),
        ual.user_id,
        COALESCE(inviter.email, ''),
        COALESCE(inviter.username, ''),
-       ual.source_user_id,
+       COALESCE(ual.source_user_id, 0), -- Pikeway
        COALESCE(invitee.email, ''),
        COALESCE(invitee.username, ''),
        COALESCE(po.amount, 0)::double precision,
@@ -792,7 +792,7 @@ func (r *affiliateRepository) ListAffiliateTransferRecords(ctx context.Context, 
 	baseJoin := `
 FROM user_affiliate_ledger ual
 JOIN users u ON u.id = ual.user_id
-WHERE ual.action = 'transfer'`
+WHERE ual.action IN ('transfer', 'withdraw')` // Pikeway
 	// The base query already restricts transfer actions, so append optional
 	// predicates with AND while retaining their numbered arguments and their
 	// original values.
@@ -816,7 +816,7 @@ WHERE ual.action = 'transfer'`
 	}, "ual.created_at")
 	args = append(args, filter.PageSize, (filter.Page-1)*filter.PageSize)
 	rows, err := client.QueryContext(ctx, `
-SELECT ual.id,
+SELECT ual.id, ual.action, -- Pikeway
        ual.user_id,
        COALESCE(u.email, ''),
        COALESCE(u.username, ''),
@@ -845,7 +845,7 @@ LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 		var frozenQuotaAfter sql.NullFloat64
 		var historyQuotaAfter sql.NullFloat64
 		if err := rows.Scan(
-			&item.LedgerID,
+			&item.LedgerID, &item.Action, // Pikeway
 			&item.UserID,
 			&item.UserEmail,
 			&item.Username,

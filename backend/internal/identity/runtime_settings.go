@@ -51,7 +51,8 @@ type RuntimeSettingsStore interface {
 
 // RuntimeSettings interprets current registration, security and CAPTCHA settings.
 type RuntimeSettings struct {
-	settingRepo RuntimeSettingsStore // current identity policy reader
+	settingRepo RuntimeSettingsStore                   // current identity policy reader
+	blacklist   pikewayRegistrationEmailBlacklistCache // Pikeway: serialized blacklist refresh and publication
 }
 
 // NewRuntimeSettings binds identity policy reads to the supplied store.

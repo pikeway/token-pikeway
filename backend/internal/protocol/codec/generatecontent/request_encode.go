@@ -694,7 +694,7 @@ func encodeGenerationConfig(
 			return nil, err
 		}
 	}
-	gc.ThinkingConfig = thBytes
+	gc.ThinkingConfig = pikewayThoughtsConfig(thBytes, effectiveRC, dialect) // Pikeway
 	if opts := req.Image; opts != nil {
 		gc.ResponseModalities = opts.ResponseModalities
 		if len(gc.ResponseModalities) == 0 {

@@ -21,17 +21,18 @@ import (
 
 // AdminSettings contains site display and login agreement settings.
 type AdminSettings struct {
-	APIBaseURL          string `json:"api_base_url"`           // advertised API base
-	ContactInfo         string `json:"contact_info"`           // displayed contact details
-	CustomEndpoints     string `json:"custom_endpoints"`       // configured endpoint JSON
-	CustomMenuItems     string `json:"custom_menu_items"`      // configured menu JSON
-	DocURL              string `json:"doc_url"`                // documentation link URL
-	FooterLinks         string `json:"footer_links"`           // configured footer JSON
-	FooterText          string `json:"footer_text"`            // additional footer text
-	FrontendURL         string `json:"frontend_url"`           // deployment frontend address
-	HideCcsImportButton bool   `json:"hide_ccs_import_button"` // hide import action
-	HomeContent         string `json:"home_content"`           // homepage HTML or link
-	HomeFeaturedModels  string `json:"home_featured_models"`   // featured model JSON
+	PikewayFrontendURLSettings        // Pikeway
+	APIBaseURL                 string `json:"api_base_url"`           // advertised API base
+	ContactInfo                string `json:"contact_info"`           // displayed contact details
+	CustomEndpoints            string `json:"custom_endpoints"`       // configured endpoint JSON
+	CustomMenuItems            string `json:"custom_menu_items"`      // configured menu JSON
+	DocURL                     string `json:"doc_url"`                // documentation link URL
+	FooterLinks                string `json:"footer_links"`           // configured footer JSON
+	FooterText                 string `json:"footer_text"`            // additional footer text
+	FrontendURL                string `json:"frontend_url"`           // deployment frontend address
+	HideCcsImportButton        bool   `json:"hide_ccs_import_button"` // hide import action
+	HomeContent                string `json:"home_content"`           // homepage HTML or link
+	HomeFeaturedModels         string `json:"home_featured_models"`   // featured model JSON
 	// LoginAgreementDocuments carries normalized legal documents; reading and
 	// marshaling replace missing, malformed, or wholly blank lists with the built-in agreement list.
 	LoginAgreementDocuments []content.LoginAgreementDocument `json:"login_agreement_documents"` // configured legal documents
@@ -42,6 +43,7 @@ type AdminSettings struct {
 	// LoginAgreementUpdatedAt labels the agreement revision; reading and preparation
 	// trim it and substitute the built-in date when stored or submitted text is blank.
 	LoginAgreementUpdatedAt     string `json:"login_agreement_updated_at"`    // agreement revision label
+	SubscriptionEnabled         bool   `json:"subscription_enabled"`          // User subscription presentation switch. // Pikeway
 	PurchaseSubscriptionEnabled bool   `json:"purchase_subscription_enabled"` // subscription purchase switch
 	PurchaseSubscriptionURL     string `json:"purchase_subscription_url"`     // subscription purchase destination
 	SiteLogo                    string `json:"site_logo"`                     // branding image location
@@ -82,6 +84,9 @@ func PrepareAdminSettings(settings *AdminSettings) (map[string]string, error) {
 	if settings.DefaultLocale != "" {
 		updates[SettingKeyDefaultLocale] = settings.DefaultLocale
 	}
+	if err := pikewayPrepareFrontendURLs(updates, settings); err != nil {
+		return nil, err
+	} // Pikeway
 	updates[settingvalues.SettingKeyFrontendURL] = settings.FrontendURL
 	settings.LoginAgreementMode = NormalizeLoginAgreementMode(settings.LoginAgreementMode)
 	settings.LoginAgreementUpdatedAt = strings.TrimSpace(settings.LoginAgreementUpdatedAt)
@@ -104,6 +109,7 @@ func PrepareAdminSettings(settings *AdminSettings) (map[string]string, error) {
 	updates[SettingKeyDocURL] = settings.DocURL
 	updates[SettingKeyHomeContent] = settings.HomeContent
 	updates[SettingKeyHideCcsImportButton] = strconv.FormatBool(settings.HideCcsImportButton)
+	pikewayPrepareBillingMode(updates, settings) // Pikeway
 	updates[SettingKeyPurchaseSubscriptionEnabled] = strconv.FormatBool(settings.PurchaseSubscriptionEnabled)
 	updates[SettingKeyPurchaseSubscriptionURL] = strings.TrimSpace(settings.PurchaseSubscriptionURL)
 	tableDefaultPageSize, tablePageSizeOptions := NormalizeTablePreferences(
@@ -135,6 +141,7 @@ func ReadAdminSettings(settings map[string]string) *AdminSettings {
 		loginAgreementUpdatedAt = defaultLoginAgreementDate
 	}
 	result := &AdminSettings{}
+	pikewayReadFrontendURLs(settings, result) // Pikeway
 	result.SiteTexts = ParseLocalizedTexts(settings)
 	result.DefaultLocale = settings[SettingKeyDefaultLocale]
 	if result.DefaultLocale == "" {
@@ -154,6 +161,7 @@ func ReadAdminSettings(settings map[string]string) *AdminSettings {
 	result.DocURL = settings[SettingKeyDocURL]
 	result.HomeContent = settings[SettingKeyHomeContent]
 	result.HideCcsImportButton = settings[SettingKeyHideCcsImportButton] == "true"
+	result.SubscriptionEnabled = pikewaySubscriptionEnabled(settings) // Pikeway
 	result.PurchaseSubscriptionEnabled = settings[SettingKeyPurchaseSubscriptionEnabled] == "true"
 	result.PurchaseSubscriptionURL = strings.TrimSpace(settings[SettingKeyPurchaseSubscriptionURL])
 	result.CustomMenuItems = settings[SettingKeyCustomMenuItems]

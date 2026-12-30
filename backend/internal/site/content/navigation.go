@@ -45,9 +45,10 @@ type CustomMenuItem struct {
 	// PageSlug and Visibility govern Markdown access independently of localized
 	// display copy. Pages prefers PageSlug, deriving a slug from URL only when
 	// PageSlug is empty and URL has the legacy md: prefix.
-	PageSlug   string `json:"page_slug,omitempty"` // authorized Markdown slug
-	Visibility string `json:"visibility"`          // menu access class
-	SortOrder  int    `json:"sort_order"`          // configured display order
+	PageSlug       string `json:"page_slug,omitempty"`        // authorized Markdown slug
+	Visibility     string `json:"visibility"`                 // menu access class
+	SortOrder      int    `json:"sort_order"`                 // configured display order
+	HideOpenButton bool   `json:"hide_open_button,omitempty"` // Pikeway: embedded-page link display preference.
 	// Localization carries label and destination edits; admin-only entries have
 	// this state cleared by PrepareNavigation and keep their source display copy.
 	Localization *locale.Update[NavigationCopy] `json:"localization,omitempty"`

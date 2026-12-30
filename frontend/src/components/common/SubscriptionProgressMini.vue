@@ -76,6 +76,7 @@ import SubscriptionUsageList from '@/components/common/SubscriptionUsageList.vue
 import { useSubscriptionUsage } from '@/composables/useSubscriptionUsage'
 import { useScrollEdges } from '@/composables/useScrollEdges'
 import { useSubscriptionStore } from '@/stores/subscriptions'
+import { useAppStore } from '@/stores/app'
 
 /**
  * SubscriptionProgressMini.vue shows active subscription usage in a compact header
@@ -107,6 +108,7 @@ const { t } = useI18n()
  * control mounts and reused by its computed display.
  */
 const subscriptionStore = useSubscriptionStore()
+const appStore = useAppStore()
 /**
  * The subscription usage composable supplies the shared ordering and color rules for
  * the header indicators.
@@ -219,6 +221,7 @@ onMounted(() => {
    * A failed initial refresh is logged while the store keeps ownership of available
    * subscriptions, allowing the header control to remain mounted.
    */
+  if (appStore.cachedPublicSettings?.subscription_enabled === false) return
   subscriptionStore.fetchActiveSubscriptions().catch((error) => {
     console.error('Failed to load subscriptions in SubscriptionProgressMini:', error)
   })

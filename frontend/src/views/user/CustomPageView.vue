@@ -86,15 +86,7 @@
         </div>
 
         <div v-else class="custom-embed-shell">
-          <a
-            :href="embeddedUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn btn-secondary btn-sm custom-open-fab"
-          >
-            <Icon name="externalLink" size="sm" class="mr-1.5" :stroke-width="2" />
-            {{ t('customPage.openInNewTab') }}
-          </a>
+          <PikewayCustomPageLink v-if="!menuItem?.hide_open_button" :href="embeddedUrl" />
           <iframe :src="embeddedUrl" class="custom-embed-frame" allowfullscreen></iframe>
         </div>
       </div>
@@ -115,6 +107,7 @@ import { useAdminSettingsStore } from '@/stores/adminSettings'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import PikewayCustomPageLink from '@/components/pikeway/PikewayCustomPageLink.vue' // Pikeway.
 import { buildApiUrl } from '@/api/url'
 import { fetchPageMarkdown } from '@/api/pages'
 import { COPY_FEEDBACK_MS } from '@/constants/ui'
@@ -607,11 +600,6 @@ onUnmounted(() => {
   @apply h-full w-full overflow-hidden rounded-surface;
   @apply bg-surface;
   @apply p-0;
-}
-
-.custom-open-fab {
-  @apply absolute right-3 top-3 z-10;
-  @apply shadow-sm backdrop-blur supports-[backdrop-filter]:bg-surface/80;
 }
 
 .custom-embed-frame {

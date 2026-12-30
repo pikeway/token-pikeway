@@ -239,36 +239,13 @@
               </div>
             </template>
 
-            <!-- Vertex Service Account -->
-            <div v-if="isServiceAccountProvider" class="grid gap-4 md:grid-cols-2">
-              <div data-provider-field="vertex-project-id">
-                <label for="edit-vertex-project-id" class="input-label">{{
-                  t('admin.providers.vertexProjectId')
-                }}</label>
-                <input
-                  id="edit-vertex-project-id"
-                  v-model="editVertexProjectId"
-                  type="text"
-                  class="input font-mono"
-                  readonly
-                  :placeholder="t('admin.providers.vertexProjectIdPlaceholder')"
-                />
-                <p class="input-hint">{{ t('admin.providers.vertexSaJsonEditHint') }}</p>
-              </div>
-              <div data-provider-field="vertex-location">
-                <label for="edit-vertex-location" class="input-label">{{
-                  t('admin.providers.vertexLocation')
-                }}</label>
-                <Select
-                  id="edit-vertex-location"
-                  v-model="editVertexLocation"
-                  :options="vertexLocationOptions"
-                  class="font-mono"
-                  searchable
-                />
-                <p class="input-hint">{{ t('admin.providers.vertexLocationHint') }}</p>
-              </div>
-            </div>
+            <!-- Pikeway: Vertex credentials share create/edit field ownership. -->
+            <PikewayVertexCredentials
+              v-if="isServiceAccountProvider"
+              :draft="draft"
+              mode="edit"
+              @invalid="failAt"
+            />
 
             <!-- Bedrock exposes separate SigV4 and API-key credentials. -->
             <template v-if="provider.type === 'bedrock'">
@@ -376,6 +353,17 @@
         </template>
 
         <template #models>
+          <!-- Pikeway: advisory diagnostics never publish mapping or whitelist changes. -->
+          <PikewayGrokDiagnostics
+            v-if="provider.platform === 'grok'"
+            :provider="provider"
+            :mappings="
+              modelRestrictionMode === 'mapping'
+                ? modelMappings
+                : allowedModels.map((id) => ({ from: id, to: id }))
+            "
+            :source-changed="pikewayGrokSourceChanged"
+          />
           <SettingsNotice v-if="unobservedQoderTargets.length">
             {{
               t('admin.providers.qoder.modelsNotObserved', {
@@ -401,7 +389,11 @@
             v-model:strip-effort="stripEffortOnEffortModelMapping"
             :platform="provider.type === 'bedrock' ? 'anthropic' : provider.platform"
             :provider-id="
-              provider.type === 'bedrock' || connectionChanged ? undefined : provider.id
+              provider.platform === 'grok' ||
+              connectionChanged ||
+              !pikewayCanSyncModels(provider.platform, provider.type, provider.credentials)
+                ? undefined
+                : provider.id
             "
             :source-placeholder="
               provider.type === 'bedrock' ? t('admin.providers.fromModel') : undefined
@@ -1112,6 +1104,8 @@
 </template>
 
 <script setup lang="ts">
+import PikewayVertexCredentials from '../form-model/PikewayVertexCredentials.vue' // Pikeway
+import { buildPikewayVertexCredentials } from '../form-model/pikewayVertex' // Pikeway
 import { hydrateProviderEditDraft } from '../form-model/providerFormHydration'
 import AccountRpmField from '@/components/pikeway/AccountRpmField.vue' // Pikeway
 import CodexAutoResetFields from '@/components/pikeway/CodexAutoResetFields.vue' // Pikeway
@@ -1203,6 +1197,10 @@ import CustomErrorCodesFields from '@/components/provider/form/CustomErrorCodesF
 import HeaderOverrideFields from '@/components/provider/form/HeaderOverrideFields.vue'
 import ModelRestrictionFields from '@/components/provider/form/ModelRestrictionFields.vue'
 import QoderModelCatalog from '@/components/provider/form/QoderModelCatalog.vue'
+import PikewayGrokDiagnostics from '@/components/provider/PikewayGrokDiagnostics.vue' // Pikeway
+import { pikewayShouldHydrateProvider } from '@/components/provider/pikewayGrokDiagnostics' // Pikeway
+import { pikewayCanSyncModels } from '@/components/provider/pikewayModelSync' // Pikeway
+import { pikewayGrokConnectionDraft } from './pikewayGrokDraft' // Pikeway
 import PoolModeFields from '@/components/provider/form/PoolModeFields.vue'
 import QuotaLimitFields from '@/components/provider/form/QuotaLimitFields.vue'
 import TempUnschedFields from '@/components/provider/form/TempUnschedFields.vue'
@@ -1238,7 +1236,6 @@ import {
   type CnNativeApiProtocol,
 } from '@/components/provider/form/providerEndpoints'
 import { formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/utils/format'
-import { VERTEX_LOCATION_OPTIONS, groupedProviderSelectOptions } from '@/constants/provider'
 import { supportsUpstreamBalanceAlert } from '@/utils/upstreamBalanceAlert'
 import { resolveUpstreamUsageConfig } from '@/utils/upstreamUsage'
 import type { QoderSite } from '@/api/admin/qoder'
@@ -1285,9 +1282,6 @@ const {
   editBedrockRegion,
   editBedrockForceGlobal,
   editBedrockApiKeyValue,
-  editVertexProjectId,
-  editVertexClientEmail,
-  editVertexLocation,
   modelMappings,
   stripEffortOnEffortModelMapping,
   openAICompactModelMappings,
@@ -1939,9 +1933,6 @@ const statusOptions = computed(() => {
   }
   return options
 })
-// vertexLocationOptions groups supported Vertex locations for the service-account region
-// selector without changing the chosen location draft.
-const vertexLocationOptions = groupedProviderSelectOptions(VERTEX_LOCATION_OPTIONS)
 
 // expiresAtInput adapts the expiry timestamp to the local datetime input. Formatting and
 // parsing delegate to shared helpers so empty input retains the nullable form value
@@ -1972,6 +1963,25 @@ const connectionFingerprint = computed(() =>
     geminiProviderType.value,
   ]),
 )
+const pikewayGrokDraft = computed(() =>
+  pikewayGrokConnectionDraft({
+    apiKey: editApiKey.value.trim(),
+    base: editBaseUrl.value.trim(),
+    customEnabled: grokOAuthCustomBaseUrlEnabled.value,
+    customBase: grokOAuthBaseUrl.value.trim(),
+    proxy: form.proxy_id,
+    headersEnabled: headerOverrideEnabled.value,
+    headers: headerOverrideRows.value,
+    tlsEnabled: tlsFingerprintEnabled.value,
+    tlsProfile: tlsFingerprintProfileId.value,
+    tlsRouter: tlsFingerprintRouterId.value,
+  }),
+) // Pikeway
+const pikewaySavedGrokDraft = ref('') // Pikeway
+const pikewayGrokSourceChanged = computed(
+  () =>
+    props.provider?.platform === 'grok' && pikewayGrokDraft.value !== pikewaySavedGrokDraft.value,
+) // Pikeway
 const savedConnectionFingerprint = ref('')
 const connectionChanged = computed(
   () =>
@@ -2027,6 +2037,7 @@ const syncFormFromProvider = (newProvider: Provider | null) => {
     reset: resetQuotaNotify,
   })
   savedConnectionFingerprint.value = connectionFingerprint.value
+  pikewaySavedGrokDraft.value = pikewayGrokDraft.value // Pikeway
   pikewayRpm.value = newProvider.base_rpm || null // Pikeway
   pikewayCodexReset.value = readCodexAutoReset(newProvider.extra) // Pikeway
 }
@@ -2067,7 +2078,8 @@ watch(
     if (!show || !newProvider) {
       return
     }
-    if (!wasShow || newProvider !== previousProvider) {
+    if (pikewayShouldHydrateProvider(newProvider, previousProvider ?? null, !wasShow)) {
+      // Pikeway
       syncFormFromProvider(newProvider)
       loadTLSProfiles()
       loadTLSRouters()
@@ -2358,37 +2370,13 @@ const handleSubmit = async () => {
       props.provider.type === 'service_account'
     ) {
       const currentCredentials = (props.provider.credentials as Record<string, unknown>) || {}
-      const newCredentials: Record<string, unknown> = { ...currentCredentials }
-
-      if (!editVertexProjectId.value.trim()) {
-        failAt(t('admin.providers.vertexSaJsonMissingProjectId'), 'vertex-project-id')
-        return
-      }
-      if (!editVertexClientEmail.value.trim()) {
-        failAt(t('admin.providers.vertexSaJsonMissingClientEmail'), 'vertex-project-id')
-        return
-      }
-      if (!editVertexLocation.value.trim()) {
-        failAt(t('admin.providers.vertexLocationRequired'), 'vertex-location')
-        return
-      }
-      // Service-account JSON is redacted by current servers. Presence flags decide
-      // availability; legacy responses without flags use their saved credential fields
-      // instead.
-      const credentialsStatus = props.provider.credentials_status
-      const hasExistingServiceAccountJson = credentialsStatus
-        ? Boolean(
-            credentialsStatus.has_service_account_json || credentialsStatus.has_service_account,
-          )
-        : Boolean(currentCredentials.service_account_json || currentCredentials.service_account)
-      if (!hasExistingServiceAccountJson) {
-        failAt(t('admin.providers.vertexSaJsonRequired'), 'vertex-project-id')
-        return
-      }
-      newCredentials.project_id = editVertexProjectId.value.trim()
-      newCredentials.client_email = editVertexClientEmail.value.trim()
-      newCredentials.location = editVertexLocation.value.trim()
-      newCredentials.tier_id = 'vertex'
+      const newCredentials = buildPikewayVertexCredentials(
+        draft,
+        'edit',
+        props.provider,
+        (key, field) => failAt(t(key), field),
+      ) // Pikeway
+      if (!newCredentials) return
 
       applyPersistedModelRestriction(draft, newCredentials)
 

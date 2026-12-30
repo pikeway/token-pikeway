@@ -47,6 +47,7 @@ type ContentModerationFailedUnit struct {
 // contentModerationAuditResult aggregates successful score maxima, failed
 // units, and flagged image positions for one audit.
 type contentModerationAuditResult struct {
+	PikewayEngineMeta *PikewayEngineMeta // Pikeway
 	// CategoryScores, FailedUnits, FlaggedImageIndexes, and SuccessfulUnits are
 	// mutated by one merger consumer. Image workers send unit values through the
 	// result channel; successful maxima remain usable when failures occur.
@@ -124,6 +125,7 @@ type moderationAPIResponse struct {
 // moderationAPIResult decodes provider score observations that are evaluated
 // against local configured thresholds.
 type moderationAPIResult struct {
+	PikewayEngineMeta *PikewayEngineMeta `json:"-"` // Pikeway
 	// Flagged is decoded for compatibility with provider replies. Local admission
 	// and administrator probe flagging use CategoryScores and configured
 	// known-category thresholds instead of this provider boolean.
@@ -148,6 +150,10 @@ type moderationAPIResult struct {
 // overrides are not persisted.
 func (s *ContentModerationService) TestAPIKeys(ctx context.Context, input TestContentModerationAPIKeysInput) (*TestContentModerationAPIKeysResult, error) {
 	cfg, err := s.loadConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err = pikewayTestEngine(cfg, input.Engine) // Pikeway
 	if err != nil {
 		return nil, err
 	}
@@ -219,11 +225,11 @@ func (s *ContentModerationService) TestAPIKeys(ctx context.Context, input TestCo
 		result, err := s.callModerationOnceWithInput(ctx, cfg, key, testInput, &httpStatus)
 		// Truncate elapsed duration to the integer milliseconds used by key health.
 		latency := int(time.Since(start).Milliseconds())
-		keyHash := moderationAPIKeyHash(key)
+		keyHash := moderationAPIKeyHash(pikewayHealthKey(key, cfg.Engine)) // Pikeway
 		priority := defaultContentModerationAPIKeyPriority
 		note := ""
 		if configured {
-			metadata := cfg.apiKeyMetadataForHash(keyHash)
+			metadata := cfg.apiKeyMetadataForHash(moderationAPIKeyHash(key))
 			priority = metadata.Priority
 			note = metadata.Note
 		}
@@ -235,9 +241,9 @@ func (s *ContentModerationService) TestAPIKeys(ctx context.Context, input TestCo
 			continue
 		}
 		if err != nil {
-			s.markAPIKeyError(key, err.Error(), latency, httpStatus)
+			s.markAPIKeyError(key, err.Error(), latency, httpStatus, cfg.Engine) // Pikeway
 		} else {
-			s.markAPIKeySuccess(key, latency, httpStatus)
+			s.markAPIKeySuccess(key, latency, httpStatus, cfg.Engine) // Pikeway
 		}
 		status := s.apiKeyStatusForHash(idx, keyHash, maskSecretTail(key), configured, priority, note)
 		status.LastTested = true
@@ -354,7 +360,7 @@ func (s *ContentModerationService) auditContentModerationInput(ctx context.Conte
 						continue
 					}
 					parts := []moderationAPIInputPart{{Type: "image_url", ImageURL: &moderationAPIImageURLRef{URL: image.Reference}}}
-					apiResult, err := s.callModeration(ctx, cfg, parts, trackKeyLoad)
+					apiResult, err := s.pikewayAuditImage(ctx, cfg, parts, trackKeyLoad) // Pikeway
 					results <- contentModerationUnitResult{unitType: ContentModerationItemTypeImage, index: index, sourceIndex: image.SourceIndex, result: apiResult, err: err}
 				}
 			})
@@ -388,6 +394,9 @@ func (s *ContentModerationService) auditContentModerationInput(ctx context.Conte
 // fallback still uses normal key selection and retry policy, and returned
 // indexes remain the original batch positions.
 func (s *ContentModerationService) auditTextBatch(ctx context.Context, cfg *ContentModerationConfig, chunks []string, startIndex int, trackKeyLoad bool) []contentModerationUnitResult {
+	if cfg.Engine == PikewayModerationTypeSafe {
+		return s.pikewayAuditText(ctx, cfg, chunks, startIndex, trackKeyLoad)
+	} // Pikeway
 	if len(chunks) == 0 {
 		return nil
 	}
@@ -473,6 +482,7 @@ func mergeContentModerationUnitResult(target *contentModerationAuditResult, unit
 		target.FailedUnits = append(target.FailedUnits, ContentModerationFailedUnit{Type: unit.unitType, Index: unit.index, SourceIndex: unit.sourceIndex, Error: errText})
 		return
 	}
+	pikewayMergeAuditMeta(target, unit) // Pikeway
 	target.SuccessfulUnits++
 	for category, score := range unit.result.CategoryScores {
 		if current, ok := target.CategoryScores[category]; !ok || score > current {
@@ -490,6 +500,9 @@ func mergeContentModerationUnitResult(target *contentModerationAuditResult, unit
 // nonnil because its status is read after type matching; other errors,
 // including nil, receive a generic request-failed message.
 func publicContentModerationError(err error) string {
+	if errors.Is(err, errPikewayImagesNotAudited) {
+		return errPikewayImagesNotAudited.Error()
+	} // Pikeway
 	if apiErr, ok := errors.AsType[*contentModerationAPIError](err); ok {
 		switch {
 		case apiErr.StatusCode == 429:
@@ -692,7 +705,7 @@ func (s *ContentModerationService) callModerationBatch(ctx context.Context, cfg 
 			break
 		}
 		if trackLoad {
-			s.beginModerationAPIKeyCall(key)
+			s.beginModerationAPIKeyCall(key, cfg.Engine) // Pikeway
 		}
 		start := time.Now()
 		httpStatus := 0
@@ -701,15 +714,15 @@ func (s *ContentModerationService) callModerationBatch(ctx context.Context, cfg 
 		latency := int(time.Since(start).Milliseconds())
 		if err == nil {
 			if trackLoad {
-				s.finishModerationAPIKeyCall(key, latency, true)
+				s.finishModerationAPIKeyCall(key, latency, true, cfg.Engine) // Pikeway
 			}
-			s.markAPIKeySuccess(key, latency, httpStatus)
+			s.markAPIKeySuccess(key, latency, httpStatus, cfg.Engine) // Pikeway
 			return result, nil
 		}
 		if trackLoad {
-			s.finishModerationAPIKeyCall(key, latency, false)
+			s.finishModerationAPIKeyCall(key, latency, false, cfg.Engine) // Pikeway
 		}
-		s.markAPIKeyError(key, err.Error(), latency, httpStatus)
+		s.markAPIKeyError(key, err.Error(), latency, httpStatus, cfg.Engine) // Pikeway
 		lastErr = err
 		// A request-shape rejection is retained for batch compatibility handling;
 		// retrying other credentials here would resend the same invalid
@@ -744,6 +757,9 @@ func (s *ContentModerationService) callModerationBatch(ctx context.Context, cfg 
 // successful replies with no result are rejected. The caller owns retry, health
 // updates, and matching returned results to its input units.
 func (s *ContentModerationService) callModerationOnceWithInput(ctx context.Context, cfg *ContentModerationConfig, key string, input any, httpStatus *int) ([]moderationAPIResult, error) {
+	if cfg.Engine == PikewayModerationTypeSafe {
+		return s.callPikewayTypeSafe(ctx, cfg, key, input, httpStatus)
+	} // Pikeway
 	base := strings.TrimRight(cfg.BaseURL, "/")
 	endpoint, err := url.JoinPath(base, "/v1/moderations")
 	if err != nil {
@@ -956,12 +972,13 @@ func buildContentModerationTestAuditResult(result *moderationAPIResult, threshol
 	// The administrator composite display repeats the maximum category score.
 	compositeScore := highestScore
 	return &ContentModerationTestAuditResult{
-		Flagged:         flagged,
-		HighestCategory: highestCategory,
-		HighestScore:    highestScore,
-		CompositeScore:  compositeScore,
-		CategoryScores:  scores,
-		Thresholds:      thresholdSnapshot,
+		PikewayEngineMeta: result.PikewayEngineMeta, // Pikeway
+		Flagged:           flagged,
+		HighestCategory:   highestCategory,
+		HighestScore:      highestScore,
+		CompositeScore:    compositeScore,
+		CategoryScores:    scores,
+		Thresholds:        thresholdSnapshot,
 	}
 }
 

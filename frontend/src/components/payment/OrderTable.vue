@@ -33,6 +33,7 @@
         </span>
         <div
           v-if="
+            row.bonus_amount ||
             row.amount !== row.pay_amount ||
             (row.amount_currency && row.amount_currency !== row.currency)
           "
@@ -45,6 +46,11 @@
                 : 'payment.orders.amount',
             )
           }}: {{ formatOrderAmount(row.amount, row) }}
+          <span v-if="row.bonus_amount">{{
+            t('payment.rechargeBonusIncluded', {
+              amount: formatBalanceAmount(row.bonus_amount, { fractionDigits: 2 }),
+            })
+          }}</span>
         </div>
       </div>
     </template>

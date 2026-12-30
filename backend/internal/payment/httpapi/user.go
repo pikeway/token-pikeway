@@ -66,7 +66,10 @@ type UserCheckoutInfoResponse struct {
 	// balance purchase disabled flag.
 	BalanceDisabled bool `json:"balance_disabled"`
 	// effective credited points per principal.
-	BalanceRechargeMultiplier float64 `json:"balance_recharge_multiplier"`
+	BalanceRechargeMultiplier float64                     `json:"balance_recharge_multiplier"`
+	RechargeBonusTiers        []payment.RechargeBonusTier `json:"recharge_bonus_tiers"`  // campaign thresholds // Pikeway
+	RechargeBonusMode         string                      `json:"recharge_bonus_mode"`   // campaign mode // Pikeway
+	RechargeBonusNotice       string                      `json:"recharge_bonus_notice"` // campaign Markdown // Pikeway
 	// normalized global recharge rate.
 	DefaultBalanceRechargeMultiplier float64 `json:"default_balance_recharge_multiplier"`
 	// UserBalanceRechargeMultiplier is null when the buyer follows global terms.
@@ -214,6 +217,7 @@ type PublicOrderResult struct {
 	AmountCurrency string  `json:"amount_currency,omitempty"`
 	ID             int64   `json:"id"`           // local payment order identity
 	OutTradeNo     string  `json:"out_trade_no"` // exact merchant order number
+	BonusAmount    float64 `json:"bonus_amount"` // free units included in the credited total // Pikeway
 	Amount         float64 `json:"amount"`       // credited points or plan price
 	PayAmount      float64 `json:"pay_amount"`   // gateway amount including fees
 	FeeRate        float64 `json:"fee_rate"`     // applied percentage fee rate
@@ -286,12 +290,13 @@ type PaymentOrderResult struct {
 	// AmountCurrency labels subscription Amount; balance quantities use the
 	// site's configurable unit and therefore omit this monetary currency field.
 	AmountCurrency string  `json:"amount_currency,omitempty"`
-	ID             int64   `json:"id"`         // local payment order identity
-	UserID         int64   `json:"user_id"`    // owning buyer numeric identity
-	Amount         float64 `json:"amount"`     // credited points or plan price
-	PayAmount      float64 `json:"pay_amount"` // gateway amount including fees
-	FeeRate        float64 `json:"fee_rate"`   // applied percentage fee rate
-	FeeFixed       float64 `json:"fee_fixed"`  // fixed gateway currency fee
+	ID             int64   `json:"id"`           // local payment order identity
+	UserID         int64   `json:"user_id"`      // owning buyer numeric identity
+	BonusAmount    float64 `json:"bonus_amount"` // free units included in the credited total // Pikeway
+	Amount         float64 `json:"amount"`       // credited points or plan price
+	PayAmount      float64 `json:"pay_amount"`   // gateway amount including fees
+	FeeRate        float64 `json:"fee_rate"`     // applied percentage fee rate
+	FeeFixed       float64 `json:"fee_fixed"`    // fixed gateway currency fee
 	// percentage component fee amount.
 	FeeRateAmount float64   `json:"fee_rate_amount"`
 	FeeAmount     float64   `json:"fee_amount"`   // total gateway currency fees
@@ -447,6 +452,9 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 		Plans:                            planList,
 		BalanceDisabled:                  cfg.BalanceDisabled,
 		BalanceRechargeMultiplier:        rates.Effective,
+		RechargeBonusTiers:               cfg.RechargeBonusTiers,  // Pikeway
+		RechargeBonusMode:                cfg.RechargeBonusMode,   // Pikeway
+		RechargeBonusNotice:              cfg.RechargeBonusNotice, // Pikeway
 		DefaultBalanceRechargeMultiplier: rates.Default,
 		UserBalanceRechargeMultiplier:    rates.User,
 		SubscriptionUSDToCNYRate:         cfg.SubscriptionUSDToCNYRate,
@@ -764,6 +772,7 @@ func UserBuildPublicOrderResult(order *payment.Order) PublicOrderResult {
 		ID:                  order.ID,
 		OutTradeNo:          order.OutTradeNo,
 		Amount:              order.Amount,
+		BonusAmount:         payment.OrderBonusAmount(order), // Pikeway
 		PayAmount:           order.PayAmount,
 		FeeRate:             order.FeeRate,
 		FeeFixed:            order.FeeFixed,
@@ -909,6 +918,7 @@ func UserSanitizePaymentOrderForResponse(order *payment.Order) *PaymentOrderResu
 		ID:                  order.ID,
 		UserID:              order.UserID,
 		Amount:              order.Amount,
+		BonusAmount:         payment.OrderBonusAmount(order), // Pikeway
 		PayAmount:           order.PayAmount,
 		FeeRate:             order.FeeRate,
 		FeeFixed:            order.FeeFixed,

@@ -47,6 +47,7 @@ func NewGrokQuota(store GrokQuotaStore, token *provider.GrokTokenSource, request
 	models := provider.GrokModelsOptions{Runtime: runtime, Available: func() bool { return store != nil }, Fetch: requests.FetchModels, Debug: slog.Debug}
 	if store != nil {
 		models.UpdateExtra = store.UpdateExtra
+		models.Observer = NewPikewayGrokCatalogObserver(store, requests) // Pikeway
 	}
 	if token != nil {
 		models.Token = token.GetAccessToken

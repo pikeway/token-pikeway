@@ -32,7 +32,6 @@ import (
 	geminicli "github.com/TokenFlux/TokenRouter/internal/upstream/gemini/codeassist"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
-	"github.com/TokenFlux/TokenRouter/internal/upstream/vertex"
 )
 
 // attempts.go executes single-provider OpenAI, Gemini, and Grok image exchanges
@@ -661,11 +660,7 @@ func (d *Dependencies) executeGeminiAttempt(
 				return validated, nil
 			},
 			VertexURL: func(action string, stream bool) (string, error) {
-				return vertex.BuildVertexGeminiURL(
-					gatewayprovider.ExecutionProtocolRecord(target).VertexProjectID(vertex.ServiceAccountProjectID),
-					gatewayprovider.ExecutionProtocolRecord(target).VertexLocation(upstreamModel),
-					upstreamModel, action, stream,
-				)
+				return provideradapter.BuildVertexGeminiRecordURL(gatewayprovider.ExecutionProtocolRecord(target), upstreamModel, action, stream) // Pikeway
 			},
 			ApplyHeaders: transport.BindExecutionHeadersWithModel(ctx, target, upstreamModel),
 		},
@@ -685,6 +680,7 @@ func (d *Dependencies) executeGeminiAttempt(
 		ErrorMessage: upstream.ExtractErrorMessage,
 		Enter:        d.Enter,
 	}
+	applyPikewayVertexAPIKeyPlan(&options.Request, target.View()) // Pikeway
 	if d.GeminiTokens != nil {
 		options.Request.Token = func(tokenCtx context.Context) (gemininative.TokenSnapshot, error) {
 			token, err := credentials.ExecutionToken(tokenCtx, d.GeminiTokens, target)

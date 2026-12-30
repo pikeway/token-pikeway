@@ -1,3 +1,4 @@
+import { pikewayPurchaseCopy, pikewayPaymentCopy } from './pikewaySiteBillingMode' // Pikeway
 // misc.ts supplies English text for marketplace discovery, subscriptions,
 // announcements, onboarding, and payments. These namespaces combine public
 // discovery labels with account purchase and guidance messages so the root
@@ -257,6 +258,7 @@ export default {
   },
   // Recharge / Subscription Page
   purchase: {
+    ...pikewayPurchaseCopy, // Pikeway
     title: 'Recharge / Subscription',
     description: 'Top up your balance or subscribe to a plan',
     openInNewTab: 'Open in new tab',
@@ -592,6 +594,9 @@ export default {
     convertedAmount: 'Converted Base',
     exchangeRateApplied: 'Converted base ({rate})',
     exchangeRateMissing: '{currency} exchange rate not configured',
+    rechargeBonus: 'Bonus credit',
+    rechargeDiscount: 'Recharge discount',
+    rechargeBonusIncluded: 'Includes {amount} bonus units',
     creditedBalance: 'Credited Balance',
     customAmount: 'Custom Amount',
     enterAmount: 'Enter amount',
@@ -725,6 +730,7 @@ export default {
     activeSubscription: 'Active Subscription',
     noActiveSubscription: 'No active subscription',
     tabTopUp: 'Pay-as-you-go',
+    ...pikewayPaymentCopy, // Pikeway
     tabSubscribe: 'Subscribe',
     subscriptionSavingsBadge: 'Pay less',
     checkoutUnavailable: 'Could not load checkout options.',

@@ -244,6 +244,11 @@ func ApplyConfigurationChange(current, desired *Record, change ConfigurationChan
 			}
 		}
 	}
+	if change.Fields&(ConfigCredentials|ConfigType) != 0 {
+		if err := ValidateVertexCredentials(out); err != nil { // Pikeway
+			return nil, err
+		}
+	}
 	if change.NormalizeProtocols {
 		// Convert submitted legacy intent before validating the resulting protocol
 		// set. Keep the locked seed when present so editing routes cannot reset

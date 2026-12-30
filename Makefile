@@ -140,6 +140,7 @@ test-scripts:
 	done
 	/bin/bash deploy/tests/install-github-token-test.sh
 	/bin/bash deploy/tests/apple-container-test.sh
+	/bin/bash deploy/tests/pikeway-apple-network-test.sh
 	/bin/sh deploy/tests/docker-compose-security-test.sh
 	/bin/sh deploy/tests/docker-compose-postgres-test.sh
 	/bin/sh deploy/tests/docker-compose-variants-test.sh

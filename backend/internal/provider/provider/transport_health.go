@@ -26,6 +26,7 @@ import (
 // TransportHealth records transport activity and classified persistent failures
 // for provider scheduling.
 type TransportHealth struct {
+	Pikeway PikewayTransportOptions // Pikeway
 	// Runtime installs local blocks for OpenAI and Grok. A nil state skips that
 	// block while durable storage can still run.
 	Runtime *provider.RuntimeBlockState
@@ -62,7 +63,7 @@ func (s *TransportHealth) Attempt(value *provider.Record) {
 // is logged and leaves any installed local block in place. Persistence success
 // records the recovery time and reason for other readers.
 func (s *TransportHealth) Persistent(ctx context.Context, value *provider.Record, safeError string, cooldown time.Duration) {
-	if s == nil || value == nil {
+	if s == nil || value == nil || s.pikewaySkipCooldown(value) { // Pikeway
 		return
 	}
 	// Use one recovery deadline for local and durable state, so a successful write

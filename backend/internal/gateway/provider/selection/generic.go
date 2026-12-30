@@ -36,6 +36,7 @@ import (
 // selectionFailureStats counts the first diagnostic rejection for each provider
 // and retains bounded examples.
 type selectionFailureStats struct {
+	pikewayCooldownFailureStats // Pikeway
 	// Total is partitioned by Eligible, Excluded, Unschedulable, PlatformFiltered,
 	// ClientRestricted, ModelUnsupported, and ModelRateLimited: each provider
 	// contributes its first diagnostic outcome to exactly one count.
@@ -625,26 +626,7 @@ func (s *Generic) logDetailedSelectionFailure(
 	allowMixedScheduling bool,
 ) selectionFailureStats {
 	stats := s.collectSelectionFailureStats(ctx, providers, requestedModel, platform, excludedIDs, allowMixedScheduling)
-	logging.LegacyPrintf(
-		"service.gateway",
-		"[SelectProviderDetailed] group_id=%v model=%s platform=%s session=%s total=%d eligible=%d excluded=%d unschedulable=%d platform_filtered=%d client_restricted=%d model_unsupported=%d model_rate_limited=%d sample_platform_filtered=%v sample_client_restricted=%v sample_model_unsupported=%v sample_model_rate_limited=%v",
-		derefGroupID(groupID),
-		requestedModel,
-		platform,
-		shortSessionHash(sessionHash),
-		stats.Total,
-		stats.Eligible,
-		stats.Excluded,
-		stats.Unschedulable,
-		stats.PlatformFiltered,
-		stats.ClientRestricted,
-		stats.ModelUnsupported,
-		stats.ModelRateLimited,
-		stats.SamplePlatformIDs,
-		stats.SampleClientRestrictedIDs,
-		stats.SampleMappingIDs,
-		stats.SampleRateLimitIDs,
-	)
+	pikewayLogSelectionFailure(ctx, groupID, sessionHash, requestedModel, platform, stats) // Pikeway
 	return stats
 }
 
@@ -689,6 +671,7 @@ func (s *Generic) collectSelectionFailureStats(
 			stats.SampleMappingIDs = appendSelectionFailureSampleID(stats.SampleMappingIDs, acc.Record.ID)
 		case "model_rate_limited":
 			stats.ModelRateLimited++
+			stats.pikewayObserveCooldown(ctx, acc, s.groupMappedModelForProviderLayer(ctx, requestedModel)) // Pikeway
 			routingModel := s.groupMappedModelForProviderLayer(ctx, requestedModel)
 			// Show whole seconds in bounded diagnostic samples; the scheduling
 			// policy uses the untruncated duration to decide model eligibility.
@@ -751,12 +734,9 @@ func (s *Generic) diagnoseSelectionFailure(
 	}
 	if !s.isProviderSchedulableForModelSelection(ctx, acc, requestedModel) {
 		routingModel := s.groupMappedModelForProviderLayer(ctx, requestedModel)
-		// Whole-second cooldown detail is for diagnostics; model eligibility uses
-		// the untruncated duration in its separate scheduling-policy check.
-		remaining := gatewayprovider.ExecutionModelPolicy(acc).LimitRemaining(ctx, routingModel).Truncate(time.Second)
 		return selectionFailureDiagnosis{
 			Category: "model_rate_limited",
-			Detail:   fmt.Sprintf("remaining=%s", remaining),
+			Detail:   pikewayCooldownDetail(ctx, acc, routingModel), // Pikeway
 		}
 	}
 	return selectionFailureDiagnosis{Category: "eligible"}
@@ -810,7 +790,7 @@ func summarizeSelectionFailureStats(stats selectionFailureStats) string {
 	if stats.ClientRestricted > 0 {
 		summary += fmt.Sprintf(" client_restricted=%d", stats.ClientRestricted)
 	}
-	return summary
+	return summary + pikewayCooldownReasonSummary(stats.ModelRateLimitedReasons) // Pikeway
 }
 
 // isModelSupportedByProviderWithContext applies one request group mapping

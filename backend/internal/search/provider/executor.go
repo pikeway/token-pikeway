@@ -93,7 +93,7 @@ func (m *Executor) buildProvider(cfg contract.ProviderConfig, client *http.Clien
 	case contract.ProviderTypeTavily:
 		return NewTavilyProvider(cfg.APIKey, client), nil
 	default:
-		return nil, fmt.Errorf("unknown provider type %q", cfg.Type)
+		return pikewayBuildProvider(cfg, client) // Pikeway
 	}
 }
 

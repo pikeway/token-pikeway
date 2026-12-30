@@ -573,7 +573,7 @@ func TestValidateGatewayFirstErrorAndMutationOrder(t *testing.T) {
 	cfg.Gateway.OpenAI.ResponsesWS.MaxConnsPerProvider = 0
 	cfg.Scheduling.Snapshot.OutboxLagWarnSeconds = 2
 	cfg.Scheduling.Snapshot.OutboxLagRebuildSeconds = 1
-	cfg.Gateway.Streaming.WaitPingIntervalSeconds = 0
+	cfg.Gateway.Streaming.WaitPingIntervalSeconds = -1 // Pikeway: zero now disables pings.
 	cfg.Scheduling.GrokFreeQuota.Enabled = true
 	cfg.Scheduling.GrokFreeQuota.TokenLimit = 0
 
@@ -617,7 +617,7 @@ func TestValidateGatewayFirstErrorAndMutationOrder(t *testing.T) {
 			repair:      func(c *Config) { c.Scheduling.Snapshot.OutboxLagRebuildSeconds = 2 },
 		},
 		{
-			wantError:   "gateway.streaming.wait_ping_interval_seconds must be between 5-30 seconds",
+			wantError:   "gateway.streaming.wait_ping_interval_seconds must be 0 (disabled) or between 5-30 seconds",
 			wantWarning: true,
 			repair:      func(c *Config) { c.Gateway.Streaming.WaitPingIntervalSeconds = 5 },
 		},

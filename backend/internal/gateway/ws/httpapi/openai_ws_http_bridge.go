@@ -996,6 +996,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 	var bareErrorPayload []byte
 	bareErrorMessage := ""
 	failureProviderSideEffectsApplied := false
+	var pikewayCapacityPolicy *openAIWSTerminalPolicyDecision // Pikeway: retain a paired overload's model-rule veto.
 	resultWithUsage := func() *gatewayexecution.Observation {
 		// Commit this turn's session ToolMap once non-failover settlement begins so
 		// disconnected drains and completed turns publish declarations atomically.
@@ -1195,6 +1196,10 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 				upstreamMessage,
 			)
 		}
+		if requestScopedCapacity {
+			terminalPolicy = s.pikewayBridgeCapacityPolicy(ctx, provider, mappedModel, resp.Header, upstreamMessage, pikewayCapacityPolicy)
+			pikewayCapacityPolicy = &terminalPolicy
+		} // Pikeway: observe paired overloads once.
 		if eventType == "error" || eventType == "response.failed" {
 			// Bare errors may be followed by an authoritative terminal. Keep
 			// their health policy distinct while sharing the output barrier.
@@ -1246,7 +1251,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 				}
 			} else if !wroteDownstream && retry && (turn == 1 || status == http.StatusTooManyRequests) {
 				var applied *gatewayexchange.AppliedOpenAIResponseEffects
-				if c != nil && !requestScopedCapacity {
+				if requestScopedCapacity || c != nil { // Pikeway: retain capacity rule effects without applying them twice.
 					applied = &gatewayexchange.AppliedOpenAIResponseEffects{StatusCode: status, StopScheduling: decision.StopScheduling}
 				}
 				return nil, s.Output.NewStreamPolicyFailureWithModel(

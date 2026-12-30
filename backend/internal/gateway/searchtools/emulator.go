@@ -68,6 +68,7 @@ type PolicyInput struct {
 	// Mode selects override after global gating, while Platform is passed to
 	// group lookup. ShouldEmulate does not validate platform eligibility itself.
 	Mode, Platform string // provider emulation override and group-policy platform input
+	ProviderType   string // Pikeway: credential evidence for native-search eligibility.
 	// GroupID is needed by default group policy. Enabled or disabled mode is
 	// handled before group lookup, after manager/tool/global prerequisites have
 	// passed.
@@ -189,7 +190,7 @@ func (s *Emulator) observe(e Event) {
 	}
 }
 
-// ResolveSearcher checks manager availability, one search tool and the global
+// resolveSearcher checks manager availability, one search tool and the global
 // gate before provider/group mode, returning the snapshotted manager when
 // emulation is permitted so Execute can reuse it without rereading Current.
 //
@@ -197,7 +198,7 @@ func (s *Emulator) observe(e Event) {
 // disabled mode declines. Other modes need a group/reader and treat its error
 // as disabled emulation. Platform is passed to that reader rather than
 // separately validated here.
-func (s *Emulator) ResolveSearcher(ctx context.Context, in PolicyInput) (Searcher, bool) {
+func (s *Emulator) resolveSearcher(ctx context.Context, in PolicyInput) (Searcher, bool) { // Pikeway: public eligibility guard is in pikeway_emulation.go.
 	manager := s.source.Current()
 	if manager == nil {
 		return nil, false

@@ -1,3 +1,4 @@
+import type { PikewayGrokDiagnostics } from './pikewayGrokDiagnostics.types' // Pikeway
 import type { Proxy, ProxyProtocol } from '@/api/admin/proxies.types'
 import type { PaginatedResponse } from '@/api/common.types'
 import type { Group, GroupAdvancedSchedulerOverrides } from '@/api/groups.types'
@@ -176,6 +177,7 @@ export interface QoderModelCatalogStatus {
 // Provider describes an administrator-visible upstream connection and its current
 // scheduling state.
 export interface Provider {
+  grok_model_diagnostics?: PikewayGrokDiagnostics // Pikeway
   qoder_model_catalog_status?: QoderModelCatalogStatus // Account model synchronization status.
   id: number // Record numeric identifier.
   name: string // Record display name.
@@ -341,6 +343,7 @@ export interface ProviderSchedulerGroupScore {
 
 // WindowStats aggregates requests, tokens, and billing amounts within a provider window.
 export interface WindowStats {
+  upstream_failed_attempts?: number | null // Pikeway: retained failures; null means unknown.
   requests: number // Observed request count.
   tokens: number // Consumed token count.
   cost: number // Provider billing amount.

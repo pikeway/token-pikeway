@@ -1,3 +1,6 @@
+import { pikewayRegistrationEmailBlacklistSettings } from '../pikewayRegistrationEmailBlacklist' // Pikeway
+import pikewaySiteBillingMode from './pikewaySiteBillingMode' // Pikeway
+import { pikewaySearchProvidersZh } from '../../pikewaySearchProviders' // Pikeway
 // settings.ts supplies Simplified Chinese messages for site and gateway
 // configuration, error handling, and TLS fingerprint settings. Form labels,
 // effective-value hints, validation failures, and save results describe the
@@ -211,6 +214,7 @@ export default {
       bucketLimitHint: '如果窗口和粒度会产生超过 720 根柱子，后端会自动放大单柱时间窗口。',
     },
     features: {
+      ...pikewaySiteBillingMode, // Pikeway
       bstats: {
         title: 'bStats',
         description:
@@ -316,6 +320,7 @@ export default {
       userEmailChange: '允许用户更改邮箱',
       userEmailChangeHint:
         '开启后，已绑定邮箱的用户可以通过验证码和当前密码更换主邮箱；关闭时仍允许尚未绑定邮箱的用户完成首次绑定。',
+      ...pikewayRegistrationEmailBlacklistSettings, // Pikeway
       promoCode: '优惠码',
       promoCodeHint: '允许用户在注册时使用优惠码',
       invitationCode: '邀请码注册',
@@ -829,6 +834,7 @@ export default {
       timeFormatHint: '使用 Go 时间格式，例如 2006-01-02 15:04:05。',
     },
     webSearchEmulation: {
+      ...pikewaySearchProvidersZh, // Pikeway
       title: 'Web Search 模拟',
       description: '为不原生支持搜索的 Anthropic API Key 提供商注入 web search 能力',
       enabled: '启用 Web Search 模拟',
@@ -971,6 +977,7 @@ export default {
     },
     customMenu: {
       title: '自定义菜单页面',
+      hideOpenButton: '隐藏新窗口打开按钮',
       description: '添加自定义 iframe 页面到侧边栏导航。每个页面可以设置为普通用户或管理员可见。',
       itemLabel: '菜单项 #{n}',
       name: '菜单名称',
@@ -1046,6 +1053,18 @@ export default {
       maxAmountHint: '单笔余额充值的最高本金。留空或填 0 表示不设上限。',
       dailyLimit: '每日限额',
       dailyLimitHint: '每位用户每天可支付的总额，按 UTC 零点重置。留空或填 0 表示不限。',
+      offerTitle: '充值优惠阶梯',
+      offerMode: '优惠模式',
+      offerBonus: '赠送额度',
+      offerDiscount: '折扣优惠',
+      offerThreshold: '起充金额（{currency}）',
+      offerPercent: '优惠比例（%）',
+      offerAdd: '添加阶梯',
+      offerNotice: '活动文案（Markdown）',
+      offerHint:
+        '按原始输入本金（{currency}）命中最高档。赠金在用户倍率后计算；折扣在汇率和手续费前减少本金。清空阶梯即停用。',
+      offerInvalid:
+        '最多20档；起充金额非负且不重复，金额和比例最多两位小数；赠金0至1000%，折扣须低于100%。',
       balanceRechargeMultiplier: '余额充值倍率',
       balanceRechargeMultiplierHint:
         '按计价基准币种充值本金计算到账 {unitName}，跨币种渠道折算收款时到账额度保持一致。最多 6 位小数。',

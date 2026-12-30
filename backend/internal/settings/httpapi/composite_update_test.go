@@ -392,7 +392,7 @@ func runNavigationSettingsUpdate(t *testing.T, payload map[string]any) (*httptes
 	t.Helper()
 	source := &navigationSettingsSource{
 		store:    settings.New(nil),
-		previous: &composite.Snapshot{CustomMenuItems: "stored-menu", CustomEndpoints: "stored-endpoints", FooterLinks: "stored-footer", TotpEnabled: true, SessionBindingEnabled: true},
+		previous: &composite.Snapshot{CustomMenuItems: "stored-menu", CustomEndpoints: "stored-endpoints", FooterLinks: "stored-footer", TotpEnabled: true, SessionBindingEnabled: true, SubscriptionEnabled: true},
 	}
 	body, err := json.Marshal(payload)
 	require.NoError(t, err)

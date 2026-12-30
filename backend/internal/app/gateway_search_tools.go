@@ -86,7 +86,7 @@ func (t standaloneSearchTarget) Execute(ctx context.Context, body []byte) ([]byt
 // helper; optional Key, moderation, and activity services are attached when
 // supplied, while the search-tools dependency only orders assembly.
 func ProvideGatewaySearchHTTP(executor *gatewaysearch.GrokSearchExecutor, selector *selection.Compatible, funding *admission.FundingAdmission, concurrency *scheduler.ConcurrencyService, keys *apikey.APIKeyService, moderator *moderation.ContentModerationService, workers *completion.UsageRecordWorkerPool, cfg *config.Config, _ *searchtools.Emulator, activity *gatewayRequestActivity, recorders GatewayCompletionRecorders) *searchhttp.Handler {
-	interval := time.Duration(0)
+	interval := gatewayhttp.DefaultPingInterval // Pikeway: absent config retains wait heartbeats.
 	if cfg != nil {
 		// Search slot waiting emits pings at the configured interval in seconds.
 		interval = time.Duration(cfg.Gateway.Streaming.WaitPingIntervalSeconds) * time.Second

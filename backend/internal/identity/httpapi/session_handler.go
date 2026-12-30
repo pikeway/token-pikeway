@@ -647,7 +647,7 @@ func (h *SessionHandler) ForgotPassword(c *gin.Context) {
 		return
 	}
 
-	frontendBaseURL := strings.TrimSpace(h.settingSvc.GetFrontendURL(c.Request.Context()))
+	frontendBaseURL := strings.TrimSpace(pikewayPasswordResetFrontendURL(c.Request.Context(), h.settingSvc, c.GetHeader("Origin"))) // Pikeway
 	if frontendBaseURL == "" {
 		slog.Error("frontend_url not configured in settings or config; cannot build password reset link")
 		response.InternalError(c, "Password reset is not configured")

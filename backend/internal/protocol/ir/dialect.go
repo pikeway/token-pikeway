@@ -80,6 +80,7 @@ type ReasoningCapabilities struct {
 // Dialect describes endpoint-specific capabilities, replay continuity rules,
 // and parameter restrictions beyond the base wire protocol for an upstream attempt.
 type Dialect struct {
+	Pikeway             PikewayCompatibility  // Pikeway
 	Image               ImageDialect          // image endpoint capabilities
 	Name                string                // diagnostic label such as "openai" or "deepseek"
 	ProviderID          int64                 // selected provider ID for account-bound replay tokens
@@ -207,6 +208,7 @@ func (rc ReasoningCapabilities) Clone() ReasoningCapabilities {
 // without mutating shared provider dialect descriptors.
 func (d Dialect) Clone() Dialect {
 	out := d
+	out.Pikeway = d.Pikeway.Clone() // Pikeway
 	out.Reasoning = d.Reasoning.Clone()
 	return out
 }

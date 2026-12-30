@@ -75,6 +75,8 @@ type (
 		HomeContent             string                           // resolved homepage content
 		HideCcsImportButton     bool                             // hide import action
 
+		SubscriptionEnabled         bool   // User subscription presentation switch. // Pikeway
+		PaymentBalanceDisabled      bool   // Balance checkout availability. // Pikeway
 		PurchaseSubscriptionEnabled bool   // subscription purchase switch
 		PurchaseSubscriptionURL     string // resolved purchase destination
 		// TableDefaultPageSize and TablePageSizeOptions are normalized for browser

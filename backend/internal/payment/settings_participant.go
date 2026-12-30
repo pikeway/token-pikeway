@@ -39,6 +39,9 @@ var paymentCompositeFields = []struct {
 	{"payment_enabled_types", "enabled_payment_types"},
 	{"payment_balance_disabled", "balance_disabled"},
 	{"payment_balance_recharge_multiplier", "balance_recharge_multiplier"},
+	{"payment_recharge_bonus_tiers", "recharge_bonus_tiers"},   // Pikeway
+	{"payment_recharge_bonus_mode", "recharge_bonus_mode"},     // Pikeway
+	{"payment_recharge_bonus_notice", "recharge_bonus_notice"}, // Pikeway
 	{"payment_base_currency", "base_currency"},
 	{"payment_exchange_rates", "exchange_rates"},
 	{"payment_exchange_rate_auto_currencies", "exchange_rate_auto_currencies"},
@@ -85,6 +88,7 @@ func SettingsParticipant(refresh func(context.Context) error) settings.Participa
 		SettingEnabledPaymentTypes,
 		SettingBalancePayDisabled,
 		SettingBalanceRechargeMult,
+		SettingRechargeBonusTiers, SettingRechargeBonusMode, SettingRechargeBonusNotice, // Pikeway
 		SettingPaymentBaseCurrency,
 		SettingPaymentExchangeRates,
 		SettingExchangeRateAutoCurrencies,

@@ -68,7 +68,7 @@ func (f GroupFeaturesConfig) HideRateMultiplier() bool {
 // JSONSchemaDefinition describes recognized group feature keys for management
 // schema generation while permitting additional legacy or custom keys.
 func (GroupFeaturesConfig) JSONSchemaDefinition() map[string]any {
-	return map[string]any{
+	return pikewayResponseModelSchema(map[string]any{ // Pikeway
 		"type":        []string{"object", "null"},
 		"description": "Group feature toggles for gateway compatibility and user-facing displays. Unknown keys are preserved.",
 		"properties": map[string]any{
@@ -112,7 +112,7 @@ func (GroupFeaturesConfig) JSONSchemaDefinition() map[string]any {
 			},
 		},
 		"additionalProperties": true,
-	}
+	})
 }
 
 // Clone copies model mappings, allowed model names, and supported nested

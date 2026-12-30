@@ -14,6 +14,10 @@
             />
           </div>
           <div class="flex shrink-0 items-center gap-2">
+            <PikewayAffiliateWithdraw
+              v-if="props.type === 'transfers'"
+              @completed="refreshRecords"
+            /><!-- Pikeway -->
             <DateRangePicker
               v-model:start-date="dateRangeStart"
               v-model:end-date="dateRangeEnd"
@@ -105,6 +109,14 @@
           <template #cell-rebate_amount="{ row }">
             <AmountText :value="row.rebate_amount" strong />
           </template>
+          <template #cell-action="{ row }">{{
+            t(
+              row.action === 'withdraw'
+                ? 'pikewayEntitlements.withdraw'
+                : 'pikewayEntitlements.transfer',
+            )
+          }}</template
+          ><!-- Pikeway -->
           <template #cell-amount="{ row }">
             <AmountText :value="row.amount" strong />
           </template>
@@ -195,6 +207,7 @@
 
 <script setup lang="ts">
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
+import PikewayAffiliateWithdraw from '@/components/pikeway/PikewayAffiliateWithdraw.vue' // Pikeway
 import { computed, defineComponent, h, onMounted, reactive, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -312,6 +325,7 @@ const columns = computed<Column[]>(() => {
   }
   return [
     { key: 'user', label: t('admin.affiliates.records.user'), sortable: true },
+    { key: 'action', label: t('pikewayEntitlements.type') }, // Pikeway
     {
       key: 'amount',
       label: t('admin.affiliates.records.transferAmount', { unitName: balanceUnitName.value }),

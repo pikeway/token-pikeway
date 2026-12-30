@@ -307,6 +307,7 @@ func (r *Store) dashboardOverview(ctx context.Context, filter *ops.OpsDashboardF
 		return nil, err
 	}
 	return &ops.OpsDashboardOverview{
+		PikewayOutputTPSFields:       ops.PikewayOutputTPSFields{OutputTPS: r.pikewayOutputTPS(ctx, filter)}, // Pikeway
 		StartTime:                    start,
 		EndTime:                      end,
 		Platform:                     strings.TrimSpace(filter.Platform),

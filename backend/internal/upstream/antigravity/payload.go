@@ -330,6 +330,9 @@ func CleanGeminiRequest(body []byte) ([]byte, error) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, err
 	}
+	if err := pikewayValidateRequestSchemas(payload); err != nil {
+		return nil, err
+	} // Pikeway: reject conflicting literals.
 
 	modified := false
 

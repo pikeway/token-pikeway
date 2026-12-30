@@ -123,7 +123,10 @@ type PaymentConfig struct {
 	// balance purchase disable flag.
 	BalanceDisabled bool `json:"balance_disabled"`
 	// credited points per principal.
-	BalanceRechargeMultiplier float64 `json:"balance_recharge_multiplier"`
+	BalanceRechargeMultiplier float64             `json:"balance_recharge_multiplier"`
+	RechargeBonusTiers        []RechargeBonusTier `json:"recharge_bonus_tiers"`  // original-principal campaign thresholds // Pikeway
+	RechargeBonusMode         string              `json:"recharge_bonus_mode"`   // bonus or discount // Pikeway
+	RechargeBonusNotice       string              `json:"recharge_bonus_notice"` // campaign Markdown // Pikeway
 	// BaseCurrency is the normalized three-letter ISO pricing currency for balance
 	// principal, global limits, and unlabeled plans; empty defaults to CNY.
 	BaseCurrency string `json:"base_currency"`
@@ -216,7 +219,10 @@ type UpdatePaymentConfigRequest struct {
 	// omits its key. Two-decimal serialization can turn a tiny positive
 	// multiplier into zero text, whose later normalization selects the default
 	// multiplier.
-	BalanceRechargeMultiplier *float64 `json:"balance_recharge_multiplier"`
+	BalanceRechargeMultiplier *float64             `json:"balance_recharge_multiplier"`
+	RechargeBonusTiers        *[]RechargeBonusTier `json:"recharge_bonus_tiers"`  // nil retains tiers, empty clears // Pikeway
+	RechargeBonusMode         *string              `json:"recharge_bonus_mode"`   // nil retains campaign mode // Pikeway
+	RechargeBonusNotice       *string              `json:"recharge_bonus_notice"` // nil retains notice // Pikeway
 	// BaseCurrency updates the three-letter ISO pricing base currency when nonnil;
 	// blank text normalizes to CNY and invalid codes fail validation.
 	BaseCurrency *string `json:"base_currency"`
@@ -461,6 +467,7 @@ func (s *ConfigService) GetPaymentConfig(ctx context.Context) (*PaymentConfig, e
 		settingscore.SettingKeyPaymentEnabled, SettingMinRechargeAmount, SettingMaxRechargeAmount,
 		SettingDailyRechargeLimit, SettingOrderTimeoutMinutes, SettingMaxPendingOrders,
 		SettingEnabledPaymentTypes, SettingBalancePayDisabled, SettingBalanceRechargeMult,
+		SettingRechargeBonusTiers, SettingRechargeBonusMode, SettingRechargeBonusNotice, // Pikeway
 		SettingPaymentBaseCurrency, SettingPaymentExchangeRates, SettingSubscriptionUSDToCNYRate,
 		SettingExchangeRateAutoCurrencies, SettingExchangeRateSyncState,
 		SettingRechargeFeeRate, SettingPaymentMethodFees, SettingLoadBalanceStrategy,
@@ -535,6 +542,7 @@ func (s *ConfigService) ConfigParsePaymentConfig(vals map[string]string) *Paymen
 		AlipayForceQRCode:             vals[SettingAlipayForceQRCode] == "true",
 		AlipayMobilePrecreateDeepLink: vals[SettingAlipayMobilePrecreateDeepLink] == "true",
 	}
+	pikewayReadRechargeOfferConfig(cfg, vals) // Pikeway
 	if cfg.LoadBalanceStrategy == "" {
 		cfg.LoadBalanceStrategy = DefaultLoadBalanceStrategy
 	}
@@ -882,7 +890,7 @@ func (s *ConfigService) UpdatePaymentConfig(ctx context.Context, req UpdatePayme
 		return err
 	}
 	defer session.Close()
-	current, err := s.settingRepo.GetMultiple(session.Context(), exchangeRateKeys)
+	current, err := s.settingRepo.GetMultiple(session.Context(), pikewayPaymentConfigReadKeys()) // Pikeway
 	if err != nil {
 		return fmt.Errorf("get payment currency settings: %w", err)
 	}
@@ -963,6 +971,9 @@ func PreparePaymentConfigWithCurrent(req UpdatePaymentConfigRequest, current map
 		}
 	}
 	m := make(map[string]string)
+	if err := prepareRechargeOfferSettings(req, current, m); err != nil {
+		return nil, err
+	} // Pikeway
 	if req.Enabled != nil {
 		m[settingscore.SettingKeyPaymentEnabled] = ConfigFormatBoolOrEmpty(req.Enabled)
 	}

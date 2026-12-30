@@ -5,6 +5,10 @@
 
 export default {
   riskControl: {
+    pikewayEngine: 'Audit engine',
+    pikewayTypeSafeCoverage:
+      'TypeSafe audits text only. Images are recorded as unaudited; results with images do not represent a complete safety review. Judgments, scores and thresholds are independent of OpenAI policy. Default thresholds are local starting settings and require calibration.',
+    pikewayUnauditedImages: 'Incomplete audit: {count} image(s) unaudited',
     title: 'Risk Control',
     description: 'Configure content moderation and review audit records',
     loadFailed: 'Failed to load risk control',
@@ -600,6 +604,9 @@ export default {
         'Model {models} must have at least one explicit price before a Fast mode multiplier can be set',
       fastMultiplier: 'Fast / Priority Multiplier',
       ultrafastMultiplier: 'Ultrafast Multiplier',
+      reasoningEffortMultiplier: '{effort} reasoning multiplier',
+      invalidReasoningEffort: 'Unsupported reasoning effort',
+      reasoningTokenOnly: 'Reasoning multipliers only support token billing',
       maxReasoningEffortMultiplier: 'Max reasoning multiplier',
       defaultMaxReasoningMultiplier: 'Default {multiplier}',
       fable51DefaultMaxReasoningMultiplier: 'Default 3',

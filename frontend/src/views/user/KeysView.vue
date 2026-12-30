@@ -78,6 +78,13 @@
                 </MotionTransition>
               </div>
               <ScopeDropdown v-if="teamFeatureEnabled" v-model="scope" @change="onScopeChange" />
+              <PikewayKeyBulkActions
+                :keys="pikewayBulk.keys"
+                :scope="scope"
+                @clear="pikewayBulk.clear"
+                @completed="pikewayBulk.completed"
+              />
+              <!-- Pikeway -->
             </template>
           </CredentialListToolbar>
           <EndpointPopover
@@ -91,10 +98,15 @@
       </template>
 
       <template #table>
+        <!-- Pikeway: bulk selection retains record identities across pages. -->
         <DataTable
           column-order-storage-key="user-keys-column-order"
           :columns="columns"
           :data="apiKeys"
+          selectable
+          :selected-keys="pikewayBulk.ids"
+          @update:selected-keys="pikewayBulk.setIds"
+          :selection-label="(key: ApiKey) => t('pikewayBulk.selectKey', { name: key.name })"
           :loading="loading"
           :server-side-sort="true"
           default-sort-key="created_at"
@@ -1445,6 +1457,8 @@ import { normalizeTablePageSize } from '@/utils/tablePreferences'
 import { usePersistedTableColumns } from '@/composables/usePersistedTableColumns'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { keysAPI } from '@/api/keys'
+import PikewayKeyBulkActions from '@/components/keys/PikewayKeyBulkActions.vue' // Pikeway
+import { usePikewayKeyBulk } from '@/components/keys/pikewayKeyBulk' // Pikeway
 import { authAPI } from '@/api/auth'
 import { usageAPI } from '@/api/usage'
 import { userGroupsAPI } from '@/api/groups'
@@ -1633,6 +1647,7 @@ const columns = computed<Column[]>(() =>
 // apiKeys and groups retain the current scope's fetched records; formGroups and billing
 // subscriptions separately constrain editing choices without narrowing list filters.
 const apiKeys = ref<ApiKey[]>([])
+const pikewayBulk = usePikewayKeyBulk(apiKeys, scope, () => loadApiKeys()) // Pikeway
 const groups = ref<Group[]>([])
 // formGroups is separate from list-filter groups so a selected subscription narrows form
 // bindings while the table retains all visible routing groups.

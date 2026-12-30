@@ -1,4 +1,5 @@
 import { apiClient } from '../client'
+import { pikewayProxyList } from './pikewayProxyResponse' // Pikeway.
 import {
   executeIdempotent,
   fingerprintIdempotencyPayload,
@@ -58,7 +59,7 @@ export async function list(
  */
 export async function getAll(): Promise<Proxy[]> {
   const { data } = await apiClient.get<Proxy[]>('/admin/proxies/all')
-  return data
+  return pikewayProxyList<Proxy>(data) // Pikeway.
 }
 
 /**
@@ -69,7 +70,7 @@ export async function getAllWithCount(): Promise<Proxy[]> {
   const { data } = await apiClient.get<Proxy[]>('/admin/proxies/all', {
     params: { with_count: 'true' },
   })
-  return data
+  return pikewayProxyList<Proxy>(data) // Pikeway.
 }
 
 /**
@@ -153,7 +154,7 @@ export async function checkProxyQuality(id: number): Promise<ProxyQualityCheckRe
  */
 export async function getProxyProviders(id: number): Promise<ProxyProviderSummary[]> {
   const { data } = await apiClient.get<ProxyProviderSummary[]>(`/admin/proxies/${id}/providers`)
-  return data
+  return pikewayProxyList<ProxyProviderSummary>(data) // Pikeway.
 }
 
 /**

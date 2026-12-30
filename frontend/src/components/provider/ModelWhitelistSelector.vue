@@ -221,6 +221,7 @@ import ModelIcon from '@/components/common/ModelIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { modelAttributesAPI } from '@/api/admin/modelAttributes'
 import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { pikewayCanSyncModels } from './pikewayModelSync' // Pikeway
 import { SEARCH_DEBOUNCE_MS } from '@/constants/ui'
 
 // ModelWhitelistSelector.vue edits selected model IDs alongside catalog or
@@ -346,7 +347,12 @@ const canSyncUpstream = computed(() => {
   }
   if (props.syncCredentials) {
     if (props.syncCredentials.platform === 'qoder') return false
-    return upstreamSyncPlatforms.has(props.syncCredentials.platform.toLowerCase())
+    return pikewayCanSyncModels(
+      props.syncCredentials.platform.toLowerCase(),
+      props.syncCredentials.type,
+      {},
+      true,
+    ) // Pikeway
   }
   return false
 })

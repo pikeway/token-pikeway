@@ -81,6 +81,9 @@ func BuildProviderForCreate(input *CreateProviderInput, providerExtra map[string
 		Status:      StatusActive,
 		Schedulable: true,
 	}
+	if err := ValidateVertexCredentials(provider); err != nil { // Pikeway
+		return nil, err
+	}
 	if err := NormalizeTextEndpointCredentials(provider, true); err != nil {
 		return nil, err
 	}

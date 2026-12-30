@@ -34,17 +34,19 @@ type wsStreamAdapter struct {
 	*wsPassthroughAdapter // shared provider and payload helpers
 	// observer is replaced by BeginObservation for each pooled turn and stored
 	// in the Gin context. RelayTurn serializes its event updates and result reads.
-	observer    *requeststate.ResponseObserver
-	state       *gatewayws.IngressState // current session continuation state
-	groupID     int64                   // authenticated request routing group
-	turnEffort  string                  // normalized reasoning effort for the active turn
-	writeClient func([]byte) error      // synchronous client event writer
+	observer            *requeststate.ResponseObserver
+	state               *gatewayws.IngressState // current session continuation state
+	groupID             int64                   // authenticated request routing group
+	turnEffort          string                  // normalized reasoning effort for the active turn
+	writeClient         func([]byte) error      // synchronous client event writer
+	pikewayReuseBlocked bool                    // Pikeway: retain this turn's applied health veto for failure construction.
 }
 
 // BeginObservation replaces the turn's upstream response observer and
 // publishes it in Gin. The pooled relay calls it before reading events so a
 // previous turn's model or tier evidence cannot enter the current result.
 func (p *wsStreamAdapter) BeginObservation() {
+	p.pikewayReuseBlocked = false // Pikeway: isolate retry vetoes between turns.
 	p.observer = gatewayhttp.BeginUpstreamResponseModelObservation(p.request)
 }
 
@@ -179,6 +181,7 @@ func (p *wsStreamAdapter) SchedulingModel(model string) string {
 // turn and output progress before acting on these flags.
 func (p *wsStreamAdapter) ErrorDecision(ctx context.Context, model string, headers map[string][]string, body []byte) gatewayws.ErrorPolicy {
 	decision := p.service.handleOpenAIWSErrorEventTransientFailure(ctx, p.provider, model, headers, body)
+	p.pikewayReuseBlocked = p.pikewayReuseBlocked || decision.BlocksReuse() // Pikeway: retain the health veto.
 	status := openAIWSErrorPolicyStatus(body)
 	return gatewayws.ErrorPolicy{Generic: decision.ShouldReturnGenericError(), Failover: decision.ShouldFailoverWithDefaults(health.ExecutionErrorPolicy(p.provider), status, status == http.StatusTooManyRequests, p.service.shouldFailoverOpenAIWSError(p.provider, status, body)), RetrySame: decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), status)}
 }
@@ -190,6 +193,7 @@ func (p *wsStreamAdapter) ErrorDecision(ctx context.Context, model string, heade
 func (p *wsStreamAdapter) TerminalDecision(ctx context.Context, model string, headers map[string][]string, body []byte) gatewayws.TerminalPolicy {
 	policy := p.service.handleOpenAIWSTerminalTransientFailure(ctx, p.provider, model, headers, body)
 	d := policy.Decision
+	p.pikewayReuseBlocked = p.pikewayReuseBlocked || d.BlocksReuse() // Pikeway: retain the health veto.
 	return gatewayws.TerminalPolicy{TerminalEvent: policy.TerminalEvent, StatusCode: policy.StatusCode, Decision: gatewayws.ErrorPolicy{Generic: d.ShouldReturnGenericError(), Failover: d.ShouldFailoverWithDefaults(health.ExecutionErrorPolicy(p.provider), policy.StatusCode, false, p.service.shouldFailoverOpenAIWSError(p.provider, policy.StatusCode, body)), RetrySame: d.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), policy.StatusCode)}}
 }
 
@@ -241,7 +245,7 @@ func (p *wsStreamAdapter) GenericError(status int) error {
 // retain diagnostics after pooled frame storage or header views change.
 func (p *wsStreamAdapter) RawFailure(status int, headers map[string][]string, body []byte, retry bool) error {
 	p.observeFailover(status, body)
-	return &failover.UpstreamFailoverError{Platform: p.provider.Record.Platform, StatusCode: status, ResponseHeaders: upstream.CloneHeader(headers), ResponseBody: append([]byte(nil), body...), RetryableOnSameProvider: retry}
+	return pikewayWSFailureVeto(p.provider, &failover.UpstreamFailoverError{Platform: p.provider.Record.Platform, StatusCode: status, ResponseHeaders: upstream.CloneHeader(headers), ResponseBody: append([]byte(nil), body...), RetryableOnSameProvider: retry}, p.pikewayReuseBlocked) // Pikeway: retain quota/model vetoes.
 }
 
 // Failure constructs the shared OpenAI upstream failure from status, headers,
@@ -250,7 +254,7 @@ func (p *wsStreamAdapter) RawFailure(status int, headers map[string][]string, bo
 // retained event bytes.
 func (p *wsStreamAdapter) Failure(status int, headers map[string][]string, body []byte, message string, retry bool) error {
 	p.observeFailover(status, body)
-	return health.NewOpenAIUpstreamFailure(p.provider, status, headers, body, message, retry)
+	return pikewayWSFailure(p.provider, status, headers, body, message, retry, p.pikewayReuseBlocked) // Pikeway: retain quota/model vetoes.
 }
 
 // IsToken selects content-event labels for pooled relay diagnostic event counts.

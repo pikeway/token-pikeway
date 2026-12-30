@@ -109,6 +109,7 @@ export interface MarketplaceModelPricing {
   context_intervals?: MarketplacePricingInterval[] // Context-length price intervals.
   // Multiplier applied to every token unit price when the final reasoning effort is max.
   max_reasoning_effort_multiplier?: number // Maximum reasoning effort multiplier.
+  reasoning_effort_multipliers?: Record<string, number> // Pikeway: final-effort token factors.
   // Request-time token price modifiers; the unit prices above represent the unmodified 1x
   // amounts.
   time_pricing?: MarketplaceTimePricing // Time-based token pricing.

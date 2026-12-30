@@ -50,6 +50,8 @@ export type FeaturesSettingsForm = Pick<
   | 'bstats_log_sent_data'
   | 'bstats_log_response_status_text'
   | 'team_enabled'
+  | 'subscription_enabled'
+  | 'payment_balance_disabled'
 >
 
 /**

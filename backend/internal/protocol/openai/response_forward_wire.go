@@ -324,6 +324,7 @@ func MergeOpenAIUsageNonZero(dst *ForwardUsage, src ForwardUsage) {
 	if dst == nil {
 		return
 	}
+	dst.PikewayCacheCreationUsage.Merge(src.PikewayCacheCreationUsage) // Pikeway: sparse compatible TTL buckets.
 	if src.InputTokens > 0 {
 		dst.InputTokens = src.InputTokens
 	}
@@ -590,15 +591,16 @@ func OpenAIUsageFromGJSON(value gjson.Result) (ForwardUsage, bool) {
 		value.Get("prompt_tokens_details.image_tokens"),
 	)
 	return ForwardUsage{
-		InputTokens:              int(inputTokens),
-		ImageInputTokens:         imageInputTokens,
-		ImageCacheReadTokens:     OpenAIImageCacheReadTokens(value),
-		OutputTokens:             int(outputTokens),
-		CacheCreationInputTokens: cacheCreationTokens,
-		CacheWriteDetails:        cacheWriteDetails,
-		CacheReadInputTokens:     cacheReadTokens,
-		ImageOutputTokens:        int(imageOutputTokens),
-		ServerToolUse:            extractOpenAIServerToolUse(value),
+		PikewayCacheCreationUsage: ReadPikewayCacheCreation(value), // Pikeway: compatible TTL evidence.
+		InputTokens:               int(inputTokens),
+		ImageInputTokens:          imageInputTokens,
+		ImageCacheReadTokens:      OpenAIImageCacheReadTokens(value),
+		OutputTokens:              int(outputTokens),
+		CacheCreationInputTokens:  cacheCreationTokens,
+		CacheWriteDetails:         cacheWriteDetails,
+		CacheReadInputTokens:      cacheReadTokens,
+		ImageOutputTokens:         int(imageOutputTokens),
+		ServerToolUse:             extractOpenAIServerToolUse(value),
 	}, true
 }
 
@@ -1288,7 +1290,7 @@ func ObserveSSEUsageWithType(data []byte, eventType string, usage *ForwardUsage)
 // token buckets or nested cache-write lifetime details.
 func OpenAIUsageHasTokens(usage *ForwardUsage) bool {
 	return usage != nil && (usage.InputTokens > 0 || usage.OutputTokens > 0 || usage.ImageOutputTokens > 0 ||
-		usage.CacheCreationInputTokens > 0 || usage.CacheWriteDetails.HasTokens() ||
+		usage.CacheCreationInputTokens > 0 || usage.CacheWriteDetails.HasTokens() || usage.PikewayCacheCreationUsage.HasTokens() || // Pikeway: TTL-only usage counts.
 		usage.CacheReadInputTokens > 0 || usage.ImageInputTokens > 0)
 }
 

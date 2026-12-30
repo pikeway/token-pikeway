@@ -99,6 +99,7 @@ func (p *openAIConvertedResponsesAdapter) ResolveResponsesDialect(model string, 
 // Chat Completions JSON bytes via convert.NewExchange. Capability or syntax
 // errors return before delegating to the target route.
 func (p *openAIConvertedResponsesAdapter) ConvertCursorResponsesToChat(body []byte) ([]byte, error) {
+	pikewayRememberChatSession(p.c, p.provider, body) // Pikeway
 	ctx := context.Background()
 	if p.c != nil && p.c.Request != nil {
 		ctx = p.c.Request.Context()

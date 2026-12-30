@@ -151,6 +151,7 @@ export const userRoutes: RouteRecordRaw[] = [
       requiresAuth: true,
       requiresAdmin: false,
       title: 'My Subscriptions',
+      requiresSubscription: true,
       titleKey: 'userSubscriptions.title',
       descriptionKey: 'userSubscriptions.description',
     },

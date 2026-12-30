@@ -49,7 +49,7 @@ func allGeminiRequestFixtures(t *testing.T) []testkit.Fixture {
 func TestNoDirectExtraMembersIndexing(t *testing.T) {
 	sources, err := testkit.ReadGoProductionSources(".")
 	require.NoError(t, err)
-	require.Len(t, sources, 12, "expected all 12 codec/generatecontent production Go files")
+	require.NotEmpty(t, sources, "production-source scan must inspect the codec") // Pikeway: new codec files are included automatically.
 
 	for _, src := range sources {
 		if strings.Contains(string(src.Data), ".Members[") {

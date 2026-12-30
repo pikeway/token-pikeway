@@ -30,7 +30,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
+import { usePikewayUsernameDraft } from './pikewayUsernameDraft' // Pikeway.
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -38,9 +39,9 @@ import { userAPI } from '@/api/user'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
 // ProfileEditForm.vue edits the profile username and publishes the returned account record
-// to the auth store. Parent profile changes resynchronize the local draft, while submission
-// trims whitespace, rejects empty names, and keeps the form available after a request
-// failure.
+// to the auth store. Parent profile changes resynchronize clean drafts, while pending
+// saves preserve newer edits. Submission trims whitespace, rejects empty names, and
+// keeps the form available after a request failure.
 
 // The parent supplies the initial username and optionally owns card framing; subsequent
 // profile updates replace this form's local username draft.
@@ -62,21 +63,16 @@ const appStore = useAppStore()
 
 // username holds the editable display name, and loading disables the submit control until
 // its update request finishes.
-const username = ref(props.initialUsername)
+const { username, saved } = usePikewayUsernameDraft(() => props.initialUsername) // Pikeway: retain newer edits.
 const loading = ref(false)
-
-watch(
-  () => props.initialUsername,
-  (val) => {
-    username.value = val
-  },
-)
 
 // handleUpdateProfile trims and validates the username before requesting a profile update.
 // Empty names display a validation message; successful responses replace the auth profile,
 // and failures keep the draft available for correction.
 const handleUpdateProfile = async () => {
-  const trimmedUsername = username.value.trim()
+  if (loading.value) return // Pikeway: one submitted username owns the pending response.
+  const submittedUsername = username.value
+  const trimmedUsername = submittedUsername.trim()
   if (!trimmedUsername) {
     appStore.showError(t('profile.usernameRequired'))
     return
@@ -87,6 +83,7 @@ const handleUpdateProfile = async () => {
     const updatedUser = await userAPI.updateProfile({
       username: trimmedUsername,
     })
+    saved(submittedUsername, updatedUser.username) // Pikeway: only normalize the submitted draft.
     authStore.user = updatedUser
     appStore.showSuccess(t('profile.updateSuccess'))
   } catch (error: any) {

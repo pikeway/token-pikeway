@@ -311,29 +311,8 @@ func (s *Recorder) recordInclusive(ctx context.Context, input *Input) error {
 	}
 	s.normalizeResult(result, provider, protocol.InputInclusive, input.RequestID)
 
-	// Cache reads and writes overlap inclusive OpenAI input; subtract both once,
-	// using EffectiveCacheWriteTotal when outer cache_write_tokens was omitted,
-	// then floor excess cache observations at zero to prevent negative charges.
-	effectiveCacheWrites := pricing.EffectiveCacheWriteTotal(pricing.UsageTokens{
-		CacheCreationTokens:    result.Usage.CacheCreationInputTokens,
-		CacheCreation5mTokens:  result.Usage.CacheCreation5mTokens,
-		CacheCreation1hTokens:  result.Usage.CacheCreation1hTokens,
-		CacheCreation30mTokens: result.Usage.CacheCreation30mTokens,
-		CacheCreation12hTokens: result.Usage.CacheCreation12hTokens,
-	})
-	actualInputTokens := max(result.Usage.InputTokens-result.Usage.CacheReadInputTokens-effectiveCacheWrites, 0)
-
-	tokens := pricing.UsageTokens{
-		InputTokens:            actualInputTokens,
-		ImageInputTokens:       result.Usage.ImageInputTokens,
-		ImageCacheReadTokens:   result.Usage.ImageCacheReadTokens,
-		OutputTokens:           result.Usage.OutputTokens,
-		CacheCreationTokens:    result.Usage.CacheCreationInputTokens,
-		CacheCreation30mTokens: result.Usage.CacheCreation30mTokens,
-		CacheCreation12hTokens: result.Usage.CacheCreation12hTokens,
-		CacheReadTokens:        result.Usage.CacheReadInputTokens,
-		ImageOutputTokens:      result.Usage.ImageOutputTokens,
-	}
+	tokens := pikewayInclusiveUsageTokens(result) // Pikeway: retain both TTL families and split input once.
+	actualInputTokens := tokens.InputTokens
 
 	funding := s.resolvePreliminaryFunding(ctx, apiKey, subscription, user.ID)
 	subscription = funding.subscription

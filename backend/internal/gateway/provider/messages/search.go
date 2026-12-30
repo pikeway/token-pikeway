@@ -26,10 +26,11 @@ import (
 // reuses it without reading Current a second time.
 func (r *Runtime) shouldEmulate(ctx context.Context, target *gatewayadapter.ExecutionProvider, group *int64, body []byte) (searchtools.Searcher, bool) {
 	return r.dependencies.Search.ResolveSearcher(ctx, searchtools.PolicyInput{
-		Body:     body,
-		Mode:     search.SearchProviderMode(&searchtools.ProviderPolicy{ID: target.Record.ID, Platform: target.Record.Platform, Type: target.Record.Type, Extra: target.Record.Extra}),
-		Platform: target.Record.Platform,
-		GroupID:  group,
+		Body:         body,
+		Mode:         search.SearchProviderMode(&searchtools.ProviderPolicy{ID: target.Record.ID, Platform: target.Record.Platform, Type: target.Record.Type, Extra: target.Record.Extra}),
+		Platform:     target.Record.Platform,
+		ProviderType: target.Record.Type, // Pikeway
+		GroupID:      group,
 	})
 }
 

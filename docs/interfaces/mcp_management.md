@@ -31,6 +31,7 @@ TokenRouter 在 `/mcp` 提供 Streamable HTTP MCP，支持专用访问令牌与�
 - `request_source` 默认口径：使用记录列表和统计默认包含全部来源；仪表盘图表默认统计用户流量，显式传 `all` 才合并系统请求。
 - 新增接口规范：按实际副作用填写读写属性（只读 `POST` 查询可标只读，触发真实上游调用的连接测试归执行工具），有限 SSE 声明终态事件，特殊交互填写浏览器入口。契约测试自动核对路由覆盖、ID 唯一性、查询参数对账、无占位符 schema、模块译名及响应 DTO 脱敏分类，阻止未知接口自动暴露。
 - 导出与升级标记：目录同时供 MCP 发现、权限配置和 OpenAPI 导出（权限始终绑定后端操作 ID）。WebSocket 路由以 `http_upgrade` 声明升级要求并在 OpenAPI 输出 101 响应；`x-tokenrouter-mcp-alias` 标明 MCP 等效查询操作。
+- 提供商失败尝试：只读操作 `ops.pikeway_provider_errors.query` 接受 `provider_ids` 与 `days`，与管理 HTTP 使用同一 DTO；按[失败尝试契约](../operations/ops_monitoring_and_alerting.md#provider_failed_attempts)保留 null/0，不将最终请求失败混入尝试数。概览和组合快照的 `output_tps` 返回原始样本分位。
 - 响应 schema：JSON 响应提供共享 HTTP envelope schema 并展开具体 DTO 字段（动态 map 保持开放，由操作说明解释）；`response_schema` 描述原 HTTP 结果，MCP 外层补充执行状态和关联 ID，并按凭据设置决定是否遮蔽响应字段。
 
 <a id="access_tokens"></a>

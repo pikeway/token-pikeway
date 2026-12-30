@@ -1,4 +1,5 @@
 import { buildClientConfig } from './clientConfig'
+import { pikewayCcSwitchEndpoint } from './pikewayClientConfig' // Pikeway.
 
 /**
  * ccswitchImport.ts builds CCSwitch provider import links and their embedded
@@ -148,8 +149,9 @@ function withV1Endpoint(baseUrl: string): string {
 
 /**
  * resolveCcSwitchImportConfig maps the selected client to its CCSwitch
- * application and endpoint form. Codex and Grok use a v1 suffix, other clients
- * use the root form, and model text is retained.
+ * application and endpoint form. Codex preserves the configured endpoint because
+ * CCSwitch appends protocol paths; Grok uses a v1 suffix and other clients use
+ * the root form. Model text is retained.
  */
 export function resolveCcSwitchImportConfig(
   clientType: CcSwitchClientType,
@@ -159,9 +161,11 @@ export function resolveCcSwitchImportConfig(
   return {
     app: clientType === 'grok' ? 'grokbuild' : clientType,
     endpoint:
-      clientType === 'grok' || clientType === 'codex'
-        ? withV1Endpoint(baseUrl)
-        : stripTrailingV1(baseUrl),
+      clientType === 'codex'
+        ? pikewayCcSwitchEndpoint(baseUrl)
+        : clientType === 'grok'
+          ? withV1Endpoint(baseUrl)
+          : stripTrailingV1(baseUrl),
     model,
   }
 }

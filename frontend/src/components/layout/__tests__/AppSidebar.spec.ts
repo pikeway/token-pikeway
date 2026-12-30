@@ -369,3 +369,27 @@ it('filters and orders accepted plugin menu contributions', () => {
   expect(links).not.toContain('/admin/ext/test.alpha')
   expect(wrapper.html()).not.toContain('onload=')
 })
+
+// Subscription mode hides user and administrator entries without removing route records.
+it.each([false, true])(
+  'hides subscription navigation in recharge-only mode, administrator=%s',
+  (admin) => {
+    state.isAdmin = admin
+    state.settings = { payment_enabled: true, subscription_enabled: false }
+    const wrapper = mountSidebar()
+    expect(wrapper.find('[to="/subscriptions"]').exists()).toBe(false)
+    expect(wrapper.find('[to="/admin/subscriptions"]').exists()).toBe(false)
+    expect(wrapper.get('[to="/purchase"]').text()).toContain('nav.recharge')
+  },
+)
+
+it('labels subscription-only purchase navigation without hiding owned subscriptions', () => {
+  state.settings = {
+    payment_enabled: true,
+    subscription_enabled: true,
+    payment_balance_disabled: true,
+  }
+  const wrapper = mountSidebar()
+  expect(wrapper.get('[to="/purchase"]').text()).toContain('nav.subscribe')
+  expect(wrapper.find('[to="/subscriptions"]').exists()).toBe(true)
+})

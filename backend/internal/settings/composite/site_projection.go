@@ -16,6 +16,7 @@ import "github.com/TokenFlux/TokenRouter/internal/site"
 // so callers keep them stable while preparing the batch.
 func (s *Snapshot) SiteAdminSettings() site.AdminSettings {
 	return site.AdminSettings{
+		PikewayFrontendURLSettings:  site.PikewayFrontendURLSettings{FrontendURLAllowlist: s.FrontendURLAllowlist}, // Pikeway
 		APIBaseURL:                  s.APIBaseURL,
 		ContactInfo:                 s.ContactInfo,
 		CustomEndpoints:             s.CustomEndpoints,
@@ -31,6 +32,7 @@ func (s *Snapshot) SiteAdminSettings() site.AdminSettings {
 		LoginAgreementEnabled:       s.LoginAgreementEnabled,
 		LoginAgreementMode:          s.LoginAgreementMode,
 		LoginAgreementUpdatedAt:     s.LoginAgreementUpdatedAt,
+		SubscriptionEnabled:         s.SubscriptionEnabled, // Pikeway
 		PurchaseSubscriptionEnabled: s.PurchaseSubscriptionEnabled,
 		PurchaseSubscriptionURL:     s.PurchaseSubscriptionURL,
 		SiteLogo:                    s.SiteLogo,
@@ -57,6 +59,7 @@ func (s *Snapshot) ApplySiteAdminSettings(value site.AdminSettings) {
 	s.FooterLinks = value.FooterLinks
 	s.FooterText = value.FooterText
 	s.FrontendURL = value.FrontendURL
+	s.FrontendURLAllowlist = value.FrontendURLAllowlist // Pikeway
 	s.HideCcsImportButton = value.HideCcsImportButton
 	s.HomeContent = value.HomeContent
 	s.HomeFeaturedModels = value.HomeFeaturedModels
@@ -64,6 +67,7 @@ func (s *Snapshot) ApplySiteAdminSettings(value site.AdminSettings) {
 	s.LoginAgreementEnabled = value.LoginAgreementEnabled
 	s.LoginAgreementMode = value.LoginAgreementMode
 	s.LoginAgreementUpdatedAt = value.LoginAgreementUpdatedAt
+	s.SubscriptionEnabled = value.SubscriptionEnabled // Pikeway
 	s.PurchaseSubscriptionEnabled = value.PurchaseSubscriptionEnabled
 	s.PurchaseSubscriptionURL = value.PurchaseSubscriptionURL
 	s.SiteLogo = value.SiteLogo

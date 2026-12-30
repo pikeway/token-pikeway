@@ -112,7 +112,7 @@ func (s *GeminiProviderTest) Execute(c *TestRun, value *providercore.Record, mod
 	}
 
 	if err != nil {
-		return (TestStreamOutput{}).Error(c, fmt.Sprintf("Failed to build request: %s", err.Error()))
+		return (TestStreamOutput{}).Error(c, pikewayVertexProbeError(value, fmt.Sprintf("Failed to build request: %s", err.Error()))) // Pikeway
 	}
 
 	(TestStreamOutput{}).SendEvent(c, providercore.TestEvent{Type: "test_start", Model: testModelID})
@@ -124,7 +124,7 @@ func (s *GeminiProviderTest) Execute(c *TestRun, value *providercore.Record, mod
 
 	resp, err := s.Transport.DoWithTLS(req, proxyURL, value.ID, value.Concurrency, s.resolveTLSProfile(value))
 	if err != nil {
-		return (TestStreamOutput{}).Error(c, fmt.Sprintf("Request failed: %s", err.Error()))
+		return (TestStreamOutput{}).Error(c, pikewayVertexProbeError(value, fmt.Sprintf("Request failed: %s", err.Error()))) // Pikeway
 	}
 	// The shared event reader consumes the successful body; retain closing here so
 	// non-200 responses and reader failures release the same transport
@@ -136,7 +136,7 @@ func (s *GeminiProviderTest) Execute(c *TestRun, value *providercore.Record, mod
 		// reports the
 		// HTTP status instead of replacing it with a secondary response-read error.
 		body, _ := io.ReadAll(resp.Body)
-		return (TestStreamOutput{}).Error(c, fmt.Sprintf("API returned %d: %s", resp.StatusCode, string(body)))
+		return (TestStreamOutput{}).Error(c, pikewayVertexProbeError(value, fmt.Sprintf("API returned %d: %s", resp.StatusCode, string(body)))) // Pikeway
 	}
 
 	return (TestStreamOutput{}).Preview(c, resp.Body, protocol.ProtocolGeminiGenerateContent)
@@ -222,12 +222,12 @@ func (s *GeminiProviderTest) buildGeminiOAuthRequest(ctx context.Context, value 
 	return s.buildCodeAssistRequest(ctx, accessToken, projectID, modelID, payload)
 }
 
-// buildGeminiServiceAccountRequest prepares an authenticated streaming Vertex
+// buildGeminiServiceAccountTokenRequest prepares an authenticated streaming Vertex
 // model action.
 // Tokens is required; acquisition and URL-building errors are returned. The
 // record supplies project and model-dependent location selection, and the returned
 // request carries the token as Bearer authorization.
-func (s *GeminiProviderTest) buildGeminiServiceAccountRequest(ctx context.Context, value *providercore.Record, modelID string, payload []byte) (*http.Request, error) {
+func (s *GeminiProviderTest) buildGeminiServiceAccountTokenRequest(ctx context.Context, value *providercore.Record, modelID string, payload []byte) (*http.Request, error) { // Pikeway: credential dispatcher lives in pikeway_vertex_credentials.go.
 	if s.Tokens == nil {
 		return nil, fmt.Errorf("gemini token provider not configured")
 	}

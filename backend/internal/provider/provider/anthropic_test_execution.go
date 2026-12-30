@@ -120,7 +120,7 @@ func (s *AnthropicProviderTest) Execute(c *TestRun, value *providercore.Record, 
 			return (TestStreamOutput{}).Error(c, fmt.Sprintf("Invalid base URL: %s", err.Error()))
 		}
 		plain = officialAnthropicHost(normalizedBaseURL)
-		apiURL = strings.TrimSuffix(normalizedBaseURL, "/") + "/v1/messages?beta=true"
+		apiURL = claude.PikewayMessagesEndpoint(normalizedBaseURL, "/v1/messages") // Pikeway: match production endpoint semantics.
 	} else {
 		return (TestStreamOutput{}).Error(c, fmt.Sprintf("Unsupported provider type: %s", value.Type))
 	}

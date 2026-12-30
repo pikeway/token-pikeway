@@ -1,3 +1,6 @@
+import { pikewayRegistrationEmailBlacklistSettings } from '../pikewayRegistrationEmailBlacklist' // Pikeway
+import pikewaySiteBillingMode from './pikewaySiteBillingMode' // Pikeway
+import { pikewaySearchProvidersEn } from '../../pikewaySearchProviders' // Pikeway
 // settings.ts supplies English messages for site and gateway configuration,
 // error handling, and TLS fingerprint settings. Form labels, effective-value
 // hints, validation failures, and save results describe the settings exposed by
@@ -230,6 +233,7 @@ export default {
         'If the window and bucket size would produce more than 720 bars, the backend widens the bucket size automatically.',
     },
     features: {
+      ...pikewaySiteBillingMode, // Pikeway
       bstats: {
         title: 'bStats',
         description:
@@ -346,6 +350,7 @@ export default {
       userEmailChange: 'Allow Users to Change Email',
       userEmailChangeHint:
         'Allow users with a bound email to replace their primary email using a verification code and current password. First-time email binding remains available when disabled.',
+      ...pikewayRegistrationEmailBlacklistSettings, // Pikeway
       promoCode: 'Promo Code',
       promoCodeHint: 'Allow users to use promo codes during registration',
       invitationCode: 'Invitation Code Registration',
@@ -903,6 +908,7 @@ export default {
       timeFormatHint: 'Use a Go time layout such as 2006-01-02 15:04:05.',
     },
     webSearchEmulation: {
+      ...pikewaySearchProvidersEn, // Pikeway
       title: 'Web Search Emulation',
       description:
         "Inject web search capability for Anthropic API Key providers that don't natively support it",
@@ -1061,6 +1067,7 @@ export default {
     },
     customMenu: {
       title: 'Custom Menu Pages',
+      hideOpenButton: 'Hide the open-in-new-tab button',
       description:
         'Add custom iframe pages to the sidebar navigation. Each page can be visible to regular users or administrators.',
       itemLabel: 'Menu Item #{n}',
@@ -1142,6 +1149,18 @@ export default {
       dailyLimit: 'Daily Limit',
       dailyLimitHint:
         "Limit each user's daily purchases. Resets at midnight UTC. Leave blank or enter 0 for no limit.",
+      offerTitle: 'Recharge offers',
+      offerMode: 'Offer mode',
+      offerBonus: 'Bonus credit',
+      offerDiscount: 'Discount',
+      offerThreshold: 'Threshold ({currency})',
+      offerPercent: 'Percentage (%)',
+      offerAdd: 'Add tier',
+      offerNotice: 'Campaign notice (Markdown)',
+      offerHint:
+        'Match the highest threshold at or below the original {currency} principal. Bonuses apply after the account rate; discounts reduce principal before FX and fees. Empty tiers disable offers.',
+      offerInvalid:
+        'Use up to 20 unique nonnegative thresholds with two decimals; bonus percentages are 0–1000 and discounts must be below 100.',
       balanceRechargeMultiplier: 'Balance Recharge Multiplier',
       balanceRechargeMultiplierHint:
         'Multiplies the recharge principal in the pricing base currency to calculate credited {unitName}. Credited balance stays consistent across settlement currencies. Up to 6 decimal places.',

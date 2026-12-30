@@ -54,6 +54,7 @@ type CreateOrderResponse struct {
 	// Amount is the created order's entitlement amount in the ordinary
 	// response. The pre-creation WeChat OAuth response instead returns
 	// the checkout base supplied to that authorization step.
+	BonusAmount   float64                 `json:"bonus_amount"`             // free units included in Amount // Pikeway
 	Amount        float64                 `json:"amount"`                   // returned entitlement or base
 	PayAmount     float64                 `json:"pay_amount"`               // channel amount including fees
 	FeeRate       float64                 `json:"fee_rate"`                 // supplied fee percentage

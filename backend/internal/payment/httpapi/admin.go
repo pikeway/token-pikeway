@@ -76,7 +76,8 @@ type AdminPaymentOrderResult struct {
 	// this observation with the source order.
 	UserNotes *string `json:"user_notes,omitempty"`
 	// credited points or plan price.
-	Amount float64 `json:"amount"`
+	Amount      float64 `json:"amount"`
+	BonusAmount float64 `json:"bonus_amount"` // Pikeway: free units included in the credited total.
 	// gateway amount including fees.
 	PayAmount float64 `json:"pay_amount"`
 	FeeRate   float64 `json:"fee_rate"` // applied percentage fee rate.
@@ -457,6 +458,7 @@ func AdminSanitizeAdminPaymentOrderForResponse(order *payment.Order) *AdminPayme
 		UserName:             order.UserName,
 		UserNotes:            order.UserNotes,
 		Amount:               order.Amount,
+		BonusAmount:          payment.OrderBonusAmount(order), // Pikeway
 		PayAmount:            order.PayAmount,
 		FeeRate:              order.FeeRate,
 		FeeFixed:             order.FeeFixed,

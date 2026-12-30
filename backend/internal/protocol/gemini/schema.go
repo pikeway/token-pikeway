@@ -296,6 +296,9 @@ func cleanJSONSchemaNode(value any) any {
 // schemas have no const. The constant is the only valid value even next to a
 // wider enum.
 func foldConst(schemaMap map[string]any) {
+	if FoldPikewayStringConst(schemaMap, schemaMap) {
+		return
+	} // Pikeway: intersect string constraints.
 	if value, ok := schemaMap["const"]; ok {
 		schemaMap["enum"] = []any{value}
 		delete(schemaMap, "const")

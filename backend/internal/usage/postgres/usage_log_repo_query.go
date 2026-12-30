@@ -52,8 +52,8 @@ type usageLogIDs struct {
 }
 
 // GetByID returns a retained usage row by its database ID. Missing rows return
-// usage.ErrUsageLogNotFound; associations stay unhydrated, and an otherwise
-// successful row-close failure clears the result before returning an error.
+// usage.ErrUsageLogNotFound. The current group is loaded once for user display
+// policy; other associations stay unhydrated. A row-close failure clears the result.
 func (r *Store) GetByID(ctx context.Context, id int64) (log *usage.UsageLog, err error) {
 	query := "SELECT " + usageLogSelectColumns + " FROM usage_logs WHERE id = $1"
 	rows, err := r.sql.QueryContext(ctx, query, id)
@@ -81,7 +81,7 @@ func (r *Store) GetByID(ctx context.Context, id int64) (log *usage.UsageLog, err
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return log, nil
+	return r.pikewayLoadResponseModelGroup(ctx, rows, log) // Pikeway
 }
 
 // ListByUser returns a counted page for an acting-user ID. The caller authorizes

@@ -123,7 +123,8 @@
             The balance control opens subscription details; narrow screens show the
             balance inside the account menu.
           -->
-          <SubscriptionProgressMini variant="status" class="hidden sm:block">
+          <PikewayBillingStatus class="hidden sm:block">
+            <!-- Pikeway -->
             <span class="text-ink-secondary">{{ balanceUnitSymbol }}</span>
             <span class="font-semibold tabular-nums text-ink-ui">
               {{ formatHeaderMoney(availableBalance, false) }}
@@ -135,7 +136,7 @@
             >
               {{ balanceFrozenLabel }}
             </span>
-          </SubscriptionProgressMini>
+          </PikewayBillingStatus>
         </template>
 
         <!-- The avatar opens the user menu and matches the utility button height. -->
@@ -305,7 +306,8 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useOnboardingStore } from '@/stores/onboarding'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
-import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
+import { pikewayBillingNavigation } from '@/utils/pikewaySiteBillingMode' // Pikeway
+import PikewayBillingStatus from '@/components/pikeway/PikewayBillingStatus.vue' // Pikeway
 import AnnouncementBell from '@/components/announcements/AnnouncementBell.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import HeaderContactSupport from '@/components/layout/HeaderContactSupport.vue'
@@ -385,8 +387,7 @@ const menuNavGroups = computed(() => {
     {
       key: 'billing',
       items: [
-        paymentEnabled && { path: '/purchase', label: t('nav.buySubscription'), icon: 'recharge' },
-        { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: 'creditCard' },
+        ...pikewayBillingNavigation(settings, paymentEnabled, t), // Pikeway
         paymentEnabled && { path: '/orders', label: t('nav.myOrders'), icon: 'orderList' },
         { path: '/redeem', label: t('nav.redeem'), icon: 'gift' },
         settings?.affiliate_enabled === true && {

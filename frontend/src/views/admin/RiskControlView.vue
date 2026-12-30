@@ -1002,6 +1002,12 @@
                   modeDescription(configForm.mode)
                 }}</p>
               </div>
+              <PikewayEngineSelect
+                :model-value="pikewayEngines.engine.value"
+                :disabled="saving || apiKeyTesting"
+                @update:model-value="pikewayEngines.select"
+              />
+              <!-- Pikeway -->
               <div>
                 <label class="input-label">{{ t('admin.riskControl.baseUrl') }}</label>
                 <input
@@ -1486,6 +1492,8 @@
                     v-if="moderationTestResult"
                     class="mt-4 rounded-surface border border-gray-100 bg-surface p-3 dark:border-dark-700"
                   >
+                    <PikewayAuditCoverage :meta="moderationTestResult.engine_meta" />
+                    <!-- Pikeway -->
                     <div class="flex items-center justify-between gap-3">
                       <div>
                         <p class="text-sm font-semibold text-gray-900 dark:text-white">{{
@@ -1511,7 +1519,11 @@
                         {{
                           moderationTestResult.flagged
                             ? t('admin.riskControl.auditTestFlagged')
-                            : t('admin.riskControl.auditTestPassed')
+                            : moderationTestResult.engine_meta?.skipped_images
+                              ? locale.startsWith('zh')
+                                ? '审核不完整：图片未审核'
+                                : 'Incomplete: images unaudited'
+                              : t('admin.riskControl.auditTestPassed')
                         }}
                       </span>
                     </div>
@@ -2211,9 +2223,11 @@
 </template>
 
 <script setup lang="ts">
+import PikewayAuditCoverage from './risk-control/PikewayAuditCoverage.vue' // Pikeway
+import PikewayEngineSelect from './risk-control/PikewayEngineSelect.vue' // Pikeway
+import { usePikewayEngineDraft } from './risk-control/pikewayEngineDraft' // Pikeway
 import {
   createRiskControlDraft,
-  buildRiskControlConfigRequest,
   normalizeAPIKeyPriority,
   parseApiKeyEntries,
   parseApiKeys,
@@ -2350,7 +2364,7 @@ const maxVisibleApiKeyRows: number = 3
 
 // Translation and notification services supply labels and action feedback throughout
 // this administrator page.
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 
 // Request flags disable their corresponding page actions while each asynchronous
@@ -2422,6 +2436,13 @@ let statusTimer: number | null = null
 // The settings draft remains editable across tab changes and is replaced only after
 // configuration load or save.
 const configForm = reactive(createRiskControlDraft())
+const pikewayEngines = usePikewayEngineDraft(
+  configForm,
+  pendingDeleteApiKeyHashes,
+  testedApiKeyStatuses,
+  apiKeyMetadataDrafts,
+  moderationTestResult,
+) // Pikeway
 
 // Both record tabs use these pagination values; switching tabs resets the page while
 // retaining its selected size.
@@ -2684,9 +2705,11 @@ const storedApiKeyTestButtonText = computed(() => {
 const savedApiKeyRows = computed<ContentModerationAPIKeyStatus[]>(() => {
   // An empty runtime list uses the last configuration rows so configured credentials
   // remain visible while runtime health is unavailable.
-  const rows = status.value?.api_key_statuses?.length
-    ? status.value.api_key_statuses
-    : configForm.api_key_statuses
+  const rows =
+    (status.value?.engine ?? 'openai') === pikewayEngines.engine.value &&
+    status.value?.api_key_statuses?.length
+      ? status.value.api_key_statuses
+      : configForm.api_key_statuses
   return Array.isArray(rows) ? rows : []
 })
 
@@ -3030,6 +3053,7 @@ function applyConfig(config: ContentModerationConfig) {
   configForm.audit_images = config.audit_images ?? true
   configForm.audit_tool_outputs = config.audit_tool_outputs ?? true
   configForm.audit_tool_output_max_chars = config.audit_tool_output_max_chars || 1000000
+  pikewayEngines.reset(config) // Pikeway
 }
 
 /**
@@ -3052,7 +3076,11 @@ async function loadAll() {
     groups.value = groupItems
     status.value = runtimeStatus
     proxies.value = proxyItems
-    if (Array.isArray(runtimeStatus.api_key_statuses)) {
+    if (
+      (runtimeStatus.engine ?? 'openai') === pikewayEngines.engine.value &&
+      Array.isArray(runtimeStatus.api_key_statuses)
+    ) {
+      // Pikeway
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
     }
@@ -3074,7 +3102,11 @@ async function loadStatus(silent = true) {
   try {
     const runtimeStatus = await adminAPI.riskControl.getStatus()
     status.value = runtimeStatus
-    if (Array.isArray(runtimeStatus.api_key_statuses)) {
+    if (
+      (runtimeStatus.engine ?? 'openai') === pikewayEngines.engine.value &&
+      Array.isArray(runtimeStatus.api_key_statuses)
+    ) {
+      // Pikeway
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
     }
@@ -3104,11 +3136,7 @@ async function loadStatus(silent = true) {
 async function saveConfig() {
   saving.value = true
   try {
-    const result = buildRiskControlConfigRequest(
-      configForm,
-      pendingDeleteApiKeyHashes.value,
-      apiKeyMetadataDrafts,
-    )
+    const result = pikewayEngines.build() // Pikeway
     if ('error' in result) {
       appStore.showError(t(result.error))
       return
@@ -3427,6 +3455,7 @@ async function testApiKeys(useInputKeys: boolean) {
   apiKeyTesting.value = true
   try {
     const result = await adminAPI.riskControl.testAPIKeys({
+      engine: pikewayEngines.engine.value, // Pikeway
       api_keys: keys,
       base_url: configForm.base_url,
       model: configForm.model,

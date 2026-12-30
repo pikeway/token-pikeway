@@ -122,7 +122,7 @@ func GetGeminiAccessToken(ctx context.Context, provider *Record, options GeminiT
 		return "", errors.New("not a gemini oauth or service account")
 	}
 	if provider.Type == capability.ProviderTypeServiceAccount {
-		return options.Vertex(ctx, provider)
+		return pikewayVertexAccessToken(ctx, provider, options.Vertex) // Pikeway
 	}
 
 	cacheKey := GeminiOAuthTokenCacheKey(provider)

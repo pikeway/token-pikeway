@@ -43,22 +43,7 @@ func NewMCPTokenStore(db *sql.DB) *MCPTokenStore {
 // and ciphertext are the only stored forms of the credential and stay out of
 // the returned metadata.
 func (s *MCPTokenStore) Create(ctx context.Context, token *identity.MCPToken, digest, sealed string) error {
-	permissions, err := json.Marshal(token.Permissions)
-	if err != nil {
-		return err
-	}
-	stored, err := scanMCPToken(s.db.QueryRowContext(ctx, `
-        INSERT INTO mcp_access_tokens (
-            user_id,name,token_hash,token_prefix,permissions,enabled,
-            expires_at,skip_browser_confirmation,redact_tool_results,token_ciphertext
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+mcpTokenColumns,
-		token.UserID, token.Name, digest, token.Prefix, string(permissions),
-		token.Enabled, token.ExpiresAt, token.SkipBrowserConfirmation, token.RedactToolResults, sealed,
-	))
-	if err == nil {
-		*token = *stored
-	}
-	return err
+	return s.pikewayCreateMCPToken(ctx, token, digest, sealed) // Pikeway: serialize issuance with account revocation.
 }
 
 // Credential reads the encrypted secret for one owned, unrevoked credential.

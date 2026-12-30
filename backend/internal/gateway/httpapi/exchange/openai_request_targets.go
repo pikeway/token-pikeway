@@ -141,6 +141,7 @@ func (s *OpenAIRequests) SendChat(
 			}
 		},
 		FinalizeHeaders: func(headers http.Header) {
+			pikewayApplyChatSession(c, provider, body, headers) // Pikeway
 			transport.ApplyExecutionHeadersWithModel(ctx, provider, wireModel, headers)
 			transport.FinalizeRequestHeaders(provider, targetURL, ClientHeaderReader(c), headers)
 		},

@@ -27,22 +27,24 @@ import (
 
 // ForwardUsage holds token, cache, and image observations for downstream accounting.
 type ForwardUsage struct {
-	CacheWriteDetails        *CacheWriteTokensDetails `json:"-"`                                     // observed TTL write counters
-	ImageFrameCount          int                      `json:"-"`                                     // independently observed animation frame units
-	InputTokens              int                      `json:"input_tokens"`                          // reported input tokens
-	ImageInputTokens         int                      `json:"image_input_tokens,omitempty"`          // reported image-input tokens
-	ImageCacheReadTokens     int                      `json:"image_cache_read_tokens,omitempty"`     // explicit cached image token subset
-	OutputTokens             int                      `json:"output_tokens"`                         // reported output tokens
-	CacheCreationInputTokens int                      `json:"cache_creation_input_tokens,omitempty"` // reported cache-write tokens
-	CacheReadInputTokens     int                      `json:"cache_read_input_tokens,omitempty"`     // reported cache-read tokens
-	ImageOutputTokens        int                      `json:"image_output_tokens,omitempty"`         // reported image-output tokens
-	ServerToolUse            protocol.ServerToolUse   `json:"-"`                                     // reported server-side web tool calls
+	PikewayCacheCreationUsage                          // Pikeway: compatible cache lifetime observations.
+	CacheWriteDetails         *CacheWriteTokensDetails `json:"-"`                                     // observed TTL write counters
+	ImageFrameCount           int                      `json:"-"`                                     // independently observed animation frame units
+	InputTokens               int                      `json:"input_tokens"`                          // reported input tokens
+	ImageInputTokens          int                      `json:"image_input_tokens,omitempty"`          // reported image-input tokens
+	ImageCacheReadTokens      int                      `json:"image_cache_read_tokens,omitempty"`     // explicit cached image token subset
+	OutputTokens              int                      `json:"output_tokens"`                         // reported output tokens
+	CacheCreationInputTokens  int                      `json:"cache_creation_input_tokens,omitempty"` // reported cache-write tokens
+	CacheReadInputTokens      int                      `json:"cache_read_input_tokens,omitempty"`     // reported cache-read tokens
+	ImageOutputTokens         int                      `json:"image_output_tokens,omitempty"`         // reported image-output tokens
+	ServerToolUse             protocol.ServerToolUse   `json:"-"`                                     // reported server-side web tool calls
 }
 
 // ImageTokenUsage copies an Images receipt without changing its inclusive
 // input total. Conversion to disjoint IR buckets occurs once at the boundary.
 func (u ForwardUsage) ImageTokenUsage() protocol.TokenUsage {
 	return protocol.TokenUsage{
+		CacheCreation5mTokens: u.CacheCreation5mTokens, CacheCreation1hTokens: u.CacheCreation1hTokens, // Pikeway: preserve native TTL evidence.
 		InputTokens:              u.InputTokens,
 		OutputTokens:             u.OutputTokens,
 		CacheReadInputTokens:     u.CacheReadInputTokens,
@@ -82,6 +84,8 @@ func AddForwardUsage(dst *ForwardUsage, usage ForwardUsage) {
 	if dst == nil {
 		return
 	}
+	pikewayPrepareAddCacheCreation(dst, &usage)                        // Pikeway: backfill independent write totals before adding.
+	dst.PikewayCacheCreationUsage.Add(usage.PikewayCacheCreationUsage) // Pikeway: independent compatible TTL contributions.
 	dst.InputTokens += usage.InputTokens
 	dst.ImageInputTokens += usage.ImageInputTokens
 	dst.ImageCacheReadTokens += usage.ImageCacheReadTokens

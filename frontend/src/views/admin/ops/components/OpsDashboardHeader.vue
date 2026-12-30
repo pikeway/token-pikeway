@@ -15,6 +15,7 @@ import ProviderIcon from '@/components/common/ProviderIcon.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import OpsHealthSummary from './OpsHealthSummary.vue'
 import OpsResources from './OpsResources.vue'
+import PikewayOutputTPS from './PikewayOutputTPS.vue' // Pikeway
 import Icon from '@/components/icons/Icon.vue'
 import type { OpsDashboardOverview, OpsMetricThresholds } from '@/api/admin/ops.types'
 import type { OpsRequestDetailsPreset } from './OpsRequestDetailsModal.vue'
@@ -748,6 +749,8 @@ function handleToolbarRefresh() {
         />
       </template>
     </OpsOverviewGrid>
+    <PikewayOutputTPS :value="overview?.output_tps" />
+    <!-- Pikeway -->
 
     <OpsTimeRangeDialog
       v-if="showCustomTimeRangeDialog"

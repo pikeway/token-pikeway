@@ -69,6 +69,7 @@ export interface UsageLog {
   provider_id: number | null // Upstream provider identifier.
   request_id: string // Canonical request identifier.
   model: string // Requested model identifier.
+  response_model?: string | null // Final model disclosed by the group's usage display policy.
   service_tier?: string | null // Applied service tier.
   reasoning_effort?: string | null // Applied reasoning effort.
   requested_reasoning_effort?: string | null // Original requested reasoning effort.

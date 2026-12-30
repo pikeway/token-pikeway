@@ -222,6 +222,7 @@ type ContentModerationDecision struct {
 // ContentModerationLog retains ordinary decision, audit completeness, review
 // content, and separately attributed account identities.
 type ContentModerationLog struct {
+	PikewayEngineMeta *PikewayEngineMeta `json:"engine_meta,omitempty"` // Pikeway
 	// ID can be assigned before media writes and commit. A persistence error can
 	// leave this generated identity populated without establishing a saved row.
 	ID int64 `json:"id"` // stored audit row identifier
@@ -746,7 +747,7 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 			"protocol", input.Protocol)
 		return allow, nil
 	}
-	cfg := runtimeSnapshot.config
+	cfg := runtimeSnapshot.config.pikewayEffectiveConfig(runtimeSnapshot.config.Engine) // Pikeway
 	inGroupScope := runtimeSnapshot.includesGroup(input.GroupID)
 	inModelScope := runtimeSnapshot.includesModel(input.Model)
 	slog.Debug("content_moderation.config_loaded",
@@ -1319,6 +1320,7 @@ func (s *ContentModerationService) buildStructuredLog(input ContentModerationChe
 		apiKeyID = &input.APIKeyID
 	}
 	log := &ContentModerationLog{
+		PikewayEngineMeta: pikewayAuditMeta(cfg, audit), // Pikeway
 		RequestID:         input.RequestID,
 		UserID:            userID,
 		UserEmail:         input.UserEmail,

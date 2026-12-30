@@ -343,7 +343,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 ## 审核与搜索协作
 
 - 内容审核：网关经 `moderation.Check` 取得本地裁决（仅提取当前轮内容），行为用户与付款用户分传；供应商错误识别在 upstream，推理重试归网关；创作台不留存媒体；事务保证见[内容审核](../domains/content_moderation.md#content_moderation_decision_pipeline)。
-- Brave 与 Tavily 搜索：由 `search` 选商并预占额度，失败释放已确认预占；请求取消后不试他商、不标代理故障，额度回滚使用独立最多 3 秒清理预算；Redis 结果不确定按故障放行处理；配置替换后在途请求沿用旧快照，停机时全版本一起等待，见[搜索编排](../domains/search_orchestration.md)。
+- Brave、Tavily、Exa 与 SearchApi 搜索：由 `search` 选商并预占额度，失败释放已确认预占；请求取消后不试他商、不标代理故障，额度回滚使用独立最多 3 秒清理预算；Redis 结果不确定按故障放行处理；配置替换后在途请求沿用旧快照，停机时全版本一起等待，见[搜索编排](../domains/search_orchestration.md)。
 - 工具模拟与原生搜索：`gateway/searchtools` 负责工具识别、提供商和分组启用裁决、协议事件及合成 usage，重试与完成归请求编排；Grok 原生搜索与 OpenAI AlphaSearch 归对应 upstream。资金是否提交只以资金事务为准，通知、搜索配额和审核记录均不能作证。
 - 独立 Web / X 搜索：按解析 -> 认证 -> 资金 -> 审核 -> 选号顺序执行，相同查询每次调用生成独立资金请求 ID；完成前同步取得提供商快照并提交后才释放提供商资源，异步记录仅读快照。
 

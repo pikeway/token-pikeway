@@ -976,6 +976,10 @@ function handleBack(): void {
 // caller fallback, keeping send-code and final registration errors consistent for
 // the user.
 function buildRegistrationErrorMessage(error: unknown, fallback: string): string {
+  // Pikeway: localize exact-mailbox registration rejection.
+  if (extractApiErrorCode(error) === 'EMAIL_BLOCKED') {
+    return t('auth.errors.EMAIL_BLOCKED')
+  }
   if (extractApiErrorCode(error) === 'EMAIL_DOMAIN_REGISTRATION_LIMIT') {
     return t('auth.emailDomainRegistrationLimit')
   }

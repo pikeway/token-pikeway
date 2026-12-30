@@ -45,7 +45,8 @@ type Order struct {
 	// multiplier, while PayAmount and fee amounts use the selected gateway
 	// currency.
 	// credited balance or plan amount
-	Amount float64 `json:"amount,omitempty"`
+	Amount      float64 `json:"amount,omitempty"`
+	BonusAmount float64 `json:"bonus_amount"` // projection of free units from the saved offer // Pikeway
 	// gateway currency payment amount
 	PayAmount float64 `json:"pay_amount,omitempty"`
 	// percentage gateway fee rate

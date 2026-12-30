@@ -174,7 +174,7 @@ func TestBinaryInstallerFailureMessages(t *testing.T) {
 	})
 	installer := NewBinaryInstaller(client, func() (string, error) { return exe, nil })
 	name := "tokenrouter_" + installer.getArchiveName() + ".tar.gz"
-	assets := []ops.Asset{{Name: name, DownloadURL: "https://github.com/fixture/" + name}}
+	assets := []ops.Asset{{Name: name, DownloadURL: "https://github.com/fixture/" + name}, {Name: "checksums.txt", DownloadURL: "https://github.com/fixture/checksums.txt"}}
 	err := installer.Apply(t.Context(), assets)
 	require.Equal(t, "RELEASE_ASSET_DOWNLOAD_FAILED", apperror.Reason(err))
 	require.NotContains(t, apperror.Message(err), "private")

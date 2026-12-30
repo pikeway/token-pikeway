@@ -12,8 +12,10 @@ package contract
 const (
 	DefaultMaxResults = 5 // default requested result count
 
-	ProviderTypeBrave  = "brave"  // Brave supplier identifier
-	ProviderTypeTavily = "tavily" // Tavily supplier identifier
+	ProviderTypeBrave     = "brave"     // Brave supplier identifier
+	ProviderTypeTavily    = "tavily"    // Tavily supplier identifier
+	ProviderTypeExa       = "exa"       // Pikeway: Exa supplier identifier.
+	ProviderTypeSearchAPI = "searchapi" // Pikeway: SearchApi supplier identifier.
 
 	// FeatureKeyWebSearchEmulation identifies group and provider feature settings
 	// controlling web-search emulation behavior.

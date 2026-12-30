@@ -1,4 +1,6 @@
 <template>
+  <PikewaySiteBillingMode :form="form" />
+  <!-- Pikeway -->
   <SettingsCard
     :title="t('admin.settings.features.team.title')"
     :description="t('admin.settings.features.team.description')"
@@ -374,6 +376,7 @@
 
 <script setup lang="ts">
 import { toRef } from 'vue'
+import PikewaySiteBillingMode from './PikewaySiteBillingMode.vue' // Pikeway
 import Toggle from '@/components/common/Toggle.vue'
 import Collapse from '@/components/common/Collapse.vue'
 import SettingRow from '@/components/common/settings/SettingRow.vue'

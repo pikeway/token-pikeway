@@ -148,6 +148,7 @@ export const useSubscriptionStore = defineStore('subscriptions', () => {
     hasActiveSubscriptions,
     fetchActiveSubscriptions,
     startPolling,
+    stopPolling, // Pikeway: site mode can stop presentation polling without clearing rights.
     clear,
   }
 })

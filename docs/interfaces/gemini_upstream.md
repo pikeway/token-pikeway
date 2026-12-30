@@ -13,7 +13,8 @@
 - [配额、调度与错误处理](#配额调度与错误处理)：Tier、429 冷却、Antigravity 同组调度与错误脱敏。
 - [SSE 生命周期](#gemini_stream_lifecycle)：帧规范化、多候选终态、保活与超时、用量尾帧及流内错误。
 - [原生执行与提供商授权](#gemini_native_execution)：执行回报、授权生命周期与创作台复用边界。
-- [Vertex 服务账号执行](#vertex_service_account_execution)：JWT 交换、Redis 令牌缓存与协议复用。
+- [Vertex 凭据与执行](#vertex_service_account_execution)：API Key/Express、JWT 交换、Redis 令牌缓存与协议复用。
+- [Interactions 接入核查](#gemini_interactions_review)：当前接口证据、SVG/分层计费与有状态资源接入前提。
 
 ## 提供商与认证
 
@@ -23,7 +24,7 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 | --- | --- | --- |
 | `oauth` | `code_assist`、`ai_studio` | `code_assist` 使用内置 Gemini CLI 客户端（`IDE_UNSPECIFIED`、`GeminiCLI` User-Agent）且须绑定有效 GCP project（拒绝纯数字 Project Number）；`ai_studio` 需管理员配置自定义 OAuth client，project 可选并按所选 tier 运行。个人与 Google One（AI Pro / AI Ultra）账号通过 [Antigravity](antigravity_upstream.md) 接入 |
 | `apikey` | Base URL + API Key | `credentials.provider_type=third_party` 为兼容第三方（须用非 Google 官方域名）；缺失或 `official` 为 Google AI Studio 官方接入 |
-| `service_account` | Google Service Account 换取 Vertex token | 按需解析 project 与按模型覆盖的 location |
+| `service_account` | SA JSON 换取 Vertex token，或 `auth_mode=apikey` 的 Vertex API Key | API Key 不填 project 时使用 Express 全局端点；填写后走项目区域端点 |
 
 协议与凭据规则：
 
@@ -41,6 +42,16 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 
 <a id="gemini_protocol_dispatch"></a>
 ## 协议分派
+
+<a id="pikeway_explicit_cache"></a>
+### Pikeway 显式上下文缓存接入核查（未交付）
+
+- 核查来源为 Sub2API `d5a802f84a`、`05d7946af8`、`26b31a83e4`、`43a3c197cb`、`a207412375`。本次草稿已撤回，未注册缓存管理路由、资金参与者或缓存表迁移，不能视为已完成迁移。
+- 状态机缺口：上游创建已产生输入费并成功预占后，确认写入失败会进入整笔释放流程，无法区分不可退的输入处理费与可取消的存储费。须拆分持久费用义务及补偿状态。
+- 并发缺口：上游修改和恢复未用租约持有者令牌进行条件写入；过期请求可能覆盖恢复者结果。须在确认、补偿、释放和恢复认领处使用同一持有者校验并验证取消交错。
+- 待闭环项：复合 Key 管理接口须按缓存原分组重新授权；缓存费用须有可恢复的 Usage Log 归因；真实 PG 须覆盖混合订阅、钱包、团队限额、事务失败与重放；本地端到端须验证 REST 到生成引用。
+- 已有验证仅包括草稿核心编译、存储单价解析/克隆、格式与文档检查。资金集成测试在 Ent 编译阶段被终止，未执行数据库断言，不能作为结算正确性的证据。
+- 后续实现范围限定官方 AI Studio API Key 与 Vertex 服务账号；不得将 Vertex API Key 当作 SA，不扩展 Code Assist 或第三方缓存端点。恢复收费入口前须完成上述一致性证明和验证。
 
 ### 路由与转换入口
 
@@ -101,6 +112,36 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 - 搜索计费：Gemini 3 及以上型号的原生响应按去重后的 `webSearchQueries` 计数。只有分组设置了大于零的 `search_price_per_1k` 才收费，不使用目录默认价。
 - 用量字段：同时接受 `usageMetadata` 和部分中转返回的 `usage_metadata` 下划线写法，两者同时存在时以前者为准。
 
+<a id="gemini_interactions_review"></a>
+## Interactions 接入核查
+
+2026-12-30 核查 Sub2API `cc46dee393` 与修复 `26bdd3b51d`。本库尚未开放 `/v1beta/interactions`，协议目录和收费链路不声明支持；8K 尺寸、Nano Banana 3 默认价与图片 token 估算已存在。
+
+### 已验证的外部契约
+
+- [官方总览](https://aistudio.google.com/docs/interactions-overview)明确提供 `POST /v1beta/interactions`。响应使用 `steps[].content`，SSE 包含 `interaction.created/completed`、`interaction.status_update` 和 `step.start/delta/stop`。
+- [图片文档](https://aistudio.google.com/docs/image-generation#svg-layering)以 `generation_config.image_config.task=svg_layering` 请求 SVG，并返回扁平 PNG 预览；栅格分层按有序图片返回背景及前景。
+- [官方定价](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3)明确 SVG 使用标准文本与图片 token 费率。按张价卡如何处理预览、独立成图和栅格层，不能只从 MIME 和数量推定。
+- [创建 schema](https://aistudio.google.com/api-reference/interactions-api/create-interaction)的 `ImageResponseFormat.mime_type` 仅列 JPEG/PNG，图片指南却明确返回 SVG。单凭该枚举不足以否认 SVG，也不足以建立 SVG 与预览的配对标识。
+- 同一 schema 的 `usage` 含累计输入、缓存、输出、思考、工具提示 token、按模态明细、Google Search/Maps 调用数及服务档位。完整结算必须明确这些桶的包含关系和每种工具单位。
+- [资源读取](https://aistudio.google.com/api-reference/interactions-api/get-interaction-by-id)支持按 ID 读取、流式恢复与 `last_event_id`。默认存储，免费层保留 1 天、付费层最多 55 天；`store=false` 不支持后续续接或后台执行。
+
+### 尚未闭合的接入条件
+
+| 边界 | 具体缺口与验证要求 |
+| --- | --- |
+| SVG、预览与分层 | 源码按 `max(raster, svg)` 去重，缺少预览关联证据；独立 SVG 与独立 PNG 也会被合并。需真实脱敏响应或正式关联字段，区分同一成图预览与不同输出；按张和按 token 价卡分别验证。 |
+| 非图片计费 | 源码只提取输入、缓存、输出加思考及图片输出 token，没有覆盖工具提示 token、Maps 和服务档位。需核对累计与单步 usage、音视频/工具定价，并贯通预占、成本、结算、日志及去重指纹。 |
+| 有状态隔离 | 源码将上游 ID 散列进 Key 级粘性缓存，但不是持久化资源授权。需绑定 owner、付款人、team、Key、group、上游凭据身份、模型和远程 ID，覆盖凭据轮换、删除、失效、恢复和不可换号边界。 |
+| 后台与恢复 | 源 handler 仅实现 POST，未给后台任务的读取、取消和重复完成建立结算认领者。需后台状态机和幂等完成证据，或在发布契约中明确拒绝相关模式。 |
+| Vertex | 源码拼接 `/v1/.../interactions`；当前资料指向 `/v1beta1/projects/{project}/locations/{location}/interactions`，支持区域与 Express 限制也不同。必须核对当前 Cloud 契约后单独接入。 |
+
+Vertex 支持范围见 [Cloud 能力说明](https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions?hl=en)。
+
+Express 端点问题见 [Google 论坛错误报告](https://discuss.ai.google.dev/t/the-interactions-interface-is-incompatible-with-the-vertex-ai-express-mode-api-key-authentication/174024)。
+
+未执行真实付费上游探测，不能把本地模拟测试当作上述契约的供应商验证。
+
 ## 配额、调度与错误处理
 
 - 配额与限流：Gemini tier、上游配额与按模型 reset 信息作为资格与容量信号。普通提供商遇 `429` 更新提供商或模型 `rate_limited_until`，恢复前被调度排除；公共池提供商的 `429` 走请求级同提供商重试或换号，不写默认本地限流（管理员自定义错误策略优先）。实时配额查询失败时剩余额度显示为未知。
@@ -147,8 +188,12 @@ Gemini REST、OAuth、Vertex 与 Antigravity 的原生 Gemini 输出，以及 Me
 - 创作台复用：创作台与 Images 转 Gemini 调用共用[图片 IR](../architecture/protocol_conversion.md#image_conversion)、GenerateContent 编码与原生请求认证，任务状态机、清理与资金由 `creative` 用例负责。Gemini 不依赖 Vertex 包，原生执行通过传入 URL 与认证参数复用同一协议输出。
 
 <a id="vertex_service_account_execution"></a>
-## Vertex 服务账号执行
+## Vertex 凭据与执行
 
+- Gemini Vertex 在 `service_account` 类型内使用 `credentials.auth_mode=apikey` 和非空 `api_key`。缺省或 `service_account` 模式仍要求 SA JSON；Anthropic Vertex 仅允许 SA。创建、编辑及锁内合并均拒绝空 Key 和非法模式。
+- API Key 无 `project_id` 时走 `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:{action}`，忽略区域且不回退读取历史 SA JSON；有 project 时沿用项目/区域端点与模型区域覆盖。
+- API Key 经 `x-goog-api-key` 发送，不附 Bearer、不换 token、不访问令牌缓存。原生、Messages/Chat/Responses 转换、同步图片与连接测试共用该规则；流式添加 `alt=sse`，计数保留 `countTokens`。
+- 管理响应仅返回 `has_api_key`，编辑页不回填 Key；留空省略字段并保留锁内最新 Key，显式空 Key 拒绝。API Key 模型同步未开放，需手动配置模型；不增加显式缓存或批量生图接口。
 - 多区域端点：`us` 和 `eu` 使用 `aiplatform.<区域>.rep.googleapis.com`。多区域未提供的 Gemini 型号自动使用 `global`，按模型设置的 location 优先。Google 对多区域加价 10%，因此默认目录价乘以 1.1，管理员设置的价格不变。
 - 模型同步与失效：模型同步按配置区域列出 Google 发布的 Gemini 型号。换令牌时 Google 返回服务账号不存在，提供商标记为错误并停止调度。Vertex 上的 Claude 不支持 `count_tokens`，返回 `404`。
 - 职责边界：`upstream/vertex` 负责 project/location 端点、Claude 日期与 body 变体以及 Beta 过滤；历史凭据字段、手动 project 与按模型 location 覆盖归 `provider`。

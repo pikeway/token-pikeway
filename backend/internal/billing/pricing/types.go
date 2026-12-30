@@ -92,8 +92,9 @@ type ModelPricing struct {
 	// MaxReasoningEffortMultiplier scales token costs when the final effort
 	// normalizes to max and the stored amount is positive. An absent value leaves
 	// costs unchanged.
-	MaxReasoningEffortMultiplier *float64 // final max-effort scaling factor
-	LongContextInputThreshold    int      // total input-context token threshold
+	MaxReasoningEffortMultiplier *float64           // final max-effort scaling factor
+	ReasoningEffortMultipliers   map[string]float64 // Pikeway: final-effort factors overriding legacy max
+	LongContextInputThreshold    int                // total input-context token threshold
 	// LongContextThresholdInclusive includes the stored threshold in
 	// multiplier-tier eligibility when true. Absolute context tiers use separately
 	// converted strict thresholds.
@@ -216,7 +217,8 @@ type ModelDisplayPricing struct {
 	// MaxReasoningEffortMultiplier carries a positive non-unit effort factor
 	// separately from token display amounts. withTokenDisplayModifiers copies its
 	// value from the resolved base.
-	MaxReasoningEffortMultiplier *float64 // displayed max-effort scaling factor
+	MaxReasoningEffortMultiplier *float64           // displayed max-effort scaling factor
+	ReasoningEffortMultipliers   map[string]float64 // Pikeway: effective final-effort display factors
 	// TimePricing carries a cloned card schedule whose periods validate. Display
 	// construction does not load its zone here; catalog time factors may already
 	// be included by the billing caller.

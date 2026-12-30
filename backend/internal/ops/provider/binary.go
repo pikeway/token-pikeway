@@ -26,8 +26,8 @@ import (
 // replaces or rolls back the installed binary.
 // Release archives use current tokenrouter names and historical sub2api names
 // for the same runtime platform. Installation prefers a current-name archive,
-// checks its initial download host, and verifies an archive hash only when
-// checksums.txt is supplied. Extraction similarly keeps a historical binary
+// checks its initial download host, and requires a checksums.txt archive hash.
+// Extraction similarly keeps a historical binary
 // while looking for a current-name entry.
 //
 // Preparation takes place beside the symlink-resolved executable. Replacement
@@ -94,12 +94,12 @@ func NewBinaryInstaller(client BinaryDownload, executable func() (string, error)
 
 // Apply installs the first platform-matching tokenrouter archive, considering
 // sub2api names only when no current-name URL was selected. It uses the last
-// checksums.txt URL when present and permits installation without that asset.
+// checksums.txt URL and rejects installation when that asset is absent.
 // Supply a nonnil context/downloader and serialize maintenance of the same
 // executable and backup paths.
 //
 // The executable path is resolved through symlinks, and staging beside that
-// resolved file keeps rename moves on its filesystem. Downloads, optional hash
+// resolved file keeps rename moves on its filesystem. Downloads, mandatory hash
 // checking, extraction, and permission changes precede the cancellation check.
 // Once replacement begins, context is no longer consulted: the old file moves
 // to .backup, then the staged file moves into place.
@@ -144,6 +144,9 @@ func (s *BinaryInstaller) Apply(ctx context.Context, releaseAssets []ops.Asset) 
 	if err := validateDownloadURL(archive.DownloadURL); err != nil {
 		return fmt.Errorf("invalid download URL: %w", err)
 	}
+	if err := pikewayRequireReleaseChecksum(checksumURL); err != nil { // Pikeway: fail closed before staging.
+		return err
+	}
 	if checksumURL != "" {
 		if err := validateDownloadURL(checksumURL); err != nil {
 			return fmt.Errorf("invalid checksum URL: %w", err)
@@ -179,13 +182,9 @@ func (s *BinaryInstaller) Apply(ctx context.Context, releaseAssets []ops.Asset) 
 		return assetFailure(err, errAssetDownload)
 	}
 
-	// A nonempty selected checksums.txt URL enables filename-specific hash
-	// verification. Releases without this asset proceed directly to extraction and
-	// carry no verified archive hash from this path.
-	if checksumURL != "" {
-		if err := s.verifyChecksum(ctx, archivePath, checksumURL); err != nil {
-			return err
-		}
+	// Pikeway: extraction only follows filename-specific archive verification.
+	if err := s.verifyChecksum(ctx, archivePath, checksumURL); err != nil {
+		return err
 	}
 
 	newBinaryPath := filepath.Join(tempDir, "tokenrouter")

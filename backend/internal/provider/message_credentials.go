@@ -69,6 +69,9 @@ func (s *MessageCredentialSource) Resolve(ctx context.Context, provider *Record)
 		// authentication using the complete record.
 		return "", "bedrock", nil
 	case capability.ProviderTypeServiceAccount:
+		if err := ValidateVertexCredentials(provider); err != nil { // Pikeway
+			return "", "", err
+		}
 		if provider.Platform != capability.PlatformAnthropic {
 			return "", "", fmt.Errorf("unsupported service account platform: %s", provider.Platform)
 		}

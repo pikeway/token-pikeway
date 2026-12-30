@@ -168,6 +168,13 @@
               </button>
             </div>
 
+            <PikewayBulkDeleteUsers
+              :selected-ids="selectedIds"
+              @completed="
+                (ids) => pikewayUserDeletionCompleted(ids, selectedIds, setSelectedIds, loadUsers)
+              "
+            />
+            <!-- Pikeway -->
             <button
               v-if="selectedCount > 0"
               class="btn btn-secondary flex-none whitespace-nowrap px-3 md:flex-initial"
@@ -825,6 +832,11 @@ import PlatformCostCell from '@/components/user/PlatformCostCell.vue'
 import UserCreateModal from '@/components/admin/user/UserCreateModal.vue'
 import UserEditModal from '@/components/admin/user/UserEditModal.vue'
 import BulkEditUserModal from '@/components/admin/user/BulkEditUserModal.vue'
+import PikewayBulkDeleteUsers from '@/components/admin/user/PikewayBulkDeleteUsers.vue' // Pikeway
+import {
+  pikewayToggleUserStatus,
+  pikewayUserDeletionCompleted,
+} from '@/components/admin/user/pikewayUserStatus' // Pikeway
 import UserApiKeysModal from '@/components/admin/user/UserApiKeysModal.vue'
 import UserAllowedGroupsModal from '@/components/admin/user/UserAllowedGroupsModal.vue'
 import UserBalanceModal from '@/components/admin/user/UserBalanceModal.vue'
@@ -1817,17 +1829,15 @@ const closeEditModal = () => {
   editingUser.value = null
 }
 
-// handleToggleStatus switches the user's active state and reloads after success.
-// Request failure displays the endpoint detail or translated message, keeping the
-// current rows available until a successful reload replaces them.
+// handleToggleStatus reports mutations while preserving the current row's list-only fields. Pikeway
 const handleToggleStatus = async (user: AdminUser) => {
   const newStatus = user.status === 'active' ? 'disabled' : 'active'
   try {
-    await adminAPI.users.toggleStatus(user.id, newStatus)
+    if (!(await pikewayToggleUserStatus(user, users, loading, loadUsers))) return // Pikeway
     appStore.showSuccess(
       newStatus === 'active' ? t('admin.users.userEnabled') : t('admin.users.userDisabled'),
     )
-    loadUsers()
+    // Pikeway: the mutation adapter patches the retained row and revalidates an in-flight list.
   } catch (error: any) {
     appStore.showError(extractApiErrorMessage(error, t('admin.users.failedToToggle')))
     console.error('Error toggling user status:', error)

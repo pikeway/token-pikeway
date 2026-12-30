@@ -4,6 +4,10 @@ import {
   normalizeExchangeRateSettings,
   normalizePaymentCurrency,
 } from '@/utils/payment/currency'
+import {
+  pikewayRechargeOfferPayload,
+  pikewayValidateRechargeOffer,
+} from './pikewayRechargeOfferSettings' // Pikeway
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import type { SettingsForm } from './settingsState'
@@ -25,6 +29,8 @@ export function createPaymentSettingsValidation(
   form: Pick<
     SettingsForm,
     | 'payment_enabled'
+    | 'payment_recharge_bonus_tiers'
+    | 'payment_recharge_bonus_mode'
     | 'payment_base_currency'
     | 'payment_exchange_rate_auto_currencies'
     | 'payment_exchange_rates'
@@ -40,6 +46,7 @@ export function createPaymentSettingsValidation(
    * false so incomplete drafts are not silently dropped on save.
    */
   function validateExchangeRates(): boolean {
+    if (!pikewayValidateRechargeOffer(form, t, appStore.showError)) return false // Pikeway
     const rawBase = String(form.payment_base_currency || DEFAULT_PAYMENT_CURRENCY).trim()
     if (!isExplicitPaymentCurrency(rawBase)) {
       appStore.showError(t('payment.errors.INVALID_PAYMENT_BASE_CURRENCY'))
@@ -96,6 +103,9 @@ export function buildPaymentSettingsPayload(
     | 'payment_order_timeout_minutes'
     | 'payment_balance_disabled'
     | 'payment_balance_recharge_multiplier'
+    | 'payment_recharge_bonus_tiers'
+    | 'payment_recharge_bonus_mode'
+    | 'payment_recharge_bonus_notice'
     | 'payment_subscription_usd_to_cny_rate'
     | 'payment_recharge_fee_rate'
     | 'payment_method_fees'
@@ -123,6 +133,9 @@ export function buildPaymentSettingsPayload(
   | 'payment_order_timeout_minutes'
   | 'payment_balance_disabled'
   | 'payment_balance_recharge_multiplier'
+  | 'payment_recharge_bonus_tiers'
+  | 'payment_recharge_bonus_mode'
+  | 'payment_recharge_bonus_notice'
   | 'payment_subscription_usd_to_cny_rate'
   | 'payment_recharge_fee_rate'
   | 'payment_method_fees'
@@ -169,6 +182,7 @@ export function buildPaymentSettingsPayload(
     payment_balance_disabled: form.payment_balance_disabled,
 
     payment_balance_recharge_multiplier: Number(form.payment_balance_recharge_multiplier) || 1,
+    ...pikewayRechargeOfferPayload(form), // Pikeway
 
     payment_recharge_fee_rate: Number(form.payment_recharge_fee_rate) || 0,
 

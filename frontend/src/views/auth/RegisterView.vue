@@ -87,6 +87,12 @@
           </p>
         </div>
 
+        <PikewayPasswordConfirmation
+          v-model="confirmPassword"
+          :disabled="registrationActionDisabled"
+          :error="errors.confirmPassword"
+        />
+
         <div v-if="invitationCodeEnabled">
           <label for="invitation_code" class="input-label">
             {{ t('auth.invitationCodeLabel') }}
@@ -371,6 +377,7 @@ import OidcOAuthSection from '@/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/components/auth/WechatOAuthSection.vue'
 import LoginAgreementPrompt from '@/components/auth/LoginAgreementPrompt.vue'
 import Icon from '@/components/icons/Icon.vue'
+import PikewayPasswordConfirmation from '@/components/pikeway/PikewayPasswordConfirmation.vue' // Pikeway.
 import TurnstileWidget from '@/components/auth/CaptchaChallenge.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { useAuthStore } from '@/stores/auth'
@@ -436,6 +443,7 @@ const settingsLoaded = ref<boolean>(false) // registration settings completion f
 // handler.
 const errorMessage = ref<string>('') // current action failure message
 const showPassword = ref<boolean>(false) // password input visibility toggle
+const confirmPassword = ref('') // Pikeway: local confirmation, never sent or persisted.
 
 // Signup configuration controls registration availability, email verification,
 // promotions, invitations, and referrals. Each flag determines its own form field
@@ -581,6 +589,7 @@ const formData = reactive({
 const errors = reactive({
   email: '', // email field validation message
   password: '', // password field validation message
+  confirmPassword: '', // Pikeway: confirmation validation message.
   turnstile: '', // turnstile field validation message
   invitation_code: '', // invitation_code field validation message
 }) // field validation message collection
@@ -592,6 +601,7 @@ const validationToastMessage = computed(
   () =>
     errors.email ||
     errors.password ||
+    errors.confirmPassword || // Pikeway.
     (invitationValidation.invalid ? invitationValidation.message : '') ||
     errors.invitation_code ||
     (promoValidation.invalid ? promoValidation.message : '') ||
@@ -1143,6 +1153,7 @@ function buildEmailSuffixNotAllowedMessage(): string {
 function validateForm(): boolean {
   errors.email = ''
   errors.password = ''
+  errors.confirmPassword = '' // Pikeway.
   errors.turnstile = ''
   errors.invitation_code = ''
 
@@ -1172,6 +1183,14 @@ function validateForm(): boolean {
     isValid = false
   } else if (formData.password.length < 6) {
     errors.password = t('auth.passwordMinLength')
+    isValid = false
+  }
+
+  if (!confirmPassword.value || confirmPassword.value !== formData.password) {
+    // Pikeway.
+    errors.confirmPassword = t(
+      confirmPassword.value ? 'auth.passwordsDoNotMatch' : 'auth.confirmPasswordRequired',
+    )
     isValid = false
   }
 
@@ -1326,6 +1345,10 @@ async function handleRegister(): Promise<void> {
 // caller fallback, keeping send-code and final registration errors consistent for
 // the user.
 function buildRegistrationErrorMessage(error: unknown, fallback: string): string {
+  // Pikeway: localize exact-mailbox registration rejection.
+  if (extractApiErrorCode(error) === 'EMAIL_BLOCKED') {
+    return t('auth.errors.EMAIL_BLOCKED')
+  }
   if (extractApiErrorCode(error) === 'EMAIL_DOMAIN_REGISTRATION_LIMIT') {
     return t('auth.emailDomainRegistrationLimit')
   }
