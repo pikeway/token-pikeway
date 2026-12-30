@@ -1,0 +1,36 @@
+# 基线	d7cf8b619c3f817540e4b9ec5761bf1eec1cf7b2
+# 最后审查	ca3da71e2d62c4a08c41539b24cbb854a0c85db5
+类别	编号或 SHA	日期	能力或标题	判定	本库文件或 PR	理由
+能力	1	2026-12-31	统一会话解析	部分实现	backend/internal/gateway/session/extract.go；gateway/httpapi/session_observation.go；测试 TestSessionInfo_UnifiedExtraction	ExtractSessionInfo 已统一读取各客户端的 Header 与请求体，但生产代码只用它写调试日志。选号仍走原会话哈希，用量记录仍走独立提取，没有逐入口接入
+能力	2	2026-12-31	标识用途和租户隔离	部分实现	gateway/session/identity.go；gateway/ws/httpapi/openai_ws_execution_scope.go；测试 TestSessionInfo_IdentityPurpose、TestContinuation_StaleResponseID	WS 回合状态与续链已按 API Key 和声明的会话隔离，推断标识只用于选号。按用途取标识的 ForPurpose 目前只有测试调用，尚未成为各存储的统一入口
+能力	3	2026-12-31	会话层级与分支	部分实现	gateway/session/info.go、extract.go；gateway/requeststate/guardian_affinity.go；测试 TestSessionInfo_Hierarchy	能识别父会话、根会话、Agent、分叉和压缩。实际影响选号的只有 Guardian 父会话亲和，没有可配置的父子亲和
+能力	4	2026-12-31	会话可观测性	部分实现	gateway/session/log.go；gateway/httpapi/session_observation.go；测试 TestSessionInfo_Observability	调试日志 gateway.session_resolved 记录来源、是否声明和层级，标识只写摘要。用量记录未保存来源与是否推断，也没有选路原因字段
+能力	5	2026-12-31	客户端契约回归	已实现	gateway/harness_regression（含 TestSessionInfo_ClientContracts、TestStreamLifecycle_*、TestToolSchema_*）	覆盖单轮、多轮、并行工具、分叉、压缩、SSE 与重试，无跳过。请求样本是仿真报文，没有运行真实客户端程序
+能力	6	2026-12-31	协议转换注册表	已实现	protocol/convert/registry.go、native_replay.go；测试 TestRegistry_AllPairsRegistered、TestRegistry_NativePassthrough	四种文本协议全部两两登记，阶段分开，同协议直通保留
+能力	7	2026-12-31	无 ID 的内容亲和	已实现	gateway/session/content_affinity.go；gateway/provider/responses/converted.go；测试 TestContentAffinity_DigestMatch、TestContentAffinity_LCPMatching	按 IR 轮次生成摘要链并做最长公共前缀匹配，只用于提示缓存键和选号，不授权状态读取
+能力	8	2026-12-31	压缩后的连续性	已实现	gateway/httpapi 的 ObserveOpenAICompaction；测试 TestCompaction_SessionContinuity、TestCompaction_ProviderStickiness	压缩条目绑定实际提供商，声明的会话优先。Messages 全历史替换且没有声明会话时无法还原，这与 CPA 相同
+能力	9	2026-12-31	受控 Header 映射	已实现	egress/header_overrides.go、header_templates.go；测试 TestHeaderMapping_*	管理员可用 {{header.名称}} 复制单个客户端 Header，认证与逐跳 Header 受保护
+能力	10	2026-12-31	思考参数统一	已实现	protocol/convert/thinking_config.go；测试 TestThinkingConfig_*	预算、档位、自动和关闭归一为同一意图，再按模型能力输出
+能力	11	2026-12-31	工具 schema 和调用配对	已实现	protocol/convert/tool_schema.go、tool_call_ids.go；protocol/gemini/tool_wave.go；测试 TestToolSchema_*、TestDecodeRequestPairsToolWaves	本轮补齐 Gemini 单侧缺 ID、并行调用分散在多个条目的配对。此前这两种历史会错配
+能力	12	2026-12-31	流式生命周期	已实现	protocol/ir 的 ValidateStream；protocol/convert/stream.go；测试 TestStreamLifecycle_*	覆盖拆帧、仅用量事件、截断、未完成工具和取消。本轮另补断开前上游已报告失败的反馈
+能力	13	2026-12-31	模型发现和能力	已实现	gateway/modeldisplay；测试 TestModelDiscovery_*	各协议目录给出已知的上下文、输出上限、模态与思考能力，未知值不填
+能力	14	2026-12-31	错误与重试边界	已实现	gateway/errorpolicy；gateway/failover；gateway/provider/messages/thread_error.go；测试 TestErrorFormat_*、TestThreadNotFoundReachesClient	各协议格式、Retry-After 和写操作防重放已有。本轮补 Claude 线程缺失的可识别错误码
+能力	15	2026-12-31	token count	已实现	gateway/counting；upstream/token_count.go；测试 TestTokenCount_*	优先用上游计数，本地估算用 X-Token-Count-Source 标明
+能力	16	2026-12-31	Gemini Interactions 跨协议	待移植	docs/interfaces/gemini_upstream.md#gemini_interactions_review	本库没有该入口。有状态资源归属、后台任务结算和 SVG 计费证据未闭合，先做无状态子集的方案见报告
+能力	17	2026-12-31	多模态与媒体接口	部分实现	gateway/httpapi/routes.go；upstream/grok/voice_request.go	已有图片、视频、/v1/tts、/v1/stt、自定义声音、Grok 实时、向量与 DeepSeek OCR。本轮新增 OpenAI 兼容的 /v1/audio/speech，转换在 gateway/audio/openai_speech.go，测试 TestOpenAISpeechHTTP、TestConvertOpenAISpeech。/v1/files 在 CPA 只是 Codex 视频临时上传，待移植。Live 与 realtime/calls 类入口在本库已被明确移除，恢复属产品决定
+能力	18	2026-12-31	插件与扩展接口	部分实现	docs/architecture/plugin_system.md；docs/interfaces/plugin_contracts.md	本库插件提供页面、HTTP 处理、定时任务和宿主能力。没有请求规范化、转换器、执行器和流分片拦截接口，待移植并需先定数据可见范围
+能力	19	2026-12-31	新增 Decisions 入口	待移植	近似能力 protocol/systemone、gateway/systemone（/v1/systemone）	没有 /v1/decisions。CPA 只接受非流式 model、input、questions 并转给原生支持的上游，报文与 SystemOne 不同，不能改名复用。本库尚无声明该能力的上游类型
+能力	20	2026-12-31	Muse Code 专用辅助接口	需要用户决定	无	CPA 用托管的 Meta 凭据转发 config、search 和 browser_open。本库没有 Meta 平台与凭据类型，只加路由没有可转发的目标，前提是新增上游服务
+能力	21	2026-12-31	旧 Completions 入口	待移植	近似能力 /v1/chat/completions（gateway/httpapi/routes.go）	没有 /v1/completions。CPA 在处理器内改写成 Chat，会把数组提示合并、把空提示换成固定文字。方案见报告
+能力	22	2026-12-31	Amp 旧集成	不移植	CPA internal/config/config_yaml.go removeRemovedIntegrationKeys	CPA 自己已删除该集成，启动时清除 ampcode 等五个配置键，当前版本没有可移植的代码
+提交	cd7b7500b94933a89a4b79c48c43b13660e73d45	2026-12-28	fix(interactions): emit function_call.id and synthesize paired call_id for Gemini requests	已移植	protocol/gemini/tool_wave.go；TestDecodeRequestPairsToolWaves、TestFillFunctionCallIDsMixed	同类错配存在于 GenerateContent 解码和 Antigravity 原生补 ID。按轮次重写配对。Interactions 专有字段名随能力 16 处理
+提交	faf2aadf6ecb70e0c4d32e1ed362ec3cb97bce96	2026-12-28	Merge pull request #9397 from sususu98/fix/gemini-interactions-function-call-id-9396	已移植	同 cd7b7500b9	remerge diff 为空，合并本身没有冲突解决，内容即 cd7b7500b9
+提交	e464365cfd21273636a2e4a84d19359f983c5473	2026-12-28	fix(interactions): preserve explicit tool ID pairing in mixed-ID Gemini waves	已移植	protocol/gemini/tool_wave.go；TestDecodeRequestPairsToolWaves	显式 ID 先占用对应调用，跨多个用户条目同样有效，重复结果不会占用第二个调用
+提交	84cdca5a2568691bf17890157a60484e8bfc5ff9	2026-12-28	fix(claude): align billing header and continuity with 2.1.354	不移植	upstream/anthropic/billing_block.go BuildBillingAttributionText	修复的是 CPA 伪装请求自造的提示与轮次计数。本库归因块只写 cc_version 和 cc_entrypoint，没有这些计数器，错号无从发生。新增它们会改变对上游的计费声明，已列入需要用户决定
+提交	cea0e34d36804659dd944370300ee2137f48f736	2026-12-28	fix(interactions): emit function_call id and pair synthesized Gemini tool IDs	已移植	protocol/gemini/tool_wave.go；TestDecodeRequestPairsToolWaves	无 ID 的调用采用其结果的 ID，两侧均无时共用生成值
+提交	e509a69f0996690068364514ec48ff20b28646b2	2026-12-28	fix(auth): recognize codex_vscode user agent in Codex SIWC bypass	已有等效实现	gateway/clientmeta/openai.go；openai_test.go「codex_vscode 前缀」	本库没有 SIWC 双凭据绕行。官方客户端识别已含 codex_vscode/ 前缀，斜杠边界排除 codex_vscode_proxy
+提交	ba140c4da124326260d4f7ef75cd099b0e413b5d	2026-12-29	fix(codex): stop account fallback after completed compaction summary error	已有等效实现	upstream/openai/response_nonstream.go；TestForwardGrokResponsesUnusableCompactionEndsRequest（本轮新增）	本地摘要压缩仅用于 Grok，转换失败返回普通错误而非换号信号，请求只发一次。该错误不记录已产生的用量，是否改为计费见需要用户决定
+提交	c4d071d1c0157be7049f804f6bb8d7d8e4ae00ab	2026-12-29	fix(stream): preserve paired terminal errors after post-error cancel	已移植	gateway/conversation/httpapi/errors.go；TestOtherFailureAfterClientLeft	客户端读到失败事件后断开时，本库同样丢失调度样本、健康计数和安全告警。现按错误来源判断，传输错误仍不计入
+提交	8f212c1ea9004d66b690968e85ac5092090927b0	2026-12-29	fix(stream): respect skipped plugin ID in stream chunk history policy	不移植	docs/architecture/plugin_system.md	缺陷在 CPA 为流分片拦截插件保存历史的策略。本库插件接口没有请求或流分片拦截，也不保存分片历史，没有跳过插件 ID 的判断可出错
+提交	ef88620a5e302aad0de96529a58abe4c0738b85f	2026-12-29	fix(claude): return thread_not_found for unknown thread previous_message_id	已移植	gateway/provider/messages/thread_error.go；TestThreadNotFoundReachesClient	本库没有 CPA 的线程 Beta 存储，但上游的同一错误曾被改写成通用 404，客户端无法判断需要重发历史。现保留 thread_not_found，管理员规则优先
+提交	ca3da71e2d62c4a08c41539b24cbb854a0c85db5	2026-12-30	fix(claude): preserve trailing user prompt in shared currentDate text blocks	已有等效实现	upstream/anthropic/dateline.go；dateline_test.go	CPA 删除整个 currentDate 文本块，因而丢掉同块的用户提示。本库只改写日期句子，块内其余文字保留。提交另改计费指纹的取样文本，属计费归因，见需要用户决定
