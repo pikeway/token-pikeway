@@ -12,6 +12,9 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
+// stickyWriteTimeout bounds a binding change after the answer was delivered.
+const stickyWriteTimeout = 5 * time.Second
+
 // sessions.go tracks provider registrations across text attempts.
 // The first selection can reuse a prefetched provider binding scoped to the
 // request's group. When the request changes groups, selection consults the
@@ -88,19 +91,21 @@ func (b *textSession) Finish(served bool) {
 	}
 }
 
-// stickyWriteTimeout bounds a binding change after the answer was delivered.
-const stickyWriteTimeout = 5 * time.Second
-
-// replaceStickySession applies a late change of the session binding. The client
-// may have closed the connection already, so the write has its own short budget.
+// replaceStickySession applies a late change of the request's session binding.
 func (b *textSession) replaceStickySession(change scheduler.StickyReplacement) {
+	b.replaceSticky(b.sessionHash, change)
+}
+
+// replaceSticky applies a late change of the binding of sessionHash. The client
+// may have closed the connection already, so the write has its own short budget.
+func (b *textSession) replaceSticky(sessionHash string, change scheduler.StickyReplacement) {
 	replace := b.bindings.Sessions.ReplaceSticky
-	if replace == nil || b.sessionHash == "" || b.apiKey == nil {
+	if replace == nil || sessionHash == "" || b.apiKey == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(b.Context()), stickyWriteTimeout)
 	defer cancel()
-	if err := replace(ctx, b.apiKey.GroupID, b.sessionHash, change); err != nil && b.reqLog != nil {
+	if err := replace(ctx, b.apiKey.GroupID, sessionHash, change); err != nil && b.reqLog != nil {
 		b.reqLog.Warn("gateway.replace_sticky_session_failed", zap.Int64("provider_id", change.To), zap.Error(err))
 	}
 }

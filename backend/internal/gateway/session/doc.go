@@ -13,15 +13,21 @@
 //
 // Reading entry points:
 //   - hash.go explains metadata, marked-content, source, and readable-text priority.
+//   - extract.go lists every client signal that identifies a session, in order.
 //   - openai_ws_state_store.go separates shared response identity from local
 //     socket and ciphertext state.
 //
 // File groups:
 //   - hash.go, openai_content_seed.go, client_id.go select content
 //     or declared identity and validate persisted client IDs.
-//   - anthropic_prompt_cache.go, anthropic_rejected_signatures.go,
-//     build prompt cache digests, remember rejected Anthropic
-//     signatures, and retain continuation bindings.
+//   - info.go, extract.go, extract_body.go resolve one request into a SessionInfo
+//     with its place in the session tree; identity.go selects the identifier each
+//     purpose may use and log.go describes the result without raw identifiers.
+//   - content_affinity.go digests canonical turns so a continued conversation
+//     is recognized without a session ID; compaction_affinity.go identifies it
+//     by its compaction item after the history was replaced.
+//   - anthropic_prompt_cache.go, anthropic_rejected_signatures.go retain
+//     continuation bindings and remember rejected Anthropic signatures.
 //   - gemini_tool_calls.go retains original Gemini and Antigravity tool IDs
 //     and replay tokens within the Key and upstream that produced them.
 //   - openai_ws_state_store.go, compat_responses.go hold response continuity,

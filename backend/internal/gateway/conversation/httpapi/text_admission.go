@@ -223,7 +223,9 @@ func (h *TextHandler) dispatchText(c *gin.Context, in *textIngress, key *apikey.
 		body = call.sessionHashBody
 	}
 	start := time.Now()
+	gatewayhttp.ObserveClientSession(c, body)
 	call.sessionHash = gatewayhttp.GenerateOpenAISessionHash(c, body)
+	call.grokAffinity = gatewayhttp.IsGrokRequestContext(c)
 	if in.source != protocol.ProtocolOpenAIResponses {
 		call.promptCacheKey = gatewayhttp.ExplicitOpenAIRequestSessionID(c, body)
 	}

@@ -139,3 +139,24 @@ func TestResolveHeaderOverridesWithVarsBlocksSecondaryExpansionAndInvalidWireVal
 	policy := RequestPolicy(RequestPolicyInput{Headers: resolved})
 	require.Equal(t, "literal-{{user.email}}-{{unclosed", policy.Headers["x-key-name"])
 }
+
+// TestClientHeaderTemplates copies a client header to the upstream and refuses
+// headers that carry credentials, session identity or transport framing.
+func TestClientHeaderTemplates(t *testing.T) {
+	normalized, err := NormalizeHeaderTemplateValue("x-trace", "client {{ Header.X-Trace-Id }}")
+	require.NoError(t, err)
+	require.Equal(t, "client {{header.x-trace-id}}", normalized)
+	for _, name := range []string{"authorization", "x-api-key", "X-Goog-Api-Key", "cookie", "connection", "transfer-encoding", "session_id", "sec-websocket-protocol", "", "bad name"} {
+		_, err := NormalizeHeaderTemplateValue("x-trace", "{{header."+name+"}}")
+		require.Error(t, err, name)
+		require.Empty(t, ClientHeaderTemplateVariable(name), name)
+	}
+
+	vars := HeaderTemplateVars{ClientHeaderTemplateVariable("X-Trace-Id"): "abc", "header.authorization": "Bearer secret", "header.x-bad": "a\r\nb: c"}
+	require.Equal(t, map[string]string{"x-trace": "client abc"}, ResolveHeaderOverridesWithVars(map[string]string{
+		"x-trace": normalized, // forwarded client header
+		"x-leak":  "{{header.authorization}}",
+		"x-split": "{{header.x-bad}}",
+		"x-none":  "{{header.x-missing}}",
+	}, vars))
+}

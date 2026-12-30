@@ -166,7 +166,7 @@ RequestLogger
 
 | 条件 | 行为 |
 | --- | --- |
-| 普通请求 | 保留标准 `object` 与 `data` |
+| 普通请求 | 保留标准 `object` 与 `data`，各条目附带已知的[能力字段](model_catalog_and_marketplace.md#model_list_capabilities) |
 | 合法 `client_version` 且识别为 Codex 官方客户端，或同版本自定义 app-server 的 Originator 与 UA 配对 | 在标准响应中追加 `models`。无合格条目或完整 JSON 超过 1 MiB 时省略该字段，允许客户端回退 |
 | 显式 `?format=codex`，优先于自动识别 | 仅返回 `models` 数组，无合格条目返回空数组。全部可见分组关闭时返回 403 `CODEX_MODEL_CATALOG_DISABLED`。无需身份提示，不受自动发现体积限制 |
 | 清单目录或属性解析失败 | 返回 503 `MODEL_ATTRIBUTES_UNAVAILABLE` |

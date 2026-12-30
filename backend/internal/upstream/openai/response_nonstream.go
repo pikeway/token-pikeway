@@ -197,8 +197,17 @@ func ReadNonStreamingResponse(ctx context.Context, resp *http.Response, c *upstr
 	}, nil
 }
 
-// ReadSSEAsJSON processes buffered SSE and emits extracted final JSON or
-// retained stream bytes. Callers supply the complete body and keep response
+// truncatedResponsePayload describes a Responses stream that ended without a
+// terminal event. It takes the shape of a failed terminal, so retry policy and
+// client errors treat both the same way.
+func truncatedResponsePayload() []byte {
+	code, message := ClassifyUpstreamStreamReadError(ErrOpenAIUpstreamStreamTruncated)
+	payload, _ := sjson.SetBytes([]byte(`{"type":"response.failed","response":{"status":"failed"}}`), "response.error.code", code)
+	payload, _ = sjson.SetBytes(payload, "response.error.message", message)
+	return payload
+}
+
+// ReadSSEAsJSON processes buffered SSE and emits extracted final JSON. Callers supply the complete body and keep response
 // closure ownership; required option callbacks handle compact recovery,
 // provider failure, identity restoration, and output. Bare terminal errors are
 // classified before conversion.
@@ -206,8 +215,8 @@ func ReadNonStreamingResponse(ctx context.Context, resp *http.Response, c *upstr
 // An extracted response with empty output can receive reconstruction from
 // deltas, followed by compaction supplementation and ordered tool/model
 // restoration. Explicit failed terminals without extractable final JSON use
-// failure policy. Other streams without final JSON retain their bytes and
-// parsed usage, with an SSE content type default. Served also considers visible
+// failure policy, and so do streams that end without any terminal: this client
+// asked for one JSON document and cannot read raw events. Served also considers visible
 // original stream payloads, while image and search counts remain observations
 // from that stream.
 func ReadSSEAsJSON(ctx context.Context, resp *http.Response, c *upstream.OutputContext, options NonStreamOptions, body []byte, originalModel, mappedModel string) (*NonStreamingResult, error) {
@@ -217,7 +226,15 @@ func ReadSSEAsJSON(ctx context.Context, resp *http.Response, c *upstream.OutputC
 	bodyText := string(body)
 	options.ObserveSSE(bodyText)
 	terminalType, terminalPayload, terminalOK := wire.ExtractOpenAISSETerminalEvent(bodyText)
-	if terminalOK && terminalType == "error" {
+	finalResponse, ok := wire.ExtractFinalResponse(bodyText)
+	failed := terminalOK && terminalType == "error"
+	if !ok && !failed {
+		failed = true
+		if terminalType != "response.failed" {
+			terminalType, terminalPayload = "response.failed", truncatedResponsePayload()
+		}
+	}
+	if failed {
 		msg := options.ExtractError(terminalPayload)
 		if msg == "" {
 			msg = "Upstream compact response failed"
@@ -227,73 +244,45 @@ func ReadSSEAsJSON(ctx context.Context, resp *http.Response, c *upstream.OutputC
 		}
 		return nil, options.FailedTerminal(resp, terminalType, terminalPayload, msg, mappedModel)
 	}
-	finalResponse, ok := wire.ExtractFinalResponse(bodyText)
 
 	usage := &wire.ForwardUsage{}
-	var state protocol.UsageState
-	if ok {
-		parsedUsage, observed, parsed := wire.ReadUsage(finalResponse)
-		state = observed
-		if parsed {
-			*usage = parsedUsage
-		} else {
-			usage, state = wire.ReadSSEUsage(bodyText)
-		}
-		// When the terminal event has an empty output array, reconstruct
-		// output from accumulated delta events so the client gets full content.
-		// gjson Array() returns empty slice for null, missing, or empty arrays.
-		if len(gjson.GetBytes(finalResponse, "output").Array()) == 0 {
-			if outputJSON, reconstructed := wire.ReconstructResponseOutputFromSSE(bodyText); reconstructed {
-				// Optional reconstruction keeps the terminal response when patching fails,
-				// so usage and other final metadata remain available instead of losing the whole result.
-				if patched, err := sjson.SetRawBytes(finalResponse, "output", outputJSON); err == nil {
-					finalResponse = patched
-				}
-			}
-		}
-		finalResponse = options.SupplementCompaction(finalResponse, bodyText)
-		body = finalResponse
-		if originalModel != mappedModel {
-			body = wire.ReplaceModelInResponseBody(body, mappedModel, originalModel)
-		}
-		// Correct the extracted final tool payload before restoring client schemas,
-		// namespaces, and reserved names, keeping the downstream identity transformations in their required order.
-		body = options.CorrectToolCalls(body)
-		restoredBody, restoreErr := restoreBufferedResponseTools(body, options)
-		if restoreErr != nil {
-			return nil, restoreErr
-		}
-		body = restoredBody
+	parsedUsage, state, parsed := wire.ReadUsage(finalResponse)
+	if parsed {
+		*usage = parsedUsage
 	} else {
-		terminalType, terminalPayload, terminalOK := wire.ExtractOpenAISSETerminalEvent(bodyText)
-		if terminalOK && terminalType == "response.failed" {
-			msg := options.ExtractError(terminalPayload)
-			if msg == "" {
-				msg = "Upstream compact response failed"
-			}
-			if compactErr := options.CompactFallback(terminalPayload, msg); compactErr != nil {
-				return nil, compactErr
-			}
-			return nil, options.FailedTerminal(resp, terminalType, terminalPayload, msg, mappedModel)
-		}
 		usage, state = wire.ReadSSEUsage(bodyText)
-		if originalModel != mappedModel {
-			bodyText = wire.ReplaceModelInSSEBody(bodyText, mappedModel, originalModel)
-		}
-		body = []byte(bodyText)
 	}
+	// When the terminal event has an empty output array, reconstruct
+	// output from accumulated delta events so the client gets full content.
+	// gjson Array() returns empty slice for null, missing, or empty arrays.
+	if len(gjson.GetBytes(finalResponse, "output").Array()) == 0 {
+		if outputJSON, reconstructed := wire.ReconstructResponseOutputFromSSE(bodyText); reconstructed {
+			// Optional reconstruction keeps the terminal response when patching fails,
+			// so usage and other final metadata remain available instead of losing the whole result.
+			if patched, err := sjson.SetRawBytes(finalResponse, "output", outputJSON); err == nil {
+				finalResponse = patched
+			}
+		}
+	}
+	finalResponse = options.SupplementCompaction(finalResponse, bodyText)
+	body = finalResponse
+	if originalModel != mappedModel {
+		body = wire.ReplaceModelInResponseBody(body, mappedModel, originalModel)
+	}
+	// Correct the extracted final tool payload before restoring client schemas,
+	// namespaces, and reserved names, keeping the downstream identity transformations in their required order.
+	body = options.CorrectToolCalls(body)
+	restoredBody, restoreErr := restoreBufferedResponseTools(body, options)
+	if restoreErr != nil {
+		return nil, restoreErr
+	}
+	body = restoredBody
 
 	options.ResponseHeaders(c.Writer.Header(), resp.Header)
 
-	contentType := "application/json; charset=utf-8"
-	if !ok {
-		contentType = resp.Header.Get("Content-Type")
-		if contentType == "" {
-			contentType = "text/event-stream"
-		}
-	}
+	const contentType = "application/json; charset=utf-8"
 	responseID := wire.ExtractOpenAIResponseIDFromJSONBytes(body)
-	// Publish response ownership before writing buffered SSE/JSON bytes so an
+	// Publish response ownership before writing the JSON body so an
 	// immediate follow-up continuation cannot race post-delivery bookkeeping.
 	if options.OnResponseID != nil {
 		if trimmedID := strings.TrimSpace(responseID); trimmedID != "" {

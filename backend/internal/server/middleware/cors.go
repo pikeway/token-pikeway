@@ -101,7 +101,7 @@ func CORS(cfg httpconfig.CORSConfig) gin.HandlerFunc {
 	exposeHeadersValue := strings.Join([]string{
 		"Content-Disposition", "WWW-Authenticate", "Mcp-Session-Id", "ETag",
 		timing.HeaderName, requestIDHeader, internalRequestIDHeader, legacyInternalRequestIDHeader, clientRequestIDHeader,
-		"X-TokenRouter-Plugin-Response",
+		"X-TokenRouter-Plugin-Response", "X-Token-Count-Source",
 	}, ", ")
 	return func(c *gin.Context) {
 		origin := strings.TrimSpace(c.GetHeader("Origin"))

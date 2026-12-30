@@ -230,6 +230,13 @@ func buildRecordHeaderVars(
 
 	populateGroupHeaderVars(ctx, vars, keyView)
 	populateRequestAndModelHeaderVars(ctx, vars, record, route, explicitUpstreamModel)
+	if record.IsHeaderOverrideEnabled() {
+		for name, values := range requeststate.ClientHeadersFromContext(ctx) {
+			if key := egress.ClientHeaderTemplateVariable(name); key != "" {
+				vars[key] = strings.Join(values, ", ")
+			}
+		}
+	}
 	return vars
 }
 

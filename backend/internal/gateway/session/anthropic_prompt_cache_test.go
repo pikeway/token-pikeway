@@ -2,7 +2,6 @@ package session
 
 import (
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -57,36 +56,16 @@ func TestAnthropicPromptCacheConcurrentBindings(t *testing.T) {
 	}
 }
 
-// TestBuildAnthropicDigestChainBytesAndMetadataKeyParity feeds spaced JSON,
-// null system fields, 64-bit integers, and malformed payloads into the raw-byte
-// prompt-cache helpers. Valid inputs match the legacy struct helpers exactly,
-// while nil, invalid JSON, and session-free metadata return empty strings.
-func TestBuildAnthropicDigestChainBytesAndMetadataKeyParity(t *testing.T) {
-	body := []byte(`{
-		"model": "claude-sonnet-4-5",
+// TestAnthropicMetadataPromptCacheKeyBytes derives a key only from a
+// metadata.user_id that names a session.
+func TestAnthropicMetadataPromptCacheKeyBytes(t *testing.T) {
+	require.NotEmpty(t, AnthropicMetadataPromptCacheKeyBytes([]byte(`{
 		"extra_int64": 9007199254740993,
-		"system": [
-			{"type": "text", "text": "Follow repo rules."}
-		],
 		"metadata": {
 			"user_id": "user_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef_account_11111111-2222-3333-4444-555555555555_session_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 			"custom_tag": "preserve"
-		},
-		"messages": [
-			{"role": "user", "content": "Open main.go"},
-			{"role": "assistant", "content": [{"type": "text", "text": "Reading main.go"}]},
-			{"role": "user", "content": [{"type": "text", "text": "Run tests"}]}
-		]
-	}`)
-
-	parts := strings.Split(BuildAnthropicDigestChainBytes(body), "-")
-	require.Len(t, parts, 4)
-	for i, role := range []string{"s:", "u:", "a:", "u:"} {
-		require.True(t, strings.HasPrefix(parts[i], role))
-	}
-	require.NotEmpty(t, AnthropicMetadataPromptCacheKeyBytes(body))
-	require.Equal(t, BuildAnthropicDigestChainBytes([]byte(`{"messages":[{"role":"user","content":"hi"}]}`)), BuildAnthropicDigestChainBytes([]byte(`{"system":null,"messages":[{"role":"user","content":"hi"}]}`)))
-	require.Empty(t, BuildAnthropicDigestChainBytes(nil))
-	require.Empty(t, BuildAnthropicDigestChainBytes([]byte(`{invalid`)))
+		}
+	}`)))
 	require.Empty(t, AnthropicMetadataPromptCacheKeyBytes([]byte(`{"metadata":{"user_id":"plain"}}`)))
+	require.Empty(t, AnthropicMetadataPromptCacheKeyBytes([]byte(`{invalid`)))
 }

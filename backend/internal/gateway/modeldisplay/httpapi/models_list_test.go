@@ -27,7 +27,7 @@ func TestModelListEncodedLimit(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		list.write(c, []gin.H{{"id": "coding"}})
+		list.write(c, []any{gin.H{"id": "coding"}})
 		require.LessOrEqual(t, w.Body.Len(), codexDiscoveryLimit)
 		require.Equal(t, "coding", gjson.GetBytes(w.Body.Bytes(), "data.0.id").String())
 		require.Equal(t, char == "x", gjson.GetBytes(w.Body.Bytes(), "models").Exists())

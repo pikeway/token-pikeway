@@ -227,7 +227,10 @@ func (h *Handler) groupModels(ctx context.Context, key *apikey.APIKey, binding m
 		if target == nil || !slices.Contains(ids, resource.source) || !slices.Contains(target.Protocols, q.protocol) {
 			return nil, nil
 		}
-		return []listedModel{{id: resource.public, target: target}}, nil
+		items := []listedModel{{id: resource.public, target: target}}
+		// Limits are optional in this reply, so missing attributes only omit them.
+		_ = h.attachModelAttributes(ctx, groupID, items)
+		return items, nil
 	}
 	var items []listedModel
 	for _, name := range ids {
@@ -242,7 +245,9 @@ func (h *Handler) groupModels(ctx context.Context, key *apikey.APIKey, binding m
 		}
 		items = append(items, listedModel{id: public, target: target})
 	}
-	if binding.prefix == "" && q.mode != explicitCodexCatalog && q.platform != capability.PlatformAntigravity && q.protocol == "" {
+	// Prefixed OpenAI entries omit everything tied to one group. Google defines
+	// token limits as part of the resource, so its entries always carry them.
+	if (binding.prefix == "" || q.protocol == protocol.ProtocolGeminiGenerateContent) && q.mode != explicitCodexCatalog && q.platform != capability.PlatformAntigravity {
 		if err := h.attachModelAttributes(ctx, groupID, items); err != nil && q.mode == automaticCodexCatalog {
 			return nil, err
 		}
@@ -310,7 +315,7 @@ func (l *modelList) oversized() bool {
 
 // write measures the final encoded envelope including standard metadata and
 // JSON escaping. An oversized probe keeps the ordinary OpenAI response.
-func (l *modelList) write(c *gin.Context, items []gin.H) {
+func (l *modelList) write(c *gin.Context, items []any) {
 	body := gin.H{"object": "list", "data": items}
 	if len(l.codex) > 0 && !l.oversized() {
 		body["models"] = l.codex

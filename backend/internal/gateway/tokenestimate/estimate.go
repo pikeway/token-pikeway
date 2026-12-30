@@ -188,7 +188,7 @@ func MarshalCountingPayload(p CountingPayload) ([]byte, error) {
 // and conversion failures return an error; completed estimates below one clamp
 // to one.
 func Anthropic(body []byte) (int, error) {
-	ex, err := convert.NewExchange(body, convert.Options{
+	ex, err := convert.NewCountExchange(body, convert.Options{
 		Route: convert.Route{
 			Client:   protocol.ProtocolAnthropicMessages,
 			Upstream: protocol.ProtocolOpenAIResponses,
@@ -354,7 +354,7 @@ func Gemini(body []byte, model string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("parse gemini countTokens request: %w", err)
 	}
-	ex, err := convert.NewExchange(unwrapped, convert.Options{
+	ex, err := convert.NewCountExchange(unwrapped, convert.Options{
 		Route: convert.Route{
 			Client:   protocol.ProtocolGeminiGenerateContent,
 			Upstream: protocol.ProtocolOpenAIResponses,

@@ -116,7 +116,7 @@ func TestApplyModelAttributeParametersAnthropicEnabledThinkingBudget(t *testing.
 		})
 	}
 
-	t.Run("skips models with reasoning disabled", func(t *testing.T) {
+	t.Run("strips thinking from models that cannot think", func(t *testing.T) {
 		no := false
 		resolved := modelrules.Resolution{
 			Target: modelrules.Target{Platform: "anthropic", ProviderType: "apikey", Model: "claude-3-5-haiku", UpstreamProtocol: "anthropic_messages"},
@@ -127,7 +127,20 @@ func TestApplyModelAttributeParametersAnthropicEnabledThinkingBudget(t *testing.
 		input := `{"max_tokens":8192,"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}`
 		body, err := modelinput.ApplyModelAttributeParameters([]byte(input), resolved)
 		require.NoError(t, err)
-		require.JSONEq(t, input, string(body))
+		require.JSONEq(t, `{"max_tokens":8192}`, string(body))
+
+		input = `{"max_tokens":8192,"thinking":{"type":"disabled"},"output_config":{"effort":"high","format":{"type":"json_schema"}}}`
+		body, err = modelinput.ApplyModelAttributeParameters([]byte(input), resolved)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"max_tokens":8192,"output_config":{"format":{"type":"json_schema"}}}`, string(body))
+	})
+
+	t.Run("effort none never becomes a budget", func(t *testing.T) {
+		target := modelrules.Target{Platform: "anthropic", ProviderType: "apikey", Model: "claude-sonnet-4-5", UpstreamProtocol: "anthropic_messages"}
+		body, err := modelinput.ApplyModelAttributeParameters([]byte(`{"max_tokens":8192,"thinking":{"type":"enabled"},"output_config":{"effort":"none"}}`), testkit.OfflineView().Resolve(target, modelcatalog.Attributes{}))
+		require.NoError(t, err)
+		require.Equal(t, `{"type":"disabled"}`, gjson.GetBytes(body, "thinking").Raw)
+		require.False(t, gjson.GetBytes(body, "output_config.effort").Exists())
 	})
 
 	t.Run("caps max effort budget and raised max_tokens within OutputLimit", func(t *testing.T) {
@@ -237,8 +250,8 @@ func TestPrepareModelAttributeParametersImageToolOverrides(t *testing.T) {
 // TestConversionDialectGeminiThinkingDistinguishesUnknownAndEmptyOptions
 // compares unknown reasoning controls with explicit empty or disabled reasoning
 // capability through ConversionDialect and convert.NewExchange. Effort and
-// budget input succeeds under unknown options and fails when selectable
-// controls are explicitly unavailable.
+// budget input succeeds under unknown options and fails when a thinking model
+// has no selectable control. A model that cannot think gets no controls at all.
 func TestConversionDialectGeminiThinkingDistinguishesUnknownAndEmptyOptions(t *testing.T) {
 	yes, no := true, false
 	empty := []modelcatalog.ReasoningOption{}
@@ -246,11 +259,12 @@ func TestConversionDialectGeminiThinkingDistinguishesUnknownAndEmptyOptions(t *t
 		name  string                  // thinking capability scenario label
 		attrs modelcatalog.Attributes // configured thinking capability attributes
 		fail  bool                    // expected control validation failure
+		drop  bool                    // expected removal of every control
 	}{
-		{"unknown", modelcatalog.Attributes{}, false},
-		{"reasoning known options unknown", modelcatalog.Attributes{Reasoning: &yes}, false},
-		{"known empty", modelcatalog.Attributes{Reasoning: &yes, ReasoningOptions: &empty}, true},
-		{"reasoning disabled", modelcatalog.Attributes{Reasoning: &no}, true},
+		{"unknown", modelcatalog.Attributes{}, false, false},
+		{"reasoning known options unknown", modelcatalog.Attributes{Reasoning: &yes}, false, false},
+		{"known empty", modelcatalog.Attributes{Reasoning: &yes, ReasoningOptions: &empty}, true, false},
+		{"reasoning disabled", modelcatalog.Attributes{Reasoning: &no}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := testkit.OfflineView().Resolve(modelrules.Target{Platform: "gemini", Model: "private-model"}, tc.attrs)
@@ -280,6 +294,10 @@ func TestConversionDialectGeminiThinkingDistinguishesUnknownAndEmptyOptions(t *t
 						return
 					}
 					require.NoError(t, err)
+					if tc.drop {
+						require.False(t, gjson.GetBytes(upBytes, "generationConfig.thinkingConfig").Exists(), string(upBytes))
+						return
+					}
 					require.Equal(t, control.effort, gjson.GetBytes(upBytes, "generationConfig.thinkingConfig.thinkingLevel").String())
 					require.Equal(t, control.budget, gjson.GetBytes(upBytes, "generationConfig.thinkingConfig.thinkingBudget").Int())
 				})
@@ -1464,6 +1482,61 @@ func TestConversionDialect_IntegratesWithConvertEngine(t *testing.T) {
 			require.Equal(t, "x_search", gjson.GetBytes(routedGrok, "tools.2.type").String())
 		}
 	}
+}
+
+// TestConversionDialect_ThinkingOffAndUnsupportedClaude converts requests for
+// real Claude models. Thinking that is off must stay off whatever else the
+// client sends, and models older than extended thinking must receive no thinking
+// controls, through both conversion and the native Messages path.
+func TestConversionDialect_ThinkingOffAndUnsupportedClaude(t *testing.T) {
+	view := testkit.OfflineView()
+	const chat, gemini, messages = protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolAnthropicMessages
+	cases := []struct {
+		name   string
+		model  string
+		client protocol.ProtocolID
+		body   string
+		want   string // upstream thinking object; empty when it must be absent
+	}{
+		{"chat none", "claude-sonnet-4-5-20250514", chat, `{"model":"m","reasoning_effort":"none","messages":[{"role":"user","content":"hi"}]}`, `{"type":"disabled"}`},
+		{"chat none beats enabled", "claude-sonnet-4-5", chat, `{"model":"m","reasoning_effort":"none","thinking":{"type":"enabled","budget_tokens":10240},"messages":[{"role":"user","content":"hi"}]}`, ""},
+		{"gemini zero budget on opt-in model", "claude-haiku-4-5", gemini, `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"thinkingConfig":{"thinkingBudget":0}}}`, ""},
+		{"messages disabled on opt-in model", "claude-opus-4-8", messages, `{"model":"m","max_tokens":2048,"thinking":{"type":"disabled"},"messages":[{"role":"user","content":"hi"}]}`, ""},
+		{"chat high on haiku 3.5", "claude-3-5-haiku-20241022", chat, `{"model":"m","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`, ""},
+		{"chat enabled on bedrock haiku 3", "us.anthropic.claude-3-haiku-20240307-v1:0", chat, `{"model":"m","thinking":{"type":"enabled","budget_tokens":4096},"messages":[{"role":"user","content":"hi"}]}`, ""},
+		{"gemini budget on haiku 3.5", "claude-3-5-haiku", gemini, `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"thinkingConfig":{"thinkingBudget":8192}}}`, ""},
+		{"chat high on sonnet 4.5 still thinks", "claude-sonnet-4-5", chat, `{"model":"m","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`, `{"type":"enabled","budget_tokens":10240}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			providerType := "apikey"
+			if strings.Contains(tc.model, "anthropic.") {
+				providerType = "bedrock"
+			}
+			result := view.Resolve(modelrules.Target{Platform: "anthropic", ProviderType: providerType, Model: tc.model, ClientProtocol: string(tc.client), UpstreamProtocol: string(messages)}, modelcatalog.Attributes{})
+			exchange, err := convert.NewExchange([]byte(tc.body), convert.Options{
+				ClientModel: tc.model,
+				Route:       convert.Route{Client: tc.client, Upstream: messages, Dialect: modelinput.ConversionDialect(context.Background(), nil, result, messages)},
+			})
+			require.NoError(t, err)
+			upstream, err := exchange.UpstreamRequest()
+			require.NoError(t, err)
+			if tc.want == "" {
+				require.False(t, gjson.GetBytes(upstream, "thinking").Exists(), string(upstream))
+				require.False(t, gjson.GetBytes(upstream, "output_config.effort").Exists(), string(upstream))
+			} else {
+				require.JSONEq(t, tc.want, gjson.GetBytes(upstream, "thinking").Raw)
+			}
+		})
+	}
+
+	t.Run("administrator can declare support", func(t *testing.T) {
+		target := modelrules.Target{Platform: "anthropic", ProviderType: "apikey", Model: "claude-3-5-haiku", UpstreamProtocol: string(messages)}
+		require.Equal(t, new(false), view.Resolve(target, modelcatalog.Attributes{}).Attributes.Reasoning)
+		require.Equal(t, new(true), view.Resolve(target, modelcatalog.Attributes{Reasoning: new(true)}).Attributes.Reasoning)
+		target.Model = "claude-3-7-sonnet-20250219"
+		require.NotEqual(t, new(false), view.Resolve(target, modelcatalog.Attributes{}).Attributes.Reasoning)
+	})
 }
 
 // TestConversionDialect_DisabledThinkingRealCatalogModels resolves real

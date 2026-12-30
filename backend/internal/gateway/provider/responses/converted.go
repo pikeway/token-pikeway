@@ -113,27 +113,8 @@ func runConvertedMessagesToResponses(ctx context.Context, in compat.ResponsesInp
 			compatPromptCacheInjected = true
 		}
 	}
-	// Derive automatic compatibility cache keys from lossless raw-byte metadata,
-	// ephemeral cache_control anchors, or digest-prefix chains before conversion.
-	if promptCacheKey == "" && compat.ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel) {
-		promptCacheKey = session.AnthropicMetadataPromptCacheKeyBytes(body)
-		if promptCacheKey == "" {
-			promptCacheKey = compat.DeriveAnthropicCacheControlPromptCacheKeyBytes(body)
-		}
-		if promptCacheKey == "" {
-			anthropicDigestChain = session.BuildAnthropicDigestChainBytes(body)
-			if reusedKey, matchedChain := p.FindDigestKey(apiKeyID, anthropicDigestChain); reusedKey != "" {
-				promptCacheKey = reusedKey
-				anthropicMatchedDigestChain = matchedChain
-			} else {
-				promptCacheKey = session.AnthropicDigestPromptCacheKey(anthropicDigestChain)
-			}
-		}
-		compatPromptCacheInjected = promptCacheKey != ""
-	}
-
 	compatTodoGuardEnabled := compat.ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel)
-	compatTurnState := ""
+	turnStateKey, compatTurnState := "", ""
 
 	dialect, err := p.ResolveResponsesDialect(upstreamModel, body)
 	if err != nil {
@@ -151,6 +132,28 @@ func runConvertedMessagesToResponses(ctx context.Context, in compat.ResponsesInp
 	if err != nil {
 		p.SourceError(protocol.ProtocolAnthropicMessages, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", err.Error()).WithCause(fmt.Errorf("convert anthropic to responses: %w", err))
+	}
+	// Content-derived keys only locate a prompt cache. Turn state continues a
+	// conversation and needs a key the client declared.
+	declaredCacheKey := promptCacheKey
+	// Derive automatic compatibility cache keys from lossless raw-byte metadata,
+	// ephemeral cache_control anchors, or the longest known conversation prefix.
+	if promptCacheKey == "" && compat.ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel) {
+		promptCacheKey = session.AnthropicMetadataPromptCacheKeyBytes(body)
+		declaredCacheKey = promptCacheKey
+		if promptCacheKey == "" {
+			promptCacheKey = compat.DeriveAnthropicCacheControlPromptCacheKeyBytes(body)
+		}
+		if promptCacheKey == "" {
+			anthropicDigestChain = session.ContentDigestChain(exchange.ClientConversation())
+			if reusedKey, matchedChain := p.FindDigestKey(apiKeyID, anthropicDigestChain); reusedKey != "" {
+				promptCacheKey = reusedKey
+				anthropicMatchedDigestChain = matchedChain
+			} else {
+				promptCacheKey = session.AnthropicDigestPromptCacheKey(anthropicDigestChain)
+			}
+		}
+		compatPromptCacheInjected = promptCacheKey != ""
 	}
 	responsesBody, err := exchange.UpstreamRequest()
 	if err != nil {
@@ -209,7 +212,8 @@ func runConvertedMessagesToResponses(ctx context.Context, in compat.ResponsesInp
 			return nil, codexErr
 		}
 		if compat.ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel) {
-			compatTurnState = p.TurnState(ctx, promptCacheKey)
+			turnStateKey = session.MessagesTurnStateIdentity(declaredCacheKey, body)
+			compatTurnState = p.TurnState(ctx, turnStateKey)
 		}
 	}
 
@@ -246,7 +250,7 @@ func runConvertedMessagesToResponses(ctx context.Context, in compat.ResponsesInp
 	return convertedAttempt{
 		input: in, plan: plan, exchange: exchange, body: responsesBody, started: startTime,
 		original: originalModel, upstreamModel: upstreamModel, stream: clientStream, cacheKey: promptCacheKey,
-		turnState: compatTurnState, digest: anthropicDigestChain, matchedDigest: anthropicMatchedDigestChain,
+		turnStateKey: turnStateKey, turnState: compatTurnState, digest: anthropicDigestChain, matchedDigest: anthropicMatchedDigestChain,
 	}.run(ctx, p)
 }
 

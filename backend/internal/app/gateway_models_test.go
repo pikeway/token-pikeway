@@ -151,6 +151,7 @@ func TestGeminiV1BetaListUsesMixedGroupCapabilitiesAndAliases(t *testing.T) {
 	)
 
 	// Default automatic protocol conversion includes converted claude-sonnet-4-6.
+	// Catalogued models carry token limits; gemini-custom is unknown and has none.
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1beta/models", nil)
@@ -160,9 +161,9 @@ func TestGeminiV1BetaListUsesMixedGroupCapabilitiesAndAliases(t *testing.T) {
 	var got modeldisplay.GeminiModelsList
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Len(t, got.Models, 5)
-	pro := modeldisplay.GeminiModel{Name: "models/gemini-2.5-pro", DisplayName: "gemini-2.5-pro", SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"}}
+	pro := modeldisplay.GeminiModel{Name: "models/gemini-2.5-pro", DisplayName: "gemini-2.5-pro", SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"}, InputTokenLimit: new(1048576), OutputTokenLimit: new(65536), Thinking: new(true)}
 	custom := modeldisplay.GeminiModel{Name: "models/gemini-custom", DisplayName: "gemini-custom", SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"}}
-	claude := modeldisplay.GeminiModel{Name: "models/claude-sonnet-4-6", DisplayName: "claude-sonnet-4-6", SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"}}
+	claude := modeldisplay.GeminiModel{Name: "models/claude-sonnet-4-6", DisplayName: "claude-sonnet-4-6", SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"}, InputTokenLimit: new(1000000), OutputTokenLimit: new(128000), Thinking: new(true)}
 	require.Equal(t, []modeldisplay.GeminiModel{pro, custom, claude}, got.Models[:3])
 	aliasPro := pro
 	aliasPro.Name, aliasPro.DisplayName = "models/my-gemini", "my-gemini"

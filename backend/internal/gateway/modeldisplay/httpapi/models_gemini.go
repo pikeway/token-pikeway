@@ -70,6 +70,7 @@ func (h *Handler) serveGeminiModels(c *gin.Context, single bool) {
 	for _, item := range list.items {
 		model := h.catalog.GeminiModel(item.target.ID, query.platform == capability.PlatformAntigravity)
 		model.Name = "models/" + item.id
+		setGeminiCapabilities(&model, item.attributes)
 		if item.id != item.target.ID {
 			model.DisplayName = item.id
 		}

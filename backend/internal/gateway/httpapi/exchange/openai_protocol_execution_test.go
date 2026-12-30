@@ -260,9 +260,8 @@ func TestForwardAsChatCompletions_KeepsOutboundAndObservedServiceTiersSeparate(t
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	streamPayload := "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_c1\",\"object\":\"response\",\"model\":\"gpt-5.5\",\"status\":\"in_progress\"}}\n\n" +
-		"data: {\"type\":\"response.output_text.delta\",\"item_id\":\"it_1\",\"output_index\":0,\"delta\":\"hi\"}\n\n" +
-		"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_c1\",\"object\":\"response\",\"model\":\"gpt-5.5\",\"status\":\"completed\",\"service_tier\":\"default\",\"output\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n" +
+	streamPayload := `data: {"id":"chat_c1","object":"chat.completion.chunk","model":"gpt-5.5","service_tier":"default","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"}}]}` + "\n\n" +
+		`data: {"id":"chat_c1","object":"chat.completion.chunk","model":"gpt-5.5","service_tier":"default","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}` + "\n\n" +
 		"data: [DONE]\n\n"
 
 	upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
@@ -3660,6 +3659,62 @@ func TestForwardAsAnthropic_ReusesOAuthCodexTurnState(t *testing.T) {
 	require.False(t, gjson.GetBytes(upstream.bodies[1], "previous_response_id").Exists())
 }
 
+// TestForwardAsAnthropic_TurnStateFollowsHistory sends the requests of one
+// Claude Code session: the main agent, a subagent, the main agent again, then the
+// compacted history. Every request replays its complete history, and only one
+// that extends an earlier history receives the state of that history. The same
+// messages without a declared session receive none.
+func TestForwardAsAnthropic_TurnStateFollowsHistory(t *testing.T) {
+	t.Parallel()
+
+	const (
+		opening = `{"role":"user","content":"Fix the parser"}`
+		summary = `{"role":"user","content":"This session is being continued from a previous conversation. Summary: parser fixed."}`
+	)
+	requests := []struct {
+		name, messages string
+		wantState      string // turn state sent upstream; request i binds state-i
+	}{
+		{"main agent", opening, ""},
+		{"subagent", `{"role":"user","content":"Review the parser"}`, ""},
+		{"back in the main agent", opening + `,{"role":"assistant","content":"Done"},{"role":"user","content":"Now the tests"}`, "state-0"},
+		{"compacted history", summary, ""},
+		{"after compaction", summary + `,{"role":"assistant","content":"Ready"},{"role":"user","content":"Continue"}`, "state-3"},
+	}
+	metadata := `"metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"\",\"session_id\":\"550e8400-e29b-41d4-a716-446655440000\"}"},`
+	for name, declared := range map[string]string{"declared session": metadata, "no session": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			upstream := &auxiliaryHTTPRecorder{}
+			for i := range requests {
+				resp := openAICompatSSECompletedResponse(fmt.Sprintf("resp_%d", i), "gpt-5.4")
+				resp.Header.Set("x-codex-turn-state", fmt.Sprintf("state-%d", i))
+				upstream.responses = append(upstream.responses, resp)
+			}
+			svc := newResponsesFixture(responsesFixtureInputs{transport: upstream, options: &responsesFixtureOptions{Request: OpenAIRequestOptions{URLPolicy: egress.OperatorURLPolicy{Enabled: false}}}})
+			provider := openAISetupTokenCompatProvider(72)
+
+			for i, request := range requests {
+				body := []byte(`{"model":"claude-sonnet-4-5","max_tokens":16,` + declared + `"messages":[` + request.messages + `],"stream":false}`)
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
+				_, err := svc.Text.Messages(context.Background(), c, provider, body, "", "gpt-5.4")
+				require.NoError(t, err, request.name)
+
+				want := request.wantState
+				if declared == "" {
+					want = ""
+				}
+				require.Equal(t, want, upstream.requests[i].Header.Get("x-codex-turn-state"), request.name)
+				require.False(t, gjson.GetBytes(upstream.bodies[i], "previous_response_id").Exists(), request.name)
+				input := gjson.GetBytes(upstream.bodies[i], `input.#(role=="user").content.0.text`).String()
+				require.Equal(t, gjson.Get("["+request.messages+"]", "0.content").String(), input, request.name)
+			}
+		})
+	}
+}
+
 // TestForwardAsAnthropic_OAuthRestoresCodexIdentityHeaders compares official
 // and third-party client identities with a mismatched originator. It checks
 // preserved or default User-Agent plus paired originator and shared Codex
@@ -3723,11 +3778,11 @@ func TestForwardAsAnthropic_OAuthRestoresCodexIdentityHeaders(t *testing.T) {
 	}
 }
 
-// TestForwardAsAnthropic_OAuthDigestFallbackReusesTurnStateWithoutExplicitKey
-// extends history without an explicit cache seed. It checks a stable
-// digest-derived session, replayed opaque state and absent
-// prompt-cache/previous-response fields.
-func TestForwardAsAnthropic_OAuthDigestFallbackReusesTurnStateWithoutExplicitKey(t *testing.T) {
+// TestForwardAsAnthropic_OAuthDigestFallbackKeepsSessionWithoutTurnState
+// extends history without a declared session. The digest-derived session stays
+// stable, while turn state is not replayed: another conversation can repeat the
+// opening that the digest matched.
+func TestForwardAsAnthropic_OAuthDigestFallbackKeepsSessionWithoutTurnState(t *testing.T) {
 	t.Parallel()
 
 	firstResp := openAICompatSSECompletedResponse("resp_oauth_digest_first", "gpt-5.4")
@@ -3776,7 +3831,7 @@ func TestForwardAsAnthropic_OAuthDigestFallbackReusesTurnStateWithoutExplicitKey
 	require.NoError(t, err)
 	require.NotNil(t, secondResult)
 	require.Equal(t, firstSessionID, upstream.requests[1].Header.Get("session_id"))
-	require.Equal(t, "turn_state_digest_first", upstream.requests[1].Header.Get("x-codex-turn-state"))
+	require.Empty(t, upstream.requests[1].Header.Get("x-codex-turn-state"))
 	require.Empty(t, upstream.requests[1].Header.Get("conversation_id"))
 	requireOpenAIMessagesCodexIdentity(t, upstream.requests[1], clientmeta.CodexCLIUserAgent, clientmeta.CodexDefaultOriginator)
 	require.False(t, gjson.GetBytes(upstream.bodies[1], "prompt_cache_key").Exists())
@@ -3784,9 +3839,10 @@ func TestForwardAsAnthropic_OAuthDigestFallbackReusesTurnStateWithoutExplicitKey
 }
 
 // TestForwardAsAnthropic_OAuthMetadataSessionSurvivesDigestPrefixRewrite
-// changes the history prefix with unchanged metadata session. It checks stable
-// session identity and replayed turn state while outgoing cache and
-// previous-response fields remain absent.
+// changes the history prefix with unchanged metadata session. The session
+// identity stays stable, but the rewritten history does not receive the turn
+// state of the one it replaced. Outgoing cache and previous-response fields
+// remain absent.
 func TestForwardAsAnthropic_OAuthMetadataSessionSurvivesDigestPrefixRewrite(t *testing.T) {
 	t.Parallel()
 
@@ -3836,7 +3892,7 @@ func TestForwardAsAnthropic_OAuthMetadataSessionSurvivesDigestPrefixRewrite(t *t
 	require.NoError(t, err)
 	require.NotNil(t, secondResult)
 	require.Equal(t, firstSessionID, upstream.requests[1].Header.Get("session_id"))
-	require.Equal(t, "turn_state_metadata_first", upstream.requests[1].Header.Get("x-codex-turn-state"))
+	require.Empty(t, upstream.requests[1].Header.Get("x-codex-turn-state"))
 	require.Empty(t, upstream.requests[1].Header.Get("conversation_id"))
 	require.False(t, gjson.GetBytes(upstream.bodies[1], "prompt_cache_key").Exists())
 	require.False(t, gjson.GetBytes(upstream.bodies[1], "previous_response_id").Exists())
@@ -6451,7 +6507,8 @@ func TestOpenAISetupTokenMessagesUsesCodexBridgeAndTurnState(t *testing.T) {
 	requireOpenAIMessagesCodexIdentity(t, upstream.requests[0], clientmeta.CodexCLIUserAgent, "codex-tui")
 	require.Empty(t, upstream.requests[0].Header.Get("x-codex-turn-state"))
 
-	secondBody := []byte(`{"model":"claude-sonnet-4-5","max_tokens":16,"messages":[{"role":"user","content":"next"}],"stream":false}`)
+	messages = append(messages, `{"role":"assistant","content":"ok"}`, `{"role":"user","content":"next"}`)
+	secondBody := []byte(`{"model":"claude-sonnet-4-5","max_tokens":16,"messages":[` + strings.Join(messages, ",") + `],"stream":false}`)
 	secondRec := httptest.NewRecorder()
 	secondCtx, _ := gin.CreateTestContext(secondRec)
 	secondCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(secondBody))

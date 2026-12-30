@@ -179,12 +179,7 @@ func writeOpenAIResponsesInputTokensFallback(c *gin.Context, provider *gatewaypr
 	// Missing or unusable prepared input cannot provide a positive count.
 	// Keep the compatibility minimum unless estimation succeeds with a
 	// positive token count.
-	estimated := openAIInputTokensFallbackMinimum
-	if prepared != nil {
-		if got, err := prepared.EstimateLocal(); err == nil && got > 0 {
-			estimated = got
-		}
-	}
+	estimated, counted := estimateInputTokens(prepared)
 	providerID := int64(0)
 	model := ""
 	if provider != nil {
@@ -200,10 +195,20 @@ func writeOpenAIResponsesInputTokensFallback(c *gin.Context, provider *gatewaypr
 		zap.String("upstream_model", model),
 		zap.String("reason", reason),
 	)
+	upstream.MarkLocalTokenCount(c.Writer.Header(), counted)
 	c.JSON(http.StatusOK, gin.H{
 		"object":       "response.input_tokens",
 		"input_tokens": estimated,
 	})
+}
+
+// estimateInputTokens counts prepared with the local tokenizer. Without a
+// positive result it returns the compatibility minimum and counted=false.
+func estimateInputTokens(prepared *modelinput.InputTokensPrepared) (estimated int, counted bool) {
+	if got, err := prepared.EstimateLocal(); err == nil && got > 0 {
+		return got, true
+	}
+	return openAIInputTokensFallbackMinimum, false
 }
 
 // writeOpenAIResponsesInputTokensError writes native preflight failures with

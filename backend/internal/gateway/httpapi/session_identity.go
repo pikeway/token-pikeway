@@ -154,37 +154,41 @@ func GenerateExplicitOpenAISessionHash(c *gin.Context, body []byte) string {
 	return scheduler.DeriveSessionHash(sessionID)
 }
 
-// GenerateOpenAISessionHash derives routing affinity from explicit signals or
-// the shared content seed. Nil context or no usable seed returns empty; nonnil
-// context requires its request.
+// GenerateOpenAISessionHash derives routing affinity from explicit signals, the
+// latest compaction item, or the shared content seed, in that order. Nil context
+// or no usable seed returns empty; nonnil context requires its request.
 //
-// Grok context qualifies the chosen seed with normalized model identity before
-// hashing, keeping its model-specific affinity distinct. Content fallback rules belong to OpenAIContentSeed, so
-// only the content that helper selects can affect subsequent turn affinity.
+// A compaction item replaces the history that content seeds are taken from, and
+// only the account that produced it can read it, so it identifies the
+// conversation better than whatever message now comes first. Content fallback
+// rules belong to OpenAIAnchoredContentSeed, so only the content that helper selects can
+// affect subsequent turn affinity.
 func GenerateOpenAISessionHash(c *gin.Context, body []byte) string {
 	if c == nil {
 		return ""
 	}
 
 	sessionID := ExplicitOpenAIRequestSessionID(c, body)
-	// Use shared content anchoring after explicit input is absent; that helper
-	// chooses stable leading content so unrelated later transcript additions can
-	// stay outside the seed.
 	if sessionID == "" && len(body) > 0 {
-		sessionID = gatewaysession.OpenAIContentSeed(body)
+		sessionID = gatewaysession.OpenAICompactionSeed(body)
 	}
-	if sessionID == "" {
-		return ""
+	// Without a declared identity, anchor on the opening of the conversation,
+	// which later turns repeat. The anchor needs a user message: model, tools and
+	// system prompt alone are the same for every conversation of an application.
+	if sessionID == "" && len(body) > 0 {
+		sessionID = gatewaysession.OpenAIAnchoredContentSeed(body)
 	}
+	return openAISessionHashFromSeed(sessionID, body, IsGrokRequestContext(c))
+}
 
-	// Qualify the chosen Grok seed with its request model before deriving both
-	// hashes, keeping different model affinity from sharing one plain session
-	// seed.
-	if IsGrokRequestContext(c) {
-		sessionID = gatewaysession.GrokStickyAffinitySeed(sessionID, body)
+// openAISessionHashFromSeed hashes a chosen seed. Grok affinity first qualifies
+// it with the request model, keeping different model affinity from sharing one
+// plain session seed. An empty seed returns empty.
+func openAISessionHashFromSeed(seed string, body []byte, grokAffinity bool) string {
+	if seed != "" && grokAffinity {
+		seed = gatewaysession.GrokStickyAffinitySeed(seed, body)
 	}
-
-	return scheduler.DeriveSessionHash(sessionID)
+	return scheduler.DeriveSessionHash(seed)
 }
 
 // GenerateOpenAISessionHashWithFallback uses normal explicit/content resolution

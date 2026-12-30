@@ -9,7 +9,8 @@ import (
 // header_templates.go validates and renders {{...}} placeholders in provider
 // request-header overrides. Outbound header overrides mix static strings, JSON
 // literals, and dynamic request attributes such as user, team, credential,
-// group, model, and provider identities. Only a double opening brace "{{"
+// group, model, and provider identities, plus single headers of the client's
+// own request. Only a double opening brace "{{"
 // begins a placeholder, leaving standalone closing braces "}}" inside JSON
 // literals untouched while rejecting unclosed placeholders, empty placeholders,
 // and unknown variable names during configuration writes.
@@ -44,6 +45,10 @@ const (
 	HeaderVarModelUpstream = "model.upstream"  // provider mapped model identifier
 	HeaderVarProviderID    = "provider.id"     // selected upstream provider identifier
 	HeaderVarProviderName  = "provider.name"   // selected upstream provider name
+
+	// HeaderVarClientHeaderPrefix starts a variable that copies one header of the
+	// client's request, as in {{header.x-trace-id}}.
+	HeaderVarClientHeaderPrefix = "header."
 
 	headerTemplateOpen  = "{{" // opening template delimiter
 	headerTemplateClose = "}}" // closing template delimiter
@@ -105,7 +110,7 @@ func NormalizeHeaderTemplateValue(lowerHeaderName, value string) (string, error)
 			return "", infraerrors.Newf(infraerrors.Category(400), "INVALID_HEADER_OVERRIDE",
 				"header %q has nested template braces", lowerHeaderName)
 		}
-		varName := strings.TrimSpace(rawVar)
+		varName := canonicalHeaderTemplateVariable(rawVar)
 		if varName == "" {
 			return "", infraerrors.Newf(infraerrors.Category(400), "INVALID_HEADER_OVERRIDE",
 				"header %q has an empty template placeholder", lowerHeaderName)
@@ -153,7 +158,7 @@ func RenderHeaderTemplateValue(value string, vars HeaderTemplateVars) (string, b
 		if strings.Contains(rawVar, headerTemplateOpen) {
 			return "", false
 		}
-		varName := strings.TrimSpace(rawVar)
+		varName := canonicalHeaderTemplateVariable(rawVar)
 		if !IsValidHeaderTemplateVariable(varName) {
 			return "", false
 		}
@@ -175,8 +180,34 @@ func RenderHeaderTemplateValue(value string, vars HeaderTemplateVars) (string, b
 }
 
 // IsValidHeaderTemplateVariable reports whether name is a registered canonical
-// placeholder key accepted in provider header templates.
+// placeholder key accepted in provider header templates. Client header variables
+// must name a header that providers may override, so a template can never copy
+// the client's gateway key, cookies, session identity or transport headers.
 func IsValidHeaderTemplateVariable(name string) bool {
+	if header, ok := strings.CutPrefix(name, HeaderVarClientHeaderPrefix); ok {
+		return ClientHeaderTemplateVariable(header) == name
+	}
 	_, ok := headerTemplateAllowedVars[name]
 	return ok
+}
+
+// ClientHeaderTemplateVariable returns the template variable that holds the
+// client request header called name. Names that must not leave the gateway
+// return "".
+func ClientHeaderTemplateVariable(name string) string {
+	name = strings.ToLower(name)
+	if !ValidHeaderName(name) || len(name) > maxHeaderOverrideNameLength || IsHeaderOverrideBlockedName(name) {
+		return ""
+	}
+	return HeaderVarClientHeaderPrefix + name
+}
+
+// canonicalHeaderTemplateVariable trims a placeholder name and lowercases client
+// header names, which HTTP compares without case.
+func canonicalHeaderTemplateVariable(raw string) string {
+	name := strings.TrimSpace(raw)
+	if len(name) >= len(HeaderVarClientHeaderPrefix) && strings.EqualFold(name[:len(HeaderVarClientHeaderPrefix)], HeaderVarClientHeaderPrefix) {
+		return strings.ToLower(name)
+	}
+	return name
 }

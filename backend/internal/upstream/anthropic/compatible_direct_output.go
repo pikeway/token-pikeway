@@ -73,6 +73,9 @@ func NativeAnthropicBuffered(ctx context.Context, resp *http.Response, c *upstre
 	if err != nil {
 		return NativeOutput{}, err
 	}
+	if body, err = joinStreamedMessage(resp, body); err != nil {
+		return NativeOutput{}, o.InvalidJSON(ctx, resp, body, err, billingModel)
+	}
 	modelObserver.ObserveAnthropic(body)
 
 	// Valid payloads can stay in the original buffer. Obtain the exact

@@ -28,6 +28,7 @@ func (b *textSession) Success() {
 	b.reportAttemptScheduleResult(gatewayhttp.OpenAIProviderScheduleModel(b.c, b.provider, b.forwardModel, b.requireCompact, b.result), succeeded, ttft, 0)
 	if succeeded {
 		b.rebindEscapedStickySession()
+		b.bindCompaction()
 	}
 }
 
@@ -81,6 +82,18 @@ func (b *textSession) rebindEscapedStickySession() {
 	}
 	from := append([]int64{b.stickyProviderID}, b.tentativeProviderIDs...)
 	b.replaceStickySession(scheduler.StickyReplacement{From: from, To: b.provider.Record.ID, Absent: true})
+}
+
+// bindCompaction binds a compaction item in the served answer to the provider
+// that produced it. The next request replaces its history with that item, and
+// no other account can read it.
+func (b *textSession) bindCompaction() {
+	if b.provider == nil {
+		return
+	}
+	if hash := gatewayhttp.OpenAICompactionSessionHash(b.c, b.body, b.grokAffinity); hash != "" {
+		b.replaceSticky(hash, scheduler.StickyReplacement{To: b.provider.Record.ID, Absent: true})
+	}
 }
 
 // shouldSkipScheduleFailure reports whether a failed attempt stems

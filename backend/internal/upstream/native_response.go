@@ -16,6 +16,11 @@ import (
 // already observed usage and restored client-visible models and tools.
 // Synthetic delivery never goes back through upstream observation.
 
+// BodyIsEventStream reports whether an upstream sent SSE frames in a reply that
+// should be one JSON document. Some relays do so without an event-stream label,
+// so buffered readers check the body and join the frames before delivery.
+func BodyIsEventStream(body []byte) bool { return wire.BodyHasSSEFraming(body) }
+
 // NativeJSON writes a restored unary response in the requested format.
 // Build the complete event sequence before the first write so a codec
 // error cannot leave half a reply or cause a second generation attempt.

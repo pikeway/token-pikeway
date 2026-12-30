@@ -76,12 +76,11 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		return err
 	}
 	state.SessionHash = p.GenerateHash(firstPayload.ClientRaw)
-	// Agents of one session share its hash. Turn state and connection affinity
-	// follow the declared thread instead, when the client names one.
+	// Turn state and connection affinity follow the thread or session the client
+	// declares. The session hash can come from the opening prompt, which other
+	// conversations repeat, so a connection without a declared identity keeps
+	// this state to itself.
 	state.ExecutionHash = p.ExecutionHash(firstPayload.ClientRaw)
-	if state.ExecutionHash == "" {
-		state.ExecutionHash = state.SessionHash
-	}
 	windowID := codexWindowID(firstMessage)
 	if windowID == "" {
 		windowID = state.WindowID

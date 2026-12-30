@@ -73,6 +73,10 @@ import (
 const (
 	testCodexFingerprintSeed = "11111111-1111-4111-8111-111111111111"
 	keepaliveTestInterval    = 10 * time.Millisecond
+
+	// completedResponseSSE is the shortest Responses stream that a buffered client
+	// can receive as one JSON document.
+	completedResponseSSE = `data: {"type":"response.completed","response":{"id":"resp_done","object":"response","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}` + "\n\ndata: [DONE]\n\n"
 )
 
 var (

@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -185,6 +186,23 @@ func (s *ResponseAdapter) nativeJSON(c *upstream.OutputContext, resp *http.Respo
 	respBody, err := s.Options.ReadBody(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if upstream.BodyIsEventStream(respBody) {
+		// The relay streamed without labelling it. Collection unwraps and observes
+		// every event, so its joined result skips the unary handling below.
+		resp.Body = io.NopCloser(bytes.NewReader(respBody))
+		collected, usage, err := s.collectSSE(resp, isOAuth)
+		if err != nil {
+			return usage, err
+		}
+		if respBody, err = json.Marshal(collected); err != nil {
+			return usage, err
+		}
+		resp.Header.Set("Content-Type", "application/json")
+		s.Options.ObserveImages(respBody)
+		s.Options.WriteHeaders(c.Writer.Header(), resp.Header)
+		c.NextEvent(geminiwire.ObservePayload(respBody).Semantic, true)
+		return usage, c.NativeJSON(protocol.ProtocolGeminiGenerateContent, clientStream, resp.StatusCode, "application/json", respBody)
 	}
 
 	if isOAuth {
