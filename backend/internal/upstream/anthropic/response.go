@@ -76,6 +76,10 @@ func NonStreamResponse(ctx context.Context, resp *http.Response, c *upstream.Out
 		return nil, failure
 	}
 
+	if body, err = joinStreamedMessage(resp, body); err != nil {
+		return nil, options.InvalidJSON(ctx, resp, body, err)
+	}
+
 	var response struct {
 		Usage protocol.TokenUsage `json:"usage"` // decoded upstream token usage
 	}
@@ -176,6 +180,10 @@ func NonStreamResponsePassthrough(
 		return nil, failure
 	}
 
+	if body, err = joinStreamedMessage(resp, body); err != nil {
+		return nil, options.InvalidJSON(ctx, resp, body, err)
+	}
+
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		var raw json.RawMessage
 		if err := json.Unmarshal(body, &raw); err != nil {
@@ -220,6 +228,37 @@ func ReplaceModelInResponseBody(body []byte, fromModel, toModel string) []byte {
 		return newBody
 	}
 	return body
+}
+
+// joinStreamedMessage returns the single message document a buffered client
+// expects. Bodies without SSE frames pass through. Some relays stream although
+// the request said stream=false; their events are joined and the response header
+// is corrected to match. An incomplete stream returns the original body beside
+// the error, so failure reporting still shows what the relay sent.
+func joinStreamedMessage(resp *http.Response, body []byte) ([]byte, error) {
+	if !upstream.BodyIsEventStream(body) {
+		return body, nil
+	}
+	var collector wire.MessageCollector
+	reader := sse.NewReader(bytes.NewReader(body))
+	for reader.Scan() {
+		data := bytes.TrimSpace(reader.Frame().Data)
+		if len(data) == 0 || data[0] != '{' {
+			continue
+		}
+		if err := collector.Add(data); err != nil {
+			return body, err
+		}
+	}
+	if err := reader.Err(); err != nil {
+		return body, err
+	}
+	message, err := collector.Message()
+	if err != nil {
+		return body, err
+	}
+	resp.Header.Set("Content-Type", "application/json")
+	return message, nil
 }
 
 // bufferedMessageFailure handles a unary error or the first non-heartbeat

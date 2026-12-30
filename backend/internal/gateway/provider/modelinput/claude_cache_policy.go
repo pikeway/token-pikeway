@@ -7,6 +7,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelidentity"
+	protocolanthropic "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -186,7 +187,7 @@ func ApplyAnthropicCachePolicy(
 	// The summary replaces the conversation, so nothing reads the tokens a
 	// compaction adds to the cache again. Writing them at 5m is cheaper and
 	// still reads the prefix that the main thread cached at 1h.
-	if ttlAction == routing.GroupAnthropicCacheTTLPolicy1h && anthropic.IsClaudeCodeCompaction(body) {
+	if ttlAction == routing.GroupAnthropicCacheTTLPolicy1h && protocolanthropic.IsClaudeCodeCompaction(body) {
 		ttlAction = routing.GroupAnthropicCacheTTLPolicy5m
 	}
 	applyBreakpoints := shouldApplyAnthropicCacheBreakpoints(settings.CacheBreakpointPolicy, body, opts)

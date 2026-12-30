@@ -115,27 +115,36 @@ func TestHandleSSEToJSON_ReconstructsImageGenerationOutputItemDone(t *testing.T)
 	require.Equal(t, "draw a cat", gjson.Get(rec.Body.String(), "output.0.revised_prompt").String())
 }
 
-// TestHandleSSEToJSON_NoFinalResponseKeepsSSEBody supplies an in-progress
-// event followed by DONE with no final Response. It checks passthrough SSE
-// content and a returned observation with zero input usage.
-func TestHandleSSEToJSON_NoFinalResponseKeepsSSEBody(t *testing.T) {
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
-
-	svc := newResponsesFixture(responsesFixtureInputs{options: &responsesFixtureOptions{}})
-	resp := &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
-	}
+// TestHandleSSEToJSON_NoFinalResponseFailsOver supplies an in-progress event
+// followed by DONE with no final Response, through both buffered readers. The
+// client asked for JSON, so another provider must be tried and no raw events written.
+func TestHandleSSEToJSON_NoFinalResponseFailsOver(t *testing.T) {
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 1, Type: capability.ProviderTypeAPIKey, Platform: capability.PlatformOpenAI}}
 	body := []byte(`data: {"type":"response.in_progress","response":{"id":"resp_3"}}` + "\n" + `data: [DONE]`)
-
-	usage, err := openai.ReadSSEAsJSON(context.Background(), resp, upstreamcore.NewOutputContext(gatewayhttp.ResponseSink{Writer: c.Writer}), svc.Output.NonStreamOptions(context.Background(), c, nil), body, "gpt-4o", "gpt-4o")
-	require.NoError(t, err)
-	require.NotNil(t, usage)
-	require.Equal(t, 0, usage.Usage.InputTokens)
-	require.Contains(t, rec.Header().Get("Content-Type"), "text/event-stream")
-	require.Contains(t, rec.Body.String(), `data: {"type":"response.in_progress"`)
+	for _, passthrough := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+		svc := newResponsesFixture(responsesFixtureInputs{options: &responsesFixtureOptions{}})
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		}
+		sink := gatewayhttp.ResponseSink{Writer: c.Writer}
+		var result *openai.NonStreamingResult
+		var err error
+		if passthrough {
+			result, err = openai.ReadPassthroughSSEAsJSON(resp, sink, svc.Output.PassthroughOptions(context.Background(), c, provider), body, "gpt-4o", "gpt-4o")
+		} else {
+			result, err = openai.ReadSSEAsJSON(context.Background(), resp, upstreamcore.NewOutputContext(sink), svc.Output.NonStreamOptions(context.Background(), c, provider), body, "gpt-4o", "gpt-4o")
+		}
+		require.Nil(t, result)
+		var failoverErr *failover.UpstreamFailoverError
+		require.ErrorAs(t, err, &failoverErr)
+		require.Equal(t, http.StatusBadGateway, failoverErr.StatusCode)
+		require.Contains(t, string(failoverErr.ResponseBody), "Upstream response stream ended before completion")
+		require.Empty(t, rec.Body.String())
+	}
 }
 
 // TestHandleSSEToJSON_ResponseFailedReturnsFailoverBeforeWrite supplies a

@@ -19,8 +19,36 @@ import (
 // through explicit lookup tables without package init side effects. Keeping
 // interface ownership inside convert lets leaf codec packages return their own
 // concrete StreamDecoder and StreamEncoder structs without circular imports.
+//
+// A Converter names a client and upstream pair together with the stages it
+// offers. Lookup is the one place that decides which pairs exist, so exchanges
+// and callers that only need to know what is possible agree.
+
+const (
+	// Stage values name the steps of one client and upstream pair.
+	StageDecodeRequest  Stage = 1 << iota // client request body to IR
+	StageEncodeRequest                    // IR to upstream request body
+	StageDecodeResponse                   // buffered upstream reply to IR
+	StageDecodeStream                     // upstream stream to IR events
+	StageEncodeResponse                   // IR to buffered client reply
+	StageEncodeStream                     // IR events to client stream
+	StageTokenCount                       // count-only request without generation
+
+	// StagesClient and StagesUpstream are the halves each registered codec
+	// implements; together they convert a complete request and reply.
+	StagesClient   = StageDecodeRequest | StageEncodeResponse | StageEncodeStream
+	StagesUpstream = StageEncodeRequest | StageDecodeResponse | StageDecodeStream
+)
 
 var (
+	// tokenCountProtocols have a public endpoint that counts request tokens
+	// without generating. Chat Completions, Images, and Qoder have none.
+	tokenCountProtocols = map[protocol.ProtocolID]bool{
+		protocol.ProtocolAnthropicMessages:     true,
+		protocol.ProtocolOpenAIResponses:       true,
+		protocol.ProtocolGeminiGenerateContent: true,
+	}
+
 	// clientCodecs and upstreamCodecs register the active text, Gemini, and
 	// upstream-only Qoder protocol codecs explicitly so Exchange and mockupstream
 	// resolve codecs without package init side effects.
@@ -40,6 +68,16 @@ var (
 		protocol.ProtocolQoderChat:             qoderchatCodecAdapter{},
 	}
 )
+
+// Stage is a set of conversion steps.
+type Stage uint8
+
+// Converter describes a registered client and upstream protocol pair.
+type Converter struct {
+	Client   protocol.ProtocolID // protocol of the client request and reply
+	Upstream protocol.ProtocolID // protocol of the upstream request and reply
+	Stages   Stage               // steps the pair offers
+}
 
 // StreamDecoder incrementally decodes upstream SSE frames into canonical sequential IR events.
 type StreamDecoder interface {
@@ -232,6 +270,32 @@ func (a generatecontentStreamDecoderAdapter) drainLateToolSignatures() []lateToo
 		}
 	}
 	return out
+}
+
+// Lookup returns the converter for a client and upstream pair, or false when
+// the two cannot be connected. Image operations reach only upstreams that can
+// generate images through a text protocol; their native upstreams use
+// EncodeImageRequest instead.
+// @project-doc docs/architecture/protocol_conversion.md#conversion_pipeline
+func Lookup(client, upstream protocol.ProtocolID) (Converter, bool) {
+	_, hasClient := clientCodecs[client]
+	_, hasUpstream := upstreamCodecs[upstream]
+	if !hasClient || !hasUpstream {
+		return Converter{}, false
+	}
+	if imageProtocol(client) && upstream != protocol.ProtocolOpenAIResponses && upstream != protocol.ProtocolGeminiGenerateContent {
+		return Converter{}, false
+	}
+	converter := Converter{Client: client, Upstream: upstream, Stages: StagesClient | StagesUpstream}
+	if tokenCountProtocols[client] && tokenCountProtocols[upstream] {
+		converter.Stages |= StageTokenCount
+	}
+	return converter, true
+}
+
+// Supports reports whether the pair offers every stage in stages.
+func (c Converter) Supports(stages Stage) bool {
+	return c.Stages&stages == stages
 }
 
 // HasClientCodec reports whether proto has a registered client-side codec in convert.

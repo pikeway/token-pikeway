@@ -1301,6 +1301,7 @@ export default {
           modelUpstream: 'Mapped upstream model',
           providerId: 'Selected provider ID',
           providerName: 'Selected provider name',
+          clientHeader: 'Header sent by the client; replace x-example',
         },
       },
     },

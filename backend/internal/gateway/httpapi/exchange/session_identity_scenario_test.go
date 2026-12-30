@@ -93,6 +93,33 @@ func TestWithOpenAIGuardianParentAffinityRequiresUnambiguousReviewLineage(t *tes
 	}
 }
 
+// TestSessionHashNeedsConversationEvidence compares requests without a session
+// identifier. A shared system prompt is not evidence of one conversation, the
+// first user message is, and a declared session keeps repeated openings apart.
+func TestSessionHashNeedsConversationEvidence(t *testing.T) {
+	hash := func(session, body string) string {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		if session != "" {
+			c.Request.Header.Set("X-Session-Id", session)
+		}
+		return gatewayhttp.GenerateOpenAISessionHash(c, []byte(body))
+	}
+	request := func(messages string) string {
+		return `{"model":"m","tools":[{"name":"read"}],"system":"You are a coding agent.","messages":[` + messages + `]}`
+	}
+	const opening = `{"role":"user","content":"hello"}`
+
+	require.Empty(t, hash("", request("")), "system prompt alone")
+	require.Empty(t, hash("", request(`{"role":"user","content":"  "}`)), "blank opening")
+	require.Empty(t, hash("", `{"model":"m","instructions":"You are a coding agent."}`))
+	require.NotEqual(t, hash("", request(opening)), hash("", request(`{"role":"user","content":"Write the docs"}`)))
+	require.Equal(t, hash("", request(opening)), hash("", request(opening+`,{"role":"assistant","content":"hi"},{"role":"user","content":"next"}`)))
+
+	require.NotEqual(t, hash("one", request(opening)), hash("two", request(opening)))
+	require.Equal(t, hash("one", request(opening)), hash("one", request(`{"role":"user","content":"compacted summary"}`)))
+}
+
 // TestGrokConversationHeaderIsScopedToGrokRequestScheduling supplies Grok
 // header evidence before and after selecting OpenAI. Grok uses its native
 // conversation signal, while a known OpenAI target retains body-session

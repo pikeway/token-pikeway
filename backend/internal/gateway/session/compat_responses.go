@@ -13,6 +13,12 @@ import (
 // x-codex-turn-state headers only back to the provider and downstream key that
 // produced them.
 //
+// The converted request replays the client's whole history and names no previous
+// response, so turn state is the only thing a later request can inherit. Its
+// prompt identity includes the opening of the conversation: Claude Code keeps
+// one session ID across compaction and for its subagents, and their requests
+// must not continue the turns of a history they do not contain.
+//
 // Reads and writes use separate concurrent map operations with lazy expiration
 // on lookup and no background sweep. An expired entry is deleted when observed
 // during lookup, which can race with a concurrent replacement for the same key.
@@ -52,6 +58,27 @@ func CompatResponseKey(providerID, apiKeyID int64, prompt string) string {
 		return ""
 	}
 	return strings.Join([]string{strconv.FormatInt(providerID, 10), strconv.FormatInt(apiKeyID, 10), key}, "\x00")
+}
+
+// MessagesTurnStateIdentity returns the prompt identity under which a converted
+// Messages request keeps its turn state. declaredKey is the session or cache key
+// the client declared; without one the request has no continuation identity,
+// because an identical opening prompt does not prove the same conversation.
+//
+// The first user message separates the histories that share a declared key. A
+// compacted history opens with its summary and a subagent with its task, so both
+// start without state, while the parent finds its own state again afterwards. A
+// history whose first message has no text returns empty.
+func MessagesTurnStateIdentity(declaredKey string, body []byte) string {
+	declaredKey = strings.TrimSpace(declaredKey)
+	if declaredKey == "" {
+		return ""
+	}
+	_, opening := parseBody(body).opening()
+	if strings.TrimSpace(opening) == "" {
+		return ""
+	}
+	return declaredKey + "\x00" + HashContent(opening)
 }
 
 // TurnState returns the trimmed opaque state from a live binding, or empty when

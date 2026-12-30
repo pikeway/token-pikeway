@@ -40,6 +40,11 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
 
+// wsUserSlotWait bounds how long a WebSocket turn waits for user capacity. It
+// exceeds the HTTP wait because the client has already uploaded the whole
+// request, and stays below the Codex stream idle timeout of five minutes.
+const wsUserSlotWait = 60 * time.Second
+
 // entry_bindings.go binds WebSocket entry operations to HTTP authentication,
 // routing, admission, and completion services. Later turns reauthenticate
 // against current identity and funding data. The refreshed Key is published
@@ -233,7 +238,9 @@ func (p *openAIWSEntryAdapter) Moderate(ctx context.Context, model string, body 
 // RejectBlockedSession checks explicit and derived session identity before
 // any provider selection. The event precedes closure and asynchronous Ops.
 func (p *openAIWSEntryAdapter) RejectBlockedSession(ctx context.Context, model string, body []byte) bool {
-	if p.PikewayRiskException(ctx) { return false } // Pikeway
+	if p.PikewayRiskException(ctx) { // Pikeway
+		return false
+	}
 	key := gatewayhttp.FindBlockedCyberSession(ctx, p.bindings.Blocks, p.key.ID, p.c, body)
 	if key == "" {
 		return false
@@ -301,11 +308,6 @@ func (p *openAIWSEntryAdapter) AcquireKey(ctx context.Context) (context.Context,
 	}
 	return admitted, release, nil
 }
-
-// wsUserSlotWait bounds how long a WebSocket turn waits for user capacity. It
-// exceeds the HTTP wait because the client has already uploaded the whole
-// request, and stays below the Codex stream idle timeout of five minutes.
-const wsUserSlotWait = 60 * time.Second
 
 // AcquireUser waits for the initial subject's user slot for this connection
 // Key. Its release callback belongs to the gateway turn lifecycle, which
@@ -401,6 +403,7 @@ func (p *openAIWSEntryAdapter) billingKey() *apikey.APIKey {
 // signals before using the supplied fallback seed. When both normal lookup and
 // the trimmed seed are empty, it returns an empty hash.
 func (p *openAIWSEntryAdapter) SessionHash(body []byte, seed string) string {
+	gatewayhttp.ObserveClientSession(p.c, body)
 	return gatewayhttp.GenerateOpenAISessionHashWithFallback(p.c, body, seed)
 }
 

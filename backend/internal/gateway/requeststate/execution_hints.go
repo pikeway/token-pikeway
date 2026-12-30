@@ -80,6 +80,9 @@ type ExecutionHints struct {
 // contexts.
 type executionHintsKey struct{}
 
+// clientHeadersKey identifies the client's request headers in request contexts.
+type clientHeadersKey struct{}
+
 // WithAgentTaskRecovery marks recovery as tried in a derived context for this
 // attempt sequence. Callers provide a nonnil parent; the marker records use of
 // the opportunity and does not indicate recovery succeeded.
@@ -162,6 +165,23 @@ func WithClaudeCodeRestrictionBypass(ctx context.Context, bypass bool) context.C
 // selection has bypassed Claude Code client restrictions on ctx.
 func IsClaudeCodeRestrictionBypassed(ctx context.Context) bool {
 	return ExecutionHintsFromContext(ctx).BypassClaudeCodeRestriction
+}
+
+// WithClientHeaders keeps the client's request headers for administrator
+// templates that forward one of them. The map has the shape of http.Header, stays
+// shared with the request and must not be changed.
+func WithClientHeaders(ctx context.Context, headers map[string][]string) context.Context {
+	return context.WithValue(ctx, clientHeadersKey{}, headers)
+}
+
+// ClientHeadersFromContext returns the client's request headers for reading.
+// Probes and background tasks have none and return nil.
+func ClientHeadersFromContext(ctx context.Context) map[string][]string {
+	if ctx == nil {
+		return nil
+	}
+	headers, _ := ctx.Value(clientHeadersKey{}).(map[string][]string)
+	return headers
 }
 
 // WithOpenAIImageGenerationIntent marks image intent in a derived execution

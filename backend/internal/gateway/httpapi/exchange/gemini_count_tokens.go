@@ -115,6 +115,7 @@ func ForwardConvertedGeminiCountTokens(
 			gatewayhttp.WriteGoogleError(c, http.StatusBadRequest, "Failed to parse request body")
 			return estErr
 		}
+		upstream.MarkLocalTokenCount(c.Writer.Header(), true)
 		c.JSON(http.StatusOK, gin.H{"totalTokens": estimated})
 		return nil
 
@@ -314,12 +315,12 @@ func writeGeminiOpenAIOAuthInputTokensFallback(
 	prepared *modelinput.InputTokensPrepared,
 	statusCode int,
 ) {
-	estimated := openAIInputTokensFallbackMinimum
+	estimated, counted := openAIInputTokensFallbackMinimum, false
 	// Suppress local tokenizer errors to a positive minimum floor so advisory
 	// preflight counting never aborts an otherwise healthy generation session.
 	if got, err := prepared.EstimateLocal(); err == nil {
 		if got > 0 {
-			estimated = got
+			estimated, counted = got, true
 		}
 		logging.L().Info("gemini countTokens: openai oauth fallback to local tiktoken estimate",
 			zap.Int64("provider_id", provider.Record.ID),
@@ -336,6 +337,7 @@ func writeGeminiOpenAIOAuthInputTokensFallback(
 			zap.Error(err),
 		)
 	}
+	upstream.MarkLocalTokenCount(c.Writer.Header(), counted)
 	c.JSON(http.StatusOK, gin.H{"totalTokens": estimated})
 }
 
@@ -370,15 +372,11 @@ func forwardGeminiCountViaAnthropic(
 	}
 	adjusted := attributes.ForRequest(modelinput.ModelRequestState(unwrappedBody))
 	dialect := modelinput.ConversionDialect(ctx, target, adjusted, protocol.ProtocolAnthropicMessages)
-	// Clear ReplayScheme and PlaceholderToken on countTokens preflight payloads
-	// so historical signatures never inflate token counts or trigger 400 retries.
-	dialect.ReplayScheme = ""
-	dialect.PlaceholderToken = ""
 	if !dialect.StripEffort && gatewayadapter.ExecutionModelPolicy(target).ShouldStripWireEffort(ctx, effectiveModel) {
 		dialect.StripEffort = true
 	}
 
-	exchange, err := convert.NewExchange(unwrappedBody, convert.Options{
+	exchange, err := convert.NewCountExchange(unwrappedBody, convert.Options{
 		Route: convert.Route{
 			Client:   protocol.ProtocolGeminiGenerateContent,
 			Upstream: protocol.ProtocolAnthropicMessages,

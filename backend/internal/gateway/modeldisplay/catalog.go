@@ -26,6 +26,7 @@ type ClaudeModel struct {
 	Type        string `json:"type"`         // protocol model type label
 	DisplayName string `json:"display_name"` // client-facing model display label
 	CreatedAt   string `json:"created_at"`   // protocol creation time string
+	Capabilities
 }
 
 // OpenAIModel holds requestable identity and catalogue display metadata for
@@ -37,6 +38,7 @@ type OpenAIModel struct {
 	OwnedBy     string `json:"owned_by"`     // display model owner label
 	Type        string `json:"type"`         // protocol model type label
 	DisplayName string `json:"display_name"` // client-facing model display label
+	Capabilities
 }
 
 // GrokModel holds Grok listing metadata with optional type and creation
@@ -48,6 +50,7 @@ type GrokModel struct {
 	Created     int64  `json:"created,omitempty"`      // protocol creation timestamp value
 	OwnedBy     string `json:"owned_by"`               // display model owner label
 	DisplayName string `json:"display_name,omitempty"` // client-facing model display label
+	Capabilities
 }
 
 // GeminiModel is a Gemini resource name and its generation display metadata.
@@ -56,6 +59,9 @@ type GeminiModel struct {
 	DisplayName                string   `json:"displayName,omitempty"`                // client-facing model display label
 	Description                string   `json:"description,omitempty"`                // optional catalogue model description
 	SupportedGenerationMethods []string `json:"supportedGenerationMethods,omitempty"` // advertised generation method names
+	InputTokenLimit            *int     `json:"inputTokenLimit,omitempty"`            // largest accepted input
+	OutputTokenLimit           *int     `json:"outputTokenLimit,omitempty"`           // largest generated output
+	Thinking                   *bool    `json:"thinking,omitempty"`                   // whether the model can think
 }
 
 // GeminiModelsList is the Google protocol envelope for a model collection.

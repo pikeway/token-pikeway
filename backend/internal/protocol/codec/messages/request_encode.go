@@ -349,8 +349,9 @@ func encodeMessagesSamplingAndStop(req *ir.Request, dialect ir.Dialect, out *wir
 // labels before validation.
 //
 // Explicit "ultra" efforts always return an error, whereas "max" survives when
-// ControlsKnown is false. Disabled modes and effort="none" resolve to
-// thinking.type="disabled" when toggling is permitted. Budget-capable or
+// ControlsKnown is false. Disabled modes and effort="none" win over every other
+// control and resolve to thinking.type="disabled" when toggling is permitted, or
+// to no thinking object on opt-in models. Budget-capable or
 // unknown-control models emit bounded thinking.budget_tokens on enabled or
 // effort-lowered requests, while effort-only adaptive models emit
 // thinking.type="adaptive" alongside output_config.effort without inflating max_tokens.
@@ -377,7 +378,7 @@ func resolveMessagesThinkingAndEffort(rc *ir.ReasoningConfig, dialect ir.Dialect
 		}
 	}
 
-	disabled := rc.Mode == "disabled" || (rc.Mode == "" && effort == "none") || (rc.BudgetTokens != nil && *rc.BudgetTokens == 0)
+	disabled := rc.Mode == "disabled" || effort == "none" || (rc.BudgetTokens != nil && *rc.BudgetTokens == 0)
 	if disabled {
 		outEffort, err := resolveMessagesOutputEffort(effort, caps)
 		if err != nil {
@@ -387,12 +388,13 @@ func resolveMessagesThinkingAndEffort(rc *ir.ReasoningConfig, dialect ir.Dialect
 			return nil, outEffort, nil
 		}
 		if caps.ControlsKnown && !caps.Toggle {
-			if rc.Mode == "disabled" || (rc.BudgetTokens != nil && *rc.BudgetTokens == 0) {
+			if !caps.OptIn && (rc.Mode == "disabled" || (rc.BudgetTokens != nil && *rc.BudgetTokens == 0)) {
 				return nil, "", errors.New("selected model does not support disabling thinking")
 			}
-			// OpenAI effort="none" omits the thinking object on non-toggle models so
-			// cross-protocol requests succeed without sending an unsupported disable toggle.
-			return nil, "", nil
+			// Opt-in models stay off when the request has no thinking object. OpenAI
+			// effort="none" is omitted as well, so cross-protocol requests succeed
+			// without sending an unsupported disable toggle.
+			return nil, outEffort, nil
 		}
 		return &wireThinking{Type: "disabled"}, outEffort, nil
 	}
@@ -816,6 +818,7 @@ func encodeMessagesTools(
 
 // encodeMessagesToolChoice maps tc and parallelCalls onto an Anthropic
 // wireToolChoice object while reconciling named selections against surviving tools.
+// A request that only forbids parallel calls yields an explicit auto choice.
 // Hosted selections, AllowedTools subsets, or pruned targets record LossToolChoiceApproximated.
 func encodeMessagesToolChoice(
 	tc *ir.ToolChoice,
@@ -826,7 +829,12 @@ func encodeMessagesToolChoice(
 	losses *[]ir.Loss,
 ) (*wireToolChoice, error) {
 	if tc == nil {
-		return nil, nil
+		if parallelCalls == nil || *parallelCalls || len(declared) == 0 {
+			return nil, nil
+		}
+		// Anthropic carries the parallel-call switch inside tool_choice, and auto
+		// is its default, so naming it changes nothing except the switch.
+		return &wireToolChoice{Type: "auto", DisableParallelToolUse: new(true)}, nil
 	}
 	if hadSourceTools && len(declared) == 0 && tc.Mode != ir.ToolChoiceNone {
 		*losses = append(*losses, ir.Loss{

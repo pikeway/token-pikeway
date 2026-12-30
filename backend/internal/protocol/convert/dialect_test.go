@@ -268,7 +268,7 @@ func TestMessagesDisabledThinkingCapabilityGuard(t *testing.T) {
 				Messages:  []ir.Message{{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: "ping"}}}},
 				Reasoning: &ir.ReasoningConfig{BudgetTokens: &zeroBudget, Effort: "high"},
 			}
-			require.NoError(t, injectMessagesToChatDefaults(chatReq, ir.Dialect{Reasoning: sub.reasoning}), sub.label)
+			injectMessagesToChatDefaults(chatReq, ir.Dialect{Reasoning: sub.reasoning})
 			require.Equal(t, sub.wantEffort, chatReq.Reasoning.Effort, sub.label)
 
 			respReq := &ir.Request{
@@ -276,7 +276,7 @@ func TestMessagesDisabledThinkingCapabilityGuard(t *testing.T) {
 				Messages:  []ir.Message{{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: "ping"}}}},
 				Reasoning: &ir.ReasoningConfig{BudgetTokens: &zeroBudget, Effort: "high", Summary: "auto"},
 			}
-			require.NoError(t, injectCrossProtocolResponsesDefaults(respReq, protocol.ProtocolAnthropicMessages, ir.Dialect{Reasoning: sub.reasoning}), sub.label)
+			injectCrossProtocolResponsesDefaults(respReq, protocol.ProtocolAnthropicMessages, ir.Dialect{Reasoning: sub.reasoning})
 			require.Equal(t, sub.wantEffort, respReq.Reasoning.Effort, sub.label)
 			require.Empty(t, respReq.Reasoning.Summary, sub.label)
 		}
@@ -292,8 +292,8 @@ func TestMessagesDefaultEffortIsDeclared(t *testing.T) {
 		"medium": {ControlsKnown: false, Efforts: []string{"low", "high"}},
 	} {
 		chatReq, respReq := &ir.Request{Model: "m"}, &ir.Request{Model: "m"}
-		require.NoError(t, injectMessagesToChatDefaults(chatReq, ir.Dialect{Reasoning: rc}))
-		require.NoError(t, injectCrossProtocolResponsesDefaults(respReq, protocol.ProtocolAnthropicMessages, ir.Dialect{Reasoning: rc}))
+		injectMessagesToChatDefaults(chatReq, ir.Dialect{Reasoning: rc})
+		injectCrossProtocolResponsesDefaults(respReq, protocol.ProtocolAnthropicMessages, ir.Dialect{Reasoning: rc})
 		require.Equal(t, want, chatReq.Reasoning.Effort)
 		require.Equal(t, want, respReq.Reasoning.Effort)
 	}
@@ -541,8 +541,8 @@ func TestCrossProtocolMessagesThinkingActivationAndLawQ2(t *testing.T) {
 			})
 		}
 
-		// Targets declaring Supported=false reject active cross-protocol effort tiers cleanly.
-		t.Run(src.name+"_unsupported_thinking_rejected", func(t *testing.T) {
+		// Targets that cannot think receive the request without thinking controls.
+		t.Run(src.name+"_unsupported_thinking_stripped", func(t *testing.T) {
 			ex, err := NewExchange(src.makeBody("medium"), Options{
 				Route: Route{
 					Client:   src.proto,
@@ -557,8 +557,11 @@ func TestCrossProtocolMessagesThinkingActivationAndLawQ2(t *testing.T) {
 				},
 			})
 			require.NoError(t, err)
-			_, err = ex.UpstreamRequest()
-			require.ErrorContains(t, err, "selected model does not support thinking")
+			upBytes, err := ex.UpstreamRequest()
+			require.NoError(t, err)
+			require.NotContains(t, string(upBytes), `"thinking"`)
+			require.NotContains(t, string(upBytes), `"output_config"`)
+			require.Contains(t, ex.Losses(), ir.Loss{Kind: ir.LossThinkingDropped, Path: "reasoning", Detail: "level"})
 		})
 	}
 

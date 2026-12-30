@@ -543,8 +543,8 @@ func ReadPassthroughNonStreaming(ctx context.Context, resp *http.Response, sink 
 	}, nil
 }
 
-// ReadPassthroughSSEAsJSON converts buffered SSE to terminal JSON when a final
-// response is available. Failed/bare-error terminals run Compact recovery,
+// ReadPassthroughSSEAsJSON converts buffered SSE to terminal JSON.
+// Failed or bare-error terminals, and streams without any terminal, run Compact recovery,
 // terminal failover, then protocol-error policy before output. Callers provide
 // the already read body and retain executor response ownership.
 //
@@ -552,8 +552,7 @@ func ReadPassthroughNonStreaming(ctx context.Context, resp *http.Response, sink 
 // reconstruction keeps the terminal bytes. Compaction supplementation and tool
 // restoration precede header preparation and delivery. Final JSON requires the
 // namespace, reserved-name, and OpenAI client-tool restoration callbacks.
-// Without final JSON, the body stays SSE with compatible model replacement and
-// its content type. Image counts/sizes use the original SSE observation, while
+// Image counts/sizes use the original SSE observation, while
 // the returned response ID follows delivered body extraction. Served and
 // SearchCount remain zero in this result.
 func ReadPassthroughSSEAsJSON(resp *http.Response, sink upstream.OutputSink, options PassthroughOptions, body []byte, originalModel, mappedModel string) (*NonStreamingResult, error) {
@@ -562,7 +561,12 @@ func ReadPassthroughSSEAsJSON(resp *http.Response, sink upstream.OutputSink, opt
 	}
 	bodyText := string(body)
 	terminalType, terminalPayload, terminalOK := wire.ExtractOpenAISSETerminalEvent(bodyText)
-	if terminalOK && (terminalType == "response.failed" || terminalType == "error") {
+	finalResponse, ok := wire.ExtractFinalResponse(bodyText)
+	failed := terminalOK && (terminalType == "response.failed" || terminalType == "error")
+	if !ok && !failed {
+		terminalType, terminalPayload, failed = "response.failed", truncatedResponsePayload(), true
+	}
+	if failed {
 		msg := ExtractOpenAISSEErrorMessage(terminalPayload)
 		if msg == "" {
 			msg = "Upstream compact response failed"
@@ -572,58 +576,42 @@ func ReadPassthroughSSEAsJSON(resp *http.Response, sink upstream.OutputSink, opt
 		}
 		return nil, options.NonStream.FailedTerminal(resp, terminalType, terminalPayload, msg, mappedModel)
 	}
-	finalResponse, ok := wire.ExtractFinalResponse(bodyText)
 
 	usage, state := wire.ReadSSEUsage(bodyText)
-	if ok {
-		if parsedUsage, observed, parsed := wire.ReadUsage(finalResponse); parsed {
-			state = max(state, observed)
-			*usage = parsedUsage
-		}
+	if parsedUsage, observed, parsed := wire.ReadUsage(finalResponse); parsed {
+		state = max(state, observed)
+		*usage = parsedUsage
+	}
 
-		// An empty terminal output can have earlier deltas; reconstruction is
-		// optional, and a failed raw output patch leaves the selected terminal metadata intact.
-		if len(gjson.GetBytes(finalResponse, "output").Array()) == 0 {
-			if outputJSON, reconstructed := wire.ReconstructResponseOutputFromSSE(bodyText); reconstructed {
-				if patched, err := sjson.SetRawBytes(finalResponse, "output", outputJSON); err == nil {
-					finalResponse = patched
-				}
+	// An empty terminal output can have earlier deltas; reconstruction is
+	// optional, and a failed raw output patch leaves the selected terminal metadata intact.
+	if len(gjson.GetBytes(finalResponse, "output").Array()) == 0 {
+		if outputJSON, reconstructed := wire.ReconstructResponseOutputFromSSE(bodyText); reconstructed {
+			if patched, err := sjson.SetRawBytes(finalResponse, "output", outputJSON); err == nil {
+				finalResponse = patched
 			}
 		}
-		finalResponse = options.NonStream.SupplementCompaction(finalResponse, bodyText)
-		body = finalResponse
-		if originalModel != "" && mappedModel != "" && originalModel != mappedModel {
-			body = wire.ReplaceModelInResponseBody(body, mappedModel, originalModel)
-		}
-
-		body = options.NonStream.CorrectToolCalls(body)
-		restoredBody, restoreErr := restoreBufferedPassthroughTools(body, options)
-		if restoreErr != nil {
-			return nil, restoreErr
-		}
-		body = restoredBody
-	} else {
-		if originalModel != "" && mappedModel != "" && originalModel != mappedModel {
-			bodyText = wire.ReplaceModelInSSEBody(bodyText, mappedModel, originalModel)
-		}
-		// Missing final JSON retains the framed SSE response, so its original
-		// content type remains meaningful for clients even though this is buffered handling.
-		body = []byte(bodyText)
 	}
+	finalResponse = options.NonStream.SupplementCompaction(finalResponse, bodyText)
+	body = finalResponse
+	if originalModel != "" && mappedModel != "" && originalModel != mappedModel {
+		body = wire.ReplaceModelInResponseBody(body, mappedModel, originalModel)
+	}
+
+	body = options.NonStream.CorrectToolCalls(body)
+	restoredBody, restoreErr := restoreBufferedPassthroughTools(body, options)
+	if restoreErr != nil {
+		return nil, restoreErr
+	}
+	body = restoredBody
 
 	c := upstream.NewOutputContext(sink)
 	options.Headers(c.Writer.Header(), resp.Header)
 	options.MissingUsage(resp, usage, terminalType, false)
 
-	contentType := "application/json; charset=utf-8"
-	if !ok {
-		contentType = resp.Header.Get("Content-Type")
-		if contentType == "" {
-			contentType = "text/event-stream"
-		}
-	}
+	const contentType = "application/json; charset=utf-8"
 	responseID := wire.ExtractOpenAIResponseIDFromJSONBytes(body)
-	// Publish response ownership before delivering buffered SSE/JSON bytes so an
+	// Publish response ownership before delivering the JSON body so an
 	// immediate client continuation cannot race post-delivery metadata binding.
 	if trimmedID := strings.TrimSpace(responseID); trimmedID != "" {
 		if options.NonStream.OnResponseID != nil {

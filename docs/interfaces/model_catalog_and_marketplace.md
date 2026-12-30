@@ -51,6 +51,20 @@
 - 创作台目录从提供商和分组配置中的具体名称生成候选，在分组和提供商映射完成后查询最终型号的图片属性。最终路线的输出模态必须明确包含 `image`，未知或空模态不进入图片目录。
 - Gemini 模型列表和创作台目录在属性配置读取失败时返回不可用错误。
 
+<a id="model_list_capabilities"></a>
+### 模型列表能力字段
+
+模型列表按最终路线的合并属性附带能力，含提供商观察值与管理员覆盖。多条路线取最保守的结果：上限取最小值，任一路线不支持即为不支持。未知属性省略字段，不填猜测值。
+
+| 列表 | 字段 |
+| --- | --- |
+| OpenAI、Anthropic、Grok 与混合平台 | `context_length`、`max_input_tokens`、`max_output_tokens`、`max_tokens`、`input_modalities`、`output_modalities`、`tool_call`、`reasoning` |
+| Gemini `/v1beta/models` | Google 标准字段 `inputTokenLimit`、`outputTokenLimit`、`thinking` |
+
+- `reasoning.supported` 表示能否思考，另有可选的 `efforts`、`budget_tokens`、`default_effort` 与 `can_disable`。
+- 复合 Key 的 OpenAI 列表不暴露单个分组的路线信息，因此省略能力字段。
+- 上限与 Codex 清单使用同一份属性。Claude Sonnet 4.5 与 Haiku 4.5 为 200K 上下文，不套用 Codex 缺省值。
+
 ### 管理端测试、白名单与分组配置
 
 管理员提供商测试通过 `routing.AdminCatalog` 校验具体配置与平台规则中的型号，再按 ID 查询展示元数据，OAuth、透传和国产平台使用同一流程。新建分组的编辑建议与管理员搜索使用统一元数据目录。

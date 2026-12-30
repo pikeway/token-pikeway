@@ -18,6 +18,7 @@ type GatewayPikewayConfig struct {
 }
 
 func (c *Config) setPikewayGatewayDefaults() {
+	c.Gateway.Pikeway.UpstreamGzipRequestHosts = []string{}
 	c.Gateway.Pikeway.MinOutputTokens = 128
 	c.Gateway.Pikeway.AlphaSearchMaxConcurrentPerUser = 3
 	c.Gateway.Pikeway.AlphaSearchWaitTimeoutSeconds = 15

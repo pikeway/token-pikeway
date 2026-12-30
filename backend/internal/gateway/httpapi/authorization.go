@@ -14,6 +14,7 @@ import (
 	keyhttp "github.com/TokenFlux/TokenRouter/internal/apikey/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 )
 
@@ -213,6 +214,7 @@ func newAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscriptionSer
 		ctx := apikey.WithAccessSnapshot(c.Request.Context(), requestAccess)
 		ctx = apikey.WithRuntimeAPIKey(ctx, apiKey)
 		ctx = apikey.WithFastModePolicy(ctx, apiKey.FastModePolicy)
+		ctx = requeststate.WithClientHeaders(ctx, c.Request.Header)
 		c.Request = c.Request.WithContext(apikey.WithForceClaude1hCache(ctx, apiKey.ForceClaude1hCache))
 		ApplyAPIKeyModelRedirect(c, apiKey)
 		// Existing results and usage remain accessible after consumption eligibility

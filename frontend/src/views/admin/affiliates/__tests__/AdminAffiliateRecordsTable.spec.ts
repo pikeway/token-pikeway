@@ -42,6 +42,11 @@ vi.mock('@/stores/app', () => ({
   useAppStore: () => ({ showError }),
 }))
 
+// The withdrawal dialog scopes its pending command to the signed-in administrator.
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({ user: { id: 1 } }),
+}))
+
 vi.mock('@/composables/useBalanceDisplay', () => ({
   useBalanceDisplay: () => ({
     balanceUnitName: { value: '推理积分' },

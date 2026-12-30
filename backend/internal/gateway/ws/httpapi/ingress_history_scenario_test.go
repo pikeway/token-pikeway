@@ -43,6 +43,12 @@ type scriptedLease struct {
 	noSearch bool // the first request declared no web search
 }
 
+// recoveryIngress records whether ingress offers replay recovery for a turn.
+type recoveryIngress struct {
+	*scriptedIngress
+	recoverable *[]bool
+}
+
 func (l *scriptedLease) ConnID() string                      { return l.id }
 func (l *scriptedLease) IsHealthy() bool                     { return !l.broken }
 func (l *scriptedLease) MarkBroken()                         { l.broken = true }
@@ -284,6 +290,22 @@ func TestBridgeKeepsTurnStatePrivate(t *testing.T) {
 	require.Empty(t, thread.TurnState)
 }
 
+// TestUndeclaredSessionReadsNoSharedState stores turn state under a thread and
+// under the hash that clients with the same first message share. Only a client
+// that declares the thread continues from stored state.
+func TestUndeclaredSessionReadsNoSharedState(t *testing.T) {
+	store := session.NewOpenAIWSStateStore(nil)
+	store.BindSessionTurnState(3, "session", "another conversation", time.Minute)
+	store.BindSessionTurnState(3, "thread", "own thread", time.Minute)
+	for _, tc := range []struct{ scope, want string }{{"", ""}, {"thread", "own thread"}} {
+		state := &gatewayws.IngressState{}
+		p := &scriptedIngress{scope: tc.scope, frames: []string{userFrame("hello", "")}}
+		require.NoError(t, p.serve("openai", "oauth", store, state))
+		require.Equal(t, tc.want, state.TurnState, "scope %q", tc.scope)
+		require.Equal(t, "session", state.SessionHash, "affinity still uses the opening")
+	}
+}
+
 // TestPooledRecoveryNeedsCompleteReplay retries a missing previous response
 // only while the connection has seen the whole conversation.
 func TestPooledRecoveryNeedsCompleteReplay(t *testing.T) {
@@ -306,12 +328,6 @@ func TestPooledRecoveryNeedsCompleteReplay(t *testing.T) {
 			require.Equal(t, []bool{true, message == nil}, recoverable)
 		})
 	}
-}
-
-// recoveryIngress records whether ingress offers replay recovery for a turn.
-type recoveryIngress struct {
-	*scriptedIngress
-	recoverable *[]bool
 }
 
 func (p *recoveryIngress) Relay(turn int, lease gatewayws.ConnLease, payload gatewayws.ClientPayload) (*gatewayexecution.Observation, error) {

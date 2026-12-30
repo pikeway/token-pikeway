@@ -72,6 +72,7 @@ URL 格式、scheme、allowlist 和字面量地址校验归 `egress`，DNS 查�
 
 - 生效范围：Header override 对 Anthropic、OpenAI、Gemini、Kimi、Zhipu、DeepSeek、Jev、OpenCode 的 API Key 提供商及 Grok（API Key/OAuth）生效；保存时规范化头名与 `{{...}}` 占位符，拒绝重复头名、未闭合括号或未知变量，读取时再次过滤。
 - 动态变量与匿名哈希：单遍渲染用户、付款主体、团队、API Key、生效分组、请求 ID、客户端 IP、模型名与提供商标识，并提供基于实例 HKDF 密钥、按提供商隔离的 32 位稳定哈希（`{user,payer,team,api_key}.hash`）；保留占位邮箱不输出至 `user.email`。
+- 客户端请求头映射：`{{header.<name>}}` 取本次客户端请求中的同名头，例如把 `x-trace-id` 映射为上游要求的头名。头名不区分大小写。禁改名单同样限制可读取的头，网关 Key、Cookie、会话与传输头不能借模板转发。
 - 空值跳过规则：任意引用变量在当前上下文无值（如个人密钥引用团队变量，或测试连接、模型同步、用量查询等无终端用户的后台探测）时，整条请求头跳过不发送。
 - 禁改名单：`Authorization`、API Key（`x-api-key`、`x-goog-api-key`）、`Proxy-Authorization`、`Host`、`Cookie`、会话隔离头、hop-by-hop 头和 transport 控制头均在禁止名单内，无法被覆盖。
 - OpenAI 路由提示头：`x-codex-routing-hint` 由网关独占控制。构包时先清除调用方和提供商覆盖中任意大小写的该头，再仅对 OAuth 请求按最终模型和有效服务层级生成，API Key 路径不透传。

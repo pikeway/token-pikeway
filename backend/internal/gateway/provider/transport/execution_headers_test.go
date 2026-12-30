@@ -28,8 +28,8 @@ import (
 // versus personal identity separation, synthetic OAuth email suppression,
 // fallback group precedence, and DeepSeek per-user digest injection on gateway
 // execution targets. Test cases cover pre-redirect client models, effort-scoped
-// provider mappings, and per-provider HMAC isolation without external storage
-// dependencies.
+// provider mappings, forwarded client headers, and per-provider HMAC isolation
+// without external storage dependencies.
 
 // TestApplyExecutionHeadersPopulatesTeamAndRoutingVariables builds a team-key
 // context with a fallback group, route plan, client IP, and telemetry request
@@ -271,6 +271,30 @@ func TestBuildExecutionHeaderVarsPreservesPreRedirectClientModelAndEffortMapping
 	vars := BuildExecutionHeaderVars(ctx, target, "")
 	require.Equal(t, "vip/my-alias", vars[egress.HeaderVarModelRequest])
 	require.Equal(t, "gpt-5-high-tier", vars[egress.HeaderVarModelUpstream])
+}
+
+// TestBuildExecutionHeaderVarsForwardsClientHeaders exposes the client's own
+// headers to override templates. Credentials stay out, and a provider without
+// overrides receives none of them.
+func TestBuildExecutionHeaderVarsForwardsClientHeaders(t *testing.T) {
+	client := http.Header{"X-Trace-Id": {"a", "b"}, "Authorization": {"Bearer client-key"}}
+	ctx := requeststate.WithClientHeaders(context.Background(), client)
+	for _, enabled := range []bool{true, false} {
+		target := gatewayprovider.NewExecutionProvider(&providercore.Record{
+			ID:          31,
+			Platform:    capability.PlatformOpenAI,
+			Type:        capability.ProviderTypeAPIKey,
+			Credentials: map[string]any{"header_override_enabled": enabled},
+		})
+		vars := BuildExecutionHeaderVars(ctx, target, "")
+		value, present := vars[egress.ClientHeaderTemplateVariable("x-trace-id")]
+		require.Equal(t, enabled, present)
+		if enabled {
+			require.Equal(t, "a, b", value)
+		}
+		require.NotContains(t, vars, egress.HeaderVarClientHeaderPrefix+"authorization")
+	}
+	require.Nil(t, requeststate.ClientHeadersFromContext(context.Background()))
 }
 
 // TestApplyDeepSeekOutboundUserIDInjectsScopedDigestAndRespectsSwitch exercises

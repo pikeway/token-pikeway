@@ -283,22 +283,27 @@ func TestNonStreamingToolRestorationByteOwnership(t *testing.T) {
 	}
 }
 
-// TestReadSSEAsJSONUnextractedStream supplies visible deltas with no final
-// response object. It verifies that raw SSE output keeps its framing and
-// bypasses the buffered JSON tool-restoration callbacks.
-func TestReadSSEAsJSONUnextractedStream(t *testing.T) {
+// TestReadSSEAsJSONWithoutTerminalFails supplies visible deltas with no final
+// response object. The client asked for one JSON document, so the reader must
+// report a truncated reply through failure policy and write nothing.
+func TestReadSSEAsJSONWithoutTerminalFails(t *testing.T) {
 	input := []byte("event: response.output_text.delta\ndata: " +
 		`{"type":"response.output_text.delta","delta":"hello","model":"upstream-model"}` + "\n\n")
 	var calls []string
 	options := nonStreamingTestOptions(&calls)
+	truncated := errors.New("truncated")
+	options.ExtractError = func([]byte) string { return "" }
+	options.CompactFallback = func([]byte, string) error { return nil }
+	options.FailedTerminal = func(_ *http.Response, event string, payload []byte, _, _ string) error {
+		require.Equal(t, "response.failed", event)
+		require.Equal(t, OpenAIUpstreamStreamTruncatedCode, gjson.GetBytes(payload, "response.error.code").String())
+		return truncated
+	}
 	result, _, sink, err := readNonStreamingFixture(input, true, options, &calls, "client-model", "upstream-model")
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.True(t, result.Served)
-	require.Equal(t, []string{"sse", "headers", "bridge", "begin", "emit", "search-sse"}, calls)
-	require.Len(t, sink.heads, 1)
-	require.Equal(t, "text/event-stream", sink.heads[0].Header.Get("Content-Type"))
-	require.Equal(t, [][]byte{bytes.ReplaceAll(input, []byte("upstream-model"), []byte("client-model"))}, sink.bodies)
+	require.ErrorIs(t, err, truncated)
+	require.Nil(t, result)
+	require.Empty(t, sink.heads)
+	require.Empty(t, sink.bodies)
 }
 
 // readNonStreamingFixture runs one reader against caller-supplied body storage.

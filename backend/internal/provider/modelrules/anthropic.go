@@ -116,6 +116,28 @@ func ClaudeThinksByDefault(model string) bool {
 	}
 }
 
+// ClaudeThinkingOptIn reports whether a Claude model answers without thinking
+// unless the request enables it. Claude 3.7 through 4.8 behave this way, so a
+// request can turn thinking off by omitting the thinking field. Newer and unknown
+// models return false, because omission may leave their default thinking on.
+func ClaudeThinkingOptIn(model string) bool {
+	identity := canonicalClaudeModelName(model)
+	return slices.ContainsFunc([]string{"claude-3-7-", "claude-opus-4", "claude-sonnet-4", "claude-haiku-4"}, func(prefix string) bool {
+		return strings.HasPrefix(identity, prefix)
+	})
+}
+
+// claudeCannotThink reports whether model belongs to a Claude generation older
+// than extended thinking, which arrived with Claude 3.7. The catalog no longer
+// lists these retired models, so without this rule their support would be unknown
+// and a converted request would carry a thinking budget they reject.
+func claudeCannotThink(model string) bool {
+	identity := canonicalClaudeModelName(model)
+	return slices.ContainsFunc([]string{"claude-3-5-", "claude-3-haiku", "claude-3-sonnet", "claude-3-opus", "claude-2", "claude-instant"}, func(prefix string) bool {
+		return strings.HasPrefix(identity, prefix)
+	})
+}
+
 // canonicalClaudeModelName strips Vertex @date markers, Anthropic author
 // qualification, and Bedrock service or regional routing prefixes after
 // full-identity catalog lookup has completed.

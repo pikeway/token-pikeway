@@ -82,6 +82,7 @@ func forwardSelectedCountTokens(ctx context.Context, c *gin.Context, target *gat
 			gatewayhttp.WriteAnthropicError(c, http.StatusBadRequest, "invalid_request_error", "", "Failed to parse request body")
 			return err
 		}
+		upstream.MarkLocalTokenCount(c.Writer.Header(), true)
 		c.JSON(http.StatusOK, gin.H{"input_tokens": count})
 		return nil
 	case target.View().IsOpenAICompatible():
@@ -131,15 +132,11 @@ func forwardGeminiMessagesCount(
 	attributes.Target.Endpoint = "count_tokens"
 	adjusted := attributes.ForRequest(modelinput.ModelRequestState(rawClient))
 	dialect := modelinput.ConversionDialect(ctx, target, adjusted, protocol.ProtocolGeminiGenerateContent)
-	// Clear ReplayScheme and PlaceholderToken on count_tokens preflight payloads
-	// so historical signatures and dummy placeholders never inflate token counts.
-	dialect.ReplayScheme = ""
-	dialect.PlaceholderToken = ""
 	if !dialect.StripEffort && gatewayadapter.ExecutionModelPolicy(target).ShouldStripWireEffort(ctx, parsed.Model) {
 		dialect.StripEffort = true
 	}
 
-	exchange, err := convert.NewExchange(rawClient, convert.Options{
+	exchange, err := convert.NewCountExchange(rawClient, convert.Options{
 		Route: convert.Route{
 			Client:   protocol.ProtocolAnthropicMessages,
 			Upstream: protocol.ProtocolGeminiGenerateContent,
@@ -262,6 +259,7 @@ func wrapGeminiCountTokensRequestBytes(geminiBody []byte, upstreamModel string) 
 // The runtime-supplied count argument is ignored so the client receives the
 // adapter's converted generation-body estimate in the Messages input_tokens shape.
 func (o *messagesCountGoogleOutput) Count(_ int) {
+	upstream.MarkLocalTokenCount(o.context.Writer.Header(), true)
 	o.context.JSON(http.StatusOK, gin.H{"input_tokens": gemininative.EstimateGeminiCountTokens(o.patchedBody)})
 }
 
@@ -280,8 +278,15 @@ func (o *messagesCountGoogleOutput) GeminiNativeUpstreamError(target *gatewayada
 // Sink creates a native-output sink bound to this Messages count response adapter.
 func (o *messagesCountGoogleOutput) Sink() upstream.OutputSink { return &messagesCountSink{output: o} }
 
-// Begin records upstream status for subsequent native count data validation.
-func (s *messagesCountSink) Begin(head upstream.OutputHead) error { s.status = head.Status; return nil }
+// Begin records upstream status for subsequent native count data validation and
+// keeps the label of a locally computed count.
+func (s *messagesCountSink) Begin(head upstream.OutputHead) error {
+	s.status = head.Status
+	if source := head.Header.Get(upstream.TokenCountSourceHeader); source != "" {
+		s.output.context.Header(upstream.TokenCountSourceHeader, source)
+	}
+	return nil
+}
 
 // Emit writes nonempty native count data as a Messages input_tokens response.
 // Empty data is ignored. HTTP error status, absent or nonnumeric totalTokens,

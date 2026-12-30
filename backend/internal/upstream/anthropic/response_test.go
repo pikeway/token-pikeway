@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	wire "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -170,4 +171,42 @@ func TestNonStreamResponse_ExtractsServerToolUse(t *testing.T) {
 	require.Equal(t, 120, usage.InputTokens)
 	require.Equal(t, 45, usage.OutputTokens)
 	require.Equal(t, protocol.ServerToolUse{Search: 2, Fetch: 1, ImageSearch: 3}, usage.ServerToolUse)
+}
+
+// TestNonStreamResponseJoinsStreamedReply answers buffered requests with SSE.
+// Both readers must deliver one message document, and a stream that stops early
+// must be reported as an invalid reply without output.
+func TestNonStreamResponseJoinsStreamedReply(t *testing.T) {
+	const head = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":[],\"usage\":{\"input_tokens\":7,\"output_tokens\":1}}}\n\n" +
+		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hi\"}}\n\n"
+	const tail = "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n" +
+		"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+	options := ResponseOptions{
+		ReadBody:    io.ReadAll,
+		InvalidJSON: func(_ context.Context, _ *http.Response, _ []byte, err error) error { return err },
+	}
+	for name, read := range map[string]func(*http.Response, *upstream.OutputContext) (*protocol.TokenUsage, error){
+		"mapped": func(resp *http.Response, out *upstream.OutputContext) (*protocol.TokenUsage, error) {
+			return NonStreamResponse(context.Background(), resp, out, options, "m", "m")
+		},
+		"passthrough": func(resp *http.Response, out *upstream.OutputContext) (*protocol.TokenUsage, error) {
+			return NonStreamResponsePassthrough(context.Background(), resp, out, options)
+		},
+	} {
+		sink := &executionSink{}
+		resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(bytes.NewBufferString(head + tail))}
+		usage, err := read(resp, upstream.NewOutputContext(sink))
+		require.NoError(t, err, name)
+		require.Equal(t, 7, usage.InputTokens, name)
+		require.Equal(t, 3, usage.OutputTokens, name)
+		require.Equal(t, "application/json", resp.Header.Get("Content-Type"), name)
+		require.JSONEq(t, `{"id":"msg_1","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":7,"output_tokens":3}}`, sink.body.String(), name)
+
+		sink = &executionSink{}
+		resp.Body = io.NopCloser(bytes.NewBufferString(head))
+		_, err = read(resp, upstream.NewOutputContext(sink))
+		require.ErrorIs(t, err, wire.ErrIncompleteMessageStream, name)
+		require.Empty(t, sink.body.String(), name)
+	}
 }

@@ -11,7 +11,11 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/execution"
+	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
+	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
@@ -49,5 +53,41 @@ func TestFinishUndoesTentativeStickyBinding(t *testing.T) {
 			session.Finish(tc.served)
 			require.Equal(t, tc.want, got)
 		})
+	}
+}
+
+// TestSuccessBindsCompactionToServingProvider requires that the item of a
+// served compaction leads the next request to the provider that produced it,
+// and that other answers bind nothing extra.
+func TestSuccessBindsCompactionToServingProvider(t *testing.T) {
+	group := int64(4)
+	body := []byte(`{"model":"m"}`)
+	for _, compacted := range []bool{true, false} {
+		got := map[string]scheduler.StickyReplacement{}
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses/compact", nil)
+		if compacted {
+			gatewayhttp.RecordOpenAICompaction(c, []byte(`{"output":[{"type":"compaction","encrypted_content":"cipher"}]}`))
+		}
+		session := &textSession{
+			source: protocol.ProtocolOpenAIResponses, c: c, reqLog: zap.NewNop(), apiKey: &apikey.APIKey{GroupID: &group}, sessionHash: "s", body: body,
+			provider: gatewayprovider.NewExecutionProvider(&provider.Record{ID: 9}),
+			result:   &execution.Observation{},
+			bindings: AttemptBindings{Sessions: SessionPorts{
+				ReplaceSticky: func(_ context.Context, _ *int64, hash string, change scheduler.StickyReplacement) error {
+					got[hash] = change
+					return nil
+				},
+			}},
+		}
+		session.bindCompaction()
+		if !compacted {
+			require.Empty(t, got)
+			continue
+		}
+		next := []byte(`{"model":"m","input":[{"type":"compaction","encrypted_content":"cipher"}]}`)
+		require.Equal(t, map[string]scheduler.StickyReplacement{
+			gatewayhttp.GenerateOpenAISessionHash(c, next): {To: 9, Absent: true},
+		}, got)
 	}
 }

@@ -192,6 +192,7 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 		ControlsKnown:  attrs.ReasoningOptions != nil,
 		Supported:      attrs.Reasoning,
 		Toggle:         attrs.HasReasoningOption("toggle"),
+		OptIn:          modelrules.ClaudeThinkingOptIn(routeTarget.Model),
 		Efforts:        attrs.Efforts(),
 		Budget:         attrs.HasReasoningOption("budget_tokens"),
 		BudgetMin:      budgetMin,
@@ -777,6 +778,35 @@ func ApplyModelAttributeParameters(body []byte, result modelrules.Resolution) ([
 			body, _ = requeststate.NormalizeGLMOpenAIReasoningEffort(body, glmOptions)
 		}
 	}
+	if result.Attributes.Reasoning != nil && !*result.Attributes.Reasoning && result.Target.UpstreamProtocol == string(protocol.ProtocolAnthropicMessages) {
+		// Claude models older than extended thinking reject both controls. An
+		// explicit off switch goes too, since these models never think.
+		remove = []string{"thinking"}
+		if config := gjson.GetBytes(body, "output_config"); config.Get("effort").Exists() {
+			if len(config.Map()) == 1 {
+				remove = append(remove, "output_config")
+			} else {
+				remove = append(remove, "output_config.effort")
+			}
+		}
+		for _, field := range remove {
+			if gjson.GetBytes(body, field).Exists() {
+				if body, err = sjson.DeleteBytes(body, field); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	if strings.EqualFold(inboundAnthropicEffort, "none") && result.Target.Platform == "anthropic" && result.Target.UpstreamProtocol == string(protocol.ProtocolAnthropicMessages) && gjson.GetBytes(body, "thinking").Exists() {
+		// Anthropic has no none effort. An SDK that sends it next to enabled
+		// thinking wants thinking off, not the default budget for an unknown effort.
+		if body, err = sjson.SetRawBytes(body, "thinking", []byte(`{"type":"disabled"}`)); err == nil {
+			body, err = sjson.DeleteBytes(body, "output_config.effort")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	// Adaptive mode encodes control through thinking.type, so an enabled request
 	// loses its explicit budget after adaptive is set; propagate either failed byte edit.
 	if (result.Rules.ThinkingMode == "adaptive" || result.Rules.ThinkingMode == "adaptive_between_tools") && gjson.GetBytes(body, "thinking.type").String() == "enabled" {
@@ -801,18 +831,15 @@ func ApplyModelAttributeParameters(body []byte, result modelrules.Resolution) ([
 // ensureAnthropicEnabledThinkingBudget supplies a positive thinking.budget_tokens
 // on non-adaptive Anthropic Messages targets when a client sends
 // thinking.type="enabled" without a budget (as DeepSeek Harness does with
-// output_config.effort). Non-Anthropic targets, models that explicitly disallow
-// reasoning, adaptive modes, and requests that already include
-// thinking.budget_tokens pass through unchanged. The caller passes effort read
+// output_config.effort). Non-Anthropic targets, adaptive modes, and requests
+// that already include thinking.budget_tokens pass through unchanged. The
+// caller has already removed thinking from models that disallow reasoning. The caller passes effort read
 // before DropFields so dropped output_config fields still inform the initial
 // budget; catalog budget limits, OutputLimit headroom, and max_tokens bounds
 // clamp budget_tokens strictly below max_tokens or raise max_tokens within
 // OutputLimit when the client limit falls at or below the budget floor.
 func ensureAnthropicEnabledThinkingBudget(body []byte, result modelrules.Resolution, effort string) ([]byte, error) {
 	if result.Target.Platform != "anthropic" || result.Target.UpstreamProtocol != string(protocol.ProtocolAnthropicMessages) {
-		return body, nil
-	}
-	if result.Attributes.Reasoning != nil && !*result.Attributes.Reasoning {
 		return body, nil
 	}
 	if gjson.GetBytes(body, "thinking.type").String() != "enabled" || gjson.GetBytes(body, "thinking.budget_tokens").Exists() {

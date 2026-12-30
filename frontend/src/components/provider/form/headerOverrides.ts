@@ -63,7 +63,8 @@ function createTemplateVar(key: string, labelKey: string): HeaderTemplateVariabl
 }
 
 // HEADER_TEMPLATE_VARIABLE_GROUPS defines the 20 built-in request variables
-// accepted by backend egress validation, grouped for the quick-insert picker.
+// accepted by backend egress validation, grouped for the quick-insert picker. The
+// client header entry is an example whose header name the administrator replaces.
 export const HEADER_TEMPLATE_VARIABLE_GROUPS: readonly HeaderTemplateVariableGroup[] = [
   {
     id: 'user',
@@ -101,6 +102,7 @@ export const HEADER_TEMPLATE_VARIABLE_GROUPS: readonly HeaderTemplateVariableGro
       createTemplateVar('model.upstream', 'modelUpstream'),
       createTemplateVar('provider.id', 'providerId'),
       createTemplateVar('provider.name', 'providerName'),
+      createTemplateVar('header.x-example', 'clientHeader'),
     ],
   },
 ]
@@ -195,6 +197,26 @@ const HEADER_VALUE_INVALID_PATTERN = /[\x00-\x08\x0a-\x1f\x7f]/
 // the backend Go length check.
 const HEADER_TEXT_ENCODER = new TextEncoder()
 
+// CLIENT_HEADER_VARIABLE_PREFIX starts a variable that copies one header of the
+// client's own request, as in {{header.x-trace-id}}.
+const CLIENT_HEADER_VARIABLE_PREFIX = 'header.'
+
+// canonicalTemplateVariable returns the stored spelling of a placeholder name,
+// or null when the backend would reject it. Client header names are
+// case-insensitive and follow the same blocklist as overridden names.
+function canonicalTemplateVariable(raw: string): string | null {
+  const name = raw.trim()
+  if (HEADER_TEMPLATE_ALLOWED_VARS.has(name)) return name
+  const lower = name.toLowerCase()
+  if (!lower.startsWith(CLIENT_HEADER_VARIABLE_PREFIX)) return null
+  const header = lower.slice(CLIENT_HEADER_VARIABLE_PREFIX.length)
+  return isValidHeaderOverrideName(header) &&
+    header.length <= HEADER_OVERRIDE_MAX_NAME_LENGTH &&
+    !HEADER_OVERRIDE_BLOCKED_NAMES.has(header)
+    ? lower
+    : null
+}
+
 // utf8ByteLength returns the encoded byte count used by header validation.
 function utf8ByteLength(value: string): number {
   return HEADER_TEXT_ENCODER.encode(value).length
@@ -221,8 +243,8 @@ export function normalizeHeaderTemplateValue(value: string): string | null {
     if (closeIdx < 0) return null
     const rawVar = afterOpen.slice(0, closeIdx)
     if (rawVar.includes('{{')) return null
-    const varName = rawVar.trim()
-    if (!varName || !HEADER_TEMPLATE_ALLOWED_VARS.has(varName)) return null
+    const varName = canonicalTemplateVariable(rawVar)
+    if (varName === null) return null
     out += `{{${varName}}}`
     rest = afterOpen.slice(closeIdx + 2)
   }

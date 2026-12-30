@@ -69,6 +69,20 @@ func TestNativeSSEValidationAndFraming(t *testing.T) {
 	}
 }
 
+// TestNativeBufferedReplyJoinsUnlabelledStream answers a buffered request with
+// SSE labelled as JSON. The client must still receive one JSON document.
+func TestNativeBufferedReplyJoinsUnlabelledStream(t *testing.T) {
+	body := "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"he\"}]}}]}}\n\n" +
+		"data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"llo\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":4,\"candidatesTokenCount\":2}}}\n\n"
+	sink := &nativeStreamTestSink{}
+	adapter := ResponseAdapter{Options: ResponseOptions{ReadBody: io.ReadAll, ObserveImages: func([]byte) {}, WriteHeaders: func(http.Header, http.Header) {}}}
+	response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}
+	usage, err := adapter.CompleteNative(upstream.NewOutputContext(sink), response, time.Now(), false, false, true)
+	require.NoError(t, err)
+	require.Equal(t, 4, usage.InputTokens)
+	require.JSONEq(t, `{"candidates":[{"content":{"parts":[{"text":"hello"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2}}`, sink.String())
+}
+
 // TestUnwrapGeminiResponse supplies wrapped, direct, scalar, null, malformed,
 // nested, and large response bodies. It checks one-layer object extraction and
 // unchanged raw spelling when no object wrapper is selected.

@@ -87,7 +87,8 @@ type IngressState struct {
 	OriginalModel string // last accepted client model
 	TurnState     string // current opaque continuation header
 	SessionHash   string // derived session affinity hash
-	// ExecutionHash scopes turn state and connection affinity to one thread.
+	// ExecutionHash scopes stored turn state and connection affinity to one
+	// declared thread. It is empty, and nothing is shared, without a declaration.
 	ExecutionHash string
 	WindowID      string // context window named by the handshake
 	TurnMetadata  string // latest Codex turn metadata, initially from the handshake

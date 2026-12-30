@@ -12,10 +12,10 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
-// anthropic_prompt_cache.go derives Anthropic digest identities and stores
-// prompt cache keys for matching continuations. Bindings include both provider
-// and API Key IDs, so identical content sent through another provider or key
-// has its own cache identity. Lookup walks complete chain components from the
+// anthropic_prompt_cache.go stores prompt cache keys for matching
+// continuations, identified by the digest chains of content_affinity.go.
+// Bindings include both provider and API Key IDs, so identical content sent
+// through another provider or key has its own cache identity. Lookup walks complete chain components from the
 // longest candidate to shorter prefixes and removes unusable entries that it
 // encounters.
 //
@@ -68,7 +68,7 @@ func NewAnthropicPromptCache(clock func() time.Time) *AnthropicPromptCache {
 // deadline unless the stored deadline is zero.
 //
 // Each rejected map value is deleted before trying a shorter prefix. The chain
-// is shortened at its final hyphen, so callers supply BuildAnthropicDigestChain's
+// is shortened at its final hyphen, so callers supply ContentDigestChain's
 // component format. Lookup and deletion are separate map operations; a concurrent
 // replacement at that key can be deleted by cleanup of an older loaded value.
 func (s *AnthropicPromptCache) Find(providerID int64, cAPIKeyID int64, digestChain string) (promptCacheKey string, matchedChain string) {
@@ -140,129 +140,6 @@ func AnthropicDigestPromptCacheKey(digestChain string) string {
 		return ""
 	}
 	return "anthropic-digest-" + upstream.HashSensitiveValueForLog(digestChain)
-}
-
-// BuildAnthropicDigestChainBytes hashes top-level system and messages[].content
-// raw JSON tokens directly from body without unmarshaling into a subset struct.
-// Empty, non-object, or syntactically invalid bodies return an empty chain, while
-// valid requests produce the exact role-prefixed digest chain as BuildAnthropicDigestChain.
-func BuildAnthropicDigestChainBytes(body []byte) string {
-	if len(bytes.TrimSpace(body)) == 0 {
-		return ""
-	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
-	tok, err := dec.ReadToken()
-	if err != nil || tok.Kind() != '{' {
-		return ""
-	}
-
-	var systemRaw []byte
-	type msgDigestPart struct {
-		role    string // message role string
-		content []byte // trimmed raw JSON content token
-	}
-	var messages []msgDigestPart
-
-	for dec.PeekKind() != '}' {
-		kTok, err := dec.ReadToken()
-		if err != nil {
-			return ""
-		}
-		switch kTok.String() {
-		case "system":
-			val, err := dec.ReadValue()
-			if err != nil {
-				return ""
-			}
-			systemRaw = bytes.Clone(bytes.TrimSpace(val))
-
-		case "messages":
-			if dec.PeekKind() != '[' {
-				if err := dec.SkipValue(); err != nil {
-					return ""
-				}
-				continue
-			}
-			if _, err := dec.ReadToken(); err != nil {
-				return ""
-			}
-			for dec.PeekKind() != ']' {
-				role, content, ok := readAnthropicDigestMessage(dec)
-				if !ok {
-					return ""
-				}
-				messages = append(messages, msgDigestPart{role: role, content: content})
-			}
-			if _, err := dec.ReadToken(); err != nil {
-				return ""
-			}
-
-		default:
-			if err := dec.SkipValue(); err != nil {
-				return ""
-			}
-		}
-	}
-
-	parts := make([]string, 0, len(messages)+1)
-	if len(systemRaw) > 0 && string(systemRaw) != "null" {
-		parts = append(parts, "s:"+upstream.ShortHash(systemRaw))
-	}
-	for _, msg := range messages {
-		if len(msg.content) == 0 {
-			continue
-		}
-		prefix := "u"
-		if strings.TrimSpace(msg.role) == "assistant" {
-			prefix = "a"
-		}
-		parts = append(parts, prefix+":"+upstream.ShortHash(msg.content))
-	}
-	return strings.Join(parts, "-")
-}
-
-// readAnthropicDigestMessage reads one element of a Messages "messages" array
-// from dec and returns its role string and trimmed raw content JSON bytes.
-// Non-object elements or syntax errors return ok=false so callers abort chain derivation.
-func readAnthropicDigestMessage(dec *jsontext.Decoder) (string, []byte, bool) {
-	tok, err := dec.ReadToken()
-	if err != nil || tok.Kind() != '{' {
-		return "", nil, false
-	}
-	var role string
-	var content []byte
-	for dec.PeekKind() != '}' {
-		kTok, err := dec.ReadToken()
-		if err != nil {
-			return "", nil, false
-		}
-		switch kTok.String() {
-		case "role":
-			if dec.PeekKind() == '"' {
-				vTok, err := dec.ReadToken()
-				if err != nil {
-					return "", nil, false
-				}
-				role = vTok.String()
-			} else if err := dec.SkipValue(); err != nil {
-				return "", nil, false
-			}
-		case "content":
-			val, err := dec.ReadValue()
-			if err != nil {
-				return "", nil, false
-			}
-			content = bytes.Clone(bytes.TrimSpace(val))
-		default:
-			if err := dec.SkipValue(); err != nil {
-				return "", nil, false
-			}
-		}
-	}
-	if _, err := dec.ReadToken(); err != nil {
-		return "", nil, false
-	}
-	return role, content, true
 }
 
 // AnthropicMetadataPromptCacheKeyBytes derives an anthropic-metadata prompt

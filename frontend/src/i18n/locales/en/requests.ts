@@ -220,6 +220,7 @@ export default {
       schema_approximated: 'Tool schema approximated',
       stop_dropped: 'Stop sequence dropped',
       system_relocated: 'System prompt relocated',
+      thinking_dropped: 'Thinking controls dropped (unsupported model)',
       tool_choice_approximated: 'Tool choice approximated',
       tool_history_inlined: 'Tool history inlined as text',
       tool_lowered: 'Client tool lowered',

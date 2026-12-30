@@ -96,6 +96,7 @@ func (s *TokenCounter) ForwardCountTokensAsAnthropic(
 			zap.Int64("provider_id", provider.Record.ID),
 			zap.Int("estimated_input_tokens", estimated),
 		)
+		upstream.MarkLocalTokenCount(c.Writer.Header(), true)
 		c.JSON(http.StatusOK, gin.H{
 			"input_tokens": estimated,
 		})
@@ -296,10 +297,10 @@ func writeOpenAIOAuthInputTokensFallback(c *gin.Context, provider *gatewayprovid
 	// An unavailable or zero estimate still needs a positive compatibility
 	// count. Keep the minimum unless the prepared Responses estimator
 	// supplies positive evidence.
-	estimated := openAIInputTokensFallbackMinimum
+	estimated, counted := openAIInputTokensFallbackMinimum, false
 	if got, err := prepared.EstimateLocal(); err == nil {
 		if got > 0 {
-			estimated = got
+			estimated, counted = got, true
 		}
 		logging.L().Info("openai count_tokens: oauth fallback to local tiktoken estimate",
 			zap.Int64("provider_id", provider.Record.ID),
@@ -317,6 +318,7 @@ func writeOpenAIOAuthInputTokensFallback(c *gin.Context, provider *gatewayprovid
 		)
 	}
 
+	upstream.MarkLocalTokenCount(c.Writer.Header(), counted)
 	c.JSON(http.StatusOK, gin.H{
 		"input_tokens": estimated,
 	})

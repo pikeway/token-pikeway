@@ -10,6 +10,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/modeldisplay"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
@@ -105,6 +106,11 @@ func (p *modelsCatalogStub) HasGeminiFallback(name string) bool { return name ==
 // ForGroup returns a database failure for every group attribute lookup.
 func (unavailableAttributeRepo) ForGroup(context.Context, int64) (*routing.ModelAttributeConfig, error) {
 	return nil, errors.New("database offline")
+}
+
+// claudeTarget is the native Anthropic route of model for one client protocol.
+func claudeTarget(model string, client protocol.ProtocolID) modelrules.Target {
+	return modelrules.Target{Model: model, Platform: "anthropic", ProviderType: "apikey", ClientProtocol: string(client), UpstreamProtocol: string(protocol.ProtocolAnthropicMessages)}
 }
 
 func prefaceKey() *apikey.APIKey {

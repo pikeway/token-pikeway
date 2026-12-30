@@ -144,6 +144,7 @@ func (s *OpenAIResponsesExecutor) nativeForwardHTTPOptions(ctx context.Context, 
 			return err
 		},
 		WrapResponseBody: func(resp *http.Response) {
+			gatewayhttp.ObserveOpenAICompaction(c, resp)
 			if toolMap, ok := gatewayhttp.OpenAIResponsesClientToolMap(c); ok && openai.IsEventStreamResponse(resp.Header) {
 				limit := gatewayhttp.OpenAIResponseDefaultMaxLineSize
 				if s.Output.Options.MaxLineSize > 0 {

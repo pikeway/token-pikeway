@@ -412,8 +412,10 @@ func (p *openAIPassthroughExecutionAdapter) CompactFailure(ctx context.Context, 
 	return p.PassthroughFailure(ctx, resp, body, payload)
 }
 
-// ResponseOptions restores adapted tools before the first response read.
+// ResponseOptions restores adapted tools and watches for a compaction item
+// before the first response read.
 func (p *openAIPassthroughExecutionAdapter) ResponseOptions(ctx context.Context, r *http.Response) openai.PassthroughOptions {
+	gatewayhttp.ObserveOpenAICompaction(p.c, r)
 	if toolMap, ok := gatewayhttp.OpenAIResponsesClientToolMap(p.c); ok && openai.IsEventStreamResponse(r.Header) {
 		limit := gatewayhttp.OpenAIResponseDefaultMaxLineSize
 		if p.s.Output != nil && p.s.Output.Options.MaxLineSize > 0 {
