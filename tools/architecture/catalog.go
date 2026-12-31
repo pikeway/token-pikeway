@@ -230,13 +230,13 @@ internal/routing/accessview internal/routing/httpapi/dto internal/usage internal
 		"internal/upstream/jev":      {Production: "internal/infra/httpclient/... internal/protocol internal/protocol/systemone internal/upstream internal/upstream/jev/..."},
 		"internal/upstream/anthropic": {Production: `internal/gateway/clientmeta internal/infra/httpclient/... internal/infra/telemetry/... internal/pkg/
 internal/protocol internal/protocol/anthropic internal/routing/capability internal/routing/modelmap
-internal/protocol/sse
+internal/protocol/sse internal/protocol/wirejson
 internal/upstream internal/upstream/anthropic/... internal/upstream/internal/delivery internal/upstream/internal/responsebody`, Tests: "internal/testutil/rediscontainer"},
 		"internal/upstream/antigravity": {Production: `internal/provider/modelrules internal/modelcatalog internal/infra/httpclient/... internal/infra/telemetry/... internal/pkg/ internal/protocol
 internal/protocol/convert internal/protocol/gemini
 internal/protocol/google internal/protocol/ir internal/protocol/sse
 internal/protocol/wirejson internal/upstream internal/upstream/antigravity/... internal/upstream/internal/delivery internal/upstream/internal/responsebody`, Tests: "internal/protocol/testkit"},
-		"internal/upstream/bedrock": {Production: `internal/provider/modelrules internal/modelcatalog internal/infra/telemetry/... internal/protocol internal/protocol/anthropic internal/upstream
+		"internal/upstream/bedrock": {Production: `internal/provider/modelrules internal/modelcatalog internal/infra/telemetry/... internal/protocol internal/protocol/anthropic internal/protocol/wirejson internal/upstream
 internal/upstream/bedrock/...`},
 		"internal/upstream/deepseek": {Production: `internal/infra/httpclient/... internal/protocol internal/protocol/wirejson internal/upstream
 internal/upstream/deepseek/... internal/upstream/internal/usageclient

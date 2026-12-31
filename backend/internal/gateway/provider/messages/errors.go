@@ -97,8 +97,17 @@ func (e *errorExchange) Failover(status int, body []byte, retry bool) error {
 // authorization errors. Logging requires a present HTTP context and nonblank
 // MimicDebug retained by this attempt preparation.
 func (e *errorExchange) ScopeDiagnostic(message string, status int, requestID string) {
-	if claudeScopeError(message) && e.output.Present() && strings.TrimSpace(e.state.MimicDebug) != "" {
-		logging.LegacyPrintf("service.gateway", "[ClaudeMimicDebugOnError] status=%d request_id=%s %s", status, requestID, e.state.MimicDebug)
+	if !claudeScopeError(message) || !e.output.Present() {
+		return
+	}
+	line := e.state.MimicDebug
+	if line == "" && e.state.mimicDebugLazy != nil {
+		line = e.state.mimicDebugLazy()
+		e.state.mimicDebugLazy = nil
+		e.state.MimicDebug = line
+	}
+	if strings.TrimSpace(line) != "" {
+		logging.LegacyPrintf("service.gateway", "[ClaudeMimicDebugOnError] status=%d request_id=%s %s", status, requestID, line)
 	}
 }
 

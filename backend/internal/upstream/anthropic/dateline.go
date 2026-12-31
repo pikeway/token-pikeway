@@ -1,13 +1,15 @@
 package anthropic
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // dateline.go normalizes date sentences in system instructions and message
@@ -211,75 +213,51 @@ func normalizeSystemReminderScopedText(text string) (string, []DatelineHit) {
 // reporting its proposed hits. Edits accumulate by path, retaining surrounding
 // JSON fields and the input slice through the non-in-place sjson calls.
 func NormalizeDateline(body []byte) ([]byte, []DatelineHit, bool) {
-	if len(body) == 0 {
+	if len(body) == 0 || (!bytes.Contains(body, []byte("date is ")) && !wirejson.MayEscapePlainASCII(body)) {
 		return body, nil, false
 	}
-	out := body
+	root := parseAnthropicBodyView(body)
 	var hits []DatelineHit
-	changed := false
+	var edits []wirejson.SpanEdit
+	recordEdit := func(target gjson.Result, normalized string, textHits []DatelineHit) {
+		edit, ok := wirejson.NewSpanEdit(target, wirejson.EncodeJSONStringRaw(normalized))
+		if !ok {
+			return
+		}
+		edits = append(edits, edit)
+		hits = append(hits, textHits...)
+	}
 
-	// System and message updates record hits only after the JSON write succeeds,
-	// so failed text edits cannot create normalization observations for unchanged
-	// request fields.
-	sys := gjson.GetBytes(out, "system")
-	if sys.Exists() {
+	if sys := root.Get("system"); sys.Exists() {
 		switch {
 		case sys.Type == gjson.String:
-			normalized, sysHits := NormalizeText(sys.String())
-			if normalized != sys.String() {
-				if next, err := sjson.SetBytes(out, "system", normalized); err == nil {
-					out = next
-					changed = true
-					hits = append(hits, sysHits...)
-				}
+			if normalized, sysHits := NormalizeText(sys.String()); normalized != sys.String() {
+				recordEdit(sys, normalized, sysHits)
 			}
 		case sys.IsArray():
-			idx := 0
 			sys.ForEach(func(_, item gjson.Result) bool {
 				if item.Get("type").String() == "text" {
-					t := item.Get("text")
-					if t.Exists() && t.Type == gjson.String {
-						normalized, textHits := NormalizeText(t.String())
-						if normalized != t.String() {
-							path := fmt.Sprintf("system.%d.text", idx)
-							if next, err := sjson.SetBytes(out, path, normalized); err == nil {
-								out = next
-								changed = true
-								hits = append(hits, textHits...)
-							}
+					if t := item.Get("text"); t.Exists() && t.Type == gjson.String {
+						if normalized, textHits := NormalizeText(t.String()); normalized != t.String() {
+							recordEdit(t, normalized, textHits)
 						}
 					}
 				}
-				idx++
 				return true
 			})
 		}
 	}
 
-	messages := gjson.GetBytes(out, "messages")
-	if messages.IsArray() {
-		msgIdx := -1
+	if messages := root.Get("messages"); messages.IsArray() {
 		messages.ForEach(func(_, msg gjson.Result) bool {
-			msgIdx++
 			content := msg.Get("content")
-			if !content.Exists() {
-				return true
-			}
 			switch {
 			case content.Type == gjson.String:
-				normalized, contentHits := normalizeSystemReminderScopedText(content.String())
-				if normalized != content.String() {
-					path := fmt.Sprintf("messages.%d.content", msgIdx)
-					if next, err := sjson.SetBytes(out, path, normalized); err == nil {
-						out = next
-						changed = true
-						hits = append(hits, contentHits...)
-					}
+				if normalized, contentHits := normalizeSystemReminderScopedText(content.String()); normalized != content.String() {
+					recordEdit(content, normalized, contentHits)
 				}
 			case content.IsArray():
-				contentIdx := -1
 				content.ForEach(func(_, block gjson.Result) bool {
-					contentIdx++
 					if block.Get("type").String() != "text" {
 						return true
 					}
@@ -287,14 +265,8 @@ func NormalizeDateline(body []byte) ([]byte, []DatelineHit, bool) {
 					if !t.Exists() || t.Type != gjson.String {
 						return true
 					}
-					normalized, textHits := normalizeSystemReminderScopedText(t.String())
-					if normalized != t.String() {
-						path := fmt.Sprintf("messages.%d.content.%d.text", msgIdx, contentIdx)
-						if next, err := sjson.SetBytes(out, path, normalized); err == nil {
-							out = next
-							changed = true
-							hits = append(hits, textHits...)
-						}
+					if normalized, textHits := normalizeSystemReminderScopedText(t.String()); normalized != t.String() {
+						recordEdit(t, normalized, textHits)
 					}
 					return true
 				})
@@ -303,7 +275,11 @@ func NormalizeDateline(body []byte) ([]byte, []DatelineHit, bool) {
 		})
 	}
 
-	if !changed {
+	if len(edits) == 0 {
+		return body, nil, false
+	}
+	out, ok := wirejson.ApplySpanEdits(body, edits)
+	if !ok {
 		return body, nil, false
 	}
 	return out, hits, true

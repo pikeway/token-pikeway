@@ -66,6 +66,11 @@ func (s *Trace) Close() error {
 	return s.closeErr
 }
 
+// MimicEnabled reports whether compact mimic lines are logged immediately.
+func (s *Trace) MimicEnabled() bool {
+	return s != nil && s.mimic
+}
+
 // Capture returns a compact identity line when retention or configured mimic
 // logging requests it. A nil Trace can still produce retained diagnostics, and
 // enabled mimic logging also writes nonempty lines through LegacyPrintf.
@@ -123,17 +128,17 @@ func extractSystemPreviewFromBody(body []byte) string {
 
 	switch {
 	case sys.IsArray():
-		for _, item := range sys.Array() {
-			if !item.IsObject() {
-				continue
-			}
-			if strings.EqualFold(item.Get("type").String(), "text") {
+		preview := ""
+		sys.ForEach(func(_, item gjson.Result) bool {
+			if item.IsObject() && strings.EqualFold(item.Get("type").String(), "text") {
 				if t := item.Get("text").String(); strings.TrimSpace(t) != "" {
-					return t
+					preview = t
+					return false
 				}
 			}
-		}
-		return ""
+			return true
+		})
+		return preview
 	case sys.Type == gjson.String:
 		return sys.String()
 	default:

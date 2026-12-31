@@ -1,14 +1,14 @@
 package anthropic
 
 import (
-	"fmt"
+	"bytes"
 	"regexp"
 	"strings"
 
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // billing_header.go synchronizes Claude billing version and entrypoint markers.
@@ -87,8 +87,11 @@ func rewriteBillingHeaderBlocks(body []byte, version string, sanitizeThirdPartyE
 		return body
 	}
 
-	systemResult := gjson.GetBytes(body, "system")
-	if !systemResult.Exists() || !systemResult.IsArray() {
+	if version == "" && !sanitizeThirdPartyEntrypoint || !bytes.Contains(body, []byte(`"system"`)) {
+		return body
+	}
+	systemResult := parseAnthropicBodyView(body).Get("system")
+	if !systemResult.IsArray() {
 		return body
 	}
 
@@ -97,11 +100,10 @@ func rewriteBillingHeaderBlocks(body []byte, version string, sanitizeThirdPartyE
 		replacement = "cc_version=" + version
 	}
 	fingerprintedReplacement := ""
-	idx := 0
+	var edits []wirejson.SpanEdit
 	systemResult.ForEach(func(_, item gjson.Result) bool {
 		text := item.Get("text")
 		if !text.Exists() || text.Type != gjson.String {
-			idx++
 			return true
 		}
 		rawText := text.String()
@@ -118,14 +120,18 @@ func rewriteBillingHeaderBlocks(body []byte, version string, sanitizeThirdPartyE
 				newText = ccThirdPartyEntrypointInBillingRe.ReplaceAllString(newText, "cc_entrypoint=cli$1")
 			}
 			if newText != rawText {
-				if updated, err := sjson.SetBytes(body, fmt.Sprintf("system.%d.text", idx), newText); err == nil {
-					body = updated
+				if edit, ok := wirejson.NewSpanEdit(text, wirejson.EncodeJSONStringRaw(newText)); ok {
+					edits = append(edits, edit)
 				}
 			}
 		}
-		idx++
 		return true
 	})
-
+	if len(edits) == 0 {
+		return body
+	}
+	if updated, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return updated
+	}
 	return body
 }

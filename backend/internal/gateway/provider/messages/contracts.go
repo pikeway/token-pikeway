@@ -69,7 +69,8 @@ type AttemptState struct {
 	// MimicDebug stores retained OAuth Capture output; ScopeDiagnostic logs
 	// it when the upstream error contains both recognized Claude Code
 	// authorization phrases.
-	MimicDebug string // OAuth mimic diagnostic text
+	MimicDebug     string        // OAuth mimic diagnostic text
+	mimicDebugLazy func() string // deferred line builder read only on scope errors
 	// CachePolicyApplied records that outer preparation already applied group
 	// prompt-cache breakpoint and TTL rules so buildRequest and
 	// buildPassthroughRequest skip duplicate rewrites.

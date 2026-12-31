@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
-	"unsafe"
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -15,6 +13,7 @@ import (
 	logger "github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // claude_oauth_body.go normalizes OAuth request bodies, system instructions,
@@ -40,6 +39,15 @@ const ClaudeFableOAuthSystemPromptBlocks = `[
 	{"type":"text","text":"{billing_header}"},
 	{"type":"text","text":"{claude_code_system_prompt}"}
 ]`
+
+// EnforceCacheControlLimit makes outbound cache markers acceptable upstream: it
+// applies the block limit and then the TTL order.
+var (
+	cacheControlKeyBytes   = []byte(`"cache_control"`)
+	thinkingBlockTypeBytes = []byte(`"thinking"`)
+	cacheTTL1hBytes        = []byte(`"1h"`)
+	jsonUnicodeEscapeBytes = []byte(`\u`)
+)
 
 // AnthropicCacheControlPayload encodes an optional lifetime for an ephemeral
 // marker.
@@ -100,6 +108,12 @@ type ClaudeOAuthSystemPromptBlocksEnvelope struct {
 type CacheControlPath struct {
 	Path string // sjson deletion path
 	Log  string // successful removal message
+}
+
+type cacheControlTarget struct {
+	parent gjson.Result
+	cc     gjson.Result
+	log    string
 }
 
 // SanitizeSystemText replaces each occurrence of the canonical OpenCode
@@ -211,47 +225,45 @@ func DeleteJSONPathBytes(body []byte, path string) ([]byte, bool) {
 // stay: they are either the client's own breakpoints or part of the injected
 // prompt, and EnforceCacheControlLimit bounds their number afterwards.
 func NormalizeClaudeOAuthSystemBody(body []byte) ([]byte, bool) {
-	sys := gjson.GetBytes(body, "system")
+	if len(body) == 0 || !bytes.Contains(body, []byte("system")) {
+		return body, false
+	}
+	sys := parseAnthropicBodyView(body).Get("system")
 	if !sys.Exists() {
 		return body, false
 	}
-
-	out := body
-	modified := false
-
-	// Normalize a scalar prompt or each array text field at its existing path.
 	switch {
 	case sys.Type == gjson.String:
 		sanitized := SanitizeSystemText(sys.String())
 		if sanitized != sys.String() {
-			if next, ok := SetJSONValueBytes(out, "system", sanitized); ok {
-				out = next
-				modified = true
+			if next, ok := applyAnthropicSpanEdits(body, sys, wirejson.EncodeJSONStringRaw(sanitized)); ok {
+				return next, true
 			}
 		}
 	case sys.IsArray():
-		index := 0
+		var edits []wirejson.SpanEdit
 		sys.ForEach(func(_, item gjson.Result) bool {
-			if item.Get("type").String() == "text" {
-				textResult := item.Get("text")
-				if textResult.Exists() && textResult.Type == gjson.String {
-					text := textResult.String()
-					sanitized := SanitizeSystemText(text)
-					if sanitized != text {
-						if next, ok := SetJSONValueBytes(out, fmt.Sprintf("system.%d.text", index), sanitized); ok {
-							out = next
-							modified = true
-						}
-					}
+			if item.Get("type").String() != "text" {
+				return true
+			}
+			textResult := item.Get("text")
+			if !textResult.Exists() || textResult.Type != gjson.String {
+				return true
+			}
+			if sanitized := SanitizeSystemText(textResult.String()); sanitized != textResult.String() {
+				if edit, ok := wirejson.NewSpanEdit(textResult, wirejson.EncodeJSONStringRaw(sanitized)); ok {
+					edits = append(edits, edit)
 				}
 			}
-
-			index++
 			return true
 		})
+		if len(edits) > 0 {
+			if next, ok := wirejson.ApplySpanEdits(body, edits); ok {
+				return next, true
+			}
+		}
 	}
-
-	return out, modified
+	return body, false
 }
 
 // EnsureClaudeOAuthMetadataUserID supplies userID when usable existing metadata
@@ -365,8 +377,10 @@ func NormalizeClaudeOAuthRequestBody(body []byte, opts ClaudeOAuthNormalizeOptio
 	// An empty or nonarray tools value cannot supply a declared tool for
 	// tool_choice. Remove that selector here; nonempty declarations remain available
 	// for ApplyToolNameRewriteToBody to rewrite named choices with their tools.
-	if !gjson.GetBytes(out, "tools").IsArray() || len(gjson.GetBytes(out, "tools").Array()) == 0 {
-		if gjson.GetBytes(out, "tool_choice").Exists() {
+	rootView := parseAnthropicBodyView(out)
+	toolsView := rootView.Get("tools")
+	if !toolsView.IsArray() || !toolsView.Get("0").Exists() {
+		if rootView.Get("tool_choice").Exists() {
 			if next, ok := DeleteJSONPathBytes(out, "tool_choice"); ok {
 				out = next
 				modified = true
@@ -823,144 +837,175 @@ func CollectCacheControlPaths(body []byte) (invalidThinking []CacheControlPath, 
 	return invalidThinking, messagePaths, toolPaths, systemPaths
 }
 
-// EnforceCacheControlLimit makes outbound cache markers acceptable upstream: it
-// applies the block limit and then the TTL order.
+// EnforceCacheControlLimit makes outbound cache markers acceptable upstream.
+// A byte precheck skips both walks when no \u escape can hide keys and at most
+// four literal cache_control keys exist with neither thinking nor 1h markers;
+// bodies with \u always take the full traversal path.
 func EnforceCacheControlLimit(body []byte) []byte {
+	if len(body) == 0 || bytes.Contains(body, jsonUnicodeEscapeBytes) {
+		return raiseCacheControlTTLOrder(limitCacheControlBlocks(body))
+	}
+	if !bytes.Contains(body, cacheControlKeyBytes) {
+		return body
+	}
+	if bytes.Count(body, cacheControlKeyBytes) <= MaxCacheControlBlocks && !bytes.Contains(body, thinkingBlockTypeBytes) {
+		if !bytes.Contains(body, cacheTTL1hBytes) {
+			return body
+		}
+		return raiseCacheControlTTLOrder(body)
+	}
 	return raiseCacheControlTTLOrder(limitCacheControlBlocks(body))
 }
 
-// raiseCacheControlTTLOrder sets ephemeral markers to 1h when a later marker
-// uses 1h. Upstream reads tools, system, then messages, and rejects a 1h marker
-// after a 5m one; an omitted ttl means 5m. Markers added by the OAuth
-// preparation are 5m, so one client marker with 1h in messages would otherwise
-// fail the request. Bodies whose order is already valid are returned unchanged.
+func collectCacheControlTargets(root gjson.Result) (invalidThinking, messageTargets, toolTargets, systemTargets []cacheControlTarget) {
+	if system := root.Get("system"); system.IsArray() {
+		system.ForEach(func(_, item gjson.Result) bool {
+			if cc := item.Get("cache_control"); cc.Exists() {
+				if item.Get("type").String() == "thinking" {
+					invalidThinking = append(invalidThinking, cacheControlTarget{parent: item, cc: cc, log: "[Warning] Removed illegal cache_control from thinking block in system"})
+				} else {
+					systemTargets = append(systemTargets, cacheControlTarget{parent: item, cc: cc})
+				}
+			}
+			return true
+		})
+	}
+	if messages := root.Get("messages"); messages.IsArray() {
+		msgIndex := 0
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			if content := msg.Get("content"); content.IsArray() {
+				contentIndex := 0
+				content.ForEach(func(_, item gjson.Result) bool {
+					if cc := item.Get("cache_control"); cc.Exists() {
+						if item.Get("type").String() == "thinking" {
+							invalidThinking = append(invalidThinking, cacheControlTarget{parent: item, cc: cc, log: fmt.Sprintf("[Warning] Removed illegal cache_control from thinking block in messages[%d].content[%d]", msgIndex, contentIndex)})
+						} else {
+							messageTargets = append(messageTargets, cacheControlTarget{parent: item, cc: cc})
+						}
+					}
+					contentIndex++
+					return true
+				})
+			}
+			msgIndex++
+			return true
+		})
+	}
+	if tools := root.Get("tools"); tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			if cc := tool.Get("cache_control"); cc.Exists() {
+				toolTargets = append(toolTargets, cacheControlTarget{parent: tool, cc: cc})
+			}
+			return true
+		})
+	}
+	return invalidThinking, messageTargets, toolTargets, systemTargets
+}
+
+func deleteTargetCacheControl(target cacheControlTarget, edits *[]wirejson.SpanEdit) bool {
+	if !target.parent.IsObject() {
+		return false
+	}
+	cleaned, err := sjson.Delete(target.parent.Raw, "cache_control")
+	if err != nil || cleaned == target.parent.Raw {
+		return false
+	}
+	edit, ok := wirejson.NewSpanEdit(target.parent, cleaned)
+	if !ok {
+		return false
+	}
+	*edits = append(*edits, edit)
+	return true
+}
+
 func raiseCacheControlTTLOrder(body []byte) []byte {
-	if !bytes.Contains(body, []byte(CacheTTLTarget1h)) {
+	if len(body) == 0 || !bytes.Contains(body, []byte(CacheTTLTarget1h)) {
 		return body
 	}
-	_, messagePaths, toolPaths, systemPaths := CollectCacheControlPaths(body)
-	paths := slices.Concat(toolPaths, systemPaths, messagePaths)
-	// Automatic top-level caching marks the last cacheable block.
-	if gjson.GetBytes(body, "cache_control").Exists() {
-		paths = append(paths, "cache_control")
+	root := parseAnthropicBodyView(body)
+	_, messageTargets, toolTargets, systemTargets := collectCacheControlTargets(root)
+	type ttlTarget struct {
+		parent gjson.Result
+		cc     gjson.Result
+	}
+	targets := make([]ttlTarget, 0, len(toolTargets)+len(systemTargets)+len(messageTargets)+1)
+	for _, group := range [][]cacheControlTarget{toolTargets, systemTargets, messageTargets} {
+		for _, t := range group {
+			targets = append(targets, ttlTarget{parent: t.parent, cc: t.cc})
+		}
+	}
+	if topCC := root.Get("cache_control"); topCC.Exists() {
+		targets = append(targets, ttlTarget{cc: topCC})
 	}
 	last := -1
-	for i, path := range paths {
-		if gjson.GetBytes(body, path+".ttl").String() == CacheTTLTarget1h {
+	for i, t := range targets {
+		if t.cc.Get("ttl").String() == CacheTTLTarget1h {
 			last = i
 		}
 	}
-	out := body
-	for _, path := range paths[:last+1] {
-		marker := gjson.GetBytes(out, path)
-		if marker.Get("type").String() != "ephemeral" || marker.Get("ttl").String() == CacheTTLTarget1h {
+	if last < 0 {
+		return body
+	}
+	var edits []wirejson.SpanEdit
+	for _, t := range targets[:last+1] {
+		if t.cc.Get("type").String() != "ephemeral" || t.cc.Get("ttl").String() == CacheTTLTarget1h {
 			continue
 		}
-		if next, ok := SetJSONValueBytes(out, path+".ttl", CacheTTLTarget1h); ok {
-			out = next
+		if next, err := sjson.Set(t.cc.Raw, "ttl", CacheTTLTarget1h); err == nil && next != t.cc.Raw {
+			if edit, ok := wirejson.NewSpanEdit(t.cc, next); ok {
+				edits = append(edits, edit)
+			}
 		}
 	}
-	return out
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return out
+	}
+	return body
 }
 
-// limitCacheControlBlocks removes collected thinking markers and reduces other
-// collected block markers toward MaxCacheControlBlocks. It counts message,
-// tool, and system paths alongside any present top-level cache_control marker,
-// because Anthropic counts automatic top-level caching as one of the four
-// allowed breakpoint slots.
-//
-// Excess deletion prefers tools from the end, then messages from the start,
-// then system blocks from the end. This order retains message anchors ahead of
-// tool markers and delays system removal until needed. Failed deletions keep
-// their fields and do not decrement excess, so the returned body can still
-// exceed the intended limit when edits fail.
 func limitCacheControlBlocks(body []byte) []byte {
-	if len(body) == 0 {
+	if len(body) == 0 || !mayContainCacheControlToken(body) {
 		return body
 	}
+	root := parseAnthropicBodyView(body)
+	invalidThinking, messageTargets, toolTargets, systemTargets := collectCacheControlTargets(root)
+	var edits []wirejson.SpanEdit
 
-	invalidThinking, messagePaths, toolPaths, systemPaths := CollectCacheControlPaths(body)
-	out := body
-	modified := false
-
-	// Thinking marker paths are excluded from the quota count even when their
-	// deletion fails. Remove them first, accumulating successful cleanup before
-	// reducing the other collected paths.
 	for _, item := range invalidThinking {
-		if !gjson.GetBytes(out, item.Path).Exists() {
-			continue
+		if deleteTargetCacheControl(item, &edits) {
+			logger.LegacyPrintf("service.gateway", "%s", item.log)
 		}
-		next, ok := DeleteJSONPathBytes(out, item.Path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		logger.LegacyPrintf("service.gateway", "%s", item.Log)
 	}
 
-	// Count collected nonthinking block markers together with any top-level
-	// cache_control marker, which occupies one slot of the four-breakpoint limit.
-	count := len(messagePaths) + len(toolPaths) + len(systemPaths)
-	if mayContainCacheControlToken(out) && parseAnthropicBodyView(out).Get("cache_control").Exists() {
+	count := len(messageTargets) + len(toolTargets) + len(systemTargets)
+	if root.Get("cache_control").Exists() {
 		count++
 	}
-	if count <= MaxCacheControlBlocks {
-		if modified {
-			return out
+	if count > MaxCacheControlBlocks {
+		remaining := count - MaxCacheControlBlocks
+		for i := len(toolTargets) - 1; i >= 0 && remaining > 0; i-- {
+			if deleteTargetCacheControl(toolTargets[i], &edits) {
+				remaining--
+			}
 		}
+		for _, item := range messageTargets {
+			if remaining <= 0 {
+				break
+			}
+			if deleteTargetCacheControl(item, &edits) {
+				remaining--
+			}
+		}
+		for i := len(systemTargets) - 1; i >= 0 && remaining > 0; i-- {
+			if deleteTargetCacheControl(systemTargets[i], &edits) {
+				remaining--
+			}
+		}
+	}
+	if len(edits) == 0 {
 		return body
 	}
-
-	// Reduce excess by removing later tool markers, earlier message markers, then
-	// later system markers. Decrement excess only after a successful deletion,
-	// retaining other candidate paths when an edit fails.
-	remaining := count - MaxCacheControlBlocks
-	for i := len(toolPaths) - 1; i >= 0 && remaining > 0; i-- {
-		path := toolPaths[i]
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := DeleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
-	for _, path := range messagePaths {
-		if remaining <= 0 {
-			break
-		}
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := DeleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
-	for i := len(systemPaths) - 1; i >= 0 && remaining > 0; i-- {
-		path := systemPaths[i]
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := DeleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
-	if modified {
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
 		return out
 	}
 	return body
@@ -985,68 +1030,45 @@ func StripEphemeralCacheControlTTL(body []byte) []byte {
 		return body
 	}
 	root := parseAnthropicBodyView(body)
-	var paths []string
-	addPath := func(path string, value gjson.Result) {
-		cc := value.Get("cache_control")
-		if !cc.Exists() || cc.Get("type").String() != "ephemeral" || !cc.Get("ttl").Exists() {
+	var edits []wirejson.SpanEdit
+	addCC := func(cc gjson.Result) {
+		if !cc.IsObject() || cc.Get("type").String() != "ephemeral" || !cc.Get("ttl").Exists() {
 			return
 		}
-		paths = append(paths, path+".cache_control.ttl")
-	}
-
-	if topCC := root.Get("cache_control"); topCC.Exists() && topCC.Get("type").String() == "ephemeral" && topCC.Get("ttl").Exists() {
-		paths = append(paths, "cache_control.ttl")
-	}
-
-	system := root.Get("system")
-	if system.IsArray() {
-		idx := -1
-		system.ForEach(func(_, block gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("system.%d", idx), block)
-			return true
-		})
-	}
-
-	messages := root.Get("messages")
-	if messages.IsArray() {
-		msgIdx := -1
-		messages.ForEach(func(_, msg gjson.Result) bool {
-			msgIdx++
-			content := msg.Get("content")
-			if !content.IsArray() {
-				return true
+		if next, err := sjson.Delete(cc.Raw, "ttl"); err == nil && next != cc.Raw {
+			if edit, ok := wirejson.NewSpanEdit(cc, next); ok {
+				edits = append(edits, edit)
 			}
-			contentIdx := -1
-			content.ForEach(func(_, block gjson.Result) bool {
-				contentIdx++
-				addPath(fmt.Sprintf("messages.%d.content.%d", msgIdx, contentIdx), block)
-				return true
-			})
-			return true
-		})
-	}
-
-	tools := root.Get("tools")
-	if tools.IsArray() {
-		idx := -1
-		tools.ForEach(func(_, tool gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("tools.%d", idx), tool)
-			return true
-		})
-	}
-
-	if len(paths) == 0 {
-		return body
-	}
-	out := body
-	for _, path := range paths {
-		if next, err := sjson.DeleteBytes(out, path); err == nil {
-			out = next
 		}
 	}
-	return out
+	addCC(root.Get("cache_control"))
+	if system := root.Get("system"); system.IsArray() {
+		system.ForEach(func(_, block gjson.Result) bool {
+			addCC(block.Get("cache_control"))
+			return true
+		})
+	}
+	if messages := root.Get("messages"); messages.IsArray() {
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			if content := msg.Get("content"); content.IsArray() {
+				content.ForEach(func(_, block gjson.Result) bool {
+					addCC(block.Get("cache_control"))
+					return true
+				})
+			}
+			return true
+		})
+	}
+	if tools := root.Get("tools"); tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			addCC(tool.Get("cache_control"))
+			return true
+		})
+	}
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return out
+	}
+	return body
 }
 
 // ForceEphemeralCacheControlTTL sets ttl on existing ephemeral markers at top
@@ -1057,71 +1079,45 @@ func ForceEphemeralCacheControlTTL(body []byte, ttl string) []byte {
 		return body
 	}
 	root := parseAnthropicBodyView(body)
-	out := body
-	var paths []string
-	addPath := func(path string, value gjson.Result) {
-		cc := value.Get("cache_control")
-		if !cc.Exists() || cc.Get("type").String() != "ephemeral" {
+	var edits []wirejson.SpanEdit
+	addCC := func(cc gjson.Result) {
+		if !cc.IsObject() || cc.Get("type").String() != "ephemeral" || cc.Get("ttl").String() == ttl {
 			return
 		}
-		if cc.Get("ttl").String() == ttl {
-			return
-		}
-		paths = append(paths, path+".cache_control.ttl")
-	}
-
-	if topCC := root.Get("cache_control"); topCC.Exists() && topCC.Get("type").String() == "ephemeral" && topCC.Get("ttl").String() != ttl {
-		paths = append(paths, "cache_control.ttl")
-	}
-
-	system := root.Get("system")
-	if system.IsArray() {
-		idx := -1
-		system.ForEach(func(_, block gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("system.%d", idx), block)
-			return true
-		})
-	}
-
-	messages := root.Get("messages")
-	if messages.IsArray() {
-		msgIdx := -1
-		messages.ForEach(func(_, msg gjson.Result) bool {
-			msgIdx++
-			content := msg.Get("content")
-			if !content.IsArray() {
-				return true
+		if next, err := sjson.Set(cc.Raw, "ttl", ttl); err == nil && next != cc.Raw {
+			if edit, ok := wirejson.NewSpanEdit(cc, next); ok {
+				edits = append(edits, edit)
 			}
-			contentIdx := -1
-			content.ForEach(func(_, block gjson.Result) bool {
-				contentIdx++
-				addPath(fmt.Sprintf("messages.%d.content.%d", msgIdx, contentIdx), block)
-				return true
-			})
-			return true
-		})
-	}
-
-	tools := root.Get("tools")
-	if tools.IsArray() {
-		idx := -1
-		tools.ForEach(func(_, tool gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("tools.%d", idx), tool)
-			return true
-		})
-	}
-
-	// Apply TTL edits after collecting paths so traversal sees one body snapshot.
-	// Each failed write leaves that marker unchanged while later paths can still
-	// receive the requested TTL.
-	for _, path := range paths {
-		if next, err := sjson.SetBytes(out, path, ttl); err == nil {
-			out = next
 		}
 	}
-	return out
+	addCC(root.Get("cache_control"))
+	if system := root.Get("system"); system.IsArray() {
+		system.ForEach(func(_, block gjson.Result) bool {
+			addCC(block.Get("cache_control"))
+			return true
+		})
+	}
+	if messages := root.Get("messages"); messages.IsArray() {
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			if content := msg.Get("content"); content.IsArray() {
+				content.ForEach(func(_, block gjson.Result) bool {
+					addCC(block.Get("cache_control"))
+					return true
+				})
+			}
+			return true
+		})
+	}
+	if tools := root.Get("tools"); tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			addCC(tool.Get("cache_control"))
+			return true
+		})
+	}
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return out
+	}
+	return body
 }
 
 // SystemHasClaudeCodeBillingAttribution reports a system-array text value with
@@ -1157,14 +1153,23 @@ func mayContainCacheControlToken(body []byte) bool {
 	if len(body) == 0 {
 		return false
 	}
-	return bytes.Contains(body, []byte("cache_control")) || bytes.Contains(body, []byte(`\u`))
+	return bytes.Contains(body, []byte("cache_control")) || wirejson.MayEscapePlainASCII(body)
 }
 
 // parseAnthropicBodyView borrows raw's backing bytes for read-only gjson lookups
 // so top-level message and tool array probes do not heap-copy large payloads.
 func parseAnthropicBodyView(raw []byte) gjson.Result {
-	if len(raw) == 0 {
-		return gjson.Result{}
+	return wirejson.ParseView(raw)
+}
+
+func applyAnthropicSpanEdits(body []byte, target gjson.Result, replacement string) ([]byte, bool) {
+	edit, ok := wirejson.NewSpanEdit(target, replacement)
+	if !ok {
+		return body, false
 	}
-	return gjson.Parse(unsafe.String(unsafe.SliceData(raw), len(raw)))
+	out, ok := wirejson.ApplySpanEdits(body, []wirejson.SpanEdit{edit})
+	if !ok {
+		return body, false
+	}
+	return out, true
 }

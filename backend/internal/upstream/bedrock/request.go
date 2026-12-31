@@ -1,6 +1,7 @@
 package bedrock
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 
 	logger "github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	claude "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 )
 
@@ -206,19 +208,19 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 	} else {
 		// An empty accepted list removes the beta field so the body cannot continue
 		// advertising rejected features; a deletion error is discarded here.
-		body, _ = sjson.DeleteBytes(body, "anthropic_beta")
+		body, _ = deleteBedrockJSONFieldIfPresent(body, "anthropic_beta")
 	}
 
 	// Drop direct-request provider and metadata objects during Invoke adaptation;
 	// these cleanup edits discard errors and leave later required-field handling
 	// to report its own failures.
-	body, _ = sjson.DeleteBytes(body, "provider")
-	body, _ = sjson.DeleteBytes(body, "metadata")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "provider")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "metadata")
 
 	// Remove body model identity after route selection because the Invoke URL
 	// carries the selected vendor resource, keeping body and endpoint model
 	// selection from competing.
-	body, err = sjson.DeleteBytes(body, "model")
+	body, err = deleteBedrockJSONFieldIfPresent(body, "model")
 	if err != nil {
 		return nil, fmt.Errorf("remove model field: %w", err)
 	}
@@ -226,7 +228,7 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 	// Remove the direct stream flag because the Invoke action path selects
 	// response framing; callers align the chosen action with their output
 	// adapter.
-	body, err = sjson.DeleteBytes(body, "stream")
+	body, err = deleteBedrockJSONFieldIfPresent(body, "stream")
 	if err != nil {
 		return nil, fmt.Errorf("remove stream field: %w", err)
 	}
@@ -236,7 +238,7 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 	// text insertion.
 	body = ConvertOutputFormatToInlineSchema(body)
 
-	body, err = sjson.DeleteBytes(body, "output_config")
+	body, err = deleteBedrockJSONFieldIfPresent(body, "output_config")
 	if err != nil {
 		return nil, fmt.Errorf("remove output_config field: %w", err)
 	}
@@ -266,6 +268,13 @@ func ResolveBedrockBetaTokens(betaHeader string, body []byte, modelID string, ru
 	return FilterBedrockBetaTokens(betaTokens)
 }
 
+func deleteBedrockJSONFieldIfPresent(body []byte, path string) ([]byte, error) {
+	if !wirejson.ParseView(body).Get(path).Exists() {
+		return body, nil
+	}
+	return sjson.DeleteBytes(body, path)
+}
+
 // ConvertOutputFormatToInlineSchema removes an object-valued output_format and
 // appends its schema to the last user message. Missing schema or suitable
 // content returns the body after that removal; failed byte edits are
@@ -286,7 +295,7 @@ func ConvertOutputFormatToInlineSchema(body []byte) []byte {
 	// Remove the direct format object before finding an insertion target; later
 	// missing schema or user content leaves this cleanup applied without schema
 	// text.
-	body, _ = sjson.DeleteBytes(body, "output_format")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "output_format")
 
 	schema := outputFormat.Get("schema")
 	if !schema.Exists() {
@@ -343,21 +352,29 @@ func ConvertOutputFormatToInlineSchema(body []byte) []byte {
 // deletion errors continue with the byte result returned by sjson rather than
 // rolling back earlier work.
 func RemoveCustomFieldFromTools(body []byte) []byte {
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.Exists() || !tools.IsArray() {
+	if len(body) == 0 || (!bytes.Contains(body, []byte("custom")) && !wirejson.MayEscapePlainASCII(body)) {
 		return body
 	}
-	var err error
-	// Remove the direct custom extension while leaving each tool definition in
-	// place, so ordinary names and schemas still reach later Invoke preparation.
-	for i := range tools.Array() {
-		body, err = sjson.DeleteBytes(body, fmt.Sprintf("tools.%d.custom", i))
-		if err != nil {
-			// Continue through later tools after a failed deletion using the returned
-			// byte result; this cleanup helper cannot restore earlier source bytes on
-			// that path.
-			continue
+	tools := wirejson.ParseView(body).Get("tools")
+	if !tools.IsArray() {
+		return body
+	}
+	var edits []wirejson.SpanEdit
+	tools.ForEach(func(_, tool gjson.Result) bool {
+		if !tool.IsObject() || !tool.Get("custom").Exists() {
+			return true
 		}
+		cleaned, err := sjson.Delete(tool.Raw, "custom")
+		if err != nil || cleaned == tool.Raw {
+			return true
+		}
+		if edit, ok := wirejson.NewSpanEdit(tool, cleaned); ok {
+			edits = append(edits, edit)
+		}
+		return true
+	})
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return out
 	}
 	return body
 }
@@ -367,65 +384,87 @@ func RemoveCustomFieldFromTools(body []byte) []byte {
 // The first rule override or catalogue determines whether 5m/1h can remain;
 // cleanup edit errors are discarded.
 func SanitizeBedrockCacheControl(body []byte, modelID string, rules ...modelrules.ExecutionRules) []byte {
-	isClaude45 := len(bedrockExecutionRules(modelID, rules).CacheTTL) > 0
-
-	if topCC := gjson.GetBytes(body, "cache_control"); topCC.Exists() && topCC.IsObject() {
-		body = DeleteCacheControlUnsupportedFields(body, "cache_control", topCC, isClaude45)
-	}
-
-	systemArr := gjson.GetBytes(body, "system")
-	if systemArr.Exists() && systemArr.IsArray() {
-		for i, item := range systemArr.Array() {
-			if !item.IsObject() {
-				continue
-			}
-			cc := item.Get("cache_control")
-			if !cc.Exists() || !cc.IsObject() {
-				continue
-			}
-			body = DeleteCacheControlUnsupportedFields(body, fmt.Sprintf("system.%d.cache_control", i), cc, isClaude45)
-		}
-	}
-
-	toolsArr := gjson.GetBytes(body, "tools")
-	if toolsArr.Exists() && toolsArr.IsArray() {
-		for i, item := range toolsArr.Array() {
-			if !item.IsObject() {
-				continue
-			}
-			cc := item.Get("cache_control")
-			if !cc.Exists() || !cc.IsObject() {
-				continue
-			}
-			body = DeleteCacheControlUnsupportedFields(body, fmt.Sprintf("tools.%d.cache_control", i), cc, isClaude45)
-		}
-	}
-
-	messages := gjson.GetBytes(body, "messages")
-	if !messages.Exists() || !messages.IsArray() {
+	if len(body) == 0 || (!bytes.Contains(body, []byte("cache_control")) && !wirejson.MayEscapePlainASCII(body)) {
 		return body
 	}
-	for mi, msg := range messages.Array() {
-		if !msg.IsObject() {
-			continue
-		}
-		content := msg.Get("content")
-		if !content.Exists() || !content.IsArray() {
-			continue
-		}
-		for ci, block := range content.Array() {
-			if !block.IsObject() {
-				continue
+	isClaude45 := len(bedrockExecutionRules(modelID, rules).CacheTTL) > 0
+	root := wirejson.ParseView(body)
+	var edits []wirejson.SpanEdit
+	collect := func(cc gjson.Result) {
+		if next, ok := rewriteBedrockCacheControlObject(cc, isClaude45); ok {
+			if edit, ok := wirejson.NewSpanEdit(cc, next); ok {
+				edits = append(edits, edit)
 			}
-			cc := block.Get("cache_control")
-			if !cc.Exists() || !cc.IsObject() {
-				continue
-			}
-			body = DeleteCacheControlUnsupportedFields(body, fmt.Sprintf("messages.%d.content.%d.cache_control", mi, ci), cc, isClaude45)
 		}
 	}
 
+	if topCC := root.Get("cache_control"); topCC.Exists() && topCC.IsObject() {
+		collect(topCC)
+	}
+	if systemArr := root.Get("system"); systemArr.IsArray() {
+		systemArr.ForEach(func(_, item gjson.Result) bool {
+			if cc := item.Get("cache_control"); item.IsObject() && cc.IsObject() {
+				collect(cc)
+			}
+			return true
+		})
+	}
+	if toolsArr := root.Get("tools"); toolsArr.IsArray() {
+		toolsArr.ForEach(func(_, item gjson.Result) bool {
+			if cc := item.Get("cache_control"); item.IsObject() && cc.IsObject() {
+				collect(cc)
+			}
+			return true
+		})
+	}
+	if messages := root.Get("messages"); messages.IsArray() {
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			if content := msg.Get("content"); msg.IsObject() && content.IsArray() {
+				content.ForEach(func(_, block gjson.Result) bool {
+					if cc := block.Get("cache_control"); block.IsObject() && cc.IsObject() {
+						collect(cc)
+					}
+					return true
+				})
+			}
+			return true
+		})
+	}
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return out
+	}
 	return body
+}
+
+func rewriteBedrockCacheControlObject(cc gjson.Result, isClaude45 bool) (string, bool) {
+	removeScope := cc.Get("scope").Exists()
+	removeTTL := false
+	if ttl := cc.Get("ttl"); ttl.Exists() {
+		removeTTL = true
+		if isClaude45 {
+			if v := ttl.String(); v == "5m" || v == "1h" {
+				removeTTL = false
+			}
+		}
+	}
+	if !removeScope && !removeTTL {
+		return "", false
+	}
+	updated := cc.Raw
+	if removeScope {
+		if next, err := sjson.Delete(updated, "scope"); err == nil {
+			updated = next
+		}
+	}
+	if removeTTL {
+		if next, err := sjson.Delete(updated, "ttl"); err == nil {
+			updated = next
+		}
+	}
+	if updated == cc.Raw {
+		return "", false
+	}
+	return updated, true
 }
 
 // DeleteCacheControlUnsupportedFields removes scope at basePath and retains
@@ -483,12 +522,12 @@ func AutoInjectBedrockBetaTokens(tokens []string, body []byte, modelID string, r
 	// Infer beta requirements from tool features rather than thinking alone;
 	// computer, programmatic, example, and search paths feed the caller final
 	// translation and allowlist step.
-	tools := gjson.GetBytes(body, "tools")
-	if tools.Exists() && tools.IsArray() {
+	tools := wirejson.ParseView(body).Get("tools")
+	if tools.IsArray() {
 		toolSearchUsed := false
 		programmaticToolCallingUsed := false
 		inputExamplesUsed := false
-		for _, tool := range tools.Array() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
 			toolType := tool.Get("type").String()
 			if strings.HasPrefix(toolType, "computer_20") {
 				inject("computer-use-2025-11-24")
@@ -502,7 +541,8 @@ func AutoInjectBedrockBetaTokens(tokens []string, body []byte, modelID string, r
 			if HasInputExamples(tool) {
 				inputExamplesUsed = true
 			}
-		}
+			return true
+		})
 		if programmaticToolCallingUsed || inputExamplesUsed {
 			// Programmatic callers and examples select advanced-tool-use here.
 			// FilterBedrockBetaTokens later translates it to the Bedrock tool-search token.
@@ -543,26 +583,40 @@ func HasCodeExecutionAllowedCallers(tool gjson.Result) bool {
 // HasInputExamples recognizes a nonempty input_examples array at either
 // supported tool location.
 func HasInputExamples(tool gjson.Result) bool {
-	if arr := tool.Get("input_examples"); arr.Exists() && arr.IsArray() && len(arr.Array()) > 0 {
+	if jsonArrayHasItems(tool.Get("input_examples")) {
 		return true
 	}
-	arr := tool.Get("function.input_examples")
-	return arr.Exists() && arr.IsArray() && len(arr.Array()) > 0
+	return jsonArrayHasItems(tool.Get("function.input_examples"))
+}
+
+func jsonArrayHasItems(value gjson.Result) bool {
+	if !value.IsArray() {
+		return false
+	}
+	found := false
+	value.ForEach(func(_, _ gjson.Result) bool {
+		found = true
+		return false
+	})
+	return found
 }
 
 // ContainsStringInJSONArray compares converted item text with target in a JSON
 // array. Absent or nonarray results return false, and gjson item String
 // conversion governs nonstring values.
 func ContainsStringInJSONArray(result gjson.Result, target string) bool {
-	if !result.Exists() || !result.IsArray() {
+	if !result.IsArray() {
 		return false
 	}
-	for _, item := range result.Array() {
+	found := false
+	result.ForEach(func(_, item gjson.Result) bool {
 		if item.String() == target {
-			return true
+			found = true
+			return false
 		}
-	}
-	return false
+		return true
+	})
+	return found
 }
 
 // FilterBedrockBetaTokens translates, allowlists, and deduplicates tokens in
@@ -603,21 +657,17 @@ func FilterBedrockBetaTokens(tokens []string) []string {
 // final filtered list; byte deletion errors are discarded, so this helper
 // returns the resulting cleanup bytes.
 func SanitizeBedrockFieldsForBetaTokens(body []byte, betaTokens []string) []byte {
-	// Remove beta-dependent body fields against the same final token list used
-	// for Invoke encoding, so filtered capabilities cannot leave their associated
-	// direct-API options active.
-	if !ContainsBedrockBetaToken(betaTokens, claude.BetaContextManagement) && gjson.GetBytes(body, "context_management").Exists() {
-		body, _ = sjson.DeleteBytes(body, "context_management")
+	if !ContainsBedrockBetaToken(betaTokens, claude.BetaContextManagement) {
+		body, _ = deleteBedrockJSONFieldIfPresent(body, "context_management")
 	}
-	if !ContainsBedrockBetaToken(betaTokens, claude.BetaFastMode) && gjson.GetBytes(body, "speed").Exists() {
-		body, _ = sjson.DeleteBytes(body, "speed")
+	if !ContainsBedrockBetaToken(betaTokens, claude.BetaFastMode) {
+		body, _ = deleteBedrockJSONFieldIfPresent(body, "speed")
 	}
-	if !ContainsBedrockBetaToken(betaTokens, claude.BetaServerSideFallback) && gjson.GetBytes(body, "fallbacks").Exists() {
-		body, _ = sjson.DeleteBytes(body, "fallbacks")
+	if !ContainsBedrockBetaToken(betaTokens, claude.BetaServerSideFallback) {
+		body, _ = deleteBedrockJSONFieldIfPresent(body, "fallbacks")
 	}
-	if !ContainsAnyBedrockBetaToken(betaTokens, claude.BetaServerSideFallback, claude.BetaFallbackCredit, claude.BetaFallbackCreditLegacy) &&
-		gjson.GetBytes(body, "fallback_credit_token").Exists() {
-		body, _ = sjson.DeleteBytes(body, "fallback_credit_token")
+	if !ContainsAnyBedrockBetaToken(betaTokens, claude.BetaServerSideFallback, claude.BetaFallbackCredit, claude.BetaFallbackCreditLegacy) {
+		body, _ = deleteBedrockJSONFieldIfPresent(body, "fallback_credit_token")
 	}
 	return body
 }
@@ -656,8 +706,8 @@ func IsBedrockFable5(modelID string, rules ...modelrules.ExecutionRules) bool {
 // remains present. The first supplied rule overrides both the main thinking-mode
 // lookup and the Fable adaptive predicate.
 func SanitizeBedrockThinking(body []byte, modelID string, rules ...modelrules.ExecutionRules) []byte {
-	thinking := gjson.GetBytes(body, "thinking")
-	if !thinking.Exists() || !thinking.IsObject() {
+	thinking := wirejson.ParseView(body).Get("thinking")
+	if !thinking.IsObject() {
 		return body
 	}
 
@@ -675,7 +725,7 @@ func SanitizeBedrockThinking(body []byte, modelID string, rules ...modelrules.Ex
 			body, _ = sjson.SetBytes(body, "thinking.type", "adaptive")
 		}
 		if thinkingType == "enabled" || thinkingType == "adaptive" && IsBedrockFable5(modelID, rules...) {
-			body, _ = sjson.DeleteBytes(body, "thinking.budget_tokens")
+			body, _ = deleteBedrockJSONFieldIfPresent(body, "thinking.budget_tokens")
 		}
 		return body
 	}
@@ -692,28 +742,75 @@ func SanitizeBedrockThinking(body []byte, modelID string, rules ...modelrules.Ex
 // content is skipped; distinct source IDs can collide after replacement, and
 // callers keep identity compatibility in mind.
 func SanitizeBedrockToolUseIDs(body []byte) []byte {
-	messages := gjson.GetBytes(body, "messages")
-	if !messages.Exists() || !messages.IsArray() {
+	if len(body) == 0 {
 		return body
 	}
-	// Use identical character replacement for calls and results within message
-	// content so a matching source tool ID still has the same rewritten spelling
-	// on both sides.
-	for mi, msg := range messages.Array() {
+	messages := wirejson.ParseView(body).Get("messages")
+	if !messages.IsArray() {
+		return body
+	}
+	var edits []wirejson.SpanEdit
+	messages.ForEach(func(_, msg gjson.Result) bool {
 		content := msg.Get("content")
-		if !content.Exists() || !content.IsArray() {
-			continue
+		if !content.IsArray() {
+			return true
 		}
-		for ci, block := range content.Array() {
+		content.ForEach(func(_, block gjson.Result) bool {
+			var field string
 			switch block.Get("type").String() {
 			case "tool_use":
-				body = SanitizeIDField(body, block.Get("id").String(), fmt.Sprintf("messages.%d.content.%d.id", mi, ci))
+				field = "id"
 			case "tool_result":
-				body = SanitizeIDField(body, block.Get("tool_use_id").String(), fmt.Sprintf("messages.%d.content.%d.tool_use_id", mi, ci))
+				field = "tool_use_id"
+			default:
+				return true
 			}
-		}
+			idVal := block.Get(field)
+			id := idVal.String()
+			if id == "" || isCleanBedrockToolUseID(id) {
+				return true
+			}
+			sanitized := sanitizeBedrockToolUseID(id)
+			if sanitized == id {
+				return true
+			}
+			if edit, ok := wirejson.NewSpanEdit(idVal, `"`+sanitized+`"`); ok {
+				edits = append(edits, edit)
+			}
+			return true
+		})
+		return true
+	})
+	if out, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return out
 	}
 	return body
+}
+
+func isCleanBedrockToolUseID(id string) bool {
+	for i := range len(id) {
+		if !isBedrockToolUseIDByte(id[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isBedrockToolUseIDByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+		(c >= '0' && c <= '9') || c == '_' || c == '-'
+}
+
+func sanitizeBedrockToolUseID(id string) string {
+	out := make([]byte, 0, len(id))
+	for _, r := range id {
+		if r < 0x80 && isBedrockToolUseIDByte(byte(r)) {
+			out = append(out, byte(r))
+		} else {
+			out = append(out, '_')
+		}
+	}
+	return string(out)
 }
 
 // SanitizeIDField replaces characters outside the shared tool-use alphabet
@@ -738,28 +835,17 @@ func SanitizeIDField(body []byte, id, path string) []byte {
 // explicit values including null or zero, and byte edit errors are discarded
 // while later cleanup continues.
 func SanitizeBedrockCCFields(body []byte) []byte {
-	// Apply this explicit Claude Code cleanup independently of beta admission
-	// because its listed direct-API fields are removed before the ordinary Invoke
-	// preparation and missing defaults are supplied.
-	if gjson.GetBytes(body, "service_tier").Exists() {
-		body, _ = sjson.DeleteBytes(body, "service_tier")
-	}
-	if gjson.GetBytes(body, "interface_geo").Exists() {
-		body, _ = sjson.DeleteBytes(body, "interface_geo")
-	}
-	if gjson.GetBytes(body, "context_management").Exists() {
-		body, _ = sjson.DeleteBytes(body, "context_management")
-	}
-	if gjson.GetBytes(body, "fallbacks").Exists() {
-		body, _ = sjson.DeleteBytes(body, "fallbacks")
-	}
-	if gjson.GetBytes(body, "fallback_credit_token").Exists() {
-		body, _ = sjson.DeleteBytes(body, "fallback_credit_token")
-	}
-	if !gjson.GetBytes(body, "max_tokens").Exists() {
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "service_tier")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "interface_geo")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "context_management")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "fallbacks")
+	body, _ = deleteBedrockJSONFieldIfPresent(body, "fallback_credit_token")
+	view := wirejson.ParseView(body)
+	if !view.Get("max_tokens").Exists() {
 		body, _ = sjson.SetBytes(body, "max_tokens", DefaultCCMaxTokens)
+		view = wirejson.ParseView(body)
 	}
-	if !gjson.GetBytes(body, "anthropic_version").Exists() {
+	if !view.Get("anthropic_version").Exists() {
 		body, _ = sjson.SetBytes(body, "anthropic_version", "bedrock-2023-05-31")
 	}
 	return body
@@ -776,18 +862,19 @@ func SanitizeBedrockCCFields(body []byte) []byte {
 // replaces it. Those byte-edit errors are discarded, and the first supplied
 // execution rule controls feature capability lookup.
 func SanitizeBedrockCCBetaTokens(body []byte, modelID string, rules ...modelrules.ExecutionRules) []byte {
-	betaField := gjson.GetBytes(body, "anthropic_beta")
+	betaField := wirejson.ParseView(body).Get("anthropic_beta")
 	if !betaField.Exists() {
 		return body
 	}
 
 	var tokens []string
 	if betaField.IsArray() {
-		for _, t := range betaField.Array() {
+		betaField.ForEach(func(_, t gjson.Result) bool {
 			if t.Type == gjson.String {
-				tokens = append(tokens, t.String())
+				tokens = append(tokens, strings.Clone(t.String()))
 			}
-		}
+			return true
+		})
 	}
 
 	originalTokens := append([]string(nil), tokens...) // retained for diagnostics
@@ -801,7 +888,7 @@ func SanitizeBedrockCCBetaTokens(body []byte, modelID string, rules ...modelrule
 	// Publish the accepted feature set after injection and filtering; an empty
 	// list removes the field, while edit errors leave the returned byte result.
 	if len(tokens) == 0 {
-		body, _ = sjson.DeleteBytes(body, "anthropic_beta")
+		body, _ = deleteBedrockJSONFieldIfPresent(body, "anthropic_beta")
 		logger.LegacyPrintf("service.gateway", "[Bedrock CC Compat] Removed all beta tokens: original=%v", originalTokens)
 	} else {
 		body, _ = sjson.SetBytes(body, "anthropic_beta", tokens)

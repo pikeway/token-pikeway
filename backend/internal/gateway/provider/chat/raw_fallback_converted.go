@@ -270,7 +270,10 @@ func RunConvertedRawChat(
 		return nil, err
 	}
 
-	serviceTier := requeststate.ExtractOpenAIServiceTierFromBody(body)
+	serviceTier := (*string)(nil)
+	if source != protocol.ProtocolAnthropicMessages {
+		serviceTier = requeststate.ExtractOpenAIServiceTierFromBody(body)
+	}
 	chatBody, err = p.ApplySourceFast(ctx, source, upstreamModel, chatBody)
 	if err != nil {
 		return nil, err
