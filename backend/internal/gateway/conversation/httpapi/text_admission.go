@@ -45,7 +45,7 @@ type textIngress struct {
 func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 	family := "openai"
 	switch source {
-	case protocol.ProtocolGeminiGenerateContent:
+	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions:
 		family = "google"
 	case protocol.ProtocolAnthropicMessages:
 		family = "anthropic"
@@ -136,6 +136,8 @@ func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 		h.prepareMessages(c, in)
 	case protocol.ProtocolGeminiGenerateContent:
 		h.prepareGemini(c, in)
+	case protocol.ProtocolGeminiInteractions:
+		h.prepareInteractions(c, in)
 	}
 }
 

@@ -37,6 +37,7 @@ type RouteEndpoints struct {
 	ChatCompletions    gin.HandlerFunc
 	Responses          gin.HandlerFunc
 	GeminiV1BetaModels gin.HandlerFunc
+	GeminiInteractions gin.HandlerFunc
 
 	CountTokens gin.HandlerFunc
 
@@ -238,6 +239,10 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		// Capture the whole model/action suffix because Gemini places a colon
 		// inside its segment and Gin otherwise interprets it as a route parameter marker.
 		gemini.POST("/models/*modelAction", requireGeminiGenerateContentProtocol, endpoints.GeminiV1BetaModels)
+		gemini.POST("/interactions", requireGroupClientProtocol(wireprotocol.ProtocolGeminiInteractions, GroupClientProtocolErrorGoogle), endpoints.GeminiInteractions)
+		gemini.GET("/interactions/:id", GeminiInteractionsResource)
+		gemini.DELETE("/interactions/:id", GeminiInteractionsResource)
+		gemini.POST("/interactions/:id/cancel", GeminiInteractionsResource)
 	}
 
 	// Responses aliases without /v1 use the same provider selection and execution.

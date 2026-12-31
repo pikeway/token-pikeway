@@ -82,7 +82,7 @@ type timingFrames struct {
 func TextRequestTiming() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.TrimSuffix(c.Request.URL.Path, "/")
-		text := strings.HasSuffix(path, "/messages") || strings.HasSuffix(path, "/responses") || strings.HasSuffix(path, "/responses/compact") || strings.HasSuffix(path, "/chat/completions") || strings.HasSuffix(path, "/systemone") || strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")
+		text := strings.HasSuffix(path, "/messages") || strings.HasSuffix(path, "/responses") || strings.HasSuffix(path, "/responses/compact") || strings.HasSuffix(path, "/chat/completions") || strings.HasSuffix(path, "/systemone") || strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent") || path == EndpointGeminiInteractions
 		if c.Request.Method != http.MethodPost || !text {
 			c.Next()
 			return

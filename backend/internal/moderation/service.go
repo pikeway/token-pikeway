@@ -97,6 +97,8 @@ const (
 	ContentModerationProtocolOpenAIChat = "openai_chat_completions"
 	// Gemini contents part extraction.
 	ContentModerationProtocolGemini = "gemini"
+	// Interactions input extraction.
+	ContentModerationProtocolGeminiInteractions = "gemini_interactions"
 	// image prompt and reference extraction.
 	ContentModerationProtocolOpenAIImages = "openai_images"
 

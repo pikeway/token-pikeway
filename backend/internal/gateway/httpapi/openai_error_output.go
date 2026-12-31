@@ -108,6 +108,10 @@ func (h OpenAIErrorOutput) WriteStreamingErrorWithCode(
 	countTowardsSLA bool,
 ) {
 	status, message = ModelAttributeError(c, status, message)
+	if InboundIsInteractions(c) {
+		writeInteractionsError(c, status, message)
+		return
+	}
 	// Stop Compact heartbeats before checking downstream SSE commitment so an
 	// active Compact worker finishes and cannot interleave with terminal output.
 	if (h.stopCompact != nil && h.stopCompact(c)) || CommittedSSE(c) {
@@ -227,6 +231,10 @@ func (h OpenAIErrorOutput) WriteFailoverExhausted(c *gin.Context, failure *OpenA
 // on Compact/Responses routes or generic event: error on other streams; an
 // unsuccessful terminal write falls through to JSON on the current writer.
 func writeOpenAIRequestError(c *gin.Context, status int, kind, message string, stop func(*gin.Context) bool, mark func(*gin.Context, string, string, int), metadata func(*gin.Context) (string, string)) {
+	if InboundIsInteractions(c) {
+		writeInteractionsError(c, status, message)
+		return
+	}
 	// Stop waits for an active Compact heartbeat write before checking committed
 	// SSE state so no background beat can race terminal framing.
 	compactCommitted := stop != nil && stop(c)

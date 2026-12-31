@@ -64,6 +64,10 @@ func (d OpenAIDependencies) Ensure(c *gin.Context, log *zap.Logger) bool {
 	}
 	log.Error("openai.handler_dependencies_missing", zap.Strings("missing_dependencies", missing))
 	if c != nil && c.Writer != nil && !c.Writer.Written() {
+		if InboundIsInteractions(c) {
+			writeInteractionsError(c, http.StatusServiceUnavailable, "Service temporarily unavailable")
+			return false
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"type": "api_error", "message": "Service temporarily unavailable"}})
 	}
 	return false

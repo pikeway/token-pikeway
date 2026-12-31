@@ -59,7 +59,8 @@ func TestErrorCodeStatus(t *testing.T) {
 	for _, status := range []int{400, 401, 402, 403, 404, 429, 503, 504} {
 		require.Equal(t, status, streamError(&wireError{Code: ErrorCode(status)}).Status)
 	}
-	body, err := EncodeError(ErrorCode(http.StatusUnprocessableEntity), "no")
-	require.NoError(t, err)
-	require.JSONEq(t, `{"error":{"code":"invalid_request","message":"no"}}`, string(body))
+	require.JSONEq(t, `{"error":{"code":"invalid_request","message":"no"}}`, string(EncodeError(ErrorCode(http.StatusUnprocessableEntity), "no")))
+	require.JSONEq(t, `{"event_type":"error","error":{"code":"not_found","message":"no"}}`, string(EncodeErrorEvent("not_found", "no")))
+	require.True(t, IsEndpoint(Endpoint) && IsEndpoint(Endpoint+"/v1_x/cancel"))
+	require.False(t, IsEndpoint(Endpoint+"s") || IsEndpoint("/v1beta/models"))
 }

@@ -310,11 +310,15 @@ func (s *GeminiOutput) GeminiOpenAICompatError(
 	return s.ChatError(status, errType, message)
 }
 
-// ChatError writes the supplied OpenAI Chat error type and message as JSON. It
+// ChatError writes the supplied OpenAI Chat error type and message as JSON, or
+// the Interactions envelope, which has no error type. It
 // returns a message error after presentation; this method itself does not
 // install a response-commit marker.
 func (s *GeminiOutput) ChatError(status int, errType, message string) error {
 	c := s.Context
+	if gatewayhttp.InboundIsInteractions(c) {
+		return s.GoogleError(status, message)
+	}
 	if gatewayhttp.BeginGoogleError(c) {
 		gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, status, errType, "", message, c.Writer.Written(), true)
 	}
@@ -332,7 +336,7 @@ func (s *GeminiOutput) CommittedSSE() bool {
 // envelope and reports whether an oversize error response was already written.
 // Callers retain ownership of closing body after this method returns.
 func (s *GeminiOutput) ReadConvertedBody(body io.Reader, limit int64, source protocol.ProtocolID) ([]byte, bool, error) {
-	if source == protocol.ProtocolGeminiGenerateContent {
+	if source == protocol.ProtocolGeminiGenerateContent || source == protocol.ProtocolGeminiInteractions {
 		// GoogleResponseTooLarge deduplicates through WriteGoogleError, so invoke it
 		// directly without consuming BeginGoogleError ahead of WriteGoogleErrorBody.
 		raw, err := gatewayhttp.ReadUpstreamResponseBody(body, limit, s.Context, gatewayhttp.GoogleResponseTooLarge)
@@ -432,7 +436,7 @@ func (s *GeminiOutput) WriteConvertedError(
 	if s == nil || s.Context == nil {
 		return
 	}
-	if source == protocol.ProtocolGeminiGenerateContent {
+	if source == protocol.ProtocolGeminiGenerateContent || source == protocol.ProtocolGeminiInteractions {
 		// WriteGoogleError owns both uncommitted JSON and CommittedSSE terminal
 		// framing and performs its own BeginGoogleError deduplication guard.
 		gatewayhttp.WriteGoogleError(s.Context, status, message)
@@ -487,7 +491,7 @@ func (s *GeminiOutput) WriteLocalTerminalError(
 	if s == nil || s.Context == nil {
 		return
 	}
-	if source == protocol.ProtocolGeminiGenerateContent {
+	if source == protocol.ProtocolGeminiGenerateContent || source == protocol.ProtocolGeminiInteractions {
 		// Delegate directly to WriteGoogleError before BeginGoogleError runs here so
 		// WriteGoogleErrorBody can acquire the single-error marker and emit SSE.
 		gatewayhttp.WriteGoogleError(s.Context, status, message)

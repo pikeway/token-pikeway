@@ -66,6 +66,5 @@ func interactionUsage(data []byte) []byte {
 // which reads the message from the error envelope.
 func NewInteractionError(failure *ir.StreamError) *GeminiStreamError {
 	message := logredact.SanitizeUpstreamQueries(failure.Message)
-	body, err := interactions.EncodeError(failure.Code, message)
-	return &GeminiStreamError{Status: failure.Status, Kind: "upstream_error", Message: message, Body: body, Cause: err}
+	return &GeminiStreamError{Status: failure.Status, Kind: "upstream_error", Message: message, Body: interactions.EncodeError(failure.Code, message)}
 }

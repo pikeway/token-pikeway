@@ -24,7 +24,7 @@ func WriteTextFailure(c *gin.Context, source protocol.ProtocolID, rules *errorpo
 	hooks := FailoverErrorHooks{Upstream: func(c *gin.Context, status int, message string) { SetOpsUpstreamError(c, status, message, "") }, ApplyRuleObservation: ApplyOpsErrorRuleObservation}
 	WriteOpenAIFailoverExhausted(c, ProjectOpenAIFailoverError(failure), started || CommittedSSE(c), matcher, hooks, func(c *gin.Context, status int, kind, message string, stream bool) {
 		switch source {
-		case protocol.ProtocolGeminiGenerateContent:
+		case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions:
 			WriteGoogleError(c, status, message)
 		case protocol.ProtocolAnthropicMessages:
 			if kind == "server_error" {

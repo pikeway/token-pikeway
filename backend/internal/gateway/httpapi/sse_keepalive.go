@@ -481,7 +481,7 @@ func (w *sseKeepaliveWriter) beatLocked(now time.Time) {
 		return
 	}
 	switch w.protocol {
-	case protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIResponses, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolQoderChat:
+	case protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIResponses, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions, protocol.ProtocolQoderChat:
 	default:
 		return
 	}

@@ -85,6 +85,8 @@ func effortPaths(source protocol.ProtocolID, body []byte) []string {
 			}
 		}
 		return paths
+	case protocol.ProtocolGeminiInteractions:
+		return []string{"generation_config.thinking_level"}
 	default:
 		return []string{"reasoning.effort", "reasoning_effort", "output_config.effort", "generationConfig.thinkingConfig.thinkingLevel", "generation_config.thinking_config.thinking_level"}
 	}

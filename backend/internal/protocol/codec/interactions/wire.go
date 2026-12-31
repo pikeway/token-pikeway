@@ -17,6 +17,9 @@ import (
 // the types contain only its fields: strict request decoding turns every other
 // field into an error, while upstream replies may carry fields we do not know.
 
+// Endpoint is the path that creates an interaction.
+const Endpoint = "/v1beta/interactions"
+
 const (
 	stepUserInput      = "user_input"
 	stepSystemInput    = "system_input"

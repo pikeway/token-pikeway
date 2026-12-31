@@ -3,6 +3,7 @@ package interactions
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -78,11 +79,24 @@ func (Codec) EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir
 	return EncodeResponse(resp, view)
 }
 
+// IsEndpoint reports whether path is the Interactions entry or one of its resources.
+func IsEndpoint(path string) bool {
+	return path == Endpoint || strings.HasPrefix(path, Endpoint+"/")
+}
+
 // EncodeError writes the error envelope of the Interactions API.
-func EncodeError(code, message string) ([]byte, error) {
-	return marshal(struct {
+func EncodeError(code, message string) []byte {
+	// Two strings always encode: invalid UTF-8 is replaced.
+	body, _ := marshal(struct {
 		Error wireError `json:"error"`
 	}{wireError{Code: code, Message: message}})
+	return body
+}
+
+// EncodeErrorEvent writes the payload of the event that ends a failed stream.
+func EncodeErrorEvent(code, message string) []byte {
+	payload, _ := marshal(wireEvent{EventType: "error", Error: &wireError{Code: code, Message: message}})
+	return payload
 }
 
 // ErrorCode returns the documented error code for an HTTP status.

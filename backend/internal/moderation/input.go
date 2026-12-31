@@ -437,6 +437,8 @@ func ExtractContentModerationInput(protocol string, body []byte) ContentModerati
 		collectResponsesCurrentInput(root.Get("input"), builder)
 	case ContentModerationProtocolGemini:
 		collectGeminiCurrentTurn(root.Get("contents"), builder)
+	case ContentModerationProtocolGeminiInteractions:
+		collectInteractionsCurrentTurn(root.Get("input"), builder)
 	case ContentModerationProtocolOpenAIImages:
 		builder.addText(ContentModerationSourceUser, root.Get("prompt").String())
 		collectContentValue(root.Get("images"), ContentModerationSourceUser, builder, false)
@@ -777,6 +779,35 @@ func collectGeminiCurrentTurn(contents gjson.Result, builder *contentModerationI
 		})
 		return true
 	})
+}
+
+// collectInteractionsCurrentTurn collects an Interactions input. Text and content
+// blocks without a step are user input. In a step list, the turn starts after the
+// last step that the model wrote.
+func collectInteractionsCurrentTurn(input gjson.Result, builder *contentModerationInputBuilder) {
+	if !input.IsArray() {
+		collectContentValue(input, ContentModerationSourceUser, builder, false)
+		return
+	}
+	items := input.Array()
+	start := 0
+	for i, item := range items {
+		switch item.Get("type").String() {
+		case "model_output", "thought", "function_call":
+			start = i + 1
+		}
+	}
+	for _, item := range items[start:] {
+		switch item.Get("type").String() {
+		case "system_input":
+		case "user_input":
+			collectContentValue(item.Get("content"), ContentModerationSourceUser, builder, false)
+		case "function_result":
+			collectContentValue(item.Get("result"), ContentModerationSourceTool, builder, true)
+		default:
+			collectContentValue(item, ContentModerationSourceUser, builder, false)
+		}
+	}
 }
 
 // indexAfterLastRole returns the position after the last matching normalized
