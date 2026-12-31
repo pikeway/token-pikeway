@@ -80,17 +80,16 @@ func SanitizeOpenAIResponsesInputItemIDs(body []byte) ([]byte, bool, error) {
 		return body, false, nil
 	}
 
-	// Edit dirty objects independently while copying untouched raw items directly
-	// into rebuiltInput, keeping call_id and item ID namespaces isolated.
-	rebuiltInput := make([]byte, 0, len(input.Raw))
-	rebuiltInput = append(rebuiltInput, '[')
+	// Edit dirty objects independently while recording clean items as borrowed raw
+	// strings, then splice them once into an exact-size replacement of the input
+	// value span instead of materializing a second array buffer for sjson.
+	rebuiltItems := make([]string, 0, scanIndex)
+	arrayLen := 2
 	dirtyPos := 0
 	itemIndex := 0
 	var editErr error
 	input.ForEach(func(_, item gjson.Result) bool {
-		if itemIndex > 0 {
-			rebuiltInput = append(rebuiltInput, ',')
-		}
+		part := item.Raw
 		if dirtyPos < len(dirty) && dirty[dirtyPos].index == itemIndex {
 			target := dirty[dirtyPos]
 			dirtyPos++
@@ -111,23 +110,45 @@ func SanitizeOpenAIResponsesInputItemIDs(body []byte) ([]byte, bool, error) {
 					return false
 				}
 			}
-			rebuiltInput = append(rebuiltInput, itemBody...)
-		} else {
-			rebuiltInput = append(rebuiltInput, item.Raw...)
+			part = string(itemBody)
 		}
+		if itemIndex > 0 {
+			arrayLen++
+		}
+		arrayLen += len(part)
+		rebuiltItems = append(rebuiltItems, part)
 		itemIndex++
 		return true
 	})
 	if editErr != nil {
 		return nil, false, editErr
 	}
-	rebuiltInput = append(rebuiltInput, ']')
-
-	// Replace input after every requested deletion succeeds; return no partial body
-	// when final replacement fails, leaving caller adoption conditional on the error result.
-	sanitized, err := sjson.SetRawBytes(body, "input", rebuiltInput)
-	if err != nil {
-		return nil, false, fmt.Errorf("replace sanitized input: %w", err)
+	if input.Index < 0 || input.Raw == "" || input.Index+len(input.Raw) > len(body) {
+		rebuiltInput := make([]byte, 0, arrayLen)
+		rebuiltInput = append(rebuiltInput, '[')
+		for i, part := range rebuiltItems {
+			if i > 0 {
+				rebuiltInput = append(rebuiltInput, ',')
+			}
+			rebuiltInput = append(rebuiltInput, part...)
+		}
+		rebuiltInput = append(rebuiltInput, ']')
+		sanitized, err := sjson.SetRawBytes(body, "input", rebuiltInput)
+		if err != nil {
+			return nil, false, fmt.Errorf("replace sanitized input: %w", err)
+		}
+		return sanitized, true, nil
 	}
+	sanitized := make([]byte, 0, len(body)-len(input.Raw)+arrayLen)
+	sanitized = append(sanitized, body[:input.Index]...)
+	sanitized = append(sanitized, '[')
+	for i, part := range rebuiltItems {
+		if i > 0 {
+			sanitized = append(sanitized, ',')
+		}
+		sanitized = append(sanitized, part...)
+	}
+	sanitized = append(sanitized, ']')
+	sanitized = append(sanitized, body[input.Index+len(input.Raw):]...)
 	return sanitized, true, nil
 }

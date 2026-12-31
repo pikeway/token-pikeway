@@ -68,7 +68,7 @@ func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, 
 	}
 
 	// Treat ContentLength as an allocation hint within caller-supplied initial bounds.
-	// Large declared lengths grow storage only as io.Copy actually consumes bytes.
+	// Large declared lengths grow storage only as chunks are actually consumed.
 	capHint := requestBodyReadInitCap
 	if req.ContentLength > 0 {
 		switch {
@@ -81,11 +81,10 @@ func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, 
 		}
 	}
 
-	buf := bytes.NewBuffer(make([]byte, 0, capHint))
-	if _, err := io.Copy(buf, req.Body); err != nil {
+	raw, err := readRequestBodyChunks(req.Body, capHint, req.ContentLength)
+	if err != nil {
 		return nil, false, err
 	}
-	raw := buf.Bytes()
 
 	enc := strings.ToLower(strings.TrimSpace(req.Header.Get("Content-Encoding")))
 	if enc == "" || enc == "identity" {
@@ -104,6 +103,62 @@ func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, 
 	req.ContentLength = int64(len(decoded))
 
 	return decoded, true, nil
+}
+
+// readRequestBodyChunks reads bounded chunks and assembles one exact-size body.
+// Avoiding geometric bytes.Buffer doubling keeps peak allocated bytes near two
+// body sizes for large uploads without trusting ContentLength for allocation.
+func readRequestBodyChunks(reader io.Reader, initialCapacity int, contentLength int64) ([]byte, error) {
+	const maxChunkCapacity = 4 << 20
+	capacity := max(requestBodyReadInitCap, min(initialCapacity, maxChunkCapacity))
+	var chunks [][]byte
+	total := 0
+	for {
+		chunkCapacity := capacity
+		if contentLength > 0 {
+			if remaining := contentLength - int64(total); remaining > 0 && remaining < int64(chunkCapacity) {
+				chunkCapacity = int(remaining)
+			} else if remaining <= 0 {
+				chunkCapacity = requestBodyReadInitCap
+			}
+		}
+		chunk := make([]byte, chunkCapacity)
+		n := 0
+		var err error
+		for n < len(chunk) && err == nil {
+			var read int
+			read, err = reader.Read(chunk[n:])
+			n += read
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		if n > 0 {
+			chunks = append(chunks, chunk[:n])
+			total += n
+		}
+		if err != nil {
+			switch len(chunks) {
+			case 0:
+				return []byte{}, nil
+			case 1:
+				return chunks[0], nil
+			default:
+				body := make([]byte, total)
+				offset := 0
+				for _, part := range chunks {
+					offset += copy(body[offset:], part)
+				}
+				return body, nil
+			}
+		}
+		if capacity < maxChunkCapacity {
+			capacity *= 2
+			if capacity > maxChunkCapacity {
+				capacity = maxChunkCapacity
+			}
+		}
+	}
 }
 
 // decompressRequestBody decodes buffered bytes in the named supported compression

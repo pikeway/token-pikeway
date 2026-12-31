@@ -1,13 +1,19 @@
 package compat
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
+	openaiprotocol "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
@@ -248,4 +254,241 @@ func buildCleanResponsesCompatibilityFixture(targetBytes int) []byte {
 	}
 	out = append(out, `]}`...)
 	return out
+}
+
+func legacySanitizeOpenAIResponsesInputItemIDs(body []byte) ([]byte, bool, error) {
+	input := wirejson.ParseView(body).Get("input")
+	if !input.IsArray() {
+		return body, false, nil
+	}
+	type dirtyItem struct {
+		index       int
+		stripID     bool
+		stripCallID bool
+	}
+	var dirty []dirtyItem
+	scanIndex := 0
+	input.ForEach(func(_, item gjson.Result) bool {
+		current := scanIndex
+		scanIndex++
+		if !item.IsObject() {
+			return true
+		}
+		itemType := item.Get("type")
+		id := item.Get("id")
+		trimmedItemType := strings.TrimSpace(itemType.String())
+		stripCallID := item.Get("call_id").Exists() && openaiprotocol.ShouldStripNonPairCallID(trimmedItemType)
+		stripID := false
+		if id.Type == gjson.String {
+			stripID = openai.ShouldStripOpenAIResponsesInputItemID(trimmedItemType, id.String())
+		}
+		if stripID || stripCallID {
+			dirty = append(dirty, dirtyItem{index: current, stripID: stripID, stripCallID: stripCallID})
+		}
+		return true
+	})
+	if len(dirty) == 0 {
+		return body, false, nil
+	}
+	rebuiltInput := make([]byte, 0, len(input.Raw))
+	rebuiltInput = append(rebuiltInput, '[')
+	dirtyPos := 0
+	itemIndex := 0
+	var editErr error
+	input.ForEach(func(_, item gjson.Result) bool {
+		if itemIndex > 0 {
+			rebuiltInput = append(rebuiltInput, ',')
+		}
+		if dirtyPos < len(dirty) && dirty[dirtyPos].index == itemIndex {
+			target := dirty[dirtyPos]
+			dirtyPos++
+			itemBody := []byte(item.Raw)
+			if target.stripID {
+				var err error
+				itemBody, err = sjson.DeleteBytes(itemBody, "id")
+				if err != nil {
+					editErr = fmt.Errorf("delete input.%d.id: %w", itemIndex, err)
+					return false
+				}
+			}
+			if target.stripCallID {
+				var err error
+				itemBody, err = sjson.DeleteBytes(itemBody, "call_id")
+				if err != nil {
+					editErr = fmt.Errorf("delete input.%d.call_id: %w", itemIndex, err)
+					return false
+				}
+			}
+			rebuiltInput = append(rebuiltInput, itemBody...)
+		} else {
+			rebuiltInput = append(rebuiltInput, item.Raw...)
+		}
+		itemIndex++
+		return true
+	})
+	if editErr != nil {
+		return nil, false, editErr
+	}
+	rebuiltInput = append(rebuiltInput, ']')
+	sanitized, err := sjson.SetRawBytes(body, "input", rebuiltInput)
+	if err != nil {
+		return nil, false, fmt.Errorf("replace sanitized input: %w", err)
+	}
+	return sanitized, true, nil
+}
+
+func legacyNormalizeLegacyIngress(body []byte) ([]byte, bool, error) {
+	if len(body) == 0 {
+		return body, false, nil
+	}
+	members, hasLegacyKeys, err := decodeRawLegacyIngressObject(body)
+	if err != nil {
+		return body, false, fmt.Errorf("normalize legacy Responses ingress: %w", err)
+	}
+	if !hasLegacyKeys {
+		return body, false, nil
+	}
+	changed := false
+	if msgVal, hasMessages := findRawLegacyMember(members, "messages"); hasMessages {
+		if isNonEmptyRawJSONArray(msgVal) {
+			legacy, convErr := convertLegacyResponsesMessages(members)
+			if convErr != nil {
+				return body, false, convErr
+			}
+			if !hasNonNullRawLegacyMember(members, "input") {
+				upsertRawLegacyMember(&members, "input", legacy.input)
+				applyLegacyResponsesTopLevelMembers(&members, legacy)
+				deleteRawLegacyMember(&members, "previous_response_id")
+			}
+		}
+		deleteRawLegacyMember(&members, "messages")
+		changed = true
+	}
+	if promptVal, hasPrompt := findRawLegacyMember(members, "prompt"); hasPrompt {
+		trimmedPrompt := bytes.TrimSpace(promptVal)
+		if len(trimmedPrompt) > 0 && trimmedPrompt[0] == '"' {
+			if !hasNonNullRawLegacyMember(members, "input") {
+				upsertRawLegacyMember(&members, "input", jsontext.Value(bytes.Clone(trimmedPrompt)))
+			}
+			deleteRawLegacyMember(&members, "prompt")
+			changed = true
+		}
+	}
+	if _, hasCommands := findRawLegacyMember(members, "commands"); hasCommands {
+		deleteRawLegacyMember(&members, "commands")
+		changed = true
+	}
+	if !changed {
+		return body, false, nil
+	}
+	normalized, err := marshalRawLegacyIngressObject(members)
+	if err != nil {
+		return body, false, fmt.Errorf("serialize legacy Responses ingress: %w", err)
+	}
+	return normalized, true, nil
+}
+
+func TestSanitizeInputItemIDsByteEquivalence(t *testing.T) {
+	fixtures := []string{
+		string(largeResponsesImageBody(1<<20, `{"type":"reasoning","id":"rs_1","encrypted_content":"c"},{"type":"message","id":"msg_bad","call_id":"keep"},`)),
+		string(largeResponsesImageBody(1<<20, "")),
+		`{"input":[{"type":"reasoning","id":"rs_a"},{"type":"function_call","id":"fc_1","call_id":"c1","type":"function_call"},{"type":"item_reference","id":"item_x"}]}`,
+		`{ "in\u0070ut" : [ {"\u0074ype":"reasoning","i\u0064":"rs_esc"} , {"type":"message","call_id":"x"} ] }`,
+		`{"input":[1,null,"text",[2],{"type":"message","id":"m"}]}`,
+		`{"input":[{"type":"reasoning","id":"rs_1"}],"input":[{"type":"reasoning","id":"rs_2"}]}`,
+		`{"input":[{"type":"reasoning","id":"rs_1"}]} trailing`,
+		`{"input":[{"type":"reasoning","id":"rs_1"}`,
+		`{"input":"not-array"}`,
+		`{"other":[{"type":"reasoning","id":"rs_1"}]}`,
+		"{\"input\":[{\"type\":\"message\",\"text\":\"\xff\xfe\",\"id\":\"msg_x\"}]}",
+		`{"input":[{"type":"function_call_output","id":"fc_x","call_id":null}]}`,
+	}
+	for i, f := range fixtures {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			want, wantChanged, wantErr := legacySanitizeOpenAIResponsesInputItemIDs([]byte(f))
+			got, gotChanged, gotErr := SanitizeOpenAIResponsesInputItemIDs([]byte(f))
+			require.Equal(t, wantErr != nil, gotErr != nil)
+			require.Equal(t, wantChanged, gotChanged)
+			if wantErr == nil {
+				require.True(t, bytes.Equal(want, got))
+			}
+		})
+	}
+	bigBody := largeResponsesImageBody(2<<20, `{"type":"reasoning","id":"rs_a"},{"type":"custom_tool_call_output","id":"ctco_bad","call_id":"pair"},`)
+	want, _, _ := legacySanitizeOpenAIResponsesInputItemIDs(bigBody)
+	got, changed, err := SanitizeOpenAIResponsesInputItemIDs(bigBody)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.True(t, bytes.Equal(want, got))
+}
+
+func TestLegacyIngressLargeNativeEquivalence(t *testing.T) {
+	native := largeResponsesImageBody(2<<20, "")
+	out, changed, err := NormalizeOpenAIResponsesLegacyIngress(native)
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.True(t, bytes.Equal(out, native))
+
+	fixtures := []string{
+		string(native),
+		`{"model":"gpt-5.5","messages":[{"role":"user","content":"hi"}],"input":[1],"previous_response_id":"resp_1","commands":[1],"opaque":9007199254740993}`,
+		`{"model":"gpt-5.5","prompt":"hello","messages":[],"commands":"x"}`,
+		`{"model":"gpt-5.5","prompt":{"template":"keep"},"commands":1,"input":null}`,
+		`{"messages":[{"role":"user","content":"first"}],"mess\u0061ges":[]}`,
+		`{"messages":[],"messages":[]}`,
+		`{"messages":[} trailing`,
+		`[{"messages":[]}]`,
+		`{"messages":[]} trailing`,
+		"{\"prompt\":\"hi\",\"note\":\"\xff\xfe\"}",
+	}
+	for i, f := range fixtures {
+		want, wantChanged, wantErr := legacyNormalizeLegacyIngress([]byte(f))
+		got, gotChanged, gotErr := NormalizeOpenAIResponsesLegacyIngress([]byte(f))
+		require.Equal(t, wantErr != nil, gotErr != nil, "case %d err: want=%v got=%v", i, wantErr, gotErr)
+		require.Equal(t, wantChanged, gotChanged, "case %d changed", i)
+		if wantErr == nil {
+			require.True(t, bytes.Equal(want, got), "case %d bytes differ", i)
+		}
+	}
+}
+
+func largeResponsesImageBody(imageBytes int, prefixItems string) []byte {
+	prefix := []byte(`{"model":"gpt-5.5","store":false,"stream":true,"input":[` + prefixItems + `{"type":"message","role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,`)
+	suffix := []byte(`"}]}]}`)
+	body := make([]byte, 0, len(prefix)+imageBytes+len(suffix))
+	body = append(body, prefix...)
+	body = append(body, bytes.Repeat([]byte{'A'}, imageBytes)...)
+	return append(body, suffix...)
+}
+
+func BenchmarkNormalizeOpenAIResponsesLegacyIngressLargeNative(b *testing.B) {
+	for _, size := range []int{8 << 20, 32 << 20} {
+		body := largeResponsesImageBody(size, "")
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(body)))
+			for b.Loop() {
+				out, changed, err := NormalizeOpenAIResponsesLegacyIngress(body)
+				if err != nil || changed || !bytes.Equal(out, body) {
+					b.Fatalf("native ingress changed: changed=%v err=%v", changed, err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkResponsesInputItemIDRewrite(b *testing.B) {
+	for _, size := range []int{8 << 20, 32 << 20} {
+		body := largeResponsesImageBody(size, `{"type":"reasoning","id":"rs_legacy_1","encrypted_content":"cipher"},{"type":"message","id":"bad_id","call_id":"call_keep"},`)
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(body)))
+			for b.Loop() {
+				out, changed, err := SanitizeOpenAIResponsesInputItemIDs(body)
+				if err != nil || !changed || len(out) == 0 {
+					b.Fatalf("expected item id rewrite: changed=%v err=%v", changed, err)
+				}
+			}
+		})
+	}
 }

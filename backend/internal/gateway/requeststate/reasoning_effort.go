@@ -152,23 +152,16 @@ func ExtractOpenAIServiceTierFromBody(body []byte) *string {
 // effort paths. Other values pass this narrow check, requestedModel is unused,
 // and general JSON/type/capability validation belongs to callers.
 func ValidateOpenAIReasoningEffort(body []byte, requestedModel string) error {
-	efforts := []string{
-		gjson.GetBytes(body, "reasoning.effort").String(),
-		gjson.GetBytes(body, "reasoning_effort").String(),
-		gjson.GetBytes(body, "output_config.effort").String(),
-		gjson.GetBytes(body, "generationConfig.thinkingConfig.thinkingLevel").String(),
-		gjson.GetBytes(body, "generation_config.thinking_config.thinking_level").String(),
-		gjson.GetBytes(body, "response.reasoning.effort").String(),
-		gjson.GetBytes(body, "response.reasoning_effort").String(),
-		gjson.GetBytes(body, "session.reasoning.effort").String(),
-		gjson.GetBytes(body, "session.reasoning_effort").String(),
-	}
-	for _, effort := range efforts {
-		if strings.EqualFold(strings.TrimSpace(effort), "ultra") {
-			return errors.New(`reasoning effort "ultra" is not supported; use "max"`)
-		}
-	}
+	return ValidateOpenAIReasoningEffortForContext(context.Background(), body, requestedModel)
+}
 
+// ValidateOpenAIReasoningEffortForContext applies ValidateOpenAIReasoningEffort
+// using the request's multi-field body scan memo when ctx carries one so the
+// nine effort paths share one top-level pass instead of nine root lookups.
+func ValidateOpenAIReasoningEffortForContext(ctx context.Context, body []byte, requestedModel string) error {
+	if ScanResponsesIngress(ctx, body).UltraEffort {
+		return errors.New(`reasoning effort "ultra" is not supported; use "max"`)
+	}
 	return nil
 }
 

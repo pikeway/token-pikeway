@@ -11,10 +11,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -75,12 +78,16 @@ func NormalizeOpenAIResponsesLegacyIngress(body []byte) ([]byte, bool, error) {
 	if len(body) == 0 {
 		return body, false, nil
 	}
-	members, hasLegacyKeys, err := decodeRawLegacyIngressObject(body)
+	hasLegacyKeys, err := scanLegacyIngressObjectKeys(body)
 	if err != nil {
 		return body, false, fmt.Errorf("normalize legacy Responses ingress: %w", err)
 	}
 	if !hasLegacyKeys {
 		return body, false, nil
+	}
+	members, _, err := decodeRawLegacyIngressObject(body)
+	if err != nil {
+		return body, false, fmt.Errorf("normalize legacy Responses ingress: %w", err)
 	}
 
 	changed := false
@@ -299,6 +306,44 @@ func applyLegacyResponsesTopLevelMembers(members *[]rawLegacyIngressMember, lega
 	}
 }
 
+// scanLegacyIngressObjectKeys validates one JSON object with invalid-UTF-8
+// tolerance and duplicate-key rejection using SkipValue, reporting legacy
+// member presence without cloning large native input or image values. Native
+// bodies without legacy keys return after this single allocation-free pass.
+func scanLegacyIngressObjectKeys(body []byte) (bool, error) {
+	// Fall back to the full member decoder for syntax, root-type, or trailing-data
+	// errors so error wording and non-object behavior match exactly.
+	if !gjson.ValidBytes(body) {
+		_, _, err := decodeRawLegacyIngressObject(body)
+		return false, err
+	}
+	root := wirejson.ParseView(body)
+	if !root.IsObject() {
+		_, _, err := decodeRawLegacyIngressObject(body)
+		return false, err
+	}
+	seen := make(map[string]struct{})
+	hasLegacy := false
+	duplicate := ""
+	root.ForEach(func(key, _ gjson.Result) bool {
+		name := key.Str
+		if _, exists := seen[name]; exists {
+			duplicate = name
+			return false
+		}
+		seen[name] = struct{}{}
+		switch name {
+		case "messages", "prompt", "commands":
+			hasLegacy = true
+		}
+		return true
+	})
+	if duplicate != "" {
+		return false, fmt.Errorf("duplicate JSON object key %q", duplicate)
+	}
+	return hasLegacy, nil
+}
+
 // decodeRawLegacyIngressObject parses body as one JSON object with invalid-UTF-8
 // tolerance and duplicate-key rejection, returning ordered top-level members.
 // Non-object roots, duplicate keys, or trailing tokens return an error.
@@ -354,8 +399,12 @@ func decodeRawLegacyIngressObject(body []byte) ([]rawLegacyIngressMember, bool, 
 // without HTML escaping or trailing newlines. Each member value is compacted
 // before writing, and invalid raw JSON returns an error.
 func marshalRawLegacyIngressObject(members []rawLegacyIngressMember) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf, jsontext.AllowInvalidUTF8(true))
+	total := 2
+	for _, m := range members {
+		total += len(m.name) + len(m.value) + 4
+	}
+	buf := bytes.NewBuffer(make([]byte, 0, total))
+	enc := jsontext.NewEncoder(buf, jsontext.AllowInvalidUTF8(true))
 	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
 		return nil, err
 	}
@@ -363,7 +412,7 @@ func marshalRawLegacyIngressObject(members []rawLegacyIngressMember) ([]byte, er
 		if err := enc.WriteToken(jsontext.String(m.name)); err != nil {
 			return nil, err
 		}
-		val := jsontext.Value(bytes.Clone(m.value))
+		val := m.value
 		if err := val.Compact(); err != nil {
 			return nil, err
 		}

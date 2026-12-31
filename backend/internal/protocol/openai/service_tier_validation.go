@@ -81,7 +81,12 @@ func boundInvalidOpenAIServiceTierValue(raw string) string {
 // empty, nonstring, or unsupported values fail. Fast normalizes to priority.
 // Complete JSON validity is checked separately by the owning request parser.
 func ValidateServiceTierField(body []byte) (string, error) {
-	tierResult := gjson.GetBytes(body, "service_tier")
+	return ValidateServiceTierResult(gjson.GetBytes(body, "service_tier"))
+}
+
+// ValidateServiceTierResult applies ValidateServiceTierField rules to an
+// already extracted top-level service_tier result without rescanning the body.
+func ValidateServiceTierResult(tierResult gjson.Result) (string, error) {
 	if !tierResult.Exists() || tierResult.Type == gjson.Null {
 		return "", nil
 	}

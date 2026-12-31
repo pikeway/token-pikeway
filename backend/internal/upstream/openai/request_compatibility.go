@@ -293,7 +293,40 @@ func NormalizeOpenAIResponsesReasoningContentReplay(body []byte) ([]byte, bool, 
 	if !needsNormalization {
 		return body, false, nil
 	}
+	if validRawSpliceObject(body) {
+		var items []string
+		changed := false
+		var editErr error
+		input.ForEach(func(_, item gjson.Result) bool {
+			if item.IsObject() &&
+				strings.TrimSpace(item.Get("type").String()) == "reasoning" &&
+				jsonArrayHasElements(item.Get("content")) {
+				edited, err := sjson.DeleteBytes([]byte(item.Raw), "content")
+				if err != nil {
+					editErr = err
+					return false
+				}
+				items = append(items, string(edited))
+				changed = true
+				return true
+			}
+			items = append(items, item.Raw)
+			return true
+		})
+		if editErr == nil {
+			if !changed {
+				return body, false, nil
+			}
+			return replaceOpenAIRawInput(body, input, items), true, nil
+		}
+	}
+	return normalizeOpenAIResponsesReasoningContentReplayDecoded(body)
+}
 
+// normalizeOpenAIResponsesReasoningContentReplayDecoded applies reasoning
+// content removal through whole-object UseNumber decoding for inputs outside
+// the raw splice fast path.
+func normalizeOpenAIResponsesReasoningContentReplayDecoded(body []byte) ([]byte, bool, error) {
 	var reqBody map[string]any
 	if err := wirejson.DecodeUseNumber(body, &reqBody); err != nil {
 		return body, false, fmt.Errorf("normalize OpenAI reasoning content replay: %w", err)
@@ -350,6 +383,94 @@ func NormalizeOpenAIAPIKeyStoreFalseReasoningReplay(body []byte, knownStoreFalse
 	// Skip full-body map decoding when valid JSON contains no reasoning items,
 	// rs_ references, or non-pair call_id fields requiring store=false cleanup.
 	if gjson.ValidBytes(body) && !needsStoreFalseReasoningReplay(root) {
+		return body, false, nil
+	}
+	if validRawSpliceObject(body) {
+		items := make([]string, 0, 16)
+		changed := false
+		var editErr error
+		input.ForEach(func(_, item gjson.Result) bool {
+			if !item.IsObject() {
+				items = append(items, item.Raw)
+				return true
+			}
+			typ := ""
+			if t := item.Get("type"); t.Type == gjson.String {
+				typ = strings.TrimSpace(t.String())
+			}
+			id := ""
+			if v := item.Get("id"); v.Type == gjson.String {
+				id = strings.TrimSpace(v.String())
+			}
+			if typ == "reasoning" {
+				enc := item.Get("encrypted_content")
+				if enc.Type != gjson.String || strings.TrimSpace(enc.String()) == "" {
+					changed = true
+					return true
+				}
+			}
+			if typ == "item_reference" && strings.HasPrefix(id, "rs_") {
+				changed = true
+				return true
+			}
+			itemBody := item.Raw
+			needsEdit := false
+			if typ == "reasoning" {
+				if strings.HasPrefix(id, "rs_") {
+					needsEdit = true
+				}
+				if item.Get("summary").Type == gjson.Null {
+					needsEdit = true
+				}
+			}
+			stripCallID := wire.ShouldStripNonPairCallID(typ) && item.Get("call_id").Exists()
+			if !needsEdit && !stripCallID {
+				items = append(items, itemBody)
+				return true
+			}
+			buf := []byte(itemBody)
+			if typ == "reasoning" && strings.HasPrefix(id, "rs_") {
+				buf, editErr = sjson.DeleteBytes(buf, "id")
+				if editErr != nil {
+					return false
+				}
+			}
+			if typ == "reasoning" && item.Get("summary").Type == gjson.Null {
+				buf, editErr = sjson.SetRawBytes(buf, "summary", []byte("[]"))
+				if editErr != nil {
+					return false
+				}
+			}
+			if stripCallID {
+				buf, editErr = sjson.DeleteBytes(buf, "call_id")
+				if editErr != nil {
+					return false
+				}
+			}
+			items = append(items, string(buf))
+			changed = true
+			return true
+		})
+		if editErr == nil {
+			if !changed {
+				return body, false, nil
+			}
+			return replaceOpenAIRawInput(body, input, items), true, nil
+		}
+	}
+	return normalizeOpenAIAPIKeyStoreFalseReasoningReplayDecoded(body, knownStoreFalse)
+}
+
+// normalizeOpenAIAPIKeyStoreFalseReasoningReplayDecoded applies store=false
+// replay repair through whole-object UseNumber decoding for bodies with
+// duplicate keys, invalid UTF-8, or malformed syntax.
+func normalizeOpenAIAPIKeyStoreFalseReasoningReplayDecoded(body []byte, knownStoreFalse bool) ([]byte, bool, error) {
+	root := wirejson.ParseView(body)
+	if !knownStoreFalse && root.Get("store").Type != gjson.False {
+		return body, false, nil
+	}
+	input := root.Get("input")
+	if !input.IsArray() {
 		return body, false, nil
 	}
 
