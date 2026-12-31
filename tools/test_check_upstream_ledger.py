@@ -1,4 +1,8 @@
 """Tests for the form checks of the Pikeway ledgers of upstream commits."""
+import contextlib
+import io
+import subprocess
+import tempfile
 import unittest
 
 import check_upstream_ledger as ledger
@@ -42,6 +46,34 @@ class CheckRowsTest(unittest.TestCase):
         seen = set()
         self.assertEqual(errors(seen=seen), [])
         self.assertEqual(len(errors('cliproxyapi-ledger.tsv', seen=seen)), 2)
+
+
+class CheckSourceTest(unittest.TestCase):
+    """CheckSourceTest covers which upstream commits must and may have a row."""
+
+    def test_range(self):
+        with tempfile.TemporaryDirectory() as path:
+            def git(*args):
+                command = ['git', '-C', path, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *args]
+                return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+            git('init', '-q')
+            shas = []
+            for name in ('older', 'base', 'reviewed', 'newer'):
+                git('commit', '-q', '--allow-empty', '-m', name)
+                shas.append(git('rev-parse', 'HEAD'))
+            older, base, reviewed, newer = shas
+            source = {'source': 'cliproxyapi', 'base': base, 'reviewed_to': reviewed}
+
+            def check(*listed):
+                rows = [{'source': 'cliproxyapi', 'commit': sha[:10]} for sha in listed]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    return ledger.check_source(path, 'HEAD', source, rows)
+
+            self.assertEqual(check(reviewed), [])
+            self.assertEqual(check(older, base, reviewed), [])
+            self.assertIn('missing', check(older, base)[0])
+            self.assertIn('not in the history', check(reviewed, newer)[0])
 
 
 if __name__ == '__main__':

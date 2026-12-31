@@ -87,13 +87,13 @@ def missing_commits(commits, head):
 
 
 def check_source(path, ref, source, rows):
-    """Compare the rows of source with every upstream commit up to the reviewed one."""
+    """Require a row for every upstream commit from base to the reviewed one; older commits may have one."""
     span = f"{source['base']}..{source['reviewed_to']}"
     expected = {sha[:10] for sha in git(path, 'rev-list', '--no-merges', span).split()}
-    allowed = {sha[:10] for sha in git(path, 'rev-list', span).split()}
+    allowed = {sha[:10] for sha in git(path, 'rev-list', source['reviewed_to']).split()}
     listed = {row['commit'] for row in rows if row['source'] == source['source'] and not row['commit'].startswith('cap-')}
     errors = [f"{source['source']}: {sha} is missing in the ledger" for sha in sorted(expected - listed)]
-    errors += [f"{source['source']}: {sha} is outside {span}" for sha in sorted(listed - allowed)]
+    errors += [f"{source['source']}: {sha} is not in the history of {source['reviewed_to']}" for sha in sorted(listed - allowed)]
     newer = git(path, 'rev-list', '--count', '--no-merges', source['reviewed_to'] + '..' + ref).strip()
     print(f"{source['source']}: {newer} newer commits to review")
     return errors
