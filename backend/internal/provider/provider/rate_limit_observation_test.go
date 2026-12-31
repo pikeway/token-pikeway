@@ -45,6 +45,13 @@ type rateLimit429ProviderRepoStub struct {
 	lastRateLimitReset       time.Time // latest provider cooldown deadline
 }
 
+// anthropic429Store records provider cooldowns and rejected session windows.
+type anthropic429Store struct {
+	rateLimit429ProviderRepoStub               // captures provider cooldown writes
+	providercore.SessionWindowStore            // unimplemented session-window methods
+	sessionEnd                      *time.Time // latest rejected session end
+}
+
 // TestHandle429_OpenAIPersistsCodexSnapshotImmediately supplies exhausted short
 // and weekly header windows. Observe429 must persist both canonical quota
 // measurements together with the provider's selected cooldown write.
@@ -198,13 +205,6 @@ func TestHandle429_FallbackUsesDefaultSecondsWhenSettingServiceMissing(t *testin
 	require.Equal(t, 1, providerRepo.rateLimitCalls)
 	require.Equal(t, int64(44), providerRepo.lastRateLimitID)
 	require.True(t, !providerRepo.lastRateLimitReset.Before(before.Add(5*time.Second)) && !providerRepo.lastRateLimitReset.After(after.Add(5*time.Second)))
-}
-
-// anthropic429Store records provider cooldowns and rejected session windows.
-type anthropic429Store struct {
-	rateLimit429ProviderRepoStub               // captures provider cooldown writes
-	providercore.SessionWindowStore            // unimplemented session-window methods
-	sessionEnd                      *time.Time // latest rejected session end
 }
 
 // TestObserve429_AnthropicCooldownFollowsRejectedQuota separates request-rate

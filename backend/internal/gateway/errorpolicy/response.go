@@ -8,11 +8,11 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
-var (
-	// response.go selects the public error after the owner of an operation has
-	// decided whether it can recover. The observed status and evidence used by
-	// health policy are never replaced with the administrator's display values.
+// response.go selects the public error after the owner of an operation has
+// decided whether it can recover. The observed status and evidence used by
+// health policy are never replaced with the administrator's display values.
 
+var (
 	// Restrict public size hints to a bounded decimal followed by a unit and
 	// directly preceded by limit wording. Never copy the surrounding message.
 	sizeHint = regexp.MustCompile(`(?i)\b(?:exceed(?:s|ed)?(?: the)?|larger than|limit(?: of| is)?|maximum(?: size)?(?: of| is)?)[ \t:]+([1-9][0-9]{0,8}(?:\.[0-9]{1,3})?)[ \t]*(bytes?|[kmgt]i?b)\b`)
@@ -22,9 +22,7 @@ var (
 	// Diagnostic credentials and echoed input may span multiple words.
 	// Redacting a single assignment token would still disclose the suffix.
 	privateDiagnostic = regexp.MustCompile(`(?i)\b(?:bearer\s+|sk-[a-z0-9]|(?:authorization|cookie|prompt|x-api-key|api_key|token)["']?\s*[:=])`)
-)
 
-var (
 	// These patterns find the Google identity of the serving provider in error text.
 	googleProjectRef = regexp.MustCompile(`(?i)\bprojects/[a-z0-9][a-z0-9._:-]*`)
 	emailAddress     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
