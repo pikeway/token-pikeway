@@ -278,10 +278,11 @@ func TestOllamaCloudUsageGroupWritesAreAtomicAcrossPlatformsAndURLVariants(t *te
 	}
 	first := create("ollama-group-openai", capability.PlatformOpenAI, "shared-key", "https://ollama.com")
 	second := create("ollama-group-anthropic", capability.PlatformAnthropic, "shared-key", "HTTPS://WWW.OLLAMA.COM:443/v1")
+	dedicated := create("ollama-group-dedicated", capability.PlatformOllamaCloud, "shared-key", "")
 	different := create("ollama-group-different", capability.PlatformOpenAI, "different-key", "https://ollama.com")
 
 	require.NoError(t, repo.SaveOllamaCloudUsageSession(ctx, first, "cipher:shared", false))
-	for _, id := range []int64{first.ID, second.ID} {
+	for _, id := range []int64{first.ID, second.ID, dedicated.ID} {
 		provider, err := repo.GetByID(ctx, id)
 		require.NoError(t, err)
 		require.Equal(t, "cipher:shared", provider.Extra[providercore.OllamaCloudUsageSessionExtraKey])
@@ -311,6 +312,16 @@ func TestOllamaCloudUsageGroupWritesAreAtomicAcrossPlatformsAndURLVariants(t *te
 	storedSnapshot, ok := secondLoaded.Extra[providercore.OllamaCloudUsageSnapshotExtraKey].(map[string]any)
 	require.True(t, ok, "stored Ollama snapshot shape")
 	require.Equal(t, providercore.OllamaCloudUsageStatusOK, storedSnapshot["status"])
+	// An unrelated address override keeps the dedicated provider in its group,
+	// while a new key removes the managed state.
+	require.NoError(t, repo.UpdateCredentials(ctx, dedicated.ID, map[string]any{"api_key": "shared-key", "base_url": "https://relay.example/v1"}))
+	dedicatedLoaded, err := repo.GetByID(ctx, dedicated.ID)
+	require.NoError(t, err)
+	require.Contains(t, dedicatedLoaded.Extra, providercore.OllamaCloudUsageSnapshotExtraKey)
+	require.NoError(t, repo.UpdateCredentials(ctx, dedicated.ID, map[string]any{"api_key": "other-key"}))
+	dedicatedLoaded, err = repo.GetByID(ctx, dedicated.ID)
+	require.NoError(t, err)
+	require.NotContains(t, dedicatedLoaded.Extra, providercore.OllamaCloudUsageSnapshotExtraKey)
 
 	staleSecond := secondLoaded
 	require.NoError(t, repo.UpdateCredentials(ctx, second.ID, map[string]any{

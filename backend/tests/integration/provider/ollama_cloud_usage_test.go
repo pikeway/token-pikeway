@@ -98,8 +98,8 @@ func expectOllamaCloudUsageGroupLock(
 	}
 	mock.ExpectQuery(`(?s)`+regexp.QuoteMeta("SELECT")+`.*`+regexp.QuoteMeta("FOR NO KEY UPDATE")).
 		WithArgs(apiKey, provider.ID, provider.Platform, provider.Type, string(credentials), proxyID).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "anchor_matches", "session", "auto_refresh", "snapshot"}).
-			AddRow(provider.ID, anchorMatches, sessionJSON, autoJSON, snapshotJSON))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "anchor_matches", "thresholds", "session", "auto_refresh", "snapshot"}).
+			AddRow(provider.ID, anchorMatches, provider.Platform == capability.PlatformOllamaCloud, sessionJSON, autoJSON, snapshotJSON))
 }
 
 // TestOllamaCloudUsageManagedWriteRejectsChangedProxyIdentity supplies a locked
@@ -293,10 +293,10 @@ func TestBulkUpdateOllamaIdentityCleanupIsValueConditional(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, exec.execQueries)
 	query := normalizeSQLWhitespace(exec.execQueries[0])
-	require.Contains(t, query, "NOT ("+providerpostgres.OllamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'"))
+	require.Contains(t, query, "NOT ((platform = 'ollama_cloud' OR (platform IN ('openai', 'anthropic') AND "+providerpostgres.OllamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'"))
 	require.Contains(t, query, providerpostgres.OllamaCloudBaseURLMatchesSQL("$1::jsonb ->> 'base_url'"))
 	require.NotContains(t, query, "~*")
-	require.Contains(t, query, "platform IN ('openai', 'anthropic') AND type = 'apikey'")
+	require.Contains(t, query, "platform IN ('openai', 'anthropic', 'ollama_cloud') AND type = 'apikey'")
 	require.Contains(t, query, "- 'ollama_cloud_usage_session' - 'ollama_cloud_usage_auto_refresh' - 'ollama_cloud_usage_snapshot'")
 	payload, ok := exec.execArgs[0][0].([]byte)
 	require.True(t, ok)
@@ -342,6 +342,27 @@ func TestDisableOllamaCloudUsageAutoRefreshUsesGroupIdentityCAS(t *testing.T) {
 	repo := newProviderStoreContract(client, nil, nil)
 
 	err := repo.DisableOllamaCloudUsageAutoRefresh(context.Background(), provider)
+
+	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestUpdateOllamaCloudUsageSnapshotNotifiesSchedulerForDedicatedPlatform stores
+// a reading on the dedicated platform, whose limits read it, so the same
+// transaction also records a scheduling event.
+func TestUpdateOllamaCloudUsageSnapshotNotifiesSchedulerForDedicatedPlatform(t *testing.T) {
+	client, mock := newOllamaCloudUsageRepositoryTestClient(t)
+	provider := ollamaCloudUsageRepositoryProvider()
+	provider.Platform = capability.PlatformOllamaCloud
+	mock.ExpectBegin()
+	expectOllamaCloudUsageGroupLock(mock, provider, true, `"cipher:wos-session=secret"`, `true`, `null`)
+	mock.ExpectExec(`(?s)UPDATE providers.*ollama_cloud_usage_snapshot`).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO scheduler_outbox")).
+		WithArgs(scheduler.SchedulerOutboxEventProviderChanged, provider.ID, nil, nil, sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+
+	err := newProviderStoreContract(client, nil, nil).UpdateOllamaCloudUsageSnapshot(context.Background(), provider, &providercore.OllamaCloudUsageSnapshot{Status: providercore.OllamaCloudUsageStatusOK})
 
 	require.NoError(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())

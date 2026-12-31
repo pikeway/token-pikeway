@@ -26,6 +26,8 @@ const (
 	UpstreamUsageAdapterMinimaxCoding   = "minimax_coding"   // MiniMax M Plan percentage adapter
 	UpstreamUsageAdapterKimiBalance     = "kimi_balance"     // Kimi wallet balance adapter
 	UpstreamUsageAdapterDeepseekBalance = "deepseek_balance" // DeepSeek multicurrency balance adapter
+	UpstreamUsageAdapterCline           = "cline"            // Cline credit and ClinePass adapter
+	UpstreamUsageAdapterCommandCode     = "command_code"     // Command Code credit and window adapter
 )
 
 // UpstreamUsageAmount holds independently optional amounts reported in the

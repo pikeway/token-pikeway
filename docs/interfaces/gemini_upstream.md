@@ -85,7 +85,7 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 | 目标上游 | `:countTokens` 处理方式 |
 | --- | --- |
 | Anthropic（非 Bedrock）、官方 OpenAI 地址 | 调用对应上游计数接口（OpenAI OAuth 缺少计数权限时回退本地估算） |
-| 自定义 `base_url` OpenAI 中转、OpenCode、Grok、Kimi、Zhipu、DeepSeek、MiniMax | 执行本地估算 |
+| 自定义 `base_url` OpenAI 中转、OpenCode、Grok、Kimi、Zhipu、DeepSeek、MiniMax、Ollama Cloud、Command Code、Cline | 执行本地估算 |
 | Bedrock、Qoder | 返回 Google `404 NOT_FOUND` |
 
 - 入站兼容转换：Messages、Responses 与 Chat（含带顶层 `input` 的 Cursor 请求）统一经 `protocol/convert` 单跳编码为 Gemini 请求并由合并读取器转回原协议；`/v1/messages/count_tokens` 清空重放方案与占位签名后包装为 `countTokens` 请求。

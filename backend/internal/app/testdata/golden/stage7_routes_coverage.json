@@ -1,8 +1,8 @@
 {
-  "total_lines": 111,
-  "route_table_lines": 97,
+  "total_lines": 132,
+  "route_table_lines": 118,
   "off_table_lines": 14,
-  "t6_covered_lines": 103,
+  "t6_covered_lines": 124,
   "t6_exempt_lines": 8,
   "entries": [
     {
@@ -1774,7 +1774,364 @@
       ]
     },
     {
+      "line_number": 104,
+      "section": "[route_table]",
+      "route_spec": "anthropic_messages\tollama_cloud\tapikey\topenai_responses\tresponses\tresponses",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 105,
+      "section": "[route_table]",
+      "route_spec": "anthropic_messages\tollama_cloud\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 106,
+      "section": "[route_table]",
+      "route_spec": "openai_responses\tollama_cloud\tapikey\tanthropic_messages\tmessages_compat\tmessages",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 107,
+      "section": "[route_table]",
+      "route_spec": "openai_responses\tollama_cloud\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
       "line_number": 108,
+      "section": "[route_table]",
+      "route_spec": "openai_chat_completions\tollama_cloud\tapikey\tanthropic_messages\tmessages_compat\tmessages",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 109,
+      "section": "[route_table]",
+      "route_spec": "openai_chat_completions\tollama_cloud\tapikey\topenai_responses\tresponses\tresponses",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 110,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tollama_cloud\tapikey\tanthropic_messages\tmessages_compat\tmessages",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 111,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tollama_cloud\tapikey\topenai_responses\tresponses\tresponses",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 112,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tollama_cloud\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 113,
+      "section": "[route_table]",
+      "route_spec": "anthropic_messages\tcommand_code\tapikey\topenai_responses\tresponses\tresponses",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 114,
+      "section": "[route_table]",
+      "route_spec": "anthropic_messages\tcommand_code\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 115,
+      "section": "[route_table]",
+      "route_spec": "openai_responses\tcommand_code\tapikey\tanthropic_messages\tmessages_compat\tmessages",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 116,
+      "section": "[route_table]",
+      "route_spec": "openai_responses\tcommand_code\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 117,
+      "section": "[route_table]",
+      "route_spec": "openai_chat_completions\tcommand_code\tapikey\tanthropic_messages\tmessages_compat\tmessages",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 118,
+      "section": "[route_table]",
+      "route_spec": "openai_chat_completions\tcommand_code\tapikey\topenai_responses\tresponses\tresponses",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 119,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tcommand_code\tapikey\tanthropic_messages\tmessages_compat\tmessages",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 120,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tcommand_code\tapikey\topenai_responses\tresponses\tresponses",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 121,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tcommand_code\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 122,
+      "section": "[route_table]",
+      "route_spec": "anthropic_messages\tcline\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 123,
+      "section": "[route_table]",
+      "route_spec": "openai_responses\tcline\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 124,
+      "section": "[route_table]",
+      "route_spec": "gemini_generate_content\tcline\tapikey\topenai_chat_completions\tchat\tchat",
+      "t3_tests": [
+        "internal/protocol/convert:TestLawsQ3Q4Q5_CrossProtocolRequestsAndLossGoldens",
+        "internal/protocol/convert:TestLawsS3S4S5S6S7S8_CrossProtocolResponsesAndStreams",
+        "internal/protocol/convert:TestLawM1_MultiTurnReplayAcrossAllRoutesSchemesAndNative"
+      ],
+      "t5_tests": [
+        "internal/app:TestProtocolLabStage7RouteMatrixComplete"
+      ],
+      "t6_status": "covered",
+      "t6_tests": [
+        "internal/app:TestClientLabIRStage7RouteMatrixScenarios"
+      ]
+    },
+    {
+      "line_number": 129,
       "section": "[off_table]",
       "route_spec": "responses_client_tool_lowering\topenai_responses\topenai:apikey\topenai_responses\tadapt_responses_tools\trestore_responses_tools",
       "t3_tests": [
@@ -1792,7 +2149,7 @@
       ]
     },
     {
-      "line_number": 109,
+      "line_number": 130,
       "section": "[off_table]",
       "route_spec": "responses_client_tool_lowering\topenai_responses\tdeepseek:apikey\topenai_responses\tadapt_responses_tools\trestore_responses_tools",
       "t3_tests": [
@@ -1810,7 +2167,7 @@
       ]
     },
     {
-      "line_number": 110,
+      "line_number": 131,
       "section": "[off_table]",
       "route_spec": "responses_client_tool_lowering\topenai_responses\tminimax:apikey\topenai_responses\tadapt_responses_tools\trestore_responses_tools",
       "t3_tests": [
@@ -1828,7 +2185,7 @@
       ]
     },
     {
-      "line_number": 111,
+      "line_number": 132,
       "section": "[off_table]",
       "route_spec": "responses_client_tool_lowering\topenai_responses\tgrok:oauth,apikey\topenai_responses\tadapt_responses_tools\trestore_responses_tools",
       "t3_tests": [
@@ -1846,7 +2203,7 @@
       ]
     },
     {
-      "line_number": 112,
+      "line_number": 133,
       "section": "[off_table]",
       "route_spec": "responses_client_tool_lowering\topenai_responses_websocket\topenai:apikey\topenai_responses\tadapt_responses_tools_ws\trestore_responses_tools",
       "t3_tests": [
@@ -1864,7 +2221,7 @@
       ]
     },
     {
-      "line_number": 113,
+      "line_number": 134,
       "section": "[off_table]",
       "route_spec": "responses_client_tool_lowering\topenai_responses_websocket\tgrok:oauth,apikey\topenai_responses\tadapt_responses_tools_ws\trestore_responses_tools",
       "t3_tests": [
@@ -1882,9 +2239,9 @@
       ]
     },
     {
-      "line_number": 114,
+      "line_number": 135,
       "section": "[off_table]",
-      "route_spec": "cursor_chat_responses_input\topenai_chat_completions\topenai:oauth,apikey;kimi:apikey;deepseek:apikey;minimax:apikey;opencode:apikey\topenai_responses\tresponses_input_passthrough\tresponses",
+      "route_spec": "cursor_chat_responses_input\topenai_chat_completions\topenai:oauth,apikey;kimi:apikey;deepseek:apikey;minimax:apikey;opencode:apikey;ollama_cloud:apikey;command_code:apikey\topenai_responses\tresponses_input_passthrough\tresponses",
       "t3_tests": [
         "internal/protocol/convert:TestStage7OffTableAndDialectLaws",
         "internal/protocol/convert:TestQoderStatelessAndCursorRequestInvariants"
@@ -1896,9 +2253,9 @@
       "t6_exempt_reason": "Cursor IDE closed-source desktop client sends input-shaped /v1/chat/completions payloads not emitted by standalone Codex, Claude Code, or pi CLIs; verified end-to-end in T3 and T5."
     },
     {
-      "line_number": 115,
+      "line_number": 136,
       "section": "[off_table]",
-      "route_spec": "cursor_chat_responses_input\topenai_chat_completions\topenai:apikey;grok:oauth,apikey;kimi:apikey;zhipu:apikey;deepseek:apikey;minimax:apikey;opencode:apikey\topenai_chat_completions\tchat\tchat_passthrough",
+      "route_spec": "cursor_chat_responses_input\topenai_chat_completions\topenai:apikey;grok:oauth,apikey;kimi:apikey;zhipu:apikey;deepseek:apikey;minimax:apikey;opencode:apikey;ollama_cloud:apikey;command_code:apikey;cline:apikey\topenai_chat_completions\tchat\tchat_passthrough",
       "t3_tests": [
         "internal/protocol/convert:TestStage7OffTableAndDialectLaws",
         "internal/protocol/convert:TestQoderStatelessAndCursorRequestInvariants"
@@ -1910,9 +2267,9 @@
       "t6_exempt_reason": "Cursor IDE closed-source desktop client sends input-shaped /v1/chat/completions payloads not emitted by standalone Codex, Claude Code, or pi CLIs; verified end-to-end in T3 and T5."
     },
     {
-      "line_number": 116,
+      "line_number": 137,
       "section": "[off_table]",
-      "route_spec": "cursor_chat_responses_input\topenai_chat_completions\tkimi:apikey;zhipu:apikey;deepseek:apikey;minimax:apikey;opencode:apikey\tanthropic_messages\tmessages_compat\tmessages",
+      "route_spec": "cursor_chat_responses_input\topenai_chat_completions\tkimi:apikey;zhipu:apikey;deepseek:apikey;minimax:apikey;opencode:apikey;ollama_cloud:apikey;command_code:apikey\tanthropic_messages\tmessages_compat\tmessages",
       "t3_tests": [
         "internal/protocol/convert:TestStage7OffTableAndDialectLaws",
         "internal/protocol/convert:TestQoderStatelessAndCursorRequestInvariants"
@@ -1924,7 +2281,7 @@
       "t6_exempt_reason": "Cursor IDE closed-source desktop client sends input-shaped /v1/chat/completions payloads not emitted by standalone Codex, Claude Code, or pi CLIs; verified end-to-end in T3 and T5."
     },
     {
-      "line_number": 117,
+      "line_number": 138,
       "section": "[off_table]",
       "route_spec": "messages_count_tokens\tanthropic_messages\tgemini:oauth,apikey,service_account\tgemini_generate_content\tgemini_count_tokens_request\tanthropic_count_tokens_response",
       "t3_tests": [
@@ -1938,7 +2295,7 @@
       "t6_exempt_reason": "Auxiliary /v1/messages/count_tokens preflight endpoint is not deterministically invoked as an isolated CLI generation cell; verified across all Gemini auth types in T3 and T5."
     },
     {
-      "line_number": 118,
+      "line_number": 139,
       "section": "[off_table]",
       "route_spec": "messages_count_tokens\tanthropic_messages\topenai:oauth,apikey\topenai_responses\topenai_input_tokens_projection\tanthropic_count_tokens_response",
       "t3_tests": [
@@ -1953,9 +2310,9 @@
       "t6_exempt_reason": "Auxiliary /v1/messages/count_tokens -> /v1/responses/input_tokens preflight endpoint is not deterministically invoked by standalone CLIs; verified across OpenAI OAuth and API Key in T3 and T5."
     },
     {
-      "line_number": 119,
+      "line_number": 140,
       "section": "[off_table]",
-      "route_spec": "local_input_token_estimation\tanthropic_messages\topenai:oauth;grok:oauth,apikey;kimi:apikey;zhipu:apikey;deepseek:apikey;minimax:apikey;opencode:apikey\topenai_responses\ttokenestimate_responses_projection\tlocal_tiktoken_count",
+      "route_spec": "local_input_token_estimation\tanthropic_messages\topenai:oauth;grok:oauth,apikey;kimi:apikey;zhipu:apikey;deepseek:apikey;minimax:apikey;opencode:apikey;ollama_cloud:apikey;command_code:apikey;cline:apikey\topenai_responses\ttokenestimate_responses_projection\tlocal_tiktoken_count",
       "t3_tests": [
         "internal/gateway/tokenestimate:TestCountingPayloadAndResponsesBytes_LosslessProjectionAndExactParity",
         "internal/gateway/tokenestimate:TestAnthropicAndResponsesBytes_CorpusValidation"
@@ -1967,7 +2324,7 @@
       "t6_exempt_reason": "Local tiktoken input estimation backs auxiliary /v1/messages/count_tokens without a dedicated CLI invocation mode; verified across all eight platform/auth scopes in T3 and T5."
     },
     {
-      "line_number": 120,
+      "line_number": 141,
       "section": "[off_table]",
       "route_spec": "responses_legacy_messages_ingress\topenai_responses\topenai:oauth;anthropic:oauth,setup-token,apikey,bedrock,service_account\topenai_responses\tlegacy_chat_messages_to_responses_input\tnone",
       "t3_tests": [
@@ -1981,7 +2338,7 @@
       "t6_exempt_reason": "Non-standard Responses payloads carrying legacy Chat messages[] come from custom SDK shims rather than Codex, Claude Code, or pi CLIs; verified over HTTP and WebSocket in T3 and T5."
     },
     {
-      "line_number": 121,
+      "line_number": 142,
       "section": "[off_table]",
       "route_spec": "responses_legacy_messages_ingress\topenai_responses_websocket\topenai:oauth\topenai_responses\tlegacy_chat_messages_to_responses_input\tnone",
       "t3_tests": [

@@ -94,7 +94,7 @@ Responses、Chat 或 Gemini GenerateContent 转换为 Anthropic Messages 以及�
 <a id="claude_cache_ttl_policy"></a>
 ### Claude 提示词缓存策略
 
-网关统一管理 Claude 提示词缓存断点与生命周期，覆盖原生 Messages、直通、Bedrock、Vertex、跨协议转 Anthropic、兼容平台托管 Claude（OpenCode、OpenAI 兼容）及 `/v1/messages/count_tokens` 与 `:countTokens`。
+网关统一管理 Claude 提示词缓存断点与生命周期，覆盖原生 Messages、直通、Bedrock、Vertex、跨协议转 Anthropic、兼容平台托管 Claude（OpenCode、Command Code、OpenAI 兼容）及 `/v1/messages/count_tokens` 与 `:countTokens`。
 
 | 配置项 | 可选值与默认值 | 作用与优先级 |
 | --- | --- | --- |

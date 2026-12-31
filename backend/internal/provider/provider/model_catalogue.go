@@ -193,6 +193,9 @@ func (s *ModelCatalogue) fetchUpstreamSupportedModels(ctx context.Context, value
 	if err != nil {
 		return nil, newUpstreamModelSyncUpstreamError("Upstream model list response was not valid JSON", err)
 	}
+	if value.IsCline() {
+		models = s.withClineWalletModels(req, value, models)
+	}
 	if len(models) == 0 {
 		return nil, newUpstreamModelSyncUpstreamError("Upstream returned no supported models", nil)
 	}

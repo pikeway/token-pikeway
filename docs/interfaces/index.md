@@ -19,7 +19,7 @@
 
 ### 网关协议、目录与通用契约
 
-- [上游提供商能力矩阵](upstream_provider_matrix.md)：十二个平台、七类认证类型与全部公开网关协议的支持等级（正式支持、兼容保留、不支持）及跨层硬约束。读取时机：新增平台或认证方式、修改提供商创建/导入校验或核对协议支持承诺时读取。
+- [上游提供商能力矩阵](upstream_provider_matrix.md)：十五个平台、七类认证类型与全部公开网关协议的支持等级（正式支持、兼容保留、不支持）及跨层硬约束。读取时机：新增平台或认证方式、修改提供商创建/导入校验或核对协议支持承诺时读取。
 - [统一协议能力](protocol_capabilities.md)：28 项协议目录、提供商 `upstream_protocols` 原生集合、分组 `allowed_protocols` 与 `protocol_fallbacks` 单步转换、客户端缓存用量口径与旧字段兼容。读取时机：修改协议目录、默认原生能力、单步转换矩阵或跨协议缓存 token 映射时读取。
 - [模型目录与市场](model_catalog_and_marketplace.md)：可请求模型解析、`models.dev` v2 同步与原厂归属筛选、目录价格换算与本地补充、公开/个人模型广场报价、属性档案合并及分组可用性探针。读取时机：修改 `/v1/models`、模型目录同步、价格/属性配置、客户端配置导出、模型广场或分组探针时读取。
 - [网关错误响应策略](gateway_error_policy.md)：最终客户端错误匹配优先级、HTTP 状态码与消息改写、`skip_monitoring`/`skip_sla` 观测豁免及规则缓存同步。读取时机：修改错误透传规则、平台错误封装映射或错误监控跳过逻辑时读取。
@@ -34,4 +34,5 @@
 - [Grok / xAI 上游](grok_upstream.md)：OAuth 与 API Key 认证、文本/Responses/搜索/语音/图片/异步视频适配、付费媒体资格探测与模型禁用参数清理。读取时机：修改 Grok 凭据、聊天与媒体转发、视频任务轮询或配额探测时读取。
 - [Qoder 原生上游](qoder_upstream.md)：桌面 `device_token` 与旧凭据兼容、账号级模型快照与别名索引、站点思考与上下文上限、COSY 报文转换与 Credits 额度探测。读取时机：修改 Qoder 登录刷新、账号模型同步、请求编码或配额查询时读取。
 - [OpenCode 上游](opencode_upstream.md)：Zen 按量与 Go 订阅双模式、协议端点分派、原厂归属计费映射与 Go 用量探测。读取时机：修改 OpenCode 提供商模式、端点路由、连通性测试或用量查询时读取。
+- [Ollama Cloud、Command Code 与 Cline 上游](model_aggregators_upstream.md)：三个模型聚合平台的模式、地址、按模型协议、钱包与窗口冷却、用量查询和模型同步。读取时机：修改这三个平台的端点、限额处理、用量查询或模型列表时读取。
 - [Jev 与 SystemOne](jev_upstream.md)：Jev API Key 认证、`/v1/systemone` JSON/multipart 决策报文与 Box 校验、畸形用量防护、模型同步与 TypeSafe 品牌映射。读取时机：修改 Jev 提供商、SystemOne 决策接口或决策计费保护时读取。

@@ -21,13 +21,13 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 
 | ID | 界面名称 | 主要入口 | 候选提供商的适配器范围 |
 | --- | --- | --- | --- |
-| `anthropic_messages` | Anthropic Messages | `POST /v1/messages` | 现有的十一个文本平台 |
-| `openai_responses` | OpenAI Responses | `POST /v1/responses` | 现有的十一个文本平台 |
-| `openai_chat_completions` | Chat Completions | `POST /v1/chat/completions` | 现有的十一个文本平台 |
+| `anthropic_messages` | Anthropic Messages | `POST /v1/messages` | 现有的十四个文本平台 |
+| `openai_responses` | OpenAI Responses | `POST /v1/responses` | 现有的十四个文本平台 |
+| `openai_chat_completions` | Chat Completions | `POST /v1/chat/completions` | 现有的十四个文本平台 |
 | `openai_completions` | Completions (legacy) | `POST /v1/completions` | 与 Chat 相同，见[旧版文本补全](#legacy_completions) |
-| `gemini_generate_content` | Gemini GenerateContent | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | 现有的十一个文本平台 |
+| `gemini_generate_content` | Gemini GenerateContent | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | 现有的十四个文本平台 |
 | `gemini_interactions` | Gemini Interactions | `POST /v1beta/interactions` | Gemini API Key，仅原生，见[无状态子集](gemini_upstream.md#gemini_interactions_review) |
-| `systemone` | SystemOne | `POST /v1/systemone` | Jev、OpenCode |
+| `systemone` | SystemOne | `POST /v1/systemone` | Jev、OpenCode、Ollama Cloud |
 | `openai_embeddings` | Embeddings | `POST /v1/embeddings` | OpenAI |
 | `openai_images_generations` | Images 图片生成 | `POST /v1/images/generations` | OpenAI、Grok、Gemini |
 | `openai_images_edits` | Images 图片编辑 | `POST /v1/images/edits` | OpenAI、Grok、Gemini |
@@ -69,7 +69,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 提供商负责历史字段转换、缺省值与原生协议保存校验；选路阶段基于脱敏提供商快照与分组协议策略做纯函数匹配：
 
 - 纯计算约束：候选解析不读取凭据、配置或请求 Context，每次判断重新计算，显式空集合不被默认值补齐。Key 和分组映射先于此步骤，权限、资金检查和重试按既定顺序执行。
-- 模型与协议解析：单次尝试同时确定提供商一跳模型映射与目标协议。按模型声明协议的提供商（如 OpenCode）先按最终模型收窄可用协议再匹配转换规则；其余提供商所有模型共用已启用协议。
+- 模型与协议解析：单次尝试同时确定提供商一跳模型映射与目标协议。按模型声明协议的提供商（OpenCode 与 Command Code）先按最终模型收窄可用协议再匹配转换规则；其余提供商所有模型共用已启用协议。
 - `credentials.upstream_protocols` 校验：原生协议 ID 数组，空数组表示不再承接新调用。创建、编辑、复制、导入和批量编辑共用校验，拒绝重复、未知或认证方式不支持的项，失败返回 HTTP 400 / `UPSTREAM_PROTOCOLS_INVALID`。
 - 批量原子更新与连接方式：批量更新先验证全部提供商，再经单条 SQL 原子写补丁。显式协议集合在旧 WS 桥接配置转换前完成类型、重复项和选项校验；连接方式的完整保存、批量更新和 Extra 按键更新共用枚举校验，非法值写入前报错。
 - 自定义 `api_base_urls`：支持 `chat_completions`、`anthropic`、`responses` 键（OpenCode 另有 `gemini`、`systemone`），与原生协议集合独立编辑。
@@ -87,6 +87,7 @@ OpenAI API Key 图片流模式：
 | 平台与认证类型 | 原生协议 |
 | --- | --- |
 | OpenCode API Key | 按模型声明的 Messages、Responses、Chat、GenerateContent 或 SystemOne（见 [OpenCode 上游](opencode_upstream.md#opencode_routing)） |
+| Ollama Cloud、Command Code、Cline API Key | Ollama Cloud 为 Messages、Responses、Chat 与 SystemOne；Command Code 按模型名选 Messages、Responses 或 Chat；Cline 仅 Chat（见[模型聚合平台](model_aggregators_upstream.md)） |
 | Jev API Key | SystemOne（同步文本、图片决策及 Box 定位；图片和 Box 需显式实验启用头） |
 | OpenAI API Key | Responses、Chat、Embeddings、Images 生成与编辑、Responses WebSocket、Compact、Alpha Search（无 Messages 原生项） |
 | OpenAI OAuth | Responses、WebSocket、Compact、Alpha Search（PAT 无 Alpha Search；无 Messages 原生项） |

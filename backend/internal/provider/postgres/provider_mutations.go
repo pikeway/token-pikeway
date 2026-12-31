@@ -204,13 +204,11 @@ func (r *ProviderStore) LockAndMergeProviderManagedExtra(ctx context.Context, cl
 	rows, err := client.QueryContext(ctx, `
 		SELECT
 			COALESCE(
-				platform IN ('openai', 'anthropic')
-				AND $2 IN ('openai', 'anthropic')
-				AND type = 'apikey'
+				type = 'apikey'
 				AND $3 = 'apikey'
 				AND credentials -> 'api_key' IS NOT DISTINCT FROM $4::jsonb -> 'api_key'
-				AND `+OllamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+`
-				AND `+OllamaCloudBaseURLMatchesSQL("$4::jsonb ->> 'base_url'")+`,
+				AND `+ollamaCloudAddressSQL("platform", "credentials")+`
+				AND `+ollamaCloudAddressSQL("$2", "$4::jsonb")+`,
 				false
 			),
 			proxy_id IS NOT DISTINCT FROM $5,
@@ -349,14 +347,14 @@ func (r *ProviderStore) UpdateCredentials(ctx context.Context, id int64, credent
 			credentials = $1::jsonb,
 			extra = CASE
 				-- 凭证整体未变化时不清理 Ollama 状态；废弃提供商扩展键始终从写入结果剔除。
-				WHEN platform IN ('openai', 'anthropic')
+				WHEN platform IN ('openai', 'anthropic', 'ollama_cloud')
 					AND type = 'apikey'
 					AND credentials IS DISTINCT FROM $1::jsonb
 					AND (
 						credentials -> 'api_key' IS DISTINCT FROM $1::jsonb -> 'api_key'
 						OR NOT (
-							`+OllamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+`
-							AND `+OllamaCloudBaseURLMatchesSQL("$1::jsonb ->> 'base_url'")+`
+							`+ollamaCloudAddressSQL("platform", "credentials")+`
+							AND `+ollamaCloudAddressSQL("platform", "$1::jsonb")+`
 						)
 					)
 				THEN (COALESCE(extra, '{}'::jsonb)

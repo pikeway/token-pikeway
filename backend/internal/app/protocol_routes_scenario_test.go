@@ -153,10 +153,10 @@ func TestProtocolConversionRoutesMatchUpstreamFamilies(t *testing.T) {
 	}
 
 	expectedRequestFamilies := map[string]int{
-		requestFamilyResponses:         24,
-		requestFamilyChat:              24,
+		requestFamilyResponses:         30,
+		requestFamilyChat:              33,
 		requestFamilyMessagesAnthropic: 15,
-		requestFamilyMessagesCompat:    15,
+		requestFamilyMessagesCompat:    21,
 		requestFamilyGemini:            12,
 		requestFamilyAntigravity:       3,
 		requestFamilyQoder:             4,
@@ -164,9 +164,9 @@ func TestProtocolConversionRoutesMatchUpstreamFamilies(t *testing.T) {
 	require.Equal(t, expectedRequestFamilies, requestCounts)
 
 	expectedResponseFamilies := map[string]int{
-		responseFamilyResponses:   24,
-		responseFamilyChat:        24,
-		responseFamilyMessages:    30,
+		responseFamilyResponses:   30,
+		responseFamilyChat:        33,
+		responseFamilyMessages:    36,
 		responseFamilyGemini:      12,
 		responseFamilyAntigravity: 3,
 		responseFamilyQoder:       4,
@@ -347,7 +347,7 @@ func collectOffTableConversionRoutes() ([]offTableConversionEntry, error) {
 	}
 
 	// OpenAI-compatible RunConvertedResponses handles Responses-shaped Cursor input directly on
-	// OpenAI, Kimi, DeepSeek, MiniMax, and OpenCode Responses routes, while Grok rejects
+	// OpenAI, Kimi, DeepSeek, MiniMax, OpenCode, Ollama Cloud, and Command Code Responses routes, while Grok rejects
 	// top-level input in GrokChatResponsesBridgeEligibility and only converts
 	// input on explicit non-Responses routes before platform dispatch.
 	cursorResponsesPlatforms := []string{
@@ -356,6 +356,8 @@ func collectOffTableConversionRoutes() ([]offTableConversionEntry, error) {
 		capability.PlatformDeepseek,
 		capability.PlatformMinimax,
 		capability.PlatformOpenCode,
+		capability.PlatformOllamaCloud,
+		capability.PlatformCommandCode,
 	}
 	cursorResponsesScope, err := resolveNativeProtocolScope(cursorResponsesPlatforms, protocol.ProtocolOpenAIResponses)
 	if err != nil {
@@ -369,6 +371,9 @@ func collectOffTableConversionRoutes() ([]offTableConversionEntry, error) {
 		capability.PlatformDeepseek,
 		capability.PlatformMinimax,
 		capability.PlatformOpenCode,
+		capability.PlatformOllamaCloud,
+		capability.PlatformCommandCode,
+		capability.PlatformCline,
 	}
 	cursorRawChatScope, err := resolveNativeProtocolScope(openAICompatPlatforms, protocol.ProtocolOpenAIChatCompletions)
 	if err != nil {
@@ -399,6 +404,9 @@ func collectOffTableConversionRoutes() ([]offTableConversionEntry, error) {
 		capability.PlatformDeepseek,
 		capability.PlatformMinimax,
 		capability.PlatformOpenCode,
+		capability.PlatformOllamaCloud,
+		capability.PlatformCommandCode,
+		capability.PlatformCline,
 	})
 	if err != nil {
 		return nil, err
@@ -808,7 +816,10 @@ func isOpenAICompatibleTextPlatform(platform string) bool {
 		capability.PlatformZhipu,
 		capability.PlatformDeepseek,
 		capability.PlatformMinimax,
-		capability.PlatformOpenCode:
+		capability.PlatformOpenCode,
+		capability.PlatformOllamaCloud,
+		capability.PlatformCommandCode,
+		capability.PlatformCline:
 		return true
 	default:
 		return false

@@ -1113,7 +1113,7 @@ func TestClientLabConfigTemplatesAndGuards(t *testing.T) {
 			key := formatStage7RouteKey(row.ClientProtocol, row.Platform, row.ProviderType, row.UpstreamProtocol)
 			require.True(t, coveredKeys[key], "missing T6 scripted clientlab route for routes.txt row %s", key)
 		}
-		require.Equal(t, 97, checked)
+		require.Equal(t, 118, checked)
 	})
 }
 
@@ -1847,7 +1847,8 @@ func TestClientLabIRStage5ResponsesCustomToolScenarios(t *testing.T) {
 // and pi subprocesses across every remaining non-Antigravity, non-Qoder
 // [route_table] entry in testdata/golden/routes.txt (including Anthropic OAuth,
 // Setup Token, AWS Bedrock EventStream, and Vertex Claude, OpenAI OAuth, Gemini
-// OAuth and Vertex Chat, Grok Chat, Kimi, Zhipu, DeepSeek, MiniMax, and OpenCode) when
+// OAuth and Vertex Chat, Grok Chat, Kimi, Zhipu, DeepSeek, MiniMax, OpenCode, Ollama
+// Cloud, Command Code, and Cline) when
 // TOKENROUTER_CLIENTLAB=1 is set in scripted mode.
 // Every route executes a full two-turn lab_tool exchange and must pass with
 // zero gateway 5xx responses, zero strict request violations, and exact usage parity.
@@ -1866,7 +1867,7 @@ func TestClientLabIRStage7RouteMatrixScenarios(t *testing.T) {
 	verifyInstalledClientBinaries(t, labRoot)
 
 	routes := stage7RemainingClientLabRoutes()
-	require.Len(t, routes, 64)
+	require.Len(t, routes, 85)
 	for _, route := range routes {
 		cellName := route.slug + "/" + clientLabScenarioTool
 		t.Run(cellName, func(t *testing.T) {
@@ -2289,7 +2290,7 @@ func newClientLabScriptedUpstreamServer(
 	}))
 }
 
-// stage7RemainingClientLabRoutes constructs the 64 scripted T6 routes that
+// stage7RemainingClientLabRoutes constructs the 85 scripted T6 routes that
 // complete 100% real-CLI coverage of every non-Antigravity, non-Qoder
 // [route_table] entry in testdata/golden/routes.txt.
 func stage7RemainingClientLabRoutes() []clientLabRoute {
@@ -2512,6 +2513,83 @@ func stage7RemainingClientLabRoutes() []clientLabRoute {
 		failoverStatus:   529,
 	}
 
+	ollamaCloudResponses := labProviderKindSpec{
+		kind:             "ollama_cloud_responses",
+		platform:         capability.PlatformOllamaCloud,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolOpenAIResponses,
+		upstreamModel:    "glm-5",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolOpenAIResponses},
+		validation: testkit.RequestValidationOptions{
+			DialectRules: []string{"function-only"},
+		},
+		failoverStatus: 529,
+	}
+	ollamaCloudChat := labProviderKindSpec{
+		kind:             "ollama_cloud_chat",
+		platform:         capability.PlatformOllamaCloud,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolOpenAIChatCompletions,
+		upstreamModel:    "glm-5",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolOpenAIChatCompletions},
+		failoverStatus:   529,
+	}
+	ollamaCloudMessages := labProviderKindSpec{
+		kind:             "ollama_cloud_messages",
+		platform:         capability.PlatformOllamaCloud,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolAnthropicMessages,
+		upstreamModel:    "glm-5",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolAnthropicMessages},
+		validation: testkit.RequestValidationOptions{
+			StrictTopLevel: true,
+			DialectRules:   []string{"passback"},
+		},
+		failoverStatus: 529,
+	}
+	commandCodeResponses := labProviderKindSpec{
+		kind:             "command_code_responses",
+		platform:         capability.PlatformCommandCode,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolOpenAIResponses,
+		upstreamModel:    "gpt-5.4",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolOpenAIResponses},
+		validation: testkit.RequestValidationOptions{
+			DialectRules: []string{"function-only"},
+		},
+		failoverStatus: 529,
+	}
+	commandCodeChat := labProviderKindSpec{
+		kind:             "command_code_chat",
+		platform:         capability.PlatformCommandCode,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolOpenAIChatCompletions,
+		upstreamModel:    "deepseek/deepseek-v4-flash",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolOpenAIChatCompletions},
+		failoverStatus:   529,
+	}
+	commandCodeMessages := labProviderKindSpec{
+		kind:             "command_code_messages",
+		platform:         capability.PlatformCommandCode,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolAnthropicMessages,
+		upstreamModel:    "claude-sonnet-4-6",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolAnthropicMessages},
+		validation: testkit.RequestValidationOptions{
+			StrictTopLevel: true,
+		},
+		failoverStatus: 529,
+	}
+	clineChat := labProviderKindSpec{
+		kind:             "cline_chat",
+		platform:         capability.PlatformCline,
+		providerType:     capability.ProviderTypeAPIKey,
+		upstreamProtocol: protocol.ProtocolOpenAIChatCompletions,
+		upstreamModel:    "deepseek/deepseek-v4-flash",
+		enabledProtocols: []protocol.ProtocolID{protocol.ProtocolOpenAIChatCompletions},
+		failoverStatus:   529,
+	}
+
 	return []clientLabRoute{
 		makeCustomClientLabRoute("codex", anthropicOAuth),
 		makeCustomClientLabRoute("pi_chat", anthropicOAuth),
@@ -2577,6 +2655,27 @@ func stage7RemainingClientLabRoutes() []clientLabRoute {
 		makeCustomClientLabRoute("pi_responses", openCodeMessages),
 		makeCustomClientLabRoute("pi_chat", openCodeMessages),
 		makeCustomClientLabRoute("pi_gemini", openCodeMessages),
+		makeCustomClientLabRoute("pi_messages", ollamaCloudResponses),
+		makeCustomClientLabRoute("pi_chat", ollamaCloudResponses),
+		makeCustomClientLabRoute("pi_gemini", ollamaCloudResponses),
+		makeCustomClientLabRoute("pi_messages", ollamaCloudChat),
+		makeCustomClientLabRoute("pi_responses", ollamaCloudChat),
+		makeCustomClientLabRoute("pi_gemini", ollamaCloudChat),
+		makeCustomClientLabRoute("pi_responses", ollamaCloudMessages),
+		makeCustomClientLabRoute("pi_chat", ollamaCloudMessages),
+		makeCustomClientLabRoute("pi_gemini", ollamaCloudMessages),
+		makeCustomClientLabRoute("pi_messages", commandCodeResponses),
+		makeCustomClientLabRoute("pi_chat", commandCodeResponses),
+		makeCustomClientLabRoute("pi_gemini", commandCodeResponses),
+		makeCustomClientLabRoute("pi_messages", commandCodeChat),
+		makeCustomClientLabRoute("pi_responses", commandCodeChat),
+		makeCustomClientLabRoute("pi_gemini", commandCodeChat),
+		makeCustomClientLabRoute("pi_responses", commandCodeMessages),
+		makeCustomClientLabRoute("pi_chat", commandCodeMessages),
+		makeCustomClientLabRoute("pi_gemini", commandCodeMessages),
+		makeCustomClientLabRoute("pi_messages", clineChat),
+		makeCustomClientLabRoute("pi_responses", clineChat),
+		makeCustomClientLabRoute("pi_gemini", clineChat),
 	}
 }
 

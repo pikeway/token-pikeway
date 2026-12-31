@@ -151,6 +151,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     // Organization and project values apply to Zhipu Coding Plan credentials.
     editZhipuOrganization: ref(''), // Zhipu organization credential value.
     editZhipuProject: ref(''), // Zhipu project credential value.
+    ollamaMonthlyCredit: ref(''), // Ollama Cloud credit account's monthly US dollars.
     // Protocol-specific forwarding addresses for CN adaptive or derived slot overrides.
     editAdaptiveBaseUrls: ref<EndpointSlotAddresses>({
       chat_completions: '', // Chat Completions endpoint.
@@ -477,6 +478,7 @@ export function resetProviderFormDraft(
   draft.editProviderMode.value = 'payg'
   draft.editZhipuOrganization.value = ''
   draft.editZhipuProject.value = ''
+  draft.ollamaMonthlyCredit.value = ''
   draft.editAdaptiveBaseUrls.value = { chat_completions: '', anthropic: '', responses: '' }
   draft.editBaseUrl.value = 'https://api.anthropic.com'
   draft.editApiKey.value = ''
