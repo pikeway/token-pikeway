@@ -20,7 +20,7 @@ import (
 )
 
 // pikeway_tool_stream_scenario_test.go covers tool_rewrite.go and response_converted.go
-// across Chat and Responses, with aliases split inside ordinary text and tool arguments.
+// across native Messages, Chat and Responses, preserving split text and tool arguments.
 
 func TestPikewayToolStreamSplitArguments(t *testing.T) {
 	const alias = "mapped_tool_alias"
@@ -113,6 +113,66 @@ func TestPikewayToolStreamSplitArguments(t *testing.T) {
 					require.Equal(t, "lookup", name)
 					require.Equal(t, alias, text)
 					require.JSONEq(t, arguments, args)
+				})
+			}
+		}
+	}
+}
+
+func TestPikewayNativeToolStreamSplitAndTermination(t *testing.T) {
+	const alias = "mapped_tool_alias"
+	rw := &ToolNameRewrite{Reverse: map[string]string{alias: "lookup"}}
+	for _, passthrough := range []bool{false, true} {
+		for _, complete := range []bool{false, true} {
+			for cut := 1; cut < len(alias); cut++ {
+				t.Run(fmt.Sprintf("passthrough=%t/complete=%t/cut=%d", passthrough, complete, cut), func(t *testing.T) {
+					var input strings.Builder
+					frame := func(kind string, value any) {
+						raw, err := json.Marshal(value)
+						require.NoError(t, err)
+						fmt.Fprintf(&input, "event: %s\ndata: %s\n\n", kind, raw)
+					}
+					frame("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_native", "type": "message", "role": "assistant", "model": "test-model", "content": []any{}, "usage": map[string]int{"input_tokens": 1, "output_tokens": 0}}})
+					frame("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "tool_use", "id": "toolu_native", "name": alias, "input": map[string]any{}}})
+					for _, part := range []string{`{"query":"` + alias[:cut], alias[cut:] + `"}`} {
+						frame("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]string{"type": "input_json_delta", "partial_json": part}})
+					}
+					if complete {
+						frame("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+						frame("message_delta", map[string]any{"type": "message_delta", "delta": map[string]string{"stop_reason": "tool_use"}, "usage": map[string]int{"output_tokens": 2}})
+						frame("message_stop", map[string]string{"type": "message_stop"})
+					}
+					sink := &anthropicConvertedTestSink{}
+					out := upstream.NewOutputContext(sink)
+					response := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(input.String()))}
+					defer func() { require.NoError(t, response.Body.Close()) }()
+					options := StreamOptions{ToolNames: rw}
+					var err error
+					if passthrough {
+						_, err = StreamResponsePassthrough(t.Context(), response, out, options, time.Now(), "test-model")
+					} else {
+						_, err = StreamResponse(t.Context(), response, out, options, time.Now(), "test-model", "test-model", false)
+					}
+					if complete {
+						require.NoError(t, err)
+					} else {
+						require.Error(t, err)
+					}
+					var name, args string
+					for line := range strings.SplitSeq(sink.buf.String(), "\n") {
+						data, ok := strings.CutPrefix(line, "data:")
+						if !ok {
+							continue
+						}
+						switch gjson.Get(data, "type").String() {
+						case "content_block_start":
+							name = gjson.Get(data, "content_block.name").String()
+						case "content_block_delta":
+							args += gjson.Get(data, "delta.partial_json").String()
+						}
+					}
+					require.Equal(t, "lookup", name)
+					require.JSONEq(t, `{"query":"`+alias+`"}`, args)
 				})
 			}
 		}

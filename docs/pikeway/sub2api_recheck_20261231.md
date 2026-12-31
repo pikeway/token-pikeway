@@ -6,7 +6,7 @@
 
 本轮实际 fetch 到上游 `0cc9f5da4aadcc557fd0dad2be1b2b3e73ad12df`。共同祖先之后共有 1631 个非合并提交；与 12-30 表相比新增 17 个。新增范围的 16 个合并提交均无额外 remerge diff，原 75 个有冲突解决的合并仍单列复核。
 
-[完整逐提交表](sub2api-recheck-20261231.tsv)覆盖源集合，已验证无遗漏和重复。[未完整搬入清单](sub2api-unported-20261231.tsv)共 628 条，逐条列出主题、状态、原因与证据；包含 205 条无独立运行时功能和 13 条静态等效项，不等于缺失功能数量。
+[完整逐提交表](sub2api-recheck-20261231.tsv)覆盖源集合，已验证无遗漏和重复。[未完整搬入清单](sub2api-unported-20261231.tsv)共 626 条，逐条列出主题、状态、原因与证据；包含 205 条无独立运行时功能和 13 条静态等效项，不等于缺失功能数量。
 
 [未完整采用的合并解决项](sub2api-unported-merges-20261231.tsv)另列 40 条，保留每条具体行为、差异原因和可重现源 diff；其中 32 条仍待完整或部分验证。它们不能被普通提交表掩盖。
 
@@ -33,8 +33,11 @@
 | `d5743eeacf` | 静默使用保存规则自身 scope，并支持空平台的全局规则；旧 schema 已由 351 修复，不重复加入源历史迁移 |
 | `729156503a` | Chat 转直连 Anthropic API Key 的显式会话 metadata 兜底，真实入口提供已认证 Key ID；保留已有身份及 OAuth/Responses 边界 |
 | `271009b045` | Messages 默认 JSON HTTP 400 回传已知结构化错误码，消息前缀不推断，管理员规则及已提交 SSE 优先 |
+| `27a9421e6a` | 单次名称编辑复制，保留嵌套引用、原始 JSON 数值与正文；工具回归和图片 keepalive 等待场景通过。本地 225 KB/200 历史样本约 126.6 ms/75.1 MB 降为 1.61 ms/0.49 MB，不代表生产吞吐 |
+| `40d9c0964b` | WS 转 HTTP 桥逐轮清理并准备当前提供商状态，Header 和 metadata 一致；四模式连续两轮、API Key 清理及既有桥接场景通过 |
+| `ca08825935`、`6452aeffa1` | 独立迁入启动 Header/默认指纹一致性，以及保存后旧回源不得覆盖新设置；18 组缓存交错通过 race。源在线发布版本同步链仍未引入 |
 | `2d37088bd9` | 补原始 UA 控制字节的保存前校验，非法值不生成更新；正常空白、清空和字段省略通过配置参与者回归。本站没有源端独立版本值，未引入双设置同步 |
-| `30fe563b1f` | 新增 64 个 Chat/Responses、流式/缓冲、别名切分回归，结构化工具名正确还原且正文/参数不变；未采用源端正文与参数全局替换，原生 Messages 终态矩阵不在此新增覆盖内 |
+| `30fe563b1f` | Chat/Responses 流式/缓冲 64 组，加原生 Messages 标准/透传正常结束/提前 EOF 64 组均通过；结构化工具名还原且分片正文/参数不变。源端正文与参数全局替换与本站契约不同，未采用 |
 
 Codex 能力标记的依据是[官方提供商实现](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs)及[官方扩展测试](https://github.com/openai/codex/blob/main/codex-rs/core/tests/suite/responses_lite.rs)。认证继续使用提供商 Bearer，不把静态能力标记当作凭据。
 

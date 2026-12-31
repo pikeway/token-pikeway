@@ -59,4 +59,5 @@ func ConfigureCLIVersion(raw string) {
 	// Header defaults and billing templates must use the same configured identity
 	// before request preparation starts reading the shared fingerprint map.
 	DefaultHeaders["User-Agent"] = "claude-cli/" + resolvedCLIVersion + " (external, cli)"
+	pikewayConfigureFingerprintDefaults() // Pikeway: align cache creation with the startup header snapshot.
 }

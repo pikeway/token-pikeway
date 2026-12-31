@@ -51,6 +51,7 @@ OpenAI 正式支持 `oauth` 和 `apikey` 两类提供商：
 | `full` | 将所有客户端统一到同一 thread |
 
 - 回合 ID 与透传改写：`session` 和 `full` 模式下每请求生成新 turn ID，同次请求的 HTTP 头、`client_metadata` 与内嵌 turn metadata 共用该 ID（内部重试不重算）；透传大请求体仅局部改写 `client_metadata`，旧版 `/responses/compact` 不受影响。
+- WS 转 HTTP 桥：每轮先清理旧暂存值，再按当前提供商准备与 HTTP 路径相同的会话隔离和指纹状态；Header 与正文共用同一份状态，切到 API Key 或关闭模式不沿用旧值。
 - 设备 ID 优先级：管理员手动配置的 device ID 优先于派生值。
 
 <a id="openai_session_identity"></a>

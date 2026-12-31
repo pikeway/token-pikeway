@@ -390,7 +390,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-23	5979521309	#7562	ported	7b1f6c9708	previously-covered	7b1f6c9708	DeepSeek Chat upstreams get a non-empty reasoning_content placeholder on all assistant turns while thinking is on.
 2026-09-23	5b5f315b87	#7509	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 版本/赞助/文档/CI 资产，不对应应用功能; Removes a screenshot file.
 2026-09-23	5e244e7382	-	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Tests only
-2026-09-23	6452aeffa1	#7532	refused	-	no-corresponding-runtime-sync-path	backend/internal/upstream/anthropic/cli_version.go	当前版本配置在启动时固定，无源端在线版本同步设置链。读失败不降级、写后失效等是正常修复，若引入该链必须实现，不能称它们被用户禁止。
+2026-09-23	6452aeffa1	#7532	refused	-	partly-implemented-verified-local	backend/internal/gateway/pikeway_client_cache.go;backend/internal/gateway/pikeway_client_cache_test.go;backend/internal/gateway/client_settings.go	迁入保存后缓存不得被旧回源覆盖的独立一致性要求，覆盖Antigravity版本/Codex UA/插件许可18组交错并通过race；源端独立Claude在线版本同步链及其读失败不降级场景仍不存在，未声称整条同步功能已实现。
 2026-09-23	6624947b62	#5616	have	-	previously-covered	-	OpenCode Go usage windows are read by our adapter.
 2026-09-23	8f8358cc67	#7288	skip	-	retained-decision-see-recheck	sub2api_skip_recheck.md	D 已核实已有等效处理/原样迁移冲突; Follow-up of the monthly archive feature a9ff663387, which is skipped.
 2026-09-23	912e1c414c	#5616	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	Fixes the Sub2API-specific OpenCode usage snapshot or its table cell, which we do not have.
@@ -403,7 +403,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-23	c060aa0031	#7509	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Test repair after a rebase.
 2026-09-23	c19204289d	#7282	skip	-	implemented-verified-local	backend/internal/promotion/pikeway_affiliate_withdraw.go;backend/internal/promotion/postgres/pikeway_affiliate_withdraw.go	Offline payout registration atomically thaws and subtracts affiliate quota, writes an exact eight-place receipt and replays by operation identity; it does not transfer money.
 2026-09-23	c4c2e66070	#7509	ported	f41ca67c60	previously-covered	f41ca67c60	Signed history is kept when thinking is omitted on models that think by default (Opus/Sonnet/Haiku/Fable 5 family); the other parts were already present.
-2026-09-23	ca08825935	#7532	refused	-	pending-version-snapshot-review	backend/internal/upstream/anthropic/cli_version.go;backend/internal/upstream/anthropic/request_fingerprint.go	未引入发布版本自动作为出站客户端声明；启动覆盖与DefaultFingerprint初始化一致性仍待核实，发布元数据同步本身可以实现。
+2026-09-23	ca08825935	#7532	refused	-	partly-implemented-verified-local	backend/internal/upstream/anthropic/pikeway_fingerprint_defaults.go;backend/internal/upstream/anthropic/pikeway_fingerprint_defaults_test.go;backend/internal/upstream/anthropic/cli_version.go	已修启动覆盖只更新Header而默认指纹仍旧的具体缺口，新建/修复缓存回归通过。源端GitHub发布自动作为出站版本的在线同步链未引入，发布信息查询本身可实现；不把局部默认修复当整个自动同步功能。
 2026-09-23	d03274ad5f	#5616	have	-	previously-covered	-	The usage query already covers the OpenCode platform.
 2026-09-23	d0731be2f0	#5616	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	Fixes the Sub2API-specific OpenCode usage snapshot or its table cell, which we do not have.
 2026-09-23	d68a68fd0d	-	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 风格/注释/构建接线/旧架构整理，无已确认的独立功能; Docs cleanup only.
@@ -462,7 +462,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-28	f8984b8a93	#7684	have	-	previously-covered	-	Frontend part of the reset credit feature; our provider list has its own cell.
 2026-09-29	1872d44b58	#7726	have	-	previously-covered	-	The confirmed Claude reset button is already in the usage cell.
 2026-09-29	196b47757a	#7726	have	-	previously-covered	-	Claude reset credits can already be redeemed here.
-2026-09-29	27a9421e6a	#7701	refused	-	pending-performance-and-test-review	backend/internal/upstream/anthropic/tool_rewrite.go;backend/internal/gateway/httpapi/images_json_keepalive_test.go	现有工具映射可以正常优化；需保留嵌套引用并测单次复制收益。keepalive helper实际存在，旧表称不存在错误；时序回归仍需单独核实。
+2026-09-29	27a9421e6a	#7701	refused	-	implemented-verified-local	backend/internal/upstream/anthropic/pikeway_tool_rewrite.go;backend/internal/upstream/anthropic/pikeway_tool_rewrite_test.go;backend/internal/gateway/httpapi/images_json_keepalive_test.go	已迁单次名称编辑复制，保留tools/choice/history与两种嵌套引用，原正文/数字/签名不变；既有工具与keepalive等待回归通过。本地225KB/200历史样本126.6ms和75.1MB降至1.61ms和0.49MB，仅此样本不代表生产吞吐。
 2026-09-29	27de27ac64	#7711	ported	4f48fece4f	previously-covered	4f48fece4f	Deleting a group removes its id from the moderation scope in the same transaction.
 2026-09-29	2840cdeced	#7678	have	-	previously-covered	-	availableClients offers only the clients whose protocol the group allows.
 2026-09-29	2cc459e24f	#7683	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 风格/注释/构建接线/旧架构整理，无已确认的独立功能; Lint only.
@@ -874,7 +874,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-10-30	fa6f06510b	#8437	not-needed	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	An admin rule for 413 already wins: both the HTTP and WebSocket exhaustion paths apply the rules after the default.
 2026-10-30	fb22c92126	#8389	have	-	previously-covered	-	The MCP go-sdk is already v1.8.0.
 2026-10-31	3425ba3663	#8457	ported	369da5efe9	previously-covered	369da5efe9	Body read failures answer 408, 499, 413 or 400.
-2026-10-31	40d9c0964b	#8464	refused	-	pending-bridge-state-verification	backend/internal/gateway/ws/httpapi/openai_ws_http_bridge.go;backend/internal/gateway/httpapi/exchange/openai_request_builders.go	WS到HTTP桥的每轮状态清理和真实会话信息一致性可独立迁；当前桥是否有等价准备尚未证明，合成身份部分需独立判断。
+2026-10-31	40d9c0964b	#8464	refused	-	implemented-verified-local	backend/internal/gateway/ws/httpapi/pikeway_bridge_identity.go;backend/internal/gateway/ws/httpapi/pikeway_bridge_identity_test.go	已补真实WS→HTTP桥入口：逐轮清旧值并准备当前提供商会话隔离与指纹，Header/metadata共用状态；off/device/session/full连续两轮、APIKey清理及既有桥接场景通过。
 2026-10-31	522f1fb999	#8465	ported	a3545dc966	previously-covered	a3545dc966	agent_message items become user messages for xAI.
 2026-11-01	194d69e636	#8476	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	Custom scoped admin API keys do not exist here; admin auth accepts only JWT sessions (identity/httpapi/admin_auth.go:22).
 2026-11-01	f10a45c030	#8471	ported	2fc2cc1588	previously-covered	2fc2cc1588	A key with invalid UTF-8 is an invalid key; a client that left during key lookup is logged as 499, not 500.
@@ -1166,7 +1166,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-11-20	fe5e7fa404	#8982	ported	d07b7c826b	previously-covered	d07b7c826b	A tool-level search 403 no longer cools the provider.
 2026-11-21	03aa05fd9f	#9008	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	The upstream billing probe between Sub2API servers does not exist here.
 2026-11-21	14f949cbe2	#8244	ported	e77611ee0b	previously-covered	e77611ee0b	Tests of the decimal usage added.
-2026-11-21	30fe563b1f	#9012	refused	-	contract-difference-verified-local	backend/internal/upstream/anthropic/pikeway_tool_stream_scenario_test.go;backend/internal/upstream/anthropic/tool_rewrite.go	已验证Chat/Responses各流式与缓冲路径：别名每个切分位置均能还原结构化工具名，正文及参数不改。源补丁缓冲并替换正文/参数中的别名，本站不采用该全局替换；原生Messages终态及其他分片矩阵未在此新增场景覆盖。
+2026-11-21	30fe563b1f	#9012	refused	-	contract-difference-verified-local	backend/internal/upstream/anthropic/pikeway_tool_stream_scenario_test.go;backend/internal/upstream/anthropic/tool_rewrite.go	已验证Chat/Responses流式与缓冲64组，以及原生Messages标准/透传正常结束/提前EOF64组：结构化工具名正确还原，分片正文/参数保留。源补丁对正文与参数全局别名替换与本站契约不同，未采用；该条不再因原生终态缺证据待验。
 2026-11-21	a95c9e2631	#9008	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	The upstream billing probe between Sub2API servers does not exist here.
 2026-11-21	bff0f1554f	#9001	have	-	previously-covered	-	No comment heartbeat reaches Gemini clients; old js-genai skips leading blank lines.
 2026-11-23	2b74378321	#9045	have	-	previously-covered	-	Request-scoped errors keep the upstream body and code, and administrator error rules are applied first

@@ -46,7 +46,7 @@ type RuntimeSettings struct {
 	clientOptions ClientSettingsOptions
 	// antigravityUAVersionCache and antigravityUAVersionSF store a typed version
 	// snapshot and share expired-entry reads. Publication replaces the atomic
-	// value; already-running shared callbacks may still replace it afterward.
+	// value; refresh compare-and-swap prevents older callbacks from replacing it.
 	antigravityUAVersionCache atomic.Value       // cached client version snapshot
 	antigravityUAVersionSF    singleflight.Group // shared client version refresh
 	// openAICodexUACache and openAICodexUASF hold the chosen Codex header and

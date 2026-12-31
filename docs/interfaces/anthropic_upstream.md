@@ -187,7 +187,7 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 ## 平台执行边界
 
 - 协议与转换归属：Anthropic 报文、Beta 常量与 thinking/tool 字节修复归 `protocol/anthropic`；跨协议转换与原生信封解封归 `protocol/convert` 与 `protocol/codec/*`；客户端 UA 解析归 `gateway/clientmeta`。
-- 平台与凭据归属：`provider.anthropic.claude_cli_version`（进程初始化解析一次）、默认 Header、指纹常量、Beta 白名单与请求构造归 `upstream/anthropic`；Claude 令牌读写与刷新协调归 `provider`。
+- 平台与凭据归属：`provider.anthropic.claude_cli_version`（进程初始化解析一次）、默认 Header、指纹常量、Beta 白名单与请求构造归 `upstream/anthropic`；Claude 令牌读写与刷新协调归 `provider`。启动覆盖同时更新 Header 与新建/修复缓存的默认指纹 UA，合法调用方版本保持原值。
 - Bedrock 隔离：签名、区域与 AWS EventStream 隔离在 `upstream/bedrock`，与 `upstream/anthropic` 互不引用。
 - 直通与标准恢复分离：API Key 直通路径与标准路径的恢复策略独立，API Key 直通不做 400 请求体降级，也不触发上游接受回调。
 - 指纹存储兼容：Redis 的 `fingerprint:` 与 `masked_session:` 键格式、TTL、UA 升级与遮罩规则保持向后兼容。
