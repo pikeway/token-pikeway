@@ -2,17 +2,69 @@
 
 > 上级目录：[工程文档](../index.md)
 
-本目录记录 Pikeway 对 Sub2API 与 CLIProxyAPI 源提交的复查证据与迁移处置。静态审查、工作区实现、测试验收和部署是独立状态，不得互相代替。
+Sub2API 和 CLIProxyAPI 的每个提交只记在一张表里：[总表](upstream-ledger.tsv)。每个来源看到哪个提交，记在[来源表](upstream-sources.tsv)。
 
 - [CLIProxyAPI 同步审查](cliproxyapi_sync.md)：22 项能力状态、逐提交判定、待移植方案和需要决定的事项。读取时机：继续审查 CLIProxyAPI 新提交或移植其能力时读取。
-- [助手协助拒绝清单与字段定义](sub2api_refusal_audit_20261231.md)：仅列任务需要迁移但助手拒绝协助的具体内容，包含原因、功能和位置；历史与工程记录另存。读取时机：筛选当前助手拒绝项或核对拒绝范围与数量时读取。
-- [2026-12-31 继续迁移与完整未搬清单](sub2api_recheck_20261231.md)：纠正整类排除、补充实现、最新上游范围与逐提交未完原因。读取时机：检查当前迁移进展或全部未搬条目时读取。
-- [2026-12-30 迁移结果](sub2api_recheck_20261230.md)：本轮实现、保留边界、真实未结案项与验收限制。读取时机：交付或复核本轮迁移结果时读取。
-- [旧跳过项复查](sub2api_skip_recheck.md)：390 条旧 skip 的实施前源码证据、可迁移候选与未核实边界。读取时机：核对旧跳过理由或追溯本轮补迁移依据时读取。
-- [旧不适用项与源范围复查](sub2api_architecture_recheck.md)：241 条旧 not-applicable/not-needed 复查及非合并提交范围、合并冲突盲区。读取时机：检查架构差异理由或源集合完整性时读取。
 
-当前完整范围见 [2026-12-31 复查表](sub2api-recheck-20261231.tsv)，所有未完整搬入条目见[逐提交原因表](sub2api-unported-20261231.tsv)，合并解决项另见[未搬合并原因表](sub2api-unported-merges-20261231.tsv)，旧 pending 证据见[追加复核表](sub2api-pending-review-20261231.tsv)。
+## 总表的列
 
-协助拒绝项的后续落地结果见 [拒绝项实施结果表](sub2api-refusal-outcome-20261231.tsv)。
+| 列 | 内容 |
+| --- | --- |
+| `source`、`commit`、`date`、`subject`、`source_pr` | 来源、源提交前 10 位、日期、标题、源 PR。`cap-01` 这类编号是 CLIProxyAPI 的能力项，不是提交 |
+| `type` | `fix`、`feature`、`perf`、`security`、`misc`、`merge`、`other`，按标题归类 |
+| `status` | 见下表 |
+| `owner` | 正在做的线程，没人做写 `-` |
+| `our_commit`、`pr` | 本库的提交和 PR。直接提交到 `main` 的没有 PR |
+| `check` | 验证到哪一步，见下表 |
+| `remaining` | 还要做什么 |
+| `refusal` | 是否有助手拒绝过、拒绝什么、后来怎样 |
+| `note` | 依据或不搬的原因 |
 
-历史逐提交数据见 [2026-12-30 复查表](sub2api-recheck-20261230.tsv)；75 个含冲突解决的合并提交见 [合并复查表](sub2api-merge-review-20261230.tsv)。历史实施提交关系保留在 [原台账](sub2api-ledger.tsv)，身份与来源改写排除项见 [专项复查](sub2api-refused-review.tsv)。本轮实际检查与限制见 [验收表](sub2api-verification-20261230.tsv)。
+| `status` | 含义 |
+| --- | --- |
+| `new` | 还没看 |
+| `todo` | 要做，`remaining` 写明缺什么。以“先查清”开头的要先核实 |
+| `doing` | `owner` 正在做 |
+| `ported` | 已写进本库 |
+| `have` | 本库已有对应功能 |
+| `skip` | 不需要，原因见 `note` |
+| `deferred` | 缺外部条件，例如上游账号 |
+| `refused` | 助手不做，原因见 `refusal` |
+
+| `check` | 含义 |
+| --- | --- |
+| `record` | 沿用旧记录，没有重新核对 |
+| `static` | 只对照过代码 |
+| `pending` | 代码已有，还欠验收，内容见 `remaining` |
+| `local` | 本地测试通过，没有用真实上游验证 |
+| `live` | 用真实上游验证过 |
+
+拒绝过、后来又合入的提交，`status` 写实际状态，例如 `ported`，经过写在 `refusal`。
+
+## 规则
+
+- 改代码的 PR 同时改对应的行。开始做之前先填 `owner` 并改成 `doing`，避免两个线程做同一项。
+- 不另建复查表。一行写不下的说明放进工程文档，在 `note` 里写路径。
+- 没有额外冲突解决的合并提交不列，它们的内容由父提交负责。
+- 审完新提交后更新来源表的 `reviewed_to`。
+- 是否上线不写进表里，用脚本按线上提交号计算。
+
+## 检查
+
+| 命令 | 作用 |
+| --- | --- |
+| `make check-docs` | 检查格式、必填项、重复行、本库提交是否存在、归档是否被改 |
+| `python3 tools/check_upstream_ledger.py --source sub2api=<目录>@upstream/main` | 对照源仓库找漏掉的提交，并报告有多少新提交 |
+| `python3 tools/check_upstream_ledger.py --deployed <提交号>` | 列出已写进本库但线上还没有的提交 |
+
+## 历史归档
+
+`archive/` 是 2026-12-31 之前的复查表和说明，已冻结，只用来查旧证据。旧表之间互相矛盾，当前状态一律以总表为准。逐提交证据按源提交号在 `archive/*.tsv` 中查找。改动归档会使 `make check-docs` 失败。
+
+- [哪些应该做但还没做好](archive/sub2api_required_work_20261231.md)：逐条区分实现欠账、验收、核实、不照搬和助手拒绝，避免把源差异当作必补功能。读取时机：确定剩余工作责任或筛选应该补的条目时读取。
+- [2026-12-31 全范围功能完成度审查](archive/sub2api_function_audit_20261231.md)：全部普通提交与 merge 的独立功能字段、具体未完项和证据限制。读取时机：筛选尚未完成功能或复核旧已搬分类漏项时读取。
+- [助手协助拒绝清单与字段定义](archive/sub2api_refusal_audit_20261231.md)：仅列任务需要迁移但助手拒绝协助的具体内容，包含原因、功能和位置；历史与工程记录另存。读取时机：筛选当前助手拒绝项或核对拒绝范围与数量时读取。
+- [2026-12-31 继续迁移与完整未搬清单](archive/sub2api_recheck_20261231.md)：纠正整类排除、补充实现、最新上游范围与逐提交未完原因。读取时机：检查当前迁移进展或全部未搬条目时读取。
+- [2026-12-30 迁移结果](archive/sub2api_recheck_20261230.md)：本轮实现、保留边界、真实未结案项与验收限制。读取时机：交付或复核本轮迁移结果时读取。
+- [旧跳过项复查](archive/sub2api_skip_recheck.md)：390 条旧 skip 的实施前源码证据、可迁移候选与未核实边界。读取时机：核对旧跳过理由或追溯本轮补迁移依据时读取。
+- [旧不适用项与源范围复查](archive/sub2api_architecture_recheck.md)：241 条旧 not-applicable/not-needed 复查及非合并提交范围、合并冲突盲区。读取时机：检查架构差异理由或源集合完整性时读取。
