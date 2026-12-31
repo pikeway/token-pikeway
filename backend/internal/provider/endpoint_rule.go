@@ -2,6 +2,7 @@ package provider
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
@@ -42,6 +43,8 @@ const (
 	OpenAIEndpointCapabilityDeepSeekSearch = OpenAIEndpointCapability(protocol.ProtocolDeepSeekSearch)
 	// OpenAIEndpointCapabilityDeepSeekFetch identifies DeepSeek standalone webpage fetch.
 	OpenAIEndpointCapabilityDeepSeekFetch = OpenAIEndpointCapability(protocol.ProtocolDeepSeekFetch)
+	// OpenAIEndpointCapabilityArkVideoTasks identifies Ark video generation tasks on a custom address.
+	OpenAIEndpointCapabilityArkVideoTasks = OpenAIEndpointCapability(protocol.ProtocolArkVideoTasks)
 	// OpenAIEndpointCapabilityDeepSeekOCR identifies DeepSeek standalone document and image OCR.
 	OpenAIEndpointCapabilityDeepSeekOCR = OpenAIEndpointCapability(protocol.ProtocolDeepSeekOCR)
 	// OpenAIEndpointCapabilityDeepSeekTTS identifies DeepSeek standalone speech synthesis.
@@ -172,6 +175,11 @@ func (r *Record) SupportsOpenAIEndpointCapability(requested OpenAIEndpointCapabi
 		OpenAIEndpointCapabilityDeepSeekTTS,
 		OpenAIEndpointCapabilityDeepSeekASR:
 		return r.Platform == capability.PlatformDeepseek && r.Type == capability.ProviderTypeAPIKey
+	case OpenAIEndpointCapabilityArkVideoTasks:
+		// Only an explicit selection enables Ark tasks. api.openai.com has no such
+		// endpoint, so the provider also needs its own address.
+		return r.IsOpenAIApiKey() && strings.TrimSpace(r.GetCredential("base_url")) != "" &&
+			slices.Contains(r.UpstreamProtocols(), protocol.ProtocolArkVideoTasks)
 	case OpenAIEndpointCapabilityEmbeddings:
 		if r.Type != capability.ProviderTypeAPIKey {
 			return false

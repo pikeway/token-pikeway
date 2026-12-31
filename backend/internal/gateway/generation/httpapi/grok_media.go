@@ -160,7 +160,7 @@ func recordGrokMediaUsage(
 	pricingUsageFields := gatewayhttp.ClientRequestedUsageFields(c, groupMapping, requestModel, result.UpstreamModel)
 	videoTaskID := ""
 	payloadForHash := body
-	if result.VideoCount > 0 {
+	if result.VideoCount > 0 || result.VideoState != "" {
 		videoTaskID = strings.TrimSpace(requestID)
 		if videoTaskID == "" {
 			videoTaskID = strings.TrimSpace(result.ResponseID)
@@ -252,7 +252,7 @@ func (o grokVideoObserver) ObserveVideo(n gatewayvideo.VideoNotice) {
 // submitUsage keeps charged image and video receipts on the mandatory queue.
 func (h *Handler) submitUsage(c *gin.Context, result *gatewayexecution.Observation, task completion.UsageRecordTask) {
 	submission := h.Resources.Submission
-	if result != nil && (result.ImageCount > 0 || result.VideoCount > 0) {
+	if result != nil && (result.ImageCount > 0 || result.VideoCount > 0 || result.VideoState != "") {
 		submission.SubmitMandatory(c, task)
 		return
 	}

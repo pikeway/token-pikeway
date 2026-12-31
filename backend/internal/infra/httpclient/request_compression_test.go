@@ -344,8 +344,11 @@ func TestRequestZstdRedirectLifetime(t *testing.T) {
 			require.Equal(t, <-calls, <-calls)
 			_, err = req.GetBody()
 			require.ErrorIs(t, err, http.ErrBodyReadAfterClose)
-			require.Nil(t, requireEncodedBody(t, req.Body).reader.Load())
-			require.Nil(t, requireEncodedBody(t, resp.Request.Body).reader.Load())
+			// The transport may still be closing a sent body when Do returns.
+			for _, sent := range []io.ReadCloser{req.Body, resp.Request.Body} {
+				frame := requireEncodedBody(t, sent)
+				require.Eventually(t, func() bool { return frame.reader.Load() == nil }, 5*time.Second, time.Millisecond)
+			}
 		})
 	}
 }

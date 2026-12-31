@@ -11,6 +11,7 @@
 - [Responses 请求体压缩](#responses_request_compression)：API Key 提供商的 zstd 启用条件、参数与重试边界。
 - [Responses 持续推理与音视频](#responses_native_features)：请求格式、分组控制与原生路线限制。
 - [图片与 GIF](#images_url_backfill)：Images 流式/非流式转换、URL 回填、创作台适配与 GIF 计费。
+- [方舟视频任务](#ark_video_tasks)：Seedance 任务的开启条件、归属、换号边界与计费。
 - [Fast 与推理档位](#openai_fast_policy)：Fast/Ultra Fast 策略优先级与推理强度上限。
 - [远程压缩协议](#远程压缩协议)：原生 `remote_compaction_v2` 与旧版 `/responses/compact` 对比。
 - [Responses 请求细节](#responses-请求细节)：WS 长连接与调参、预热续接、路由提示、回合状态、Lite、namespace 与 Chat 降级。
@@ -216,6 +217,38 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 - 尺寸同步与计费：所有项同尺寸时同步顶层 `size`，不一致时移除顶层 `size`；按帧计费与文件/帧记录规则见[共享模型价卡与计费设置](../domains/routing_and_billing.md#group_model_pricing)。
 
 <a id="openai_fast_policy"></a>
+<a id="ark_video_tasks"></a>
+## 方舟视频任务
+
+火山方舟的 Seedance 等视频模型用异步任务接口。网关按方舟原格式转发，客户端把方舟 SDK 的地址改成本站的 `/api/v3` 即可。此功能只用模拟上游测试过，没有用真实方舟账号验证。
+
+| 操作 | 路径 |
+| --- | --- |
+| 创建 | `POST /api/v3/contents/generations/tasks` |
+| 查询 | `GET /api/v3/contents/generations/tasks/{id}` |
+| 取消或删除 | `DELETE /api/v3/contents/generations/tasks/{id}` |
+
+`/v1`、`/v3` 和不带前缀的同名路径等价。不提供任务列表，因为上游列表会包含其他用户的任务。
+
+### 开启条件
+
+- 提供商：类型为 OpenAI API Key，填写方舟地址，并手动勾选“方舟视频任务”。地址可以是域名、转发前缀，或以 `/v3` 结尾的完整地址。新建时默认不勾选，旧提供商也不会自动开启。
+- 分组：在客户端协议中开启 `ark_video_tasks`。
+- 价格：管理员必须为模型设置输出 token 价格或按次价格。内置目录只有按分辨率的视频价格，不适用于方舟的 token 计量；缺少价格时创建请求返回 400，不会发往上游。
+
+### 创建与换号
+
+- 请求体除 `model` 外原样转发。缺少模型、`content` 为空或顶层字段重复时返回 400。提示词和参考图片先经过内容审核。
+- 不接受 `callback_url`。回调会绕过网关直接交付视频，网关就看不到用量，无法计费。
+- 401、403 和 429 可以换号。连接中断、5xx 或回复里没有任务 ID 时，任务可能已经创建，网关返回 502，不会重新提交。其他 4xx 原样返回方舟的错误内容。
+
+### 归属与计费
+
+- 任务归创建它的用户、Key、分组和提供商所有，记录保留 24 小时。查询和删除只访问原提供商；找不到归属时返回 404。
+- 创建不收费。第一次查询到 `succeeded` 时，按方舟返回的 `completion_tokens` 计输出费用，只收一次；失败、过期或取消的任务不收费。
+- 客户端从不查询的任务不会产生扣费。成功后没有用量时写错误日志，留待下次查询。删除任务不退款。
+- 查询结果中的 `model` 会还原成客户端创建时使用的名称。
+
 ## Fast 与推理档位
 
 ### Fast 与 Ultra Fast 策略

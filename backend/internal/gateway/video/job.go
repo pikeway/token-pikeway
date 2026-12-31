@@ -77,3 +77,42 @@ func (s *VideoTasks) ClaimObservation(ctx context.Context, key TaskKey, observed
 	merged.Duration = value.Duration
 	return &merged
 }
+
+// ClaimTokens settles a completed job that the upstream measures in tokens. The
+// model names come from the creation snapshot, because the status reply names the
+// provider's model. Without a snapshot the reported model is the only identity
+// left. A job without a valid positive token count keeps its claim for a later
+// read. Video units stay zero, so the token price applies instead of seconds.
+func (s *VideoTasks) ClaimTokens(ctx context.Context, key TaskKey, observed *execution.Observation, observer VideoObserver) *execution.Observation {
+	if observed == nil || observed.VideoState != "completed" || observed.Usage.OutputTokens <= 0 {
+		return nil
+	}
+	pending, err := s.LoadGrokVideoPendingBilling(ctx, key.ID, key.UserID, key.KeyID)
+	if err != nil {
+		videoNotice(observer, VideoNotice{Kind: "load_failed", TaskID: key.ID, Err: err})
+		return nil
+	}
+	if pending == nil {
+		videoNotice(observer, VideoNotice{Kind: "without_pending", TaskID: key.ID})
+		pending = &GrokVideoPendingBilling{Model: observed.UpstreamResponseModel}
+	}
+	claimed, err := s.ClaimGrokVideoBilling(ctx, key.ID, key.UserID, key.KeyID)
+	if err != nil {
+		videoNotice(observer, VideoNotice{Kind: "claim_failed", TaskID: key.ID, Err: err})
+		return nil
+	}
+	if !claimed {
+		videoNotice(observer, VideoNotice{Kind: "already_claimed", TaskID: key.ID})
+		return nil
+	}
+	merged := *observed
+	merged.Model = pending.Model
+	merged.BillingModel = firstNonEmpty(pending.BillingModel, pending.Model)
+	merged.UpstreamModel = firstNonEmpty(pending.UpstreamModel, observed.UpstreamResponseModel)
+	merged.ResponseID = key.ID
+	merged.RequestID = completion.StableVideoRequestID(key.ID)
+	if elapsed := GrokVideoE2EDuration(pending.CreatedAt, time.Now()); elapsed > 0 {
+		merged.Duration = elapsed
+	}
+	return &merged
+}
