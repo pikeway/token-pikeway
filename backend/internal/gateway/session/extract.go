@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	protocolgrok "github.com/TokenFlux/TokenRouter/internal/protocol/grok"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
@@ -265,7 +266,7 @@ func (in signals) identifier() identifier {
 		func() identifier {
 			return identifier{value: in.claude.sessionID, source: in.claude.source, explicit: true}
 		},
-		header(headerClaudeCodeSession, headerClaudeSession, headerConversation, headerConversationLegacy),
+		header(headerClaudeCodeSession, headerClaudeSession, headerConversation, headerConversationLegacy, protocolgrok.ConversationIDHeader),
 		in.previousResponseID,
 		header(headerGoogleSession, headerAntigravitySession),
 		field("labels.cascade_id"),

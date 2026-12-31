@@ -197,6 +197,7 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 		}
 	}
 
+	gatewayhttp.ResolveClientSession(c, original)
 	sessionHash := ExtractGeminiCLISessionHash(c, body)
 	explicitGeminiCLISession := sessionHash != ""
 	if sessionHash == "" {

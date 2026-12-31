@@ -95,6 +95,7 @@ func TestExtractSessionInfoPriority(t *testing.T) {
 		{"X-Claude-Session-Id", "", true},
 		{"X-Conversation-Id", "", true},
 		{"Conversation_id", "", true},
+		{"X-Grok-Conv-Id", "", true},
 		{"previous_response_id", "", false},
 		{"X-Goog-Session-Id", "", true},
 		{"X-Http-Session-Id", "", true},

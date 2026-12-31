@@ -125,7 +125,7 @@ func (h *AttemptResources) RecordCyberPolicyIfMarked(c *gin.Context, apiKey *api
 		UpstreamEndpoint:   GetUpstreamEndpoint(c, platform),
 		UserAgent:          c.GetHeader("User-Agent"),
 		IPAddress:          clientip.GetClientIP(c),
-		ClientSessionID:    ExtractClientSessionID(c),
+		ClientSessionID:    UsageSessionID(c),
 		RequestPayloadHash: requestPayloadHash,
 		APIKeyService:      h.Quota,
 

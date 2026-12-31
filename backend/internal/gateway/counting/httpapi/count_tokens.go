@@ -162,6 +162,7 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
+	gatewayhttp.ResolveClientSession(c, body)
 	sessionHash := session.GenerateSessionHash(parsedReq, slog.Info)
 
 	attempt, err := h.backend.Execution(c, apiKey, parsedReq, sessionHash, reqLog)

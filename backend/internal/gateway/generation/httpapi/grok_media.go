@@ -153,7 +153,7 @@ func recordGrokMediaUsage(
 	}
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := clientip.GetClientIP(c)
-	sessionID := gatewayhttp.ExtractClientSessionID(c)
+	sessionID := gatewayhttp.UsageSessionID(c)
 	inboundEndpoint := gatewayhttp.GetInboundEndpoint(c)
 	upstreamEndpoint := gatewayhttp.GetUpstreamEndpoint(c, provider.Record.Platform)
 

@@ -399,11 +399,12 @@ func (p *openAIWSEntryAdapter) billingKey() *apikey.APIKey {
 	return p.key
 }
 
-// SessionHash derives request affinity from normal explicit session and content
+// SessionHash resolves the session of the connection from the handshake and the
+// opening frame; every later turn belongs to it. It derives request affinity from normal explicit session and content
 // signals before using the supplied fallback seed. When both normal lookup and
 // the trimmed seed are empty, it returns an empty hash.
 func (p *openAIWSEntryAdapter) SessionHash(body []byte, seed string) string {
-	gatewayhttp.ObserveClientSession(p.c, body)
+	gatewayhttp.ResolveClientSession(p.c, body)
 	return gatewayhttp.GenerateOpenAISessionHashWithFallback(p.c, body, seed)
 }
 
@@ -711,7 +712,7 @@ func (t *openAIWSEntryTarget) PrepareCompletion(ctx context.Context, result *gat
 		Result: result, APIKey: p.billingKey(), User: p.key.User, Provider: gatewayprovider.ExecutionCompletionRecord(t.provider), Subscription: p.subscription,
 		InboundEndpoint: gatewayhttp.GetInboundEndpoint(p.c), UpstreamEndpoint: gatewayhttp.ResolveOpenAIUpstreamEndpoint(p.c, t.provider, result), UserAgent: p.userAgent, IPAddress: p.clientIP,
 		RequestPayloadHash: billing.HashUsageRequestPayload(body), RequestBody: append([]byte(nil), body...), PricingAt: capture.StartedAt, APIKeyService: p.bindings.Resources.Quota,
-		ClientSessionID: gatewayhttp.ExtractClientSessionID(p.c), PricingUsageFields: mapping.ToUsageFields(model, result.UpstreamModel), CyberBlocked: cyber,
+		ClientSessionID: gatewayhttp.UsageSessionID(p.c), PricingUsageFields: mapping.ToUsageFields(model, result.UpstreamModel), CyberBlocked: cyber,
 		// Turns of one connection differ, so the turn's own body decides.
 		NativeCompactionV2: openaiwire.HasCompactionTriggerInInput(capture.RequestBody),
 	})
