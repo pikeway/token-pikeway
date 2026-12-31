@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 
+	"github.com/lib/pq"
+
 	dbent "github.com/TokenFlux/TokenRouter/ent"
 	dbprovider "github.com/TokenFlux/TokenRouter/ent/provider"
 	dbprovidergroup "github.com/TokenFlux/TokenRouter/ent/providergroup"
+	postgresinfra "github.com/TokenFlux/TokenRouter/internal/infra/postgres"
 	acctcore "github.com/TokenFlux/TokenRouter/internal/provider"
 )
 
@@ -139,7 +142,8 @@ func (r *ProviderStore) UpdateConfigurationWithGroups(ctx context.Context, value
 // group IDs (including clearing all memberships to empty) is enqueued on the
 // transaction client before commit, so an outbox failure rolls back a locally
 // owned transaction. When ctx does not carry an outer transaction, afterChange
-// runs after commit with the caller's base context.
+// runs after commit with the caller's base context. A deleted or absent group
+// returns ErrMembershipGroupNotFound and leaves the memberships unchanged.
 func (r *ProviderStore) BindGroups(ctx context.Context, providerID int64, groupIDs []int64) error {
 	baseCtx := ctx
 	contextTx := dbent.TxFromContext(ctx)
@@ -173,6 +177,11 @@ func (r *ProviderStore) BindGroups(ctx context.Context, providerID int64, groupI
 		return nil
 	}
 
+	// Lock before changing any membership row. Group deletion takes the group lock
+	// first as well, so the two operations cannot wait for each other.
+	if err := lockMembershipGroups(ctx, txClient, groupIDs); err != nil {
+		return err
+	}
 	if _, err := txClient.ProviderGroup.Delete().Where(dbprovidergroup.ProviderIDEQ(providerID)).Exec(ctx); err != nil {
 		return err
 	}
@@ -228,6 +237,39 @@ func loadProviderGroupIDs(ctx context.Context, client *dbent.Client, providerID 
 		ids = append(ids, entry.GroupID)
 	}
 	return ids, nil
+}
+
+// lockMembershipGroups holds a shared lock on every requested group until the
+// caller's transaction ends, so a concurrent group deletion cannot leave a new
+// membership on a deleted group. Rows lock in ID order. A deleted or absent
+// group returns ErrMembershipGroupNotFound.
+func lockMembershipGroups(ctx context.Context, exec postgresinfra.Executor, groupIDs []int64) error {
+	if len(groupIDs) == 0 {
+		return nil
+	}
+	wanted := make(map[int64]struct{}, len(groupIDs))
+	for _, id := range groupIDs {
+		wanted[id] = struct{}{}
+	}
+	rows, err := exec.QueryContext(ctx, "SELECT id FROM groups WHERE id = ANY($1) AND deleted_at IS NULL ORDER BY id FOR SHARE", pq.Array(groupIDs))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		delete(wanted, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(wanted) > 0 {
+		return acctcore.ErrMembershipGroupNotFound
+	}
+	return nil
 }
 
 // MergeGroupIDs returns positive unique IDs from a followed by b. First

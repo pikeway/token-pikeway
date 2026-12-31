@@ -256,6 +256,7 @@ export function hydrateProviderFormDraft(
     openAINativeCompactionV2Mode,
     responsesZstd,
     openAIResponsesContinuationSupported,
+    defaultTierRelayHost,
     openAIImagesGIFEnabled,
     openAIImagesURLToB64JSON,
     responsesWSConnectionMode,
@@ -539,6 +540,7 @@ export function hydrateProviderFormDraft(
   openAINativeCompactionV2Mode.value = 'force_on'
   responsesZstd.value = readResponsesZstd()
   openAIResponsesContinuationSupported.value = false
+  defaultTierRelayHost.value = ''
   openAIImagesGIFEnabled.value = extra?.images_gif_enabled !== false
   openAIImagesURLToB64JSON.value = false
   openAICompactModelMappings.value = []
@@ -574,6 +576,7 @@ export function hydrateProviderFormDraft(
       openAIResponsesContinuationSupported.value =
         extra?.openai_responses_continuation_supported === true
       openAIImagesURLToB64JSON.value = extra?.images_url_to_b64_json === true
+      defaultTierRelayHost.value = String(extra?.openai_default_tier_relay_host ?? '')
     }
     codexImageToolMode.value = readCodexImageToolMode(extra)
     codexImageResponsesModel.value = readCodexImageResponsesModel(extra)

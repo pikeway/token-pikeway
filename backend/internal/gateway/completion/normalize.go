@@ -11,7 +11,7 @@ import (
 // image billing dimensions. An upstream tier declaration can show that a
 // requested premium tier was served at a cheaper level. Billing accepts known
 // downward changes and retains the request for equal, more expensive, unknown,
-// or absent declarations. OAuth-like OpenAI providers treat a default response
+// or absent declarations. Codex OAuth and opted-in relays treat a default response
 // echo as nonauthoritative, while an explicit cheaper tier still changes the
 // recorded charge category.
 //
@@ -82,7 +82,7 @@ func ServiceTierCostRank(tier string) (rank int, known bool) {
 // for image usage, except that OpenAI video usage skips that image path.
 //
 // The generic path can derive the requested tier from Anthropic Speed. OpenAI
-// uses the executing provider's OAuth eligibility. Only accepted downgrades replace ServiceTier and an
+// uses the executing provider's treatment of default echoes. Only accepted downgrades replace ServiceTier and an
 // existing Anthropic Speed; other resolutions retain the result's pointer and
 // raw speed evidence. Callers own the captured result during these mutations.
 func (s *Recorder) normalizeResult(r *Result, a *ProviderSnapshot, accounting protocol.InputAccounting, requestID string) ServiceTierBillingResolution {
@@ -113,7 +113,8 @@ func (s *Recorder) normalizeResult(r *Result, a *ProviderSnapshot, accounting pr
 	}
 	resolution := ResolveBillingServiceTier(requested, r.UpstreamResponseServiceTier)
 	if accounting == protocol.InputInclusive {
-		resolution = ResolveOpenAIServiceTierBilling(a != nil && a.OAuthLike, requested, r.UpstreamResponseServiceTier)
+		resolution = ResolveOpenAIServiceTierBilling(a != nil && a.IgnoresDefaultTierEcho, requested, r.UpstreamResponseServiceTier)
+		r.CatalogLongContextExempt = subscriptionOmitsLongContext(a, r)
 	}
 	// Publish a cheaper charge category into the captured result before pricing and
 	// logging consume it; retained raw response evidence still explains the decision.
@@ -136,13 +137,39 @@ func (s *Recorder) normalizeResult(r *Result, a *ProviderSnapshot, accounting pr
 	return resolution
 }
 
-// ResolveOpenAIServiceTierBilling applies OpenAI's OAuth default-echo exception.
-// For OAuth-like providers, normalized "default" retains the outbound charge tier;
-// all other observations use the generic known-downward-tier selection rule.
-func ResolveOpenAIServiceTierBilling(oauthLike bool, requested, observed string) ServiceTierBillingResolution {
-	// OAuth default echoes do not establish a cheaper served tier; retain outbound
+// subscriptionOmitsLongContext reports whether an OpenAI subscription serves
+// the sent model without the published long-context surcharge. API keys keep
+// it. The sent model decides, so client aliases and billing models cannot
+// change what the upstream charges.
+func subscriptionOmitsLongContext(provider *ProviderSnapshot, result *Result) bool {
+	if provider == nil || !provider.OAuthLike {
+		return false
+	}
+	model := strings.TrimSpace(result.UpstreamModel)
+	if model == "" {
+		model = strings.TrimSpace(result.Model)
+	}
+	model = strings.ToLower(model[strings.LastIndexByte(model, '/')+1:])
+	for _, exempt := range []string{"gpt-6.1-sol", "gpt-6.1-terra"} {
+		suffix, ok := strings.CutPrefix(model, exempt)
+		if !ok {
+			continue
+		}
+		switch suffix {
+		case "", "-none", "-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-openai-compact":
+			return true
+		}
+	}
+	return false
+}
+
+// ResolveOpenAIServiceTierBilling applies the default-echo exception of Codex
+// OAuth and opted-in relays. There, normalized "default" retains the outbound charge
+// tier; all other observations use the generic known-downward-tier selection rule.
+func ResolveOpenAIServiceTierBilling(ignoreDefaultEcho bool, requested, observed string) ServiceTierBillingResolution {
+	// These default echoes do not establish a cheaper served tier; retain outbound
 	// evidence while still allowing explicit standard or priority downgrades below.
-	if oauthLike && CodexOAuthResponseTierIsNonAuthoritative(observed) {
+	if ignoreDefaultEcho && CodexOAuthResponseTierIsNonAuthoritative(observed) {
 		return ServiceTierBillingResolution{Requested: pricing.NormalizeBillingServiceTier(requested), Observed: pricing.NormalizeBillingServiceTier(observed), Billing: pricing.NormalizeBillingServiceTier(requested)}
 	}
 	return ResolveBillingServiceTier(requested, observed)

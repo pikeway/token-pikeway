@@ -127,12 +127,15 @@ type ImageResult struct {
 	// ImageCount carries the producer's image quantity for completion billing.
 	// Native protocol conversion can pass a model-derived estimate, while image
 	// response readers can supply counted output objects.
-	ImageCount      int    // producer image quantity
-	ImageFrameCount int    // encoded output frame billing units
-	ImageSize       string // image billing size hint
-	FixedImageTier  string // optional resolution priced independently of measured pixels
-	ImageInputSize  string // input image size hint
-	ImageOutputSize string // output image size hint
+	ImageCount int // producer image quantity
+	// ImageCountUnmeasured means the reader did not count images, so a zero
+	// ImageCount cannot settle an image price card as free.
+	ImageCountUnmeasured bool
+	ImageFrameCount      int    // encoded output frame billing units
+	ImageSize            string // image billing size hint
+	FixedImageTier       string // optional resolution priced independently of measured pixels
+	ImageInputSize       string // input image size hint
+	ImageOutputSize      string // output image size hint
 	// ImageOutputSizes and ImageSizeBreakdown retain output resolution details
 	// for completion. Their slice and map storage can remain shared through result
 	// projections; mutable consumers create their own copies.

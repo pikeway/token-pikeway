@@ -285,7 +285,8 @@ func TestGatewayServiceCalculateRecordUsageCost_PricingConfigImageBillingNormali
 
 // TestImageCardWithoutImagesIsFree prices a text answer of a model with an image
 // card. It checks that no image means no image charge on both recording paths,
-// while a search in the same answer and an actual image are still charged.
+// while a search in the same answer, an actual image, and an answer whose
+// images were not counted are still charged.
 func TestImageCardWithoutImagesIsFree(t *testing.T) {
 	groupID := int64(128)
 	svc := completion.NewRecorder(completion.Dependencies{
@@ -301,14 +302,16 @@ func TestImageCardWithoutImagesIsFree(t *testing.T) {
 	for _, tc := range []struct {
 		name             string  // answer contents
 		images, searches int     // observed outputs
+		unmeasured       bool    // reader did not count images
 		want             float64 // expected total
 	}{
 		{name: "text only"},
 		{name: "text with searches", searches: 100, want: 1},
 		{name: "one image", images: 1, want: 3},
+		{name: "images not counted", unmeasured: true, want: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result := &completion.Result{Model: "image-card", Usage: usage, ImageCount: tc.images, SearchCount: tc.searches}
+			result := &completion.Result{Model: "image-card", Usage: usage, ImageCount: tc.images, ImageCountUnmeasured: tc.unmeasured, SearchCount: tc.searches}
 			native := svc.CalculateRecordUsageCost(context.Background(), result, key, nil, "image-card", "image-card", "", "", 1, 1, nil)
 			require.Equal(t, string(pricing.BillingModeImage), native.BillingMode)
 			require.InDelta(t, tc.want, native.TotalCost, 1e-12)
