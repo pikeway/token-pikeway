@@ -3,8 +3,6 @@ package grok
 import (
 	"net/http"
 	"strings"
-
-	"golang.org/x/mod/semver"
 )
 
 // cli_identity.go selects Grok CLI versions and applies client identity
@@ -21,8 +19,8 @@ const (
 	// CLIProxyHost selects the target for proxy-specific client identity headers.
 	CLIProxyHost = "cli-chat-proxy.grok.com"
 
-	// CLIStableVersion is the minimum version accepted by local override validation.
-	CLIStableVersion = "0.2.93"
+	// CLIStableVersion aliases the minimum accepted by both builders and transport.
+	CLIStableVersion = CLIClientVersion
 
 	// CLITokenAuth supplies the proxy's fixed CLI token identity header value.
 	CLITokenAuth = "xai-grok-cli"
@@ -44,16 +42,12 @@ func ResolveCLIVersion() string {
 }
 
 // IsSupportedCLIVersion reports whether the supplied version is canonical
-// SemVer at or above CLIStableVersion. Supply text without the v prefix or
+// SemVer accepted by the transport at or above CLIClientVersion. Supply text without the v prefix or
 // surrounding whitespace; prerelease ordering follows the semver comparison.
 // Build metadata is rejected because semver.Canonical removes it, making the
 // canonical result differ from the supplied version.
 func IsSupportedCLIVersion(version string) bool {
-	canonical := "v" + version
-	minimum := "v" + CLIStableVersion
-	return semver.IsValid(canonical) &&
-		semver.Canonical(canonical) == canonical &&
-		semver.Compare(canonical, minimum) >= 0
+	return IsTransportCLIVersionSupported(version) // Pikeway: builders and dispatch share one accepted-version contract.
 }
 
 // CLIUserAgent formats the workspace identity using the supplied version.

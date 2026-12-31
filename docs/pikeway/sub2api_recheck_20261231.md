@@ -39,6 +39,8 @@
 | `2d37088bd9` | 保存、旧存储、发布和 resolver/候选 UA 均在 trim 前拒绝控制字节；正常空白、清空、省略及出站配对回归通过。本站没有源端独立版本值，未引入双设置同步 |
 | `4d04236e13`、`ce157b32ed` | 独立补 UA 原始格式校验和缓存副本隔离，失败写入不改缓存持有对象；自愈首次返回、单次写入、ClientID 保留回归通过。合法旧版本和来源标记保留，未采用源声明抬升/来源移除 |
 | `3efeba33a4` | 当前版本覆盖测试已实际运行通过，旧字面量不恢复；不再只有静态核查 |
+| `fdce5b8d01` | 独立迁入 Grok 转发/模型探测与代理传输版本校验一致性，九种输入和完整 Grok 包回归通过；源模式/UA、billing 和跨主机 fallback 全矩阵未完整采用 |
+| `f280b6833b`、`b3fdd01f0b` | 版本/目录和 OpenCode 实际调用方 UA 回归通过。本站无源内嵌最低版本描述或独立 synced 版本链；OpenCode 使用现有显式 Header 配置，不引入隐式环境变量或固定官方 UA |
 | `30fe563b1f` | Chat/Responses 流式/缓冲 64 组，加原生 Messages 标准/透传正常结束/提前 EOF 64 组均通过；结构化工具名还原且分片正文/参数不变。源端正文与参数全局替换与本站契约不同，未采用 |
 
 Codex 能力标记的依据是[官方提供商实现](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs)及[官方扩展测试](https://github.com/openai/codex/blob/main/codex-rs/core/tests/suite/responses_lite.rs)。认证继续使用提供商 Bearer，不把静态能力标记当作凭据。
