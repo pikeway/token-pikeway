@@ -299,6 +299,39 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 - 上游 `503` 已获准换号且候选暂时耗尽时，全请求最多重选一次。只重开退避 2 秒后仍在有效窗口内的临时 `503` 候选。若只有一个候选且要求 30 秒后重试，直接结束本次恢复。保留其他排除、健康门禁、会话归属和已耗预算，取消立即打断等待。
 - 粘性绑定只影响选号与会话复用，换号后的用量遵循[客户端用量与缓存](../interfaces/protocol_capabilities.md#client_usage_cache)规则。
 
+<a id="filtered_responses_failover"></a>
+#### Responses 过滤类 400 跨主机故障转移
+
+第三方 Responses 网关可能用渠道专属 HTTP 400 `request_filtered` 表示当前账号渠道受限而非请求本身违规。`gateway.pikeway.openai_request_filtered_hosts` 默认 `[]` 关闭；仅当管理员确认名单内主机均获准接收同一输入、且该错误不代表内容审核时才开启。
+
+开启后只允许在同一请求、同一分组内切换一次到另一受信主机。它与 `failover.messages_on_400` 独立，仅作用于 HTTP 原生 Responses 裸路径，不影响 WS、Compact、原生 V2 压缩、生图意图或带 `previous_response_id` 的请求。
+
+参与资格与信号边界：
+
+| 维度 | 不变量 |
+| --- | --- |
+| 分组与提供商池 | Key 绑定的 `GroupID` 与有效分组一致，强制平台为空或为 `openai`；源与备用提供商都必须是 `pool_mode` OpenAI API Key、未开 passthrough、启用 400 错误码处理，且原生 Responses 路由解析到 Responses（非 raw Chat/强制 Chat） |
+| 主机身份 | `base_url` 必须为无 userinfo、query、fragment 的 HTTPS 地址，归一化主机名（小写、去末尾点）在受信名单内；端口或路径不同不算不同主机，源与备用主机名必须不同 |
+| 400 错误语法 | 只接受无重复/未知键的 `error` 对象：精确 `request_filtered` 或 `type=new_api_error` 下完整匹配固定模板的 `request_rejected`；消息模板允许固定中英文与可选 request id。`cyber_policy`、`content_filter`、内容审核或上下文超限文案、附加后缀均不算信号；上游错误体达到读取上限或读取报错时不按可换号处理 |
+| 重放安全 | 准入正文与每次实际出站正文都只能是纯文本输入（`store` 省略或 `false`、无 tools/文件/加密 reasoning/`item_reference`/续接引用）；入站无 `x-codex-*`、`conversation_id`、`session_id`、Responses-Lite 头；cyber 未标记、Context 未取消；下游 `!Writer.Written()` 且未 `IsResponseCommitted`，比允许心跳后换号的一般规则更严格 |
+| 管理员规则优先 | 若管理员错误透传规则命中该 400 正文，则不产生换号信号，直接按普通错误与规则处理；已保留响应则按固定 `request_filtered` 终态输出 |
+
+切换与单次执行：
+
+1. `RunHTTP` 在源腿上于内部密文修复、字段/历史修复、Compact 模型回退和 `ShouldFailover` 健康处罚之前拦截匹配信号，返回 `Scope=Request`、`RetryableOnSameProvider=false` 且不保留上游正文、请求头或请求 ID 的 `UpstreamFailoverError`（reason 为 `openai_request_filtered`）。
+2. 外层仍由 `conversation.Run` 唯一换号循环驱动：`FilteredFailoverRecovery` 端口在源腿做上述资格与重放检查后预排除同组所有非候选成员，再通过 `FailoverState` 消耗普通换号预算（受 `failover.max_provider_switches` 约束）换号；`RetryLimit` 强制为 0，绝不触发同号重试。
+3. 备用腿进入即标记 `filteredSource` 防重入：备用上的任何失败（包括再次 `request_filtered`、502/503、选号耗尽或跳过候选耗尽）都立即停止，不再同号重试、不再二次换号、不重开 503 临时候选；非过滤类失败保留其自身分类输出，过滤类失败输出固定 HTTP 400 `invalid_request_error` / `request_filtered` / `Request filtered by the upstream gateway`。
+4. 备用腿 `RunHTTP` 单次执行关闭所有内部重放：agent 恢复、密文剥离、字段与 account-bound history 修复、Compact 回退、连接重置重发及 `ErrStreamReplay` 循环均禁用，回调忽略 `tried` 也不二次调用。出站 `req.URL` 须为 `https` 且主机名等于本腿 `host`，否则发送前以 `NextProviderStop` 拒绝。
+5. 两程均通过 `upstream.WithHTTPUpstreamRedirectsDisabled` 禁止 HTTP 自动跳转；transport 的 `CheckRedirect` 返回 `ErrUseLastResponse`，仍执行原有目标校验。源腿 3xx 返回 502 且 `NextProviderStop`，备用腿 3xx 返回过滤类终态。
+6. 选号与准入复核：预排除调用 `Compatible.PrepareOpenAIRequestFilteredRetry` 列出组内 OpenAI 可调度成员。备用 `Select` 清空 `SessionHash` 与 `PreviousResponseID`，强制 `ForcedPlatform=openai` 和 `OpenAIEndpointCapabilityResponses`。
+   选号后再核对 `OpenAIRequestFilteredHost`、非源主机与未排除；不合格候选释放槽位后按 `Skip` 排除（不耗换号预算），备用选号次数有上限。
+
+亲和、槽位与结算：
+
+- 备用选号不写、不删、不刷新粘性会话缓存，不进入 `tentativeProviderIDs`，获槽 `PreserveStickyBinding` 为真，且不写 compaction 绑定或会话族亲和；原会话绑定保持原账号，后续请求仍按原绑定调度。源腿失败的调度反馈与 API Key 健康/冷却处罚被抑制（`Scope=Request` 不满足 `IsProviderFault`）。
+- 每次换号前上一腿并发槽已在 `Forward` 的 `defer Release` 中释放（释放函数幂等清空）；跳过的候选立即归还已取得的槽位，每个选中 `Acquired` 目标只获槽一次、释放一次。未派发上游的本地候选剔除不计上游尝试。
+- 只有最终成功的服务提供商（源或备用）提交一次完成结算，Usage Log 记在实际服务的提供商上；所有失败尝试不产生计费完成记录。终态 `Exhausted` 尊重已提交响应与客户端断开，不重写已发输出。
+
 <a id="protocol_conversion_boundary"></a>
 ## 转发与流式输出
 

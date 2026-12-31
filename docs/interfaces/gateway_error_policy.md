@@ -22,6 +22,7 @@ HTTP 文本终态使用失败时记录的上游平台匹配管理员规则。凭
 
 - Gemini 和 Antigravity 的上游请求准备失败按提供商凭据阶段处理。原生与转换入口均保留换号机会。若恢复耗尽，HTTP 层只返回安全的 `502` 提示，令牌服务错误原文不会进入可透传的响应体。
 - 规则不会增加 attempt，也不影响提供商的临时不可调度和 token 刷新决策。
+- 渠道过滤类 HTTP 400（`request_filtered`）的同组跨主机故障转移是独立 opt-in 恢复信号：管理员规则命中该 400 正文时优先按规则处理、不发换号信号；未命中规则才允许单次换号，耗尽时输出固定 400 `request_filtered`，见[过滤类 400 跨主机故障转移](../architecture/gateway_request_lifecycle.md#filtered_responses_failover)。
 - 规则不改变用量结算的成功或失败，HTTP 错误也不会变成业务成功。
 - 流已经开始时，按协议生成 SSE 或 WebSocket 的错误事件；已经发出的状态行无法再改。
 

@@ -511,6 +511,7 @@ func TestUpgradeV2CurrentKeysHaveSources(t *testing.T) {
 		"gateway.pikeway.alpha_search_wait_timeout_seconds":        true,
 		"gateway.pikeway.disable_openai_transport_error_cooldown":  true,
 		"gateway.pikeway.antigravity_gemini_omit_include_thoughts": true,
+		"gateway.pikeway.openai_request_filtered_hosts":            true, // Pikeway: trusted filtered-failover host allowlist.
 		"server.request_body_idle_timeout_seconds":                 true,
 		"server.response_write_timeout_seconds":                    true,
 		"server.graceful_shutdown_seconds":                         true,

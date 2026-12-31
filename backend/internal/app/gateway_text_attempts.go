@@ -45,6 +45,7 @@ func provideTextAttemptBindings(
 	}
 	if choices != nil {
 		b.Selection.SelectText = choices.SelectText
+		b.Selection.PrepareOpenAIRequestFilteredRetry = choices.PrepareOpenAIRequestFilteredRetry
 		b.Sessions.StickyProviderID = choices.StickyProviderID
 		b.Sessions.ReplaceSticky = choices.ReplaceStickySession
 		b.Sessions.RememberFamily = choices.RememberSessionFamily

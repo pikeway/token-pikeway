@@ -14,6 +14,7 @@ func TestPikewayGatewayCompatibilityConfig(t *testing.T) {
 	require.Equal(t, 128, cfg.Gateway.Pikeway.MinOutputTokens)
 	require.False(t, cfg.Gateway.Pikeway.DisableOpenAITransportErrorCooldown)
 	require.False(t, cfg.Gateway.Pikeway.AntigravityGeminiOmitIncludeThoughts)
+	require.Empty(t, cfg.Gateway.Pikeway.OpenAIRequestFilteredHosts)
 	fixture := newConfigFixture(t)
 	for path, value := range map[string]any{
 		"config_version":                    4,
@@ -21,6 +22,7 @@ func TestPikewayGatewayCompatibilityConfig(t *testing.T) {
 		"gateway.pikeway.min_output_tokens": 0,
 		"gateway.pikeway.disable_openai_transport_error_cooldown":  true,
 		"gateway.pikeway.antigravity_gemini_omit_include_thoughts": true,
+		"gateway.pikeway.openai_request_filtered_hosts":            []string{"a.example.org", "B.example.org"},
 		"gateway.streaming.wait_ping_interval_seconds":             0,
 	} {
 		require.NoError(t, setConfigPath(fixture.document.Content[0], path, configValueNode(value)))
@@ -31,6 +33,13 @@ func TestPikewayGatewayCompatibilityConfig(t *testing.T) {
 	require.Zero(t, cfg.Gateway.Streaming.WaitPingIntervalSeconds)
 	require.True(t, cfg.Gateway.Pikeway.DisableOpenAITransportErrorCooldown)
 	require.True(t, cfg.Gateway.Pikeway.AntigravityGeminiOmitIncludeThoughts)
+	require.Equal(t, []string{"a.example.org", "B.example.org"}, cfg.Gateway.Pikeway.OpenAIRequestFilteredHosts)
+	for _, invalid := range []string{"", " https://a.example.org", "a.example.org ", "a.example.org:8443", "*.example.org", "a.example.org/path", "a.example.org.", "user@a.example.org"} {
+		cfg.Gateway.Pikeway.OpenAIRequestFilteredHosts = []string{invalid}
+		require.ErrorContains(t, cfg.Validate(), "gateway.pikeway.openai_request_filtered_hosts")
+	}
+	cfg.Gateway.Pikeway.OpenAIRequestFilteredHosts = []string{"A.Example.org"}
+	require.NoError(t, cfg.Validate())
 	for _, interval := range []int{-1, 1, 4, 31} {
 		cfg.Gateway.Streaming.WaitPingIntervalSeconds = interval
 		require.ErrorContains(t, cfg.Validate(), "wait_ping_interval_seconds")
