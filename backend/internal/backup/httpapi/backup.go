@@ -279,13 +279,14 @@ func (h *BackupHandler) GetBackup(c *gin.Context) {
 // DeleteBackup removes the selected record through service-managed object cleanup.
 // A nonempty ID is required here and canonical validation belongs to registered
 // routes; service errors are returned before the deleted=true success response is written.
+// Monthly archives are refused unless the delete_archived query value is "true".
 func (h *BackupHandler) DeleteBackup(c *gin.Context) {
 	backupID := c.Param("id")
 	if backupID == "" {
 		response.BadRequest(c, "backup ID is required")
 		return
 	}
-	if err := h.backupService.DeleteBackup(c.Request.Context(), backupID); err != nil {
+	if err := h.backupService.DeleteBackup(c.Request.Context(), backupID, c.Query("delete_archived") == "true"); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}

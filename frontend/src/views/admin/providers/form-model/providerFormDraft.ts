@@ -229,6 +229,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     openAINativeCompactionV2Mode: ref<OpenAICompactMode>('force_on'), // Native compaction request mode.
     responsesZstd: ref(readResponsesZstd()), // Independent HTTP compression settings.
     openAIResponsesContinuationSupported: ref(false), // HTTP response continuation capability.
+    defaultTierRelayHost: ref(''), // Relay whose default tier echo is ignored.
     openAIImagesGIFEnabled: ref(true), // Missing settings enable GIF generation.
     openAIImagesURLToB64JSON: ref(false), // Image URL backfill switch.
     responsesWSConnectionMode: ref<ResponsesWSConnectionMode>(RESPONSES_WS_POOLED), // Responses WebSocket connection mode.
@@ -327,6 +328,7 @@ export function resetOpenAIScopedDraft(draft: ProviderFormDraft) {
   draft.openAICompactModelMappings.value = []
   draft.responsesZstd.value = readResponsesZstd()
   draft.openAIResponsesContinuationSupported.value = false
+  draft.defaultTierRelayHost.value = ''
   draft.openAIImagesGIFEnabled.value = true
   draft.openAIImagesURLToB64JSON.value = false
   draft.responsesWSConnectionMode.value = RESPONSES_WS_POOLED

@@ -127,7 +127,7 @@ func AppendOpenAICompatClaudeCodeTodoGuardBytes(body []byte) ([]byte, bool) {
 }
 
 // AppendOpenAICompatClaudeCodeTodoGuardToRequestBody inserts guard guidance
-// after leading developer items in mutable decoded input. Nil maps, non-array
+// after leading setup items in mutable decoded input. Nil maps, non-array
 // or empty input, and either existing marker return false.
 //
 // The existing item values retain their order while the slice gains one
@@ -157,12 +157,12 @@ func AppendOpenAICompatClaudeCodeTodoGuardToRequestBody(reqBody map[string]any) 
 		},
 	}
 
-	// Keep leading developer instructions ahead of the guard and retain later history
+	// Keep leading setup items ahead of the guard and retain later history
 	// in its existing order so task guidance joins the initial instruction segment.
 	insertAt := 0
 	for insertAt < len(input) {
 		item, ok := input[insertAt].(map[string]any)
-		if !ok || strings.TrimSpace(openai.FirstNonEmptyString(item["type"])) != "message" || strings.TrimSpace(openai.FirstNonEmptyString(item["role"])) != "developer" {
+		if !ok || !protocolopenai.IsResponsesSetupItem(openai.FirstNonEmptyString(item["type"]), openai.FirstNonEmptyString(item["role"])) {
 			break
 		}
 		insertAt++

@@ -208,9 +208,9 @@ describe('UsageProgressBar', () => {
     })
 
     const label = wrapper.get('span')
-    expect(label.classes()).toContain('w-[48px]')
+    expect(label.classes()).toContain('min-w-[48px]')
     expect(label.classes()).toContain('whitespace-nowrap')
-    expect(label.classes()).not.toContain('w-[32px]')
+    expect(label.classes()).not.toContain('min-w-[32px]')
   })
 
   // Utilization values straddle the seventy-five and ninety percent warning
@@ -240,15 +240,15 @@ describe('UsageProgressBar', () => {
   })
 
   // The default label-width mode renders a short window label. The label stays
-  // fixed-width and centered while the percentage column remains fixed-width
+  // centered at a minimum width while the percentage column remains fixed-width
   // and right-aligned.
-  it('labelWidth 默认 fixed：标签保持定宽居中，百分比列不变', () => {
+  it('labelWidth 默认 fixed：标签保持最小宽度并居中，长标签不压住进度条，百分比列不变', () => {
     const wrapper = mount(UsageProgressBar, {
       props: { label: '5h', utilization: 30, color: 'indigo' },
     })
 
     const label = wrapper.get('.gap-1 > span')
-    expect(label.classes()).toContain('w-[32px]')
+    expect(label.classes()).toContain('min-w-[32px]')
     expect(label.classes()).toContain('text-center')
     expect(label.classes()).not.toContain('max-w-[72px]')
 
@@ -275,7 +275,7 @@ describe('UsageProgressBar', () => {
     expect(label.classes()).toContain('max-w-[72px]')
     expect(label.classes()).toContain('truncate')
     expect(label.classes()).toContain('text-left')
-    expect(label.classes()).not.toContain('w-[32px]')
+    expect(label.classes()).not.toContain('min-w-[32px]')
     expect(label.classes()).not.toContain('text-center')
 
     const percent = wrapper.get('.h-1\\.5 + span')

@@ -26,6 +26,8 @@ export default {
     delete: '删除',
     edit: '编辑',
     create: '创建',
+    creating: '创建中...',
+    required: '必填',
     update: '更新',
     confirm: '确认',
     reset: '重置',

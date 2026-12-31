@@ -1249,7 +1249,7 @@ func TestBackupService_DeleteBackup(t *testing.T) {
 	require.Len(t, store.objects, 1)
 	store.mu.Unlock()
 
-	err = svc.DeleteBackup(context.Background(), record.ID)
+	err = svc.DeleteBackup(context.Background(), record.ID, false)
 	require.NoError(t, err)
 
 	store.mu.Lock()
@@ -1278,7 +1278,7 @@ func TestBackupService_DeleteBackup_RunningKeepsPartObjects(t *testing.T) {
 	record := &backup.BackupRecord{ID: "running-parts", Status: "running", StorageType: backup.BackupStorageTypeS3, Parts: parts}
 	require.NoError(t, backup.AccessSaveRecord(svc, context.Background(), record))
 
-	err := svc.DeleteBackup(context.Background(), record.ID)
+	err := svc.DeleteBackup(context.Background(), record.ID, false)
 	require.ErrorIs(t, err, backup.ErrBackupInProgress)
 	store.mu.Lock()
 	require.Empty(t, store.deletedKeys)
@@ -1309,7 +1309,7 @@ func TestBackupService_DeleteBackup_PartFailureKeepsRecord(t *testing.T) {
 	record := &backup.BackupRecord{ID: "delete-parts", Status: "completed", StorageType: backup.BackupStorageTypeS3, Parts: parts}
 	require.NoError(t, backup.AccessSaveRecord(svc, context.Background(), record))
 
-	err := svc.DeleteBackup(context.Background(), record.ID)
+	err := svc.DeleteBackup(context.Background(), record.ID, false)
 	require.ErrorContains(t, err, "delete failed")
 	_, err = svc.GetBackupRecord(context.Background(), record.ID)
 	require.NoError(t, err)
@@ -1336,7 +1336,7 @@ func TestBackupService_DeleteLocalBackupAfterSwitchToS3(t *testing.T) {
 	require.Equal(t, backup.BackupStorageTypeLocal, record.StorageType)
 
 	seedStorageS3Config(t, repo)
-	err = svc.DeleteBackup(context.Background(), record.ID)
+	err = svc.DeleteBackup(context.Background(), record.ID, false)
 	require.NoError(t, err)
 
 	_, err = svc.GetBackupRecord(context.Background(), record.ID)
@@ -1799,7 +1799,7 @@ func TestBackupService_DeleteBackupRejectsRunningRestore(t *testing.T) {
 		S3Key:         "01020304.sql.gz",
 	}))
 
-	err := svc.DeleteBackup(context.Background(), "01020304")
+	err := svc.DeleteBackup(context.Background(), "01020304", false)
 	require.ErrorIs(t, err, backup.ErrRestoreInProgress)
 
 	rec, getErr := svc.GetBackupRecord(context.Background(), "01020304")

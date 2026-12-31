@@ -221,6 +221,13 @@ func TestBuildSchedulerMetadataProvider_KeepsSlimGroupMembership(t *testing.T) {
 	require.Nil(t, got.ProviderGroups[0].Group)
 	require.Equal(t, int64(11), got.ProviderGroups[1].GroupID)
 	require.Nil(t, got.Groups)
+
+	provider.Groups = []*accessview.GroupConfig{{ID: 7, Name: "drop-from-full"}}
+	full, _, err := marshalSchedulerCacheProvider(provider)
+	require.NoError(t, err)
+	require.NotContains(t, string(full), "drop-from")
+	require.NotNil(t, provider.ProviderGroups[0].Group)
+	require.Len(t, provider.Groups, 1)
 }
 
 // TestBuildSchedulerMetadataProvider_KeepsQuotaAutoPauseFields supplies usage
