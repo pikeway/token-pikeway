@@ -13,6 +13,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/tierpolicy"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -105,12 +106,7 @@ func WriteForwardChatError(c *gin.Context, statusCode int, errType, message stri
 		DefaultOpenAIErrorOutput().StreamError(c, statusCode, errType, message, true)
 		return
 	}
-	c.JSON(statusCode, gin.H{
-		"error": gin.H{
-			"type":    errType,
-			"message": message,
-		},
-	})
+	c.JSON(statusCode, openAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(statusCode, errType, "", message), message))
 }
 
 // WriteForwardChatErrorBody commits response state and writes supplied JSON
@@ -136,12 +132,7 @@ func WriteForwardResponsesFallbackError(c *gin.Context, statusCode int, errType,
 		DefaultOpenAIErrorOutput().StreamError(c, statusCode, errType, message, true)
 		return
 	}
-	c.JSON(statusCode, gin.H{
-		"error": gin.H{
-			"type":    errType,
-			"message": message,
-		},
-	})
+	c.JSON(statusCode, openAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(statusCode, errType, "", message), message))
 }
 
 // WriteForwardGoogleError writes a forwarding failure in Google Gemini JSON or

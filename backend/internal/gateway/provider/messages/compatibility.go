@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -19,7 +20,9 @@ import (
 // false; the caller separately decides whether status 400 may fail over.
 func messageFailover400(respBody []byte) bool {
 	msg := strings.ToLower(strings.TrimSpace(upstream.ExtractErrorMessage(respBody)))
-	if msg == "" {
+	// Every provider refuses a prompt that is too long, even when the message also
+	// counts the tokens of tools.
+	if msg == "" || protocol.IsContextOverflowMessage(msg) {
 		return false
 	}
 

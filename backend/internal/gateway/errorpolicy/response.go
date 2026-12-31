@@ -242,7 +242,8 @@ func GatewayStatus(status int) int {
 }
 
 // GoogleRejection uses the numeric refusal even when RESOURCE_EXHAUSTED
-// describes both quota and size. Only pool diagnostics may use input details.
+// describes both quota and size. Only pool diagnostics and a prompt that is too
+// long may use input details; clients compact when they recognize the latter.
 func GoogleRejection(status int, upstreamMsg string, messages, pool bool) Response {
 	out := Rejection(status)
 	if messages {
@@ -274,7 +275,7 @@ func GoogleRejection(status int, upstreamMsg string, messages, pool bool) Respon
 	}
 	if status == 413 {
 		out.Message = PayloadLimitMessage(upstreamMsg)
-	} else if !messages && pool && RequestRejection(status) {
+	} else if !messages && RequestRejection(status) && (pool || protocol.IsContextOverflowMessage(upstreamMsg)) {
 		if safe := SafeMessage(upstreamMsg); safe != "" {
 			out.Message = safe
 		}
