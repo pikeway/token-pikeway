@@ -28,7 +28,7 @@ func testSessionString() (string, error) {
 	}
 	hex64 := hex.EncodeToString(b)
 	sessionUUID := uuid.New().String()
-	uaVersion := clientmeta.ExtractClaudeCLIVersion(DefaultHeaders["User-Agent"])
+	uaVersion := clientmeta.ExtractClaudeCLIVersion(pikewayDefaultHeaders()["User-Agent"]) // Pikeway: probes follow the same runtime version.
 	return FormatMetadataUserID(hex64, "", sessionUUID, uaVersion), nil
 }
 

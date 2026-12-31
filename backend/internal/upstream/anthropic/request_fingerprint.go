@@ -222,7 +222,7 @@ func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, provide
 			if uaAcceptable {
 				MergeHeadersIntoFingerprint(cached, headers)
 			} else {
-				cached.UserAgent = DefaultFingerprint.UserAgent
+				cached.UserAgent = pikewayDefaultFingerprint().UserAgent
 			}
 			needWrite = true
 			logger.LegacyPrintf("service.identity",
@@ -285,6 +285,7 @@ func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, provide
 // by GetOrCreateFingerprint after this header preparation.
 func (s *RequestFingerprint) createFingerprintFromHeaders(headers http.Header) *Fingerprint {
 	fp := &Fingerprint{}
+	defaults := pikewayDefaultFingerprint() // Pikeway: one runtime version for this new fingerprint.
 
 	// An unacceptable client UA selects the package default during creation.
 	// Only admitted version text can become the client's contribution to this
@@ -292,15 +293,15 @@ func (s *RequestFingerprint) createFingerprintFromHeaders(headers http.Header) *
 	if ua := headers.Get("User-Agent"); IsAcceptableFingerprintUserAgent(ua) { // Pikeway: check raw input first.
 		fp.UserAgent = strings.TrimSpace(ua)
 	} else {
-		fp.UserAgent = DefaultFingerprint.UserAgent
+		fp.UserAgent = defaults.UserAgent
 	}
 
-	fp.StainlessLang = GetHeaderOrDefault(headers, "X-Stainless-Lang", DefaultFingerprint.StainlessLang)
-	fp.StainlessPackageVersion = GetHeaderOrDefault(headers, "X-Stainless-Package-Version", DefaultFingerprint.StainlessPackageVersion)
-	fp.StainlessOS = GetHeaderOrDefault(headers, "X-Stainless-OS", DefaultFingerprint.StainlessOS)
-	fp.StainlessArch = GetHeaderOrDefault(headers, "X-Stainless-Arch", DefaultFingerprint.StainlessArch)
-	fp.StainlessRuntime = GetHeaderOrDefault(headers, "X-Stainless-Runtime", DefaultFingerprint.StainlessRuntime)
-	fp.StainlessRuntimeVersion = GetHeaderOrDefault(headers, "X-Stainless-Runtime-Version", DefaultFingerprint.StainlessRuntimeVersion)
+	fp.StainlessLang = GetHeaderOrDefault(headers, "X-Stainless-Lang", defaults.StainlessLang)
+	fp.StainlessPackageVersion = GetHeaderOrDefault(headers, "X-Stainless-Package-Version", defaults.StainlessPackageVersion)
+	fp.StainlessOS = GetHeaderOrDefault(headers, "X-Stainless-OS", defaults.StainlessOS)
+	fp.StainlessArch = GetHeaderOrDefault(headers, "X-Stainless-Arch", defaults.StainlessArch)
+	fp.StainlessRuntime = GetHeaderOrDefault(headers, "X-Stainless-Runtime", defaults.StainlessRuntime)
+	fp.StainlessRuntimeVersion = GetHeaderOrDefault(headers, "X-Stainless-Runtime-Version", defaults.StainlessRuntimeVersion)
 
 	return fp
 }

@@ -10,6 +10,8 @@ import (
 
 // ManagementOperations supplies permission identities and parameter descriptions.
 var ManagementOperations = map[string]*adminapi.Operation{
+	"client_version.get":    adminapi.Define(adminapi.Operation{ID: "client_version.get", Module: "settings", Title: "Read client release settings", Description: "Returns manual, synchronized and effective Claude client versions and the automatic release check switch.", Method: "GET", Path: "/api/v1/admin/client-version/claude", ReadOnly: true, Response: "json", Output: adminapi.JSONResponse((*pikeway.ClientVersionView)(nil)), BrowserPath: "/admin/settings", Input: adminapi.Arguments("/api/v1/admin/client-version/claude", nil, nil)}),
+	"client_version.update": adminapi.Define(adminapi.Operation{ID: "client_version.update", Module: "settings", Title: "Update client release settings", Description: "Sets a manual version or automatic stable release synchronization. Empty manual version restores synchronized or startup fallback. Synced version is read-only.", Method: "PUT", Path: "/api/v1/admin/client-version/claude", Response: "json", Output: adminapi.JSONResponse((*pikeway.ClientVersionView)(nil)), BrowserPath: "/admin/settings", Input: adminapi.Arguments("/api/v1/admin/client-version/claude", nil, (*pikeway.ClientVersionInput)(nil))}),
 	"pool_status.config.list": adminapi.Define(adminapi.Operation{
 		ID: "pool_status.config.list", Module: "groups", Title: "List pool page visibility",
 		Description: "Lists active groups with two flags: whether their users see the pool page, and whether they may switch accounts.",

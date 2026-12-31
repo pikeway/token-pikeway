@@ -1,4 +1,5 @@
 <template>
+  <PikewayClientVersionSettings v-show="activeGatewaySection === 'anthropic'" />
   <SettingsCard
     v-show="activeGatewaySection === 'anthropic'"
     v-content-reveal="activeGatewaySection === 'anthropic'"
@@ -880,6 +881,7 @@
 <script setup lang="ts">
 import { vContentReveal } from '@/directives/contentReveal'
 import ResponsesWSSettings from '@/views/admin/settings/ResponsesWSSettings.vue'
+import PikewayClientVersionSettings from './PikewayClientVersionSettings.vue' // Pikeway
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
 import Collapse from '@/components/common/Collapse.vue'
 import SettingRow from '@/components/common/settings/SettingRow.vue'

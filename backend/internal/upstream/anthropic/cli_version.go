@@ -18,10 +18,9 @@ import (
 // constructed User-Agent and billing values use one process-wide version.
 var resolvedCLIVersion = CLICurrentVersion
 
-// CLIVersion returns the process-wide version resolved during package
-// configuration.
+// CLIVersion returns the validated runtime snapshot or startup-configured fallback.
 func CLIVersion() string {
-	return resolvedCLIVersion
+	return pikewayEffectiveCLIVersion() // Pikeway: immutable runtime selection, startup fallback.
 }
 
 // IsSupportedCLIVersion delegates strict release-version validation against
