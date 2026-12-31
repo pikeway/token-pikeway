@@ -156,6 +156,9 @@ type ProviderSnapshot struct {
 	// OpenAI identifies the platform; OAuthLike identifies its credential lifecycle.
 	// QuotaEligible identifies provider types with spending limits; HasQuotaLimit records configured limits.
 	OpenAI, OAuthLike, QuotaEligible, HasQuotaLimit bool
+	// IgnoresDefaultTierEcho keeps the requested charge tier when the response
+	// declares "default".
+	IgnoresDefaultTierEcho bool
 	// RequiresExplicitClaudePricing prevents compatible aliases from inheriting
 	// ordinary Claude catalogue prices unless the price configuration permits them.
 	RequiresExplicitClaudePricing bool

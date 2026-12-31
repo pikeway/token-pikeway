@@ -956,12 +956,12 @@ export default {
     claudeConsole: 'Claude Console',
     bedrockLabel: 'AWS Bedrock',
     bedrockDesc: 'SigV4 / API Key',
-    vertexLabel: 'Vertex',
+    vertexLabel: 'Agent Platform (Vertex)',
     vertexDesc: 'Service Account',
     vertexAnthropicHint:
-      '使用 Google Cloud Service Account JSON 通过 Vertex AI 调用 Anthropic Claude。建议配置提供商模型映射，将客户端 Claude 模型名映射到 Vertex 模型 ID。',
+      '使用 Google Cloud Service Account JSON 通过 Agent Platform (Vertex) 调用 Anthropic Claude。建议配置提供商模型映射，将客户端 Claude 模型名映射到 Vertex 模型 ID。',
     vertexGeminiHint:
-      '使用 Google Cloud Service Account JSON 或 Vertex API Key 访问 Vertex AI Gemini。建议将 Vertex 提供商放入独立分组，避免和 AI Studio/Gemini OAuth 同模型混调。',
+      '使用 Google Cloud Service Account JSON 或 Vertex API Key 访问 Agent Platform (Vertex) 的 Gemini。建议将 Vertex 提供商放入独立分组，避免和 AI Studio/Gemini OAuth 同模型混调。',
     ...pikewayVertexMessages, // Pikeway
     vertexSaJsonLabel: 'Service Account JSON',
     vertexSaJsonLoaded: '已读取 Service Account JSON',
@@ -1068,6 +1068,9 @@ export default {
       zstdDefault: '标准（3）',
       zstdBetter: '较高压缩率（6）',
       zstdBest: '最高压缩率（10）',
+      ignoreDefaultTier: '忽略上游的 default 档位',
+      ignoreDefaultTierDesc:
+        '仅用于第三方中转。部分中转按 Fast 服务，却总在响应里写 default，导致按标准价收费。开启后按请求的档位收费；更换 Base URL 主机后自动失效。',
       responsesContinuationSupported: '支持 HTTP Continuation',
       responsesContinuationSupportedDesc:
         '默认关闭。仅在确认上游 API Key 支持 /v1/responses 的 HTTP previous_response_id 时开启。可能转发到 OAuth 或无状态端点的中转请保持关闭。该设置不改变文本协议路由。',
@@ -1887,7 +1890,7 @@ export default {
         docs: {
           codeAssist: 'Code Assist 配额',
           aiStudio: 'AI Studio 定价',
-          vertex: 'Vertex AI 配额',
+          vertex: 'Agent Platform (Vertex) 配额',
         },
         simulatedNote: '本地模拟配额，仅供参考',
         rows: {

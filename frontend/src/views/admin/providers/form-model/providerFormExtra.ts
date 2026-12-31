@@ -23,6 +23,7 @@ import {
   clearLegacyResponsesWSSettings,
   type ResponsesWSConnectionMode,
 } from '@/utils/responsesWsConnection'
+import { customOpenAIHost } from '@/utils/openaiRelayHost'
 import { normalizeLegacyOpenAIExtra } from '@/utils/openaiLegacyConfiguration'
 import { applyCodexImageToolMode, applyCodexImageResponsesModel } from '@/utils/codexImageToolMode'
 import { applyPlanType } from '@/components/provider/form/planType'
@@ -82,6 +83,22 @@ export interface OpenAICreateExtraDraft {
   openAIImagesURLToB64JSON: boolean // API Key image URL backfill toggle
   responsesZstd: ResponsesZstdSettings // HTTP request compression controls
   openAIResponsesContinuationSupported: boolean // API Key continuation capability
+  baseUrl?: string // API Key upstream address
+  defaultTierRelayHost?: string // relay whose default tier echo is ignored
+}
+
+// applyDefaultTierRelayHost keeps the relay opt-in only while it names the
+// current address, so a changed base URL drops the old choice.
+const applyDefaultTierRelayHost = (
+  extra: Record<string, unknown>,
+  baseUrl: string,
+  relayHost: string,
+) => {
+  if (relayHost && relayHost === customOpenAIHost(baseUrl)) {
+    extra.openai_default_tier_relay_host = relayHost
+  } else {
+    delete extra.openai_default_tier_relay_host
+  }
 }
 
 // buildOpenAICreateExtra maps OpenAI draft controls onto copied provider metadata.
@@ -209,6 +226,11 @@ export const buildOpenAICreateExtra = (
     Object.assign(extra, draft.responsesZstd)
     extra.openai_responses_continuation_supported = draft.openAIResponsesContinuationSupported
   }
+  applyDefaultTierRelayHost(
+    extra,
+    draft.providerCategory === 'apikey' ? (draft.baseUrl ?? '') : '',
+    draft.defaultTierRelayHost ?? '',
+  )
 
   return Object.keys(extra).length > 0 ? normalizeLegacyOpenAIExtra(extra) : undefined
 }
@@ -552,6 +574,8 @@ export function applyProviderExtraPatch(
     openAINativeCompactionV2Mode,
     responsesZstd,
     openAIResponsesContinuationSupported,
+    editBaseUrl,
+    defaultTierRelayHost,
     openAIImagesGIFEnabled,
     openAIImagesURLToB64JSON,
     responsesWSConnectionMode,
@@ -727,6 +751,11 @@ export function applyProviderExtraPatch(
       Object.assign(newExtra, responsesZstd.value)
       newExtra.openai_responses_continuation_supported = openAIResponsesContinuationSupported.value
     }
+    applyDefaultTierRelayHost(
+      newExtra,
+      provider.type === 'apikey' ? editBaseUrl.value : '',
+      defaultTierRelayHost.value,
+    )
     if (autoPause5hThreshold.value != null && autoPause5hThreshold.value > 0) {
       newExtra.auto_pause_5h_threshold = autoPause5hThreshold.value / 100
     } else {
