@@ -1068,6 +1068,9 @@ export default {
       zstdDefault: '标准（3）',
       zstdBetter: '较高压缩率（6）',
       zstdBest: '最高压缩率（10）',
+      ignoreDefaultTier: '忽略上游的 default 档位',
+      ignoreDefaultTierDesc:
+        '仅用于第三方中转。部分中转按 Fast 服务，却总在响应里写 default，导致按标准价收费。开启后按请求的档位收费；更换 Base URL 主机后自动失效。',
       responsesContinuationSupported: '支持 HTTP Continuation',
       responsesContinuationSupportedDesc:
         '默认关闭。仅在确认上游 API Key 支持 /v1/responses 的 HTTP previous_response_id 时开启。可能转发到 OAuth 或无状态端点的中转请保持关闭。该设置不改变文本协议路由。',

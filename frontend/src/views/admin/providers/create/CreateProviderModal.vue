@@ -1277,6 +1277,14 @@
                   :hint="t('admin.providers.openai.responsesContinuationSupportedDesc')"
                   testid="create-openai-continuation-supported"
                 />
+                <SettingToggleRow
+                  v-if="relayHost"
+                  id="create-openai-ignore-default-tier"
+                  v-model="ignoreDefaultTier"
+                  :label="t('admin.providers.openai.ignoreDefaultTier')"
+                  :hint="t('admin.providers.openai.ignoreDefaultTierDesc')"
+                  testid="create-openai-ignore-default-tier"
+                />
                 <ResponsesZstdFields v-model="responsesZstd" />
                 <SettingToggleRow
                   id="create-openai-images-url-to-b64-json"
@@ -1872,6 +1880,7 @@ import {
   useWebSearchEmulationOptions,
 } from '@/components/provider/form/providerFormOptions'
 import { vSegmented } from '@/directives/segmented'
+import { useDefaultTierRelay } from '@/utils/openaiRelayHost'
 import { platformIconClass, platformLabel, platformTextClass } from '@/utils/platformColors'
 import { resolveUpstreamUsageConfig } from '@/utils/upstreamUsage'
 import { applyInterceptWarmup } from '@/components/provider/credentialsBuilder'
@@ -2005,6 +2014,7 @@ const {
   openAINativeCompactionV2Mode,
   responsesZstd,
   openAIResponsesContinuationSupported,
+  defaultTierRelayHost,
   openAIImagesGIFEnabled,
   openAIImagesURLToB64JSON,
   responsesWSConnectionMode,
@@ -2034,6 +2044,8 @@ const {
   editResetTimezone,
   form,
 } = draft
+
+const { relayHost, ignoreDefaultTier } = useDefaultTierRelay(apiKeyBaseUrl, defaultTierRelayHost)
 
 // OAuthFlowExposed represents public authorization input after Vue unwraps
 // exposed refs.
@@ -3231,6 +3243,8 @@ const buildOpenAIExtra = (base?: Record<string, unknown>) =>
       openAIImagesURLToB64JSON: openAIImagesURLToB64JSON.value,
       responsesZstd: responsesZstd.value,
       openAIResponsesContinuationSupported: openAIResponsesContinuationSupported.value,
+      baseUrl: apiKeyBaseUrl.value,
+      defaultTierRelayHost: defaultTierRelayHost.value,
     },
     base,
   )

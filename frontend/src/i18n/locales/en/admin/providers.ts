@@ -1019,6 +1019,9 @@ export default {
       zstdDefault: 'Standard (3)',
       zstdBetter: 'Higher compression (6)',
       zstdBest: 'Highest compression (10)',
+      ignoreDefaultTier: 'Ignore the upstream default tier',
+      ignoreDefaultTierDesc:
+        'For third-party relays only. Some relays serve Fast but always answer with default, which lowers the charge to Standard. When on, the requested tier is charged. Changing the base URL host turns this off.',
       responsesContinuationSupported: 'HTTP continuation support',
       responsesContinuationSupportedDesc:
         'Disabled by default. Enable only when the upstream API key supports HTTP previous_response_id on /v1/responses. Keep this off for relays that route to OAuth or stateless endpoints. This setting does not change text protocol routing.',
