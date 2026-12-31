@@ -23,6 +23,7 @@
 - 引用上游已存历史的请求必须能确认归属，否则在本地拒绝，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)。没有数据库迁移和新配置。
 - `conversation` 不再转发。使用它的客户端改用 `previous_response_id` 或发送完整输入。
 - 升级前交付的条目和线程消息没有登记。升级后首次引用它们会得到 `400`、WS `1008` 或 `thread_not_found`，客户端发送完整内容后恢复。`previous_response_id` 的已有登记继续有效。
+- 只带 `id`、没有密文的历史推理，如果没有本用户的登记，会在转发前去掉 `id`。请求照常完成，但上游不再读取该段推理。需要延续推理的客户端应请求 `reasoning.encrypted_content` 并原样回传。
 
 ### Pikeway 迁移 9052：会话来源与选择原因
 

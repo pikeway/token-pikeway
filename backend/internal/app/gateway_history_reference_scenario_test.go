@@ -293,10 +293,15 @@ func TestHistoryReferencesFromOthersStayLocal(t *testing.T) {
 }
 
 // TestHistoryHintsAreNotForwarded sends conversation identifiers that clients
-// use only to name their session. The request succeeds without them.
+// use only to name their session, and reasoning that is replayed by ID beside
+// its answer. The request succeeds without them.
 func TestHistoryHintsAreNotForwarded(t *testing.T) {
+	const reasoning = `{"model":"gpt-5","input":[{"type":"message","role":"user","content":"hi"},{"type":"reasoning","id":"rs_victim","summary":[]},{"type":"message","role":"assistant","content":"yes"},{"type":"message","role":"user","content":"more"}]}`
 	cases := []historyCase{
 		{name: "responses", path: "/v1/responses", body: `{"model":"gpt-5","input":"hi","conversation_id":"conv_victim"}`},
+		{name: "responses reasoning", path: "/v1/responses", body: reasoning},
+		{name: "compact reasoning", path: "/v1/responses/compact", body: reasoning},
+		{name: "input tokens reasoning", path: "/v1/responses/input_tokens", body: reasoning},
 		{name: "compact", path: "/v1/responses/compact", body: `{"model":"gpt-5","input":"hi","conversation":"conv_victim","conversation_id":"conv_victim"}`},
 		{name: "input tokens", path: "/v1/responses/input_tokens", body: `{"model":"gpt-5","input":"hi","conversation_id":"conv_victim"}`},
 		{name: "chat", path: "/v1/chat/completions", body: `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"conversation":"conv_victim","conversation_id":"conv_victim"}`},
@@ -306,16 +311,16 @@ func TestHistoryHintsAreNotForwarded(t *testing.T) {
 		up := newHistoryUpstream(t)
 		_, gw := newHistoryLab(t, up, target)
 		for _, c := range cases {
-			if c.name == "compact" && !slices.Contains(target.protos, protocol.ProtocolResponsesCompact) {
+			if strings.HasSuffix(c.path, "/compact") && !slices.Contains(target.protos, protocol.ProtocolResponsesCompact) {
 				continue
 			}
-			if c.name == "input tokens" && target.platform != capability.PlatformOpenAI {
+			if strings.HasSuffix(c.path, "/input_tokens") && target.platform != capability.PlatformOpenAI {
 				continue // other accounts have no Responses token counter
 			}
 			t.Run(target.name+"/"+c.name, func(t *testing.T) {
 				status, reply := postHistory(t, gw, labOtherUserAPIKey, c.path, c.body)
 				require.Equal(t, http.StatusOK, status, reply)
-				require.NotContains(t, up.take(), "conv_victim")
+				require.NotContains(t, up.take(), "_victim")
 			})
 		}
 	}

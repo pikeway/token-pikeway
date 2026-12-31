@@ -78,6 +78,19 @@ func TestAuthorizeHistory(t *testing.T) {
 			want: `{"input":[{"type":"function_call","id":"fc_1","call_id":"call_1"},{"type":"function_call_output","call_id":"call_1","output":"x"}]}`,
 		},
 		{name: "stateless reasoning", client: responses, body: `{"store":false,"input":[{"type":"item_reference","id":"rs_other"},"hi"]}`, want: `{"store":false,"input":["hi"]}`},
+		same("owned reasoning", responses, `{"input":[{"type":"reasoning","id":"msg_own","summary":[]}]}`),
+		same("reasoning with ciphertext", responses, `{"input":[{"type":"reasoning","id":"rs_other","summary":[],"encrypted_content":"x"}]}`),
+		{name: "reasoning by ID", client: responses, body: `{"input":[{"type":"reasoning","id":"rs_other","summary":[]},"hi"]}`, want: `{"input":["hi"]}`},
+		{
+			name: "reasoning with a summary", client: responses,
+			body: `{"input":[{"type":"reasoning","id":"rs_other","encrypted_content":"","summary":[{"type":"summary_text","text":"s"}]}]}`,
+			want: `{"input":[{"type":"reasoning","encrypted_content":"","summary":[{"type":"summary_text","text":"s"}]}]}`,
+		},
+		{
+			name: "reasoning twice", client: responses,
+			body: `{"input":[{"type":"reasoning","id":"rs_other","encrypted_content":"x"},{"type":"reasoning","id":"rs_other","summary":[]}]}`,
+			want: `{"input":[{"type":"reasoning","id":"rs_other","encrypted_content":"x"}]}`,
+		},
 
 		{name: "unknown response", client: responses, body: `{"previous_response_id":"resp_other"}`, reason: "previous_response_owner_mismatch"},
 		{name: "unknown response in Chat", client: chat, body: `{"previous_response_id":"resp_other"}`, reason: "previous_response_owner_mismatch", code: state},
@@ -85,6 +98,8 @@ func TestAuthorizeHistory(t *testing.T) {
 		{name: "conversation", client: responses, body: `{"conversation":{"id":"c"}}`, reason: "conversation_unsupported", code: state},
 		{name: "conversation in Chat input", client: chat, body: `{"input":"hi","conversation":"c"}`, reason: "conversation_unsupported", code: state},
 		{name: "unknown item", client: responses, body: `{"input":[{"type":"item_reference","id":"msg_other"}]}`, reason: "item_reference_owner_mismatch", code: state},
+		{name: "unknown item without an array", client: responses, body: `{"input":{"type":"item_reference","id":"msg_other"}}`, reason: "item_reference_owner_mismatch", code: state},
+		{name: "unknown item with empty message fields", client: responses, body: `{"input":[{"id":"msg_other","role":"","content":null}]}`, reason: "item_reference_owner_mismatch", code: state},
 		{name: "stateless item", client: responses, body: `{"store":false,"input":[{"type":"item_reference","id":"msg_other"}]}`, reason: "item_reference_owner_mismatch", code: state},
 		{name: "stored reasoning", client: responses, body: `{"input":[{"type":"item_reference","id":"rs_other"}]}`, reason: "item_reference_owner_mismatch", code: state},
 		{name: "image by ID", client: responses, body: `{"input":[{"type":"image_generation_call","id":"ig_other","result":null}]}`, reason: "item_reference_owner_mismatch", code: state},

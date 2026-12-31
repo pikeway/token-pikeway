@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -163,21 +162,24 @@ func (o *HistoryOwners) checkThread(ctx context.Context, caller HistoryCaller, f
 // checkItems requires every stored item named by the input to have been
 // delivered to the caller. References to an item that the same input contains
 // are removed: the upstream needs only the contained item, and forwarding both
-// would let an invented item vouch for a stored one.
+// would let an invented item vouch for a stored one. Reasoning is never a reason
+// to reject, because clients replay it beside the text it produced; without a
+// verified owner it only loses its ID.
 func (o *HistoryOwners) checkItems(ctx context.Context, caller HistoryCaller, root gjson.Result, body []byte) ([]byte, *HistoryDenial) {
-	input := root.Get("input")
-	references := itemReferences(input)
+	// A single object counts as a list of one, as some adapters wrap it.
+	items := root.Get("input").Array()
+	references := itemReferences(items)
 	if len(references) == 0 {
 		return body, nil
 	}
-	items := input.Array()
 	contained := containedItems(items)
 	stateless := root.Get("store").Type == gjson.False
 	verified := make(map[string]bool, len(references))
-	var removed []int
+	edits := make(map[int]string) // replacement entries by position; empty removes
 	for _, reference := range references {
+		reasoning := isReasoning(items[reference.index])
 		if contained[reference.id] {
-			removed = append(removed, reference.index)
+			edits[reference.index] = unnamedReasoning(items[reference.index])
 			continue
 		}
 		if verified[reference.id] {
@@ -187,10 +189,15 @@ func (o *HistoryOwners) checkItems(ctx context.Context, caller HistoryCaller, ro
 		switch {
 		case owned:
 			verified[reference.id] = true
+		case reasoning:
+			if err != nil {
+				o.Store.log("history_reasoning_lookup_failed group_id=%d cause=%v", caller.GroupID, err)
+			}
+			edits[reference.index] = unnamedReasoning(items[reference.index])
 		case stateless && strings.HasPrefix(reference.id, "rs_"):
 			// Without storage no upstream can resolve reasoning by ID. The request
 			// is complete without it, so clients that still send it keep working.
-			removed = append(removed, reference.index)
+			edits[reference.index] = ""
 		default:
 			return nil, &HistoryDenial{
 				Reason: "item_reference_owner_mismatch", Code: historyStateCode, Cause: err,
@@ -198,10 +205,10 @@ func (o *HistoryOwners) checkItems(ctx context.Context, caller HistoryCaller, ro
 			}
 		}
 	}
-	if len(removed) == 0 {
+	if len(edits) == 0 {
 		return body, nil
 	}
-	return replaceInput(body, items, removed), nil
+	return replaceInput(body, items, edits), nil
 }
 
 // ownsItem reports whether an item or message was delivered to the caller, and
@@ -244,19 +251,13 @@ func (o *HistoryOwners) ttl() time.Duration {
 
 // itemReferences returns the entries of a Responses input that name a stored
 // item instead of containing it.
-func itemReferences(input gjson.Result) []itemReference {
-	if !input.IsArray() {
-		return nil
-	}
+func itemReferences(items []gjson.Result) []itemReference {
 	var found []itemReference
-	index := -1
-	input.ForEach(func(_, item gjson.Result) bool {
-		index++
+	for index, item := range items {
 		if id := referencedItem(item); id != "" {
 			found = append(found, itemReference{index: index, id: id})
 		}
-		return true
-	})
+	}
 	return found
 }
 
@@ -270,7 +271,7 @@ func referencedItem(item gjson.Result) string {
 	case "item_reference":
 	case "":
 		// The type of a reference is optional. A message without one has a role.
-		if item.Get("role").Exists() || item.Get("content").Exists() {
+		if filledReference(item.Get("role")) || filledReference(item.Get("content")) {
 			return ""
 		}
 	case "image_generation_call":
@@ -278,10 +279,34 @@ func referencedItem(item gjson.Result) string {
 		if item.Get("result").String() != "" {
 			return ""
 		}
+	case "reasoning":
+		// Ciphertext carries the reasoning. Without it the upstream loads the item
+		// by its ID, even when a summary is present.
+		if item.Get("encrypted_content").String() != "" {
+			return ""
+		}
 	default:
 		return ""
 	}
 	return strings.TrimSpace(item.Get("id").String())
+}
+
+func isReasoning(item gjson.Result) bool {
+	return strings.TrimSpace(item.Get("type").String()) == "reasoning"
+}
+
+// unnamedReasoning returns a reasoning entry without its ID, so that only its
+// readable text is used. It returns empty for other entries and when no text
+// would remain.
+func unnamedReasoning(item gjson.Result) string {
+	if !isReasoning(item) || len(item.Get("summary").Array())+len(item.Get("content").Array()) == 0 {
+		return ""
+	}
+	unnamed, err := sjson.Delete(item.Raw, "id")
+	if err != nil {
+		return ""
+	}
+	return unnamed
 }
 
 // containedItems collects the IDs of the items an input contains. A tool output
@@ -305,18 +330,22 @@ func containedItems(items []gjson.Result) map[string]bool {
 	return found
 }
 
-// replaceInput writes items back to body without the removed positions, which
-// are in ascending order.
-func replaceInput(body []byte, items []gjson.Result, removed []int) []byte {
+// replaceInput writes items back to body. An entry of edits replaces the item at
+// its position, or removes it when empty.
+func replaceInput(body []byte, items []gjson.Result, edits map[int]string) []byte {
 	kept := []byte{'['}
 	for i, item := range items {
-		if _, skip := slices.BinarySearch(removed, i); skip {
+		raw := item.Raw
+		if edit, edited := edits[i]; edited {
+			raw = edit
+		}
+		if raw == "" {
 			continue
 		}
 		if len(kept) > 1 {
 			kept = append(kept, ',')
 		}
-		kept = append(kept, item.Raw...)
+		kept = append(kept, raw...)
 	}
 	updated, err := sjson.SetRawBytes(body, "input", append(kept, ']'))
 	if err != nil {
