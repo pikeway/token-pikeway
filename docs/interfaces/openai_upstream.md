@@ -274,6 +274,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - 严格续接比较：忽略 `client_metadata` 和 `stream_options`，将 `generate=false` 与后续省略视为等价，且 `generate=true`、model、instructions、tools、reasoning 和 store 须保持一致。
 - 归属登记：HTTP 与三类 WS 路径写响应前按分组登记用户与 Key 归属（真实上游同步记提供商亲和；本地 `generate=false` 预热仅记用户归属，存储写入与客户端取消脱钩）。
 - 跨传输续接校验：非当前连接所产的 `previous_response_id` 拒绝 `msg_*`、跨用户或未知 ID（HTTP `400`、WS `1008`），同组同用户支持 HTTP 与 WS 双向续接。
+- 其他历史引用：`item_reference`、只有 ID 的条目和 `conversation` 同样在转发前核对，规则与错误见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)。引用不可用时，客户端应发送完整条目。
 - HTTP 桥接本地预热：OpenAI 与 Grok 的 HTTP 桥在本地完成 `generate=false`（返回同 ID 的 `response.created` + `response.completed`，空输出、零用量），将输入与工具声明及映射存入当前连接重放历史，下一轮续接再调上游 HTTP。
 - 预热资源边界：预热仍做身份、协议与资金准入，完成后立即释放并发槽，不触发计费、健康反馈和额度刷新。
 

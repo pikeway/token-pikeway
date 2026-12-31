@@ -18,6 +18,12 @@
 
 ## 未发布与近期升级
 
+### Pikeway 历史引用归属检查
+
+- 引用上游已存历史的请求必须能确认归属，否则在本地拒绝，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)。没有数据库迁移和新配置。
+- `conversation` 不再转发。使用它的客户端改用 `previous_response_id` 或发送完整输入。
+- 升级前交付的条目和线程消息没有登记。升级后首次引用它们会得到 `400`、WS `1008` 或 `thread_not_found`，客户端发送完整内容后恢复。`previous_response_id` 的已有登记继续有效。
+
 ### Pikeway 迁移 9052：会话来源与选择原因
 
 - 9052 为 `usage_logs` 增加可空的 `session_resolution`，没有默认值，不重写表。取锁最多等待 5 秒，超时则启动失败且不留改动，结束长事务后重新启动即可。历史记录为 NULL，无需回填。
