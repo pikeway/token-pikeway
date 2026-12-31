@@ -3,7 +3,6 @@ package ops
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,13 +111,13 @@ func googleErrorType(errObj map[string]any) string {
 		return "api_error"
 	}
 	switch opsJSONInt(errObj["code"]) {
-	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+	case 400, 413:
 		return "invalid_request_error"
-	case http.StatusUnauthorized:
+	case 401:
 		return "authentication_error"
-	case http.StatusForbidden:
+	case 403:
 		return "permission_error"
-	case http.StatusNotFound:
+	case 404:
 		return "not_found_error"
 	default:
 		return "api_error"

@@ -127,7 +127,7 @@ func hasEffectiveRateLimit(message string) bool {
 	}
 	limited := lastSelectionCount(selectionModelRateLimitedPattern, details)
 	if reasons := selectionModelCooldownReasons.FindStringSubmatch(details); reasons != nil {
-		for _, entry := range strings.Split(reasons[1], ",") {
+		for entry := range strings.SplitSeq(reasons[1], ",") {
 			reason, value, _ := strings.Cut(entry, ":")
 			if _, excluded := nonRateLimitModelCooldowns[reason]; !excluded {
 				continue
