@@ -1,6 +1,6 @@
 # 2026-12-31 Sub2API 功能完成度审查
 
-> 上级目录：[Pikeway 上游迁移复查](index.md)
+> 上级目录：[Pikeway 上游迁移复查](../index.md)
 
 ## 哪些应该补
 

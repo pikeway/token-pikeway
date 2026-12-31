@@ -1,6 +1,6 @@
 # Sub2API 哪些应该做但还没做好
 
-> 上级目录：[Pikeway 上游迁移复查](index.md)
+> 上级目录：[Pikeway 上游迁移复查](../index.md)
 
 ## 直接看这张表
 

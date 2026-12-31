@@ -11,8 +11,8 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
   commits are merged with git (`git fetch tokenrouter && git merge tokenrouter/main`).
 - Sub2API shares no recent history. Its changes are reviewed one by one and reimplemented, never merged.
   Name the original commit in the commit message.
-- `docs/pikeway/sub2api-ledger.tsv` records the result of every reviewed Sub2API commit. Reviewed from the common
-  base (2026-09-05) up to and including `9440458c1` (2026-12-28); the next review starts after it.
+- `docs/pikeway/upstream-ledger.tsv` is the only record of reviewed upstream commits (Sub2API, CLIProxyAPI). Update
+  the row in the same pull request as the code; never start another table. Format: `docs/pikeway/index.md`.
 - Paused providers keep refreshing their OAuth tokens. Never import an account that still runs in another system
   unless its status here is inactive: both would rotate the same token.
 - Copy code only from projects whose licence allows it, and keep their notices.
@@ -42,33 +42,13 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 | Automatic use of a ChatGPT account's limit resets, per provider and off by default. Checked every minute; the limit is read again before a reset is used, the one that expires first is taken, and an unconfirmed attempt is repeated with the same request, never with a second reset. The keys in the provider's `extra` are Sub2API's (`auto_reset_credit_*`) | `internal/pikeway/codex_auto_reset.go`, `internal/provider/pikeway_codex_reset.go` | `components/pikeway/CodexAutoResetFields.vue` in the provider edit form |
 | Subscription codes with their own number of days; a negative number shortens the running subscription of that plan, for refunds. Without one to shorten the code stays unused | `internal/billing/pikeway_redeem_shorten.go`, `migrations/9001_*` | days field in the admin redeem page |
 
-## Sub2API review records
+## Upstream review records
 
-`docs/pikeway/sub2api-ledger.tsv` has one row per non-merge commit in
-`ab99d56e9626e6cd731592dae8553c9758a0efa2..9440458c153348ee9e2d71c0092ce9a3903f3fc8` (1612 rows).
-The range is based on ancestry; commits merged later may have earlier author dates. Merge commits are excluded.
-Each row names the source commit, related pull request, result, local implementation commit and handling note.
-
-`ported` means reimplemented here; `have` means equivalent behavior exists; `partial` / `partly-ported` identify
-which part was adopted. `skip`, `not-applicable`, `not-needed` and `refused` retain their reasons.
-`ask` and `deferred` are still unresolved, with the required decision or verification recorded in the note.
-A recorded decision does not mean the feature was implemented or deployed.
-
-The 2026-12-30 recheck of the 24 entries previously marked `refused` is recorded in
-[`docs/pikeway/sub2api-refused-review.tsv`](docs/pikeway/sub2api-refused-review.tsv).
-The 2026-12-31 reassessment replaces blanket exclusions with per-commit compatibility,
-correctness, provenance and contract findings. Normal client compatibility and local administrator
-policy are eligible for implementation; unresolved work is not a user-imposed prohibition.
-The continued report and complete remaining-commit list are linked from `docs/pikeway/index.md`.
-
-## Sub2API recheck on 2026-12-30
-
-The new [review report](docs/pikeway/sub2api_recheck_20261230.md) and
-[per-commit outcomes](docs/pikeway/sub2api-recheck-20261230.tsv) cover all 1614 non-merge commits through
-`bc026cca91877a4a5d252628797b412952cbc54d`. The historical ledger above remains unchanged.
-The [merge-resolution review](docs/pikeway/sub2api-merge-review-20261230.tsv) separately records 75 merges
-with additional resolution changes. Unverified platform, performance and protocol differences remain explicit;
-this is not a claim that every possible feature was migrated. Local implementations are not deployments.
+One row per commit in [`docs/pikeway/upstream-ledger.tsv`](docs/pikeway/upstream-ledger.tsv); the reviewed ranges are
+in `docs/pikeway/upstream-sources.tsv`. [`docs/pikeway/index.md`](docs/pikeway/index.md) explains the columns and
+statuses. `make check-docs` checks the form. A `ported` row is in the code, not necessarily deployed:
+`python3 tools/check_upstream_ledger.py --deployed <sha>` lists what a deployed commit lacks. The tables used until
+2026-12-31 are frozen in `docs/pikeway/archive/`.
 
 ## Deployment
 
