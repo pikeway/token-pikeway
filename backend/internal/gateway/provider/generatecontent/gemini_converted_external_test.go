@@ -1,6 +1,7 @@
 package generatecontent_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,6 +26,9 @@ import (
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
+
+// gemini_converted_external_test.go tests Gemini ForwardConverted cross-protocol
+// execution, replay, signature retry, and system billing marker handling.
 
 // TestGeminiForwardConverted_CallMemoryReplayAndSignatureRetryWithStripEffort
 // exercises two-turn tool-call replay, late streamed thoughtSignature updates,
@@ -809,5 +813,106 @@ func validBodyForProto(proto protocol.ProtocolID, stream bool) []byte {
 		return []byte(fmt.Sprintf(`{"model":"gemini-2.5-flash","stream":%t,"input":"hi"}`, stream))
 	default:
 		return []byte(fmt.Sprintf(`{"model":"gemini-2.5-flash","stream":%t,"messages":[{"role":"user","content":"hi"}]}`, stream))
+	}
+}
+
+// TestGeminiForwardConverted_BillingHeaderLines checks that converted requests to
+// direct Gemini strip leading Anthropic billing lines without touching user text
+// or applying Antigravity identity neutralization.
+func TestGeminiForwardConverted_BillingHeaderLines(t *testing.T) {
+	const header = "x-anthropic-billing-header: cch=abc;"
+	const userText = "Does " + header + " matter for claude-sonnet-4-6?"
+
+	for _, proto := range []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions} {
+		for _, tc := range []struct {
+			name   string
+			system any
+			want   []string
+		}{
+			{"header string", header, nil},
+			{"header block only", []any{map[string]any{"type": "text", "text": header}}, nil},
+			{"mixed blocks", []any{map[string]any{"type": "text", "text": header}, map[string]any{"type": "text", "text": "first "}, map[string]any{"type": "text", "text": header}, map[string]any{"type": "text", "text": " second"}}, []string{"first ", " second"}},
+			{"multiline block", []any{map[string]any{"type": "text", "text": header + "\r\n second\n\nthird"}}, []string{" second\n\nthird"}},
+			{"later header line", "keep\n" + header, []string{"keep\n" + header}},
+			{"leading space", " " + header, []string{" " + header}},
+			{"missing separator space", "x-anthropic-billing-header:value", []string{"x-anthropic-billing-header:value"}},
+			{"different case", []any{map[string]any{"type": "text", "text": "X-anthropic-billing-header: value"}}, []string{"X-anthropic-billing-header: value"}},
+			{"no identity rewrite", "You are a Claude agent, built on Anthropic's Claude Agent SDK. Keep task.", []string{"You are a Claude agent, built on Anthropic's Claude Agent SDK. Keep task."}},
+		} {
+			t.Run(string(proto)+"/"+tc.name, func(t *testing.T) {
+				request := map[string]any{"model": "gemini-2.5-flash", "max_tokens": 128}
+				switch proto {
+				case protocol.ProtocolAnthropicMessages:
+					request["system"] = tc.system
+					request["messages"] = []any{map[string]any{"role": "user", "content": userText}}
+				case protocol.ProtocolOpenAIChatCompletions:
+					request["messages"] = []any{map[string]any{"role": "system", "content": tc.system}, map[string]any{"role": "user", "content": userText}}
+				case protocol.ProtocolOpenAIResponses:
+					if s, ok := tc.system.(string); ok {
+						request["instructions"] = s
+						request["input"] = userText
+					} else {
+						arr, ok := tc.system.([]any)
+						require.True(t, ok)
+						parts := make([]map[string]any, 0, len(arr))
+						for _, b := range arr {
+							bm, ok := b.(map[string]any)
+							require.True(t, ok)
+							parts = append(parts, map[string]any{"type": "input_text", "text": bm["text"]})
+						}
+						request["input"] = []any{map[string]any{"role": "developer", "content": parts}, map[string]any{"role": "user", "content": userText}}
+					}
+				}
+				body, err := json.Marshal(request)
+				require.NoError(t, err)
+
+				stub := &queuedHTTPUpstreamStub{responses: []*http.Response{{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":1}}`)),
+				}}}
+				svc := newGeminiFixture(geminiDependencies{
+					httpUpstream:  stub,
+					cfg:           &generatecontent.Options{},
+					tokenProvider: newGeminiTokenSourceForTest(),
+				})
+				executor := &gatewayexchange.GeminiExecutor{Runtime: svc}
+				provider := &gatewayprovider.ExecutionProvider{
+					Record: providercore.Record{
+						ID:           202,
+						Platform:     capability.PlatformGemini,
+						Type:         capability.ProviderTypeAPIKey,
+						LoadLocation: time.LoadLocation,
+						Credentials:  map[string]any{"api_key": "fixture-key"},
+					},
+				}
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Set("api_key", &apikey.APIKey{ID: 32})
+				path := "/v1/messages"
+				switch proto {
+				case protocol.ProtocolOpenAIResponses:
+					path = "/v1/responses"
+				case protocol.ProtocolOpenAIChatCompletions:
+					path = "/v1/chat/completions"
+				}
+				c.Request = httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(body)))
+				_, err = executor.ForwardConverted(t.Context(), c, provider, proto, body)
+				require.NoError(t, err)
+				require.Len(t, stub.requestBodies, 1)
+				sent := stub.requestBodies[0]
+
+				if len(tc.want) == 0 {
+					require.False(t, gjson.GetBytes(sent, "systemInstruction").Exists(), string(sent))
+				} else {
+					var gotTexts []string
+					for _, part := range gjson.GetBytes(sent, "systemInstruction.parts").Array() {
+						gotTexts = append(gotTexts, part.Get("text").String())
+					}
+					require.Equal(t, tc.want, gotTexts)
+				}
+				require.Equal(t, userText, gjson.GetBytes(sent, "contents.0.parts.0.text").String())
+			})
+		}
 	}
 }
