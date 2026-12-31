@@ -22,6 +22,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
@@ -2971,6 +2972,16 @@ func findLabProviderKind(kind string) labProviderKindSpec {
 	panic("unknown lab provider kind: " + kind)
 }
 
+// withoutForeignContextCache removes the corpus's cachedContent reference. It
+// names a cache the gateway did not create, which every Gemini route refuses;
+// TestContextCache* cover references the gateway accepts.
+func withoutForeignContextCache(t *testing.T, body []byte) []byte {
+	t.Helper()
+	out, err := sjson.DeleteBytes(bytes.Clone(body), "cachedContent")
+	require.NoError(t, err)
+	return out
+}
+
 // runLabScenarioCell executes one canonical wire scenario over combo and returns
 // its T5_STREAM and T5_USAGE cell results. Scenarios without matching client
 // request or upstream stream fixtures, as well as fault scenarios on T5_USAGE,
@@ -3017,6 +3028,7 @@ func runLabScenarioCell(t *testing.T, corpus *testkit.Corpus, combo labRouteComb
 		return baseStream, baseUsage
 	}
 
+	reqMatches[0].Data = withoutForeignContextCache(t, reqMatches[0].Data)
 	valOpts := validationOptionsForLabCombo(combo, reqMatches[0].Data)
 	mockH := mockupstream.NewWithConfig(mockupstream.Config{
 		Script: testkit.Script{
