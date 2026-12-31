@@ -281,7 +281,7 @@ func CalculateTokenCost(resolved *ResolvedPricing, input CostInput) (*CostBreakd
 	// A nonempty configured interval list owns context pricing even for unmatched
 	// ranges, so built-in thresholds are suppressed while defaults handle those
 	// gaps.
-	applyLongCtx := len(resolved.Intervals) == 0 && resolved.LongContextPricingEnabled
+	applyLongCtx := len(resolved.Intervals) == 0 && resolved.LongContextPricingEnabled && !input.DisableCatalogLongContext
 
 	at := input.PricingAt
 	if at.IsZero() {

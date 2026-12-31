@@ -632,7 +632,7 @@ export default {
       cacheWrite1hPriceShort: 'Cache W 1h',
       cacheReadPriceShort: 'Cache R',
       imageInputPrice: 'Image Input',
-      imageInputPricePlaceholder: 'Blank uses text input price, 0 is free',
+      imageInputPricePlaceholder: 'Blank uses the default price, 0 is free',
       imageTokenPrice: 'Image Output',
       imageOutputPrice: 'Image Output Price',
       pricePlaceholder: 'Default',
