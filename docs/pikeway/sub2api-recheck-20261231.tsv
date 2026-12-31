@@ -1553,7 +1553,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-12-23	4e7f139c56	#9668	ported	c0a1e0139d	previously-covered	c0a1e0139d	ARRAY nodes without items get a fallback.
 2026-12-23	62732160f1	#9667	ported	16110b7172	previously-covered	16110b7172	A 401 on an already replaced Claude token no longer pauses the provider.
 2026-12-23	6c968b5308	#9644	not-applicable	-	needs-functional-reassessment	sub2api_architecture_recheck.md	旧处置理由不足，未据此结案；未迁或是否等效仍须核查。历史功能描述（不作为不迁理由）：Catalog aliases (alias_of) belong to Sub2API's price file, which we do not use.
-2026-12-23	6e4db5bf0a	#9592	partly-ported	a86e496ed5	retained-partial-review-needed	a86e496ed5	Owner decision 2026-12-29: the outdated version got 404 for new models, so the version is updated. The platform is the server's own. Gzipped request bodies are left out.
+2026-12-23	6e4db5bf0a	#9592	partly-ported	a86e496ed5	implemented-verified-local	backend/internal/upstream/antigravity/pikeway_request_gzip.go;backend/internal/upstream/antigravity/pikeway_request_gzip_test.go;backend/internal/upstream/antigravity/oauth_test.go	已补官方streamGenerateContent专用BestSpeed gzip并保留alt=sse，解压/长度/GetBody重放、目标/动作、忙碌/取消/无收益回归和Antigravity完整包通过；默认版本2.42.0与服务器实际平台、覆盖版本省略CL亦通过既有测试。本站对自定义端点、不获益或资源繁忙请求保留JSON，不无条件压缩。
 2026-12-23	7320e7b70b	#9661	skip	-	implemented-verified-local	backend/internal/provider/pikeway_openai_quota.go;backend/internal/upstream/openai/pikeway_error_evidence.go	Structured usage_limit_reached is exhausted quota even without a reset time and cannot enter burst-only same-provider retry.
 2026-12-23	80791199aa	#9655	ported	9f4532e365	previously-covered	9f4532e365	Reimplemented: fix(usage): correct cache TTL override badge
 2026-12-23	8446a4c9a1	#8809	ported	7b1f6c9708	previously-covered	7b1f6c9708	Signed Claude thinking reaches Chat clients in reasoning_details and is restored on the next turn.
@@ -1569,7 +1569,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-12-24	5fefd86d11	#9711	ported	7b1f6c9708	previously-covered	7b1f6c9708	Reasoning summary parts are separated by a blank line in Chat and Messages.
 2026-12-24	6c936745fc	#9691	ported	d07b7c826b	previously-covered	d07b7c826b	Converted streams that break before content fail over.
 2026-12-24	7271aa2cae	#9674	ported	e5223e4b0e	previously-covered	e5223e4b0e	stream_read_error and stream_truncated are logged as upstream_error.
-2026-12-24	7b3c83c7f3	#9592	ported	a86e496ed5	previously-covered	a86e496ed5	WITH 6e4db5bf0a: only the default version names its build.
+2026-12-24	7b3c83c7f3	#9592	ported	a86e496ed5	implemented-verified-local	backend/internal/upstream/antigravity/pikeway_request_gzip.go;backend/internal/upstream/antigravity/pikeway_request_gzip_test.go;backend/internal/upstream/antigravity/oauth_test.go	已补官方streamGenerateContent专用BestSpeed gzip并保留alt=sse，解压/长度/GetBody重放、目标/动作、忙碌/取消/无收益回归和Antigravity完整包通过；默认版本2.42.0与服务器实际平台、覆盖版本省略CL亦通过既有测试。本站对自定义端点、不获益或资源繁忙请求保留JSON，不无条件压缩。
 2026-12-24	8184819f06	#9707	ported	480a1330b4	previously-covered	480a1330b4	count_tokens passes the sanitized reason of a 400.
 2026-12-24	879d260240	#9672	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 风格/注释/构建接线/旧架构整理，无已确认的独立功能; Cleanup only
 2026-12-24	9aa2c726cf	#9691	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 风格/注释/构建接线/旧架构整理，无已确认的独立功能; Comment only

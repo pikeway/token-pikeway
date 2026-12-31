@@ -117,7 +117,7 @@ func NewAPIRequestWithURL(ctx context.Context, baseURL, action, accessToken stri
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("User-Agent", GetUserAgentForContext(ctx))
 
-	return req, nil
+	return pikewayCompressStreamingRequest(req, action, body), nil // Pikeway: official streaming uploads use bounded replayable gzip.
 }
 
 // NewClient constructs a ten-second account client backed by the shared
