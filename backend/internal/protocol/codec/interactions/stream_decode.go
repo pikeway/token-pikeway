@@ -170,8 +170,8 @@ func (d *StreamDecoder) delta(index int, delta *wireDelta) []ir.Event {
 	if out.Text == "" && out.Arguments == "" {
 		return nil
 	}
-	open.text.WriteString(out.Text)
-	open.text.WriteString(out.Arguments)
+	_, _ = open.text.WriteString(out.Text)
+	_, _ = open.text.WriteString(out.Arguments)
 	return []ir.Event{{Kind: ir.EventPartDelta, Index: index, Delta: &out}}
 }
 
@@ -190,7 +190,7 @@ func (d *StreamDecoder) stop(index int) []ir.Event {
 		open.part.Reasoning.Segments = open.summary
 	case ir.PartToolCall:
 		if open.text.Len() == 0 {
-			open.text.WriteString(open.arguments)
+			_, _ = open.text.WriteString(open.arguments)
 			events = append(events, ir.Event{Kind: ir.EventPartDelta, Index: index, Delta: &ir.Delta{Arguments: open.arguments}})
 		}
 		open.part.Call.Arguments = open.text.String()
