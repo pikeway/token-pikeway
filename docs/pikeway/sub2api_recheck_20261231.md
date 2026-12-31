@@ -48,6 +48,14 @@ Codex 能力标记的依据是[官方提供商实现](https://github.com/openai/
 
 Google 导入历史处理依据[官方 thought signatures 文档](https://docs.cloud.google.cn/gemini/platform/models/capabilities/thinking/thought-signatures?hl=en)。已有签名优先保留，兼容占位符可能降低效果；没有改变 API Key 验证或失败重试策略。
 
+## 指定 29 条的剩余差异
+
+本轮继续迁入工具名单次复制、WS 桥逐轮状态、缓存发布竞争保护、启动默认指纹同步、UA 原始输入校验、CR 正文保留、Grok 版本一致性和 Antigravity 流式压缩；逐项测试见验收表。
+
+尚未完整采用的内容必须按行为解释：独立在线版本同步链没有引入；普通正文和工具参数不做全局别名替换；源专用身份中性化不采用；官方客户端归因指纹仿制和为规避 Cloudflare 质询切换浏览器指纹不实施。它们不能与正常校验、缓存和压缩修复混为一类。
+
+Grok 官方交互式声明组合 `ad05eda157` 仍缺供应商支持网关使用该组合的契约证据；并非仅因出现 UA 而判为禁止。版本选择一致性已独立实施。全仓库仍有下列正常功能未完成，不能称为技术上做不了。
+
 ## 仍未完成的功能
 
 | 系列 / 源 commit | 当前为何未搬完 |
