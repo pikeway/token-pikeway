@@ -415,8 +415,9 @@ func (p *wsPassthroughAdapter) DialFailure(ctx context.Context, model string, re
 	if result.Status != 0 && decision.ShouldReturnGenericError() {
 		return openAIWSGenericPolicyCloseError(result.Status)
 	}
-	if result.Status != 0 && decision.ShouldFailoverWithDefaults(health.ExecutionErrorPolicy(p.provider), result.Status, result.Status == http.StatusTooManyRequests, p.service.shouldFailoverOpenAIWSError(p.provider, result.Status, result.Body)) {
-		return health.NewOpenAIUpstreamFailure(p.provider, result.Status, result.Headers, result.Body, upstreamcore.ExtractErrorMessage(result.Body), decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), result.Status))
+	status := openai.AccountLimitStatus(result.Status, result.Body)
+	if status != 0 && decision.ShouldFailoverWithDefaults(health.ExecutionErrorPolicy(p.provider), status, status == http.StatusTooManyRequests, p.service.shouldFailoverOpenAIWSError(p.provider, status, result.Body)) {
+		return health.NewOpenAIUpstreamFailure(p.provider, status, result.Headers, result.Body, upstreamcore.ExtractErrorMessage(result.Body), decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), status))
 	}
 	return p.service.mapOpenAIWSPassthroughDialError(err, result.Status, result.Headers)
 }

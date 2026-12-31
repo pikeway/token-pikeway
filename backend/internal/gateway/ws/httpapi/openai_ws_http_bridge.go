@@ -945,7 +945,7 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 			return nil, fmt.Errorf("upstream http bridge error: status=%d (not in custom error codes)", resp.StatusCode)
 		}
 		if !requestScopedError && decision.ShouldFailover(health.ExecutionErrorPolicy(provider), resp.StatusCode, defaultFailover) &&
-			(turn == 1 || resp.StatusCode == http.StatusTooManyRequests) {
+			(turn == 1 || upstreamopenai.AccountLimitStatus(resp.StatusCode, respBody) == http.StatusTooManyRequests) {
 			return nil, health.NewOpenAIUpstreamFailure(
 				provider,
 				resp.StatusCode,
