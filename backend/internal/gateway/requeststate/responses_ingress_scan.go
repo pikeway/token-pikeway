@@ -124,84 +124,72 @@ func scanResponsesIngressFields(body []byte) ResponsesIngressFields {
 	if len(body) == 0 {
 		return out
 	}
-	const (
-		seenModel uint16 = 1 << iota
-		seenStream
-		seenTier
-		seenPrevID
-		seenReasoning
-		seenReasoningTop
-		seenOutputConfig
-		seenGenConfig
-		seenGenConfigSnake
-		seenResponse
-		seenSession
-	)
 	var (
-		seen                                                     uint16
-		modelVal                                                 gjson.Result
-		streamVal                                                gjson.Result
-		tierVal                                                  gjson.Result
-		prevVal                                                  gjson.Result
-		reasoningVal, reasoningTopVal, outputConfigVal           gjson.Result
-		genConfigVal, genConfigSnakeVal, responseVal, sessionVal gjson.Result
+		modelSeen, streamSeen, tierSeen, prevIDSeen bool
+		modelVal, streamVal, tierVal, prevVal       gjson.Result
+		reasoningTopVal                             gjson.Result
+		hasReasoningTop                             bool
+		reasoningEffort, outputEffort               gjson.Result
+		geminiLevel, geminiSnakeLevel               gjson.Result
+		respEffort, respFlatEffort                  gjson.Result
+		sessEffort, sessFlatEffort                  gjson.Result
 	)
 	wirejson.ParseView(body).ForEach(func(key, value gjson.Result) bool {
 		switch key.Str {
 		case "model":
-			if seen&seenModel == 0 {
-				seen |= seenModel
+			if !modelSeen {
+				modelSeen = true
 				modelVal = value
 			}
 		case "stream":
-			if seen&seenStream == 0 {
-				seen |= seenStream
+			if !streamSeen {
+				streamSeen = true
 				streamVal = value
 			}
 		case "service_tier":
-			if seen&seenTier == 0 {
-				seen |= seenTier
+			if !tierSeen {
+				tierSeen = true
 				tierVal = value
 			}
 		case "previous_response_id":
-			if seen&seenPrevID == 0 {
-				seen |= seenPrevID
+			if !prevIDSeen {
+				prevIDSeen = true
 				prevVal = value
 			}
 		case "reasoning":
-			if seen&seenReasoning == 0 {
-				seen |= seenReasoning
-				reasoningVal = value
+			if !reasoningEffort.Exists() {
+				reasoningEffort = value.Get("effort")
 			}
 		case "reasoning_effort":
-			if seen&seenReasoningTop == 0 {
-				seen |= seenReasoningTop
+			if !hasReasoningTop {
+				hasReasoningTop = true
 				reasoningTopVal = value
 			}
 		case "output_config":
-			if seen&seenOutputConfig == 0 {
-				seen |= seenOutputConfig
-				outputConfigVal = value
+			if !outputEffort.Exists() {
+				outputEffort = value.Get("effort")
 			}
 		case "generationConfig":
-			if seen&seenGenConfig == 0 {
-				seen |= seenGenConfig
-				genConfigVal = value
+			if !geminiLevel.Exists() {
+				geminiLevel = value.Get("thinkingConfig.thinkingLevel")
 			}
 		case "generation_config":
-			if seen&seenGenConfigSnake == 0 {
-				seen |= seenGenConfigSnake
-				genConfigSnakeVal = value
+			if !geminiSnakeLevel.Exists() {
+				geminiSnakeLevel = value.Get("thinking_config.thinking_level")
 			}
 		case "response":
-			if seen&seenResponse == 0 {
-				seen |= seenResponse
-				responseVal = value
+			if !respEffort.Exists() {
+				respEffort = value.Get("reasoning.effort")
+			}
+			if !respFlatEffort.Exists() {
+				respFlatEffort = value.Get("reasoning_effort")
 			}
 		case "session":
-			if seen&seenSession == 0 {
-				seen |= seenSession
-				sessionVal = value
+			if !sessEffort.Exists() {
+				sessEffort = value.Get("reasoning.effort")
+			}
+			if !sessFlatEffort.Exists() {
+				sessFlatEffort = value.Get("reasoning_effort")
 			}
 		}
 		return true
@@ -224,15 +212,15 @@ func scanResponsesIngressFields(body []byte) ResponsesIngressFields {
 	out.ServiceTier, out.ServiceTierErr = openai.ValidateServiceTierResult(tierVal)
 	out.PreviousResponseID = strings.Clone(strings.TrimSpace(prevVal.String()))
 	for _, effort := range []string{
-		reasoningVal.Get("effort").String(),
+		reasoningEffort.String(),
 		reasoningTopVal.String(),
-		outputConfigVal.Get("effort").String(),
-		genConfigVal.Get("thinkingConfig.thinkingLevel").String(),
-		genConfigSnakeVal.Get("thinking_config.thinking_level").String(),
-		responseVal.Get("reasoning.effort").String(),
-		responseVal.Get("reasoning_effort").String(),
-		sessionVal.Get("reasoning.effort").String(),
-		sessionVal.Get("reasoning_effort").String(),
+		outputEffort.String(),
+		geminiLevel.String(),
+		geminiSnakeLevel.String(),
+		respEffort.String(),
+		respFlatEffort.String(),
+		sessEffort.String(),
+		sessFlatEffort.String(),
 	} {
 		if strings.EqualFold(strings.TrimSpace(effort), "ultra") {
 			out.UltraEffort = true
