@@ -79,6 +79,9 @@ type CompatResponseResult struct {
 	// show them, but they are billed like those of a native response.
 	ImageCount, ImageFrameCount int
 	ImageOutputSizes            []string
+	// ImageCountUnmeasured marks readers that do not count images, such as the
+	// Chat Completions readers. A zero ImageCount then does not mean "no image".
+	ImageCountUnmeasured bool
 }
 
 // ConvertedFailure aliases delivery.Failure so gateway callers keep their

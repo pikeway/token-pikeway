@@ -153,6 +153,9 @@ func (r *ProviderStore) CreateWithProviderGroups(ctx context.Context, record *pr
 					SetGroupID(groups[i].GroupID),
 				)
 			}
+			if err := lockMembershipGroups(txCtx, exec, groupIDs); err != nil {
+				return err
+			}
 			if _, err := txClient.ProviderGroup.CreateBulk(builders...).Save(txCtx); err != nil {
 				return err
 			}

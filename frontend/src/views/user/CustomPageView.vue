@@ -125,8 +125,8 @@ import DOMPurify from 'dompurify'
 //
 // Markdown rendering rewrites eligible relative image paths, sanitizes generated
 // HTML, adds heading identifiers, and installs local copy controls after rendering.
-// Request generations are checked after response and text reads, but the error
-// path and final copy-control pass retain their existing unconditional behavior.
+// Request generations are checked before a response or a failure is published,
+// so an obsolete request cannot replace the current page.
 // Unmount cleanup releases the tracked scroll frame and theme observer; requests
 // and copy-feedback timeouts are not owned by that cleanup path.
 
@@ -274,8 +274,8 @@ let markdownGeneration = 0
 // and body reads discard older successful continuations before image rewriting
 // and heading extraction publish the resulting content.
 //
-// Failed reads retain the existing error publication path without a generation
-// check. The final block only gates loading completion, then waits for two render
+// An obsolete request publishes neither its content nor its failure. The final
+// block only gates loading completion, then waits for two render
 // ticks and installs copy controls regardless of which generation completed.
 // Requests are not aborted by a replacement call or component unmount.
 async function fetchAndRenderMarkdown(slug: string) {
@@ -330,7 +330,8 @@ async function fetchAndRenderMarkdown(slug: string) {
     tocItems.value = toc
   } catch {
     // Fetching, decoding, or rendering failures replace the article with translated
-    // error markup; this catch also publishes after supersession because it has no generation guard.
+    // error markup, unless a newer request already owns the page.
+    if (generation !== markdownGeneration) return
     renderedHtml.value = `<p class="text-red-500">${t('customPage.markdownLoadFailed')}</p>`
   } finally {
     if (generation === markdownGeneration) loading.value = false

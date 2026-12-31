@@ -2,6 +2,7 @@ package selection
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -157,8 +158,8 @@ func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_QuotaAutoPaused
 
 // TestOpenAIGatewayService_SelectProviderByPreviousResponseID_RateLimitedMiss
 // gives the response-bound provider an active global cooldown. Continuation
-// rejects it and removes the binding, protecting stale-affinity cleanup for an
-// unschedulable target.
+// rejects it for now and keeps the binding, so the chain works again after the
+// cooldown.
 func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_RateLimitedMiss(t *testing.T) {
 	ctx := context.Background()
 	groupID := int64(23)
@@ -203,13 +204,13 @@ func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_RateLimitedMiss
 	require.Nil(t, selection, "限额中的提供商不应继续命中 previous_response_id 粘连")
 	boundProviderID, getErr := store.GetResponseProvider(ctx, groupID, "resp_prev_rl")
 	require.NoError(t, getErr)
-	require.Zero(t, boundProviderID)
+	require.Equal(t, provider.Record.ID, boundProviderID, "a cooldown must not end the response chain")
 }
 
 // TestOpenAIGatewayService_SelectProviderByPreviousResponseID_DBRuntimeRecheckUnavailable
-// leaves a usable snapshot while the database record is rate limited or deleted.
-// Revalidation rejects the target and deletes its prior-response binding before
-// continuation dispatch.
+// leaves a usable snapshot while the database record is limited, unreadable,
+// disabled, expired, or deleted. Every case rejects the target, and only the
+// permanent ones delete its prior-response binding.
 func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_DBRuntimeRecheckUnavailable(t *testing.T) {
 	ctx := context.Background()
 	groupID := int64(24)
@@ -243,11 +244,20 @@ func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_DBRuntimeRechec
 			},
 		},
 	}
+	disabled, expired := dbProvider, dbProvider
+	disabled.Record.Schedulable = false
+	expiredAt := time.Now().Add(-time.Minute)
+	expired.Record.AutoPauseOnExpired, expired.Record.ExpiresAt = true, &expiredAt
 	for _, tc := range []struct {
 		name    string                              // reason continuation must be rejected
 		records []gatewayprovider.ExecutionProvider // current database candidates
+		readErr error                               // database read failure
+		kept    bool                                // binding survives the rejection
 	}{
-		{name: "limited", records: []gatewayprovider.ExecutionProvider{dbProvider}},
+		{name: "limited", records: []gatewayprovider.ExecutionProvider{dbProvider}, kept: true},
+		{name: "unreadable", readErr: errors.New("connection reset"), kept: true},
+		{name: "disabled", records: []gatewayprovider.ExecutionProvider{disabled}},
+		{name: "expired", records: []gatewayprovider.ExecutionProvider{expired}},
 		{name: "deleted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -259,7 +269,7 @@ func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_DBRuntimeRechec
 			}
 			svc := NewCompatible(CompatibleDependencies{
 				Reads: Reads{
-					Providers: selectionProviderFixture{providers: tc.records},
+					Providers: selectionProviderFixture{providers: tc.records, readErr: tc.readErr},
 					Snapshot:  schedulerredis.NewSnapshotReader(schedulercore.NewSnapshotService(snapshotCache, nil, nil, nil, nil)),
 				},
 				Shared: Shared{
@@ -282,7 +292,7 @@ func TestOpenAIGatewayService_SelectProviderByPreviousResponseID_DBRuntimeRechec
 			require.Nil(t, selection, "限流或已删除的提供商不能继续承接 previous_response_id 请求")
 			boundProviderID, getErr := store.GetResponseProvider(ctx, groupID, "resp_prev_db_rl")
 			require.NoError(t, getErr)
-			require.Zero(t, boundProviderID)
+			require.Equal(t, tc.kept, boundProviderID != 0)
 		})
 	}
 }

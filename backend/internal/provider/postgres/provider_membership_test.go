@@ -293,6 +293,8 @@ func TestBindGroupsReplacesMembershipsWithUnionPayload(t *testing.T) {
 	mock.ExpectQuery(`SELECT .* FROM "provider_groups" WHERE "provider_groups"\."provider_id" = \$1`).
 		WithArgs(int64(8)).
 		WillReturnRows(providerGroupRows(8, 10))
+	mock.ExpectQuery(`SELECT id FROM groups WHERE id = ANY\(\$1\) AND deleted_at IS NULL ORDER BY id FOR SHARE`).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(20).AddRow(30))
 	mock.ExpectExec(`DELETE FROM "provider_groups" WHERE "provider_groups"\."provider_id" = \$1`).
 		WithArgs(int64(8)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -309,6 +311,25 @@ func TestBindGroupsReplacesMembershipsWithUnionPayload(t *testing.T) {
 	require.Len(t, events.writes, 1)
 	require.Equal(t, []int64{10, 20, 30}, events.writes[0].payload)
 	require.Equal(t, []int64{8}, events.syncedIDs)
+}
+
+// TestBindGroupsRejectsDeletedGroup requests one live and one deleted group. The
+// former memberships must stay, and no event may be written.
+func TestBindGroupsRejectsDeletedGroup(t *testing.T) {
+	events := &membershipEventsStub{}
+	store, _, mock := newMembershipTestStore(t, events)
+
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT .* FROM "provider_groups"`).WillReturnRows(providerGroupRows(8, 10))
+	mock.ExpectQuery(`SELECT id FROM groups .* FOR SHARE`).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(20))
+	mock.ExpectRollback()
+
+	err := store.BindGroups(context.Background(), 8, []int64{20, 30})
+	require.ErrorIs(t, err, acctcore.ErrMembershipGroupNotFound)
+	require.NoError(t, mock.ExpectationsWereMet())
+	require.Empty(t, events.writes)
+	require.Empty(t, events.syncedIDs)
 }
 
 // TestUpdateConfigurationWithGroupsCommitsAtomically verifies that updating
