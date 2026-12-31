@@ -268,6 +268,9 @@ const webSearchEmulationPlatforms: readonly string[] = [
   'zhipu',
   'minimax',
   'opencode',
+  'ollama_cloud',
+  'command_code',
+  'cline',
 ]
 
 // supportsWebSearchMode reports whether a provider can choose a web search emulation mode.

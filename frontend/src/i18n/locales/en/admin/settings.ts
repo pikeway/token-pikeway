@@ -713,7 +713,7 @@ export default {
       description: 'Control API Key scheduling behavior',
       providerSchedulingThresholdsTitle: 'Platform Provider Auto-Pause Thresholds',
       providerSchedulingThresholdsDescription:
-        "When a provider's current native usage window (OpenAI Codex, Anthropic session, Grok request or token utilization, or Kimi, Zhipu, and MiniMax plan windows) reaches this percentage, it is temporarily removed from scheduling until the window resets. Use 100 to disable.",
+        "When a provider's current native usage window (OpenAI Codex, Anthropic session, Grok request or token utilization, or Kimi, Zhipu, MiniMax, Command Code, and Ollama Cloud plan windows) reaches this percentage, it is temporarily removed from scheduling until the window resets. Use 100 to disable.",
       providerSchedulingThresholdsGlobalHint:
         'System-wide default for every provider on that platform. Individual providers can override this value in the provider editor.',
       providerSchedulingThresholdsDisabledHint:

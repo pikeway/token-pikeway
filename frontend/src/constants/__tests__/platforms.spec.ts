@@ -21,6 +21,9 @@ const concretePlatforms = [
   'minimax',
   'jev',
   'opencode',
+  'ollama_cloud',
+  'command_code',
+  'cline',
 ]
 
 describe('platform option catalogs', () => {

@@ -1240,6 +1240,7 @@ import { buildPlanTypeOptions } from '@/components/provider/form/planType'
 import {
   apiKeyPreset,
   applyCnAdaptiveSlotPreset,
+  cnNativeProtocols,
   cnSupportsNativeResponses,
   defaultCNAdaptiveBaseUrls,
   defaultCNBaseUrl,
@@ -1542,12 +1543,10 @@ const selectedModeChoice = computed(() =>
   modeChoices.value.find((choice) => choice.value === editProviderMode.value),
 )
 
-// editAdaptiveProtocolOptions builds the CN endpoint fields supported by the platform,
-// adding Responses only where its native endpoint exists.
+// editAdaptiveProtocolOptions builds the CN endpoint fields that the platform's
+// presets declare.
 const editAdaptiveProtocolOptions = computed<CNProtocolOption[]>(() => {
-  const opts: CNProtocolOption[] = [{ value: 'chat_completions' }, { value: 'anthropic' }]
-  if (cnSupportsNativeResponses(props.provider?.platform ?? '')) opts.push({ value: 'responses' })
-  return opts
+  return cnNativeProtocols(props.provider?.platform ?? '').map((value) => ({ value }))
 })
 // endpointSlots lists the per-protocol address inputs with catalog protocol names. CN
 // adaptive mode edits every native slot prefilled from presets; root-derived platforms

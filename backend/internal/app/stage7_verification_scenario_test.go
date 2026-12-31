@@ -882,7 +882,7 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 	switch row.UpstreamProtocol {
 	case protocol.ProtocolAnthropicMessages:
 		model = "claude-sonnet-4-5-20250929"
-		if row.ProviderType == capability.ProviderTypeBedrock || row.ProviderType == capability.ProviderTypeServiceAccount || row.Platform == capability.PlatformOpenCode {
+		if row.ProviderType == capability.ProviderTypeBedrock || row.ProviderType == capability.ProviderTypeServiceAccount || row.Platform == capability.PlatformOpenCode || row.Platform == capability.PlatformCommandCode {
 			model = "claude-sonnet-4-6"
 		}
 		val.StrictTopLevel = true
@@ -899,6 +899,9 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
 			val.DialectRules = []string{"passback"}
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+			val.DialectRules = []string{"passback"}
 		}
 	case protocol.ProtocolOpenAIResponses:
 		switch row.Platform {
@@ -913,6 +916,11 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 			val.DialectRules = []string{"function-only"}
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
+			val.DialectRules = []string{"function-only"}
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+			val.DialectRules = []string{"function-only"}
+		case capability.PlatformCommandCode:
 			val.DialectRules = []string{"function-only"}
 		case capability.PlatformOpenCode:
 			model = "gpt-5.4"
@@ -931,6 +939,10 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 			model = "deepseek-chat"
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+		case capability.PlatformCommandCode, capability.PlatformCline:
+			model = "deepseek/deepseek-v4-flash"
 		case capability.PlatformOpenCode:
 			model = "gpt-5.4"
 		}

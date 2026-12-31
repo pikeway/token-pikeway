@@ -629,6 +629,9 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
+      ollama_cloud: 'Ollama Cloud',
+      command_code: 'Command Code',
+      cline: 'Cline',
       jev: 'Jev',
     },
     cnProviders: {
@@ -640,6 +643,15 @@ export default {
         codingDesc: '订阅制编程套餐，按 5 小时 / 每周滚动用量窗口限流。',
         mPlan: 'M Plan',
         mPlanDesc: '订阅制套餐，按 5 小时 / 每周滚动用量窗口限流。',
+        ollamaPlan: '订阅套餐',
+        ollamaPlanDesc: '按 5 小时 / 每周窗口限流。填写浏览器会话后可读取用量并自动停调。',
+        ollamaCredits: '额度账户',
+        ollamaCreditsDesc: '使用每月额度，没有用量窗口。',
+        commandCode: '套餐与额度',
+        commandCodeDesc: '套餐窗口用完后自动停到重置时间；有另购额度时继续使用。',
+        cline: '积分与 ClinePass',
+        clineDesc:
+          'cline-pass/ 开头的模型使用 ClinePass 订阅，其余付费模型使用积分，两者分开冷却。',
       },
       apiProtocol: {
         title: 'API 协议',

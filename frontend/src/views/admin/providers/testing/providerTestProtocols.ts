@@ -11,8 +11,8 @@ import {
  * connection tests. OpenAI API keys expose both text endpoints, while fixed-endpoint platforms
  * show a single informational option. CN platforms and OpenCode derive choices from saved
  * native protocol identifiers, because the test endpoint rejects protocols the provider has
- * not enabled. OpenCode adds a leading Auto choice that lets the server pick each model's
- * own protocol.
+ * not enabled. OpenCode and Command Code add a leading Auto choice that lets the server pick
+ * each model's own protocol.
  *
  * An explicit empty upstream_protocols array yields no protocol choices; a missing array
  * invokes the platform's legacy mapping. This distinction keeps an intentionally empty
@@ -93,6 +93,10 @@ const ENABLED_PROTOCOL_PLATFORMS: Partial<Record<string, EnabledProtocolPlatform
   zhipu: { legacy: legacyCNProtocols },
   deepseek: { legacy: legacyCNProtocols },
   minimax: { legacy: legacyCNProtocols },
+  ollama_cloud: { legacy: legacyCNProtocols },
+  // Each Command Code model family uses its own endpoint, so Auto comes first.
+  command_code: { auto: option('native', 'Auto', 'Command Code'), legacy: legacyCNProtocols },
+  cline: { legacy: legacyCNProtocols },
   opencode: {
     auto: option('native', 'Auto', 'OpenCode'),
     legacy: (provider) => {
