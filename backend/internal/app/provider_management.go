@@ -52,15 +52,16 @@ type providerGroupReferences struct {
 }
 
 // providePrivacyClientFactory returns shared req clients using a thirty-second
-// timeout and impersonation. Each invocation passes its proxy URL to the shared
-// pool; application transport cleanup owns idle connections reused by those
-// clients.
+// timeout and Firefox impersonation so TLS, HTTP/2, and User-Agent match Firefox
+// instead of the Chrome/120 profile challenged by chatgpt.com Cloudflare. Each
+// invocation passes its proxy URL to the shared pool; application transport
+// cleanup owns idle connections reused by those clients.
 func providePrivacyClientFactory() openai.PrivacyClientFactory {
 	return func(proxyURL string) (*req.Client, error) {
 		return httpclient.GetSharedReqClient(httpclient.ReqClientOptions{
-			ProxyURL:    proxyURL,
-			Timeout:     30 * time.Second,
-			Impersonate: true,
+			ProxyURL:      proxyURL,
+			Timeout:       30 * time.Second,
+			Impersonation: httpclient.ImpersonationFirefox,
 		})
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/timezone"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	usagepg "github.com/TokenFlux/TokenRouter/internal/usage/postgres"
 )
 
@@ -93,7 +94,11 @@ func TestGatewayImageSettlement(t *testing.T) {
 		streamTwo = `{"model":"gpt-image-2","prompt":"draw","n":2,"stream":true}`
 	)
 	imagesProvider := labProvider{ID: 101, Platform: "openai", Model: openAI, Type: "apikey"}
-	oauthProvider := labProvider{ID: 105, Platform: "openai", Model: openAI, Type: "oauth"}
+	// Subscription images use the native Codex endpoint unless the provider keeps
+	// the hosted Responses tool. Each route reads its own usage shape.
+	codexProvider := labProvider{ID: 105, Platform: "openai", Model: openAI, Type: "oauth"}
+	hostedProvider := codexProvider
+	hostedProvider.Extra = map[string]any{providercore.CodexImagesAPIEnabledKey: false}
 	geminiProvider := labProvider{ID: 102, Platform: "gemini", Model: google, Type: "apikey"}
 	grokProvider := labProvider{ID: 103, Platform: "grok", Model: grok, Type: "apikey"}
 	for _, tc := range []struct {
@@ -156,11 +161,19 @@ func TestGatewayImageSettlement(t *testing.T) {
 			wireField: "n", wireValue: "2", tier: "2K", source: "input", cost: 0.06, status: 502,
 		},
 		{
-			name: "partial_oauth", provider: oauthProvider, path: imagesPath, request: askTwo, response: hosted,
+			name: "partial_oauth_native", provider: codexProvider, path: imagesPath, request: askTwo, response: one,
+			wireField: "n", wireValue: "2", tier: "1K", source: "output", cost: 0.00305, status: 502,
+		},
+		{
+			name: "partial_oauth_native_sse", provider: codexProvider, path: imagesPath, request: streamTwo, response: sse,
+			wireField: "n", wireValue: "2", tier: "1K", source: "output", cost: 0.00305, status: 200, streamError: true,
+		},
+		{
+			name: "partial_oauth_hosted", provider: hostedProvider, path: imagesPath, request: askTwo, response: hosted,
 			wireField: "tools.0.n", wireValue: "2", tier: "1K", source: "output", cost: 0.00305, status: 502,
 		},
 		{
-			name: "partial_oauth_sse", provider: oauthProvider, path: imagesPath, request: streamTwo, response: hosted,
+			name: "partial_oauth_hosted_sse", provider: hostedProvider, path: imagesPath, request: streamTwo, response: hosted,
 			wireField: "tools.0.n", wireValue: "2", tier: "1K", source: "output", cost: 0.00305, status: 200, streamError: true,
 		},
 		{

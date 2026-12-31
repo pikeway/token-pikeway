@@ -37,7 +37,7 @@ func TestRestoreActivityPrefixChecksWholeInput(t *testing.T) {
 	require.NoError(t, dumper.Restore(context.Background(), strings.NewReader(archive)))
 	input, err := os.ReadFile(inputPath)
 	require.NoError(t, err)
-	require.Equal(t, "DROP TABLE IF EXISTS public.usage_user_activity;\n"+archive, string(input))
+	require.Equal(t, restorePrefix+archive, string(input))
 	args, err := os.ReadFile(argsPath)
 	require.NoError(t, err)
 	require.Contains(t, string(args), "--single-transaction")

@@ -37,6 +37,7 @@
 共享 HTTP 客户端、浏览器指纹客户端与按提供商隔离的上游池均位于 `infra/httpclient`，各自维护独立命名空间、隔离键与复用策略：
 
 - 客户端池分工：常规 OAuth、OIDC Discovery、JWKS 与下载走标准库 `GetClient` 或 `UpstreamPool`；`imroc/req/v3` 默认禁跨请求 CookieJar，由架构门禁锁定仅用于 `claude.ai` Cookie 授权与 `chatgpt.com` 隐私两处 Cloudflare 端点。
+- 浏览器指纹池：`GetSharedReqClient` 按代理、超时、`ImpersonationProfile` 和 HTTP/2 隔离缓存与连接池。`claude.ai` 用 `chrome`（Chrome/120）；`chatgpt.com` 隐私用 `firefox`（TLS/HTTP2 与 Firefox/120 UA 一致），规避 Chrome/120 的 `cf-mitigated` 质询。
 - 回退状态归属：OpenAI 代理 H2 回退状态归 `egress` 传输策略，Grok CLI 身份与小范围可重放 403 回退归 `upstream/grok`。
 
 - 占用释放：`UpstreamPool.Do` 在请求失败时立即释放占用，成功时将释放绑定至响应体 `Close`（重复关闭仅扣减一次），调用方必须关闭响应体。

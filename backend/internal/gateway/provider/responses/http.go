@@ -14,6 +14,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/compact"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
@@ -91,7 +92,13 @@ type HTTPOptions struct {
 	// ReadErrorBody retains bounded failure bytes, including partial captures when
 	// reading fails; RunHTTP closes and replaces the consumed body before recovery
 	// checks.
-	ReadErrorBody    func(*http.Response) []byte
+	ReadErrorBody func(*http.Response) []byte
+	// ReadErrorBodyWithError reads bounded failure bytes and preserves read failure;
+	// it is used only on active RequestFiltered legs when non-nil.
+	ReadErrorBodyWithError func(*http.Response) ([]byte, error)
+	// RequestFiltered optionally enables the narrow channel-filtered HTTP 400 signal
+	// and, on its alternate leg, disables every provider-internal replay.
+	RequestFiltered  *RequestFilteredOptions
 	IsAgentIdentity  func(context.Context) bool           // agent credential classification callback
 	InvalidAgentTask func(int, []byte) bool               // optional invalid agent-task classifier override
 	RecoverAgentTask func(context.Context) error          // provider task-recovery callback
@@ -235,7 +242,7 @@ func readHTTPAttemptResponse(ctx context.Context, resp *http.Response, body []by
 			if resp.Body != nil {
 				_ = resp.Body.Close()
 			}
-			if o.CompactRetry != nil {
+			if o.CompactRetry != nil && !o.RequestFiltered.alternate() {
 				if retryBody, model, retry := o.CompactRetry(body, http.StatusBadRequest, signal.Message, signal.Payload, compactRetried); retry && upstream.TakeRepair(ctx, upstream.RepairCompact) {
 					if o.CompactRetryObserved != nil {
 						o.CompactRetryObserved(resp, signal.Payload, signal.Message)
@@ -358,16 +365,20 @@ func logHTTPRecovery(custom func(string, ...any), format string, args ...any) {
 // presentation uses the current response. A reader error returns before
 // ownership binding, usage snapshots, and successful result assembly unless its
 // Compact signal selects a recovery exchange.
+// @project-doc docs/architecture/gateway_request_lifecycle.md#filtered_responses_failover
 func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecution.Observation, error) {
 	body := input.Body
 	upstreamModel := input.UpstreamModel
 	defaultInstructions := input.DefaultInstructions
-	encryptedRetried, compactRetried, agentRetried := false, false, false
+	filteredRetry := o.RequestFiltered.alternate()
+	// An alternate filtered host gets exactly one HTTP attempt, including every
+	// provider-internal repair and connection-reset replay.
+	encryptedRetried, compactRetried, agentRetried := filteredRetry, filteredRetry, filteredRetry
 	rejected := openai.NewOpenAIResponsesRejectedFieldRetryState(body)
 	// A reset connection fails every request sharing it while the provider may
 	// still execute and charge them. One replay on the same provider recovers
 	// the request without blaming its credential.
-	replayed := false
+	replayed := filteredRetry
 	replayReset := func(err error) bool {
 		if replayed || !httpclient.ConnectionReset(err) || !upstream.TakeRepair(ctx, upstream.RepairConnection) {
 			return false
@@ -395,14 +406,28 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 			defaultInstructions = ""
 		}
 		resp, err := openai.ExchangeHTTP(ctx, body, exchange)
-		if errors.Is(err, openai.ErrStreamReplay) {
+		if errors.Is(err, openai.ErrStreamReplay) && !filteredRetry {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
+		if o.RequestFiltered.active() && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			if resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			return nil, o.RequestFiltered.redirectFailure()
+		}
 		if resp.StatusCode >= 400 {
-			payload := o.ReadErrorBody(resp)
+			var (
+				payload []byte
+				readErr error
+			)
+			if o.RequestFiltered.active() && o.ReadErrorBodyWithError != nil {
+				payload, readErr = o.ReadErrorBodyWithError(resp)
+			} else {
+				payload = o.ReadErrorBody(resp)
+			}
 			// Close the consumed network body before any recovery exchange; the
 			// replacement reader retains captured bytes for final error presentation.
 			_ = resp.Body.Close()
@@ -420,6 +445,11 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 				payload = o.RedactErrorBody(ctx, payload)
 			}
 			resp.Body = io.NopCloser(bytes.NewReader(payload))
+			if o.RequestFiltered.active() && resp.StatusCode == http.StatusBadRequest {
+				if nextAction, matched := o.RequestFiltered.signal(body, payload, readErr); matched {
+					return nil, failover.NewOpenAIRequestFilteredFailure(nextAction)
+				}
+			}
 			message, code := extractHTTPErrorDetails(payload, o.ErrorDetails)
 			// An explicit ciphertext rejection permits one adopted removal; mark the
 			// entry lineage only after changed bytes are available for replay.
@@ -445,7 +475,7 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 			// recovery opportunities.
 			if retryBody, reason, changed, retryErr := openai.NormalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, body, payload); retryErr != nil {
 				return nil, fmt.Errorf("normalize rejected Responses field retry body: %w", retryErr)
-			} else if changed && rejected.Allow(retryBody) {
+			} else if !filteredRetry && changed && rejected.Allow(retryBody) {
 				body = retryBody
 				logHTTPRecovery(o.Log, "[OpenAI] Retrying non-WSv2 request after %s (provider: %s)", reason, input.ProviderName)
 				continue
@@ -453,7 +483,7 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 			// A Compact HTTP rejection can select a different upstream model once;
 			// observe the replacement model before the next exchange and its
 			// diagnostics.
-			if o.CompactRetry != nil {
+			if !filteredRetry && o.CompactRetry != nil {
 				if retryBody, model, retry := o.CompactRetry(body, resp.StatusCode, message, payload, compactRetried); retry && upstream.TakeRepair(ctx, upstream.RepairCompact) {
 					if o.CompactRetryObserved != nil {
 						o.CompactRetryObserved(resp, payload, message)
@@ -481,6 +511,9 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 		}
 		outcome := readHTTPAttemptResponse(ctx, resp, body, upstreamModel, compactRetried, replayReset, input, o)
 		if outcome.replay {
+			if filteredRetry {
+				return nil, failover.NewOpenAIRequestFilteredFailure(failover.NextProviderStop)
+			}
 			continue
 		}
 		if outcome.retryCompactOnce {

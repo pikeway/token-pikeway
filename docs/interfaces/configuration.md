@@ -135,8 +135,11 @@ database:
 | `alpha_search_wait_timeout_seconds` | `15`；启用独立上限时允许 1–300 秒，排队满或超时返回 429；取消不发上游请求 |
 | `min_output_tokens` | `128`；非负整数，仅对跨协议 Responses 的正数输出上限取下限；`0` 保留客户端原值，未传上限不补造。原生 Responses 与 Chat 上游保持现有规则 |
 | `antigravity_gemini_omit_include_thoughts` | `false`；启用后 Antigravity Gemini 省略自动添加的 `includeThoughts:true`，保留客户端显式摘要请求及 `false`，标准 Gemini 和 Claude 模型族不受影响 |
+| `openai_request_filtered_hosts` | `[]` 关闭；精确 HTTPS 主机名（不含 scheme、端口、路径或通配符，末尾不带点），仅对已确认 `request_filtered` 只代表渠道限制的网关启用一次跨主机切换 |
 
 配置在网关请求开始时固定为值快照，再转换为纯协议选项；protocol 不读取进程配置或全局变量。会话亲和的提供商级开关见 [Chat 中继亲和](openai_upstream.md#pikeway_chat_affinity)。
+
+`openai_request_filtered_hosts` 与 `failover.messages_on_400` 独立，准入、重放、重定向与绑定不变量见 [过滤类 400 跨主机故障转移](../architecture/gateway_request_lifecycle.md#filtered_responses_failover)。
 
 <a id="image_response_limits"></a>
 ### 图片响应容量

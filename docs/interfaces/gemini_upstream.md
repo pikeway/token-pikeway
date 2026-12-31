@@ -75,6 +75,7 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 | Bedrock、Qoder | 返回 Google `404 NOT_FOUND` |
 
 - 入站兼容转换：Messages、Responses 与 Chat（含带顶层 `input` 的 Cursor 请求）统一经 `protocol/convert` 单跳编码为 Gemini 请求并由合并读取器转回原协议；`/v1/messages/count_tokens` 清空重放方案与占位签名后包装为 `countTokens` 请求。
+- 跨协议 billing 首行清理：转直连 Gemini 时 `stripClientMarkers` 去除系统与前导 developer 文本块首的 `x-anthropic-billing-header: ` 首行（仅行首且冒号后带空格），保留后续任务正文与原坐标并记 `client_marker_dropped`；用户正文、工具描述、前导空白、无空格冒号及非首行引用保持原样，直连 Gemini 不做 Claude/Codex 身份改写。
 - Responses 转换细节：支持非流式与 SSE，保留模型、reasoning、工具调用、usage、结束原因与首 Token 指标；仅发心跳失败可换号，产出非心跳协议数据后按 SSE 协议报错结束，不换号也不追加普通 JSON。
 - 传输与重试边界：API Key、OAuth 与 Vertex Service Account 在认证头、base URL、project/location 与错误结构上的差异在转换后保持保留。每次 failover 重选提供商并重建载荷；真实协议输出关闭重试窗口，排队与空闲心跳不关闭。
 - Antigravity 隔离：`/antigravity/v1beta/*` 强制选择 Antigravity 提供商，见[Antigravity 上游](antigravity_upstream.md)。

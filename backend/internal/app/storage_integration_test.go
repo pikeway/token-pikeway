@@ -38,8 +38,10 @@ import (
 
 // TestMigrationsLockReplayAndRollback applies the same migrations concurrently
 // on isolated PostgreSQL. It checks one recorded copy of each migration,
-// checksum rejection, rollback of a failing transactional migration, and
-// deadline cancellation while the advisory lock is held.
+// checksum rejection, and rollback of a failing transactional migration. While
+// another session holds the advisory lock, as a running backup does, a replay
+// without pending files returns at once and a pending file waits for the lock
+// until its deadline without changing the database.
 func TestMigrationsLockReplayAndRollback(t *testing.T) {
 	fixture := newDatabaseFixture(t)
 	ctx := context.Background()
@@ -74,17 +76,22 @@ func TestMigrationsLockReplayAndRollback(t *testing.T) {
 	// The later registered unlock runs before this connection release. Discard
 	// the final close error after lock behavior assertions while preserving the connection throughout that held-lock scenario.
 	defer func() { _ = conn.Close() }()
-	// Hold the migration advisory identity on a dedicated connection so the
-	// next ApplyMigrations waits and its short context demonstrates lock acquisition cancellation.
+	// Hold the migration advisory identity on a dedicated connection so later
+	// ApplyMigrations calls meet a busy lock.
 	_, err = conn.ExecContext(ctx, `SELECT pg_advisory_lock(694208311321144027)`)
 	require.NoError(t, err)
 	defer func() {
 		_, err := conn.ExecContext(ctx, `SELECT pg_advisory_unlock(694208311321144027)`)
 		require.NoError(t, err)
 	}()
-	lockCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	require.NoError(t, postgres.ApplyMigrations(ctx, fixture.db, migrations))
+	pending := fstest.MapFS{"903_test_locked.sql": {Data: []byte("CREATE TABLE test_must_wait(id bigint);")}}
+	lockCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
-	require.True(t, errors.Is(postgres.ApplyMigrations(lockCtx, fixture.db, migrations), context.DeadlineExceeded))
+	require.ErrorIs(t, postgres.ApplyMigrations(lockCtx, fixture.db, pending), context.DeadlineExceeded)
+	var waited bool
+	require.NoError(t, fixture.db.QueryRow(`SELECT to_regclass('test_must_wait') IS NULL AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE filename='903_test_locked.sql')`).Scan(&waited))
+	require.True(t, waited)
 }
 
 // TestStorageContracts exercises transactional settings batches, concurrent

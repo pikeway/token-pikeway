@@ -3,6 +3,7 @@
 package app
 
 import (
+	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
@@ -48,7 +49,7 @@ type antigravityProbeTransport struct {
 	// requests, bodies, and responses are appended together after each successful
 	// body read. Sequential subtests inspect matching indexes after Test returns, retaining request pointers and response closure state.
 	requests  []*http.Request         // captured upstream requests
-	bodies    []string                // captured request bodies
+	bodies    []string                // captured request bodies, decoded
 	responses []*antigravityProbeBody // returned response readers
 }
 
@@ -56,11 +57,20 @@ type antigravityProbeTransport struct {
 func (b *antigravityProbeBody) Close() error { b.closed = true; return nil }
 
 // Do reads and records the request body before returning a fixed Antigravity
-// stream. It returns body-read errors immediately, retains request pointers for
+// stream. Official streaming endpoints receive gzip, which it decodes like the
+// upstream does. It returns body-read errors immediately, retains request pointers for
 // assertions, and gives the caller an owned response body with closure
 // recording.
 func (s *antigravityProbeTransport) Do(req *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
-	body, err := io.ReadAll(req.Body)
+	var reader io.Reader = req.Body
+	if req.Header.Get("Content-Encoding") == "gzip" {
+		decoded, err := gzip.NewReader(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		reader = decoded
+	}
+	body, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}

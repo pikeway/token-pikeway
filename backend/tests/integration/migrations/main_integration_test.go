@@ -94,6 +94,7 @@ func runPostgresTests(m *testing.M) (exitCode int) {
 		return 1
 	}
 	integrationDSN = dsn
+	integrationContainerID = container.GetContainerID()
 	integrationDB, err = sql.Open("postgres", dsn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

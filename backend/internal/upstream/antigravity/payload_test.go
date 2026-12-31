@@ -3,9 +3,17 @@ package antigravity
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
+
+// payload_test.go tests Antigravity payload identity patching, system identity
+// neutralization, and schema cleanup contracts.
 
 // TestDefaultMappingIsEmpty checks the built-in mapping supplied to routing and
 // the admin endpoint. An allocated empty map lets the endpoint return an empty
@@ -396,4 +404,187 @@ func TestFillFunctionCallIDsMixed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNeutralizeSystemIdentity(t *testing.T) {
+	const attribution = "x-anthropic-billing-header: cc_version=2.1.271.4bf; cc_entrypoint=claude-desktop-3p;"
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{"agent sdk opener", "You are a Claude agent, built on Anthropic's Claude Agent SDK. You are naming a coding session.", "You are an AI agent. You are naming a coding session."},
+		{"cli opener", "You are Claude Code, Anthropic's official CLI for Claude. Help with engineering tasks.", "You are an AI agent. Help with engineering tasks."},
+		{"leading whitespace", "\n  You are a Claude agent, built on Anthropic's Claude Agent SDK.\nRest.", "You are an AI agent.\nRest."},
+		{"mention inside instructions", "Follow CLAUDE.md. Prefer claude-sonnet-4-6 for long tasks.", "Follow CLAUDE.md. Prefer claude-sonnet-4-6 for long tasks."},
+		{"opener not at start", "Example: You are a Claude agent, built on Anthropic's Claude Agent SDK.", "Example: You are a Claude agent, built on Anthropic's Claude Agent SDK."},
+		{"ordinary text", "Keep these instructions.", "Keep these instructions."},
+		{"Codex GPT 5", "You are Codex, based on GPT-5. Keep GPT-5 model ids.", "You are an AI agent. Keep GPT-5 model ids."},
+		{"Codex GPT 5.6", "You are Codex, a coding agent based on GPT-5.6.\nKeep indentation.", "You are an AI agent.\nKeep indentation."},
+		{"Codex GPT 6", "You are Codex, based on GPT-6.", "You are an AI agent."},
+		{"Codex GPT 6 agent", "You are Codex, an agent based on GPT-6. Rest.", "You are an AI agent. Rest."},
+		{"CLI comma", "You are GPT-5.6 running in the Codex CLI, a terminal-based coding assistant.", "You are an AI agent, a terminal-based coding assistant."},
+		{"Codex model suffix", "You are Codex, based on GPT-5.6-Codex. Rest.", "You are an AI agent. Rest."},
+		{"CLI GPT 5.6", "You are GPT-5.6 running in the Codex CLI. Rest.", "You are an AI agent. Rest."},
+		{"CLI GPT 6", " \nYou are GPT-6 running in the Codex CLI\nRest.", "You are an AI agent.\nRest."},
+		{"Claude CLI", "You are Claude Code, Anthropic's official CLI for Claude. Rest.", "You are an AI agent. Rest."},
+		{"Claude SDK", "You are a Claude agent, built on Anthropic's Claude Agent SDK. Rest.", "You are an AI agent. Rest."},
+		{"attribution before GPT", attribution + "\r\nYou are Codex, based on GPT-6. Rest.", "You are an AI agent. Rest."},
+		{"quoted GPT", `"You are Codex, based on GPT-6."`, `"You are Codex, based on GPT-6."`},
+		{"later GPT", "Example:\nYou are GPT-6 running in the Codex CLI.", "Example:\nYou are GPT-6 running in the Codex CLI."},
+		{"vendor mentions", "Use OpenAI GPT-5.6 and Anthropic Claude; preserve gpt-6.", "Use OpenAI GPT-5.6 and Anthropic Claude; preserve gpt-6."},
+		{"not identity", "You are Codex, do not claim to be based on GPT-6.", "You are Codex, do not claim to be based on GPT-6."},
+		{"model token boundary", "You are Codex, based on GPT-6example.", "You are Codex, based on GPT-6example."},
+		{"Codex versionless", "You are Codex, a coding agent.", "You are an AI agent."},
+		{"Codex versionless instructions", "You are Codex, a coding agent. Keep all instructions.\n  Preserve indentation.\n", "You are an AI agent. Keep all instructions.\n  Preserve indentation.\n"},
+		{"Codex versionless whitespace", " \t\r\nYou are Codex, a coding agent.\r\n\tKeep indentation.", "You are an AI agent.\r\n\tKeep indentation."},
+		{"Codex versionless case", "you are codex, a coding agent. Rest.", "You are an AI agent. Rest."},
+		{"attribution before versionless", attribution + "\r\nYou are Codex, a coding agent. Rest.", "You are an AI agent. Rest."},
+		{"quoted versionless", `"You are Codex, a coding agent."`, `"You are Codex, a coding agent."`},
+		{"later versionless", "Example:\nYou are Codex, a coding agent.", "Example:\nYou are Codex, a coding agent."},
+		{"versionless mention", "Explain You are Codex, a coding agent.", "Explain You are Codex, a coding agent."},
+		{"versionless missing period", "You are Codex, a coding agent", "You are Codex, a coding agent"},
+		{"versionless longer sentence", "You are Codex, a coding agent helping with tests.", "You are Codex, a coding agent helping with tests."},
+		{"versionless longer word", "You are Codex, a coding agentic assistant.", "You are Codex, a coding agentic assistant."},
+		{"versionless period boundary", "You are Codex, a coding agent.example", "You are Codex, a coding agent.example"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, neutralizeSystemIdentity(tt.text))
+		})
+	}
+}
+
+func TestStripClaudeAttribution(t *testing.T) {
+	const attribution = "x-anthropic-billing-header: cc_version=2.1.271.4bf; cc_entrypoint=claude-desktop-3p;"
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{"metadata only", attribution, ""},
+		{"metadata with newline", attribution + "\n", ""},
+		{"leading whitespace", " \t\n" + attribution, ""},
+		{"following instructions", attribution + "\nKeep these instructions.", "Keep these instructions."},
+		{"CRLF", attribution + "\r\n  Keep indentation.\n", "  Keep indentation.\n"},
+		{"CR", attribution + "\rKeep these instructions.", "Keep these instructions."},
+		{"blank lines preserved", attribution + "\n\nKeep these instructions.", "\nKeep these instructions."},
+		{"ordinary text", "  Keep these instructions.\n", "  Keep these instructions.\n"},
+		{"no colon", "x-anthropic-billing-header keep", "x-anthropic-billing-header keep"},
+		{"different field", "x-anthropic-billing-header-extra: keep", "x-anthropic-billing-header-extra: keep"},
+		{"quoted within instructions", "Explain this metadata: " + attribution, "Explain this metadata: " + attribution},
+		{"later line", "Example:\n" + attribution, "Example:\n" + attribution},
+		{"no space after colon", "x-anthropic-billing-header:value\nNext.", "Next."},
+		{"attribution before antigravity identity", "x-anthropic-billing-header: cc_version=example;\nYou are Antigravity. Keep this identity.", "You are Antigravity. Keep this identity."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, stripClaudeAttribution(tt.text))
+			require.Equal(t, tt.want, neutralizeSystemIdentity(tt.text))
+		})
+	}
+}
+
+func TestInjectIdentityPatchToGeminiRequest_SystemIdentity(t *testing.T) {
+	const identity = "You are Codex, based on GPT-6."
+	const otherStale = "You are Claude Code, Anthropic's official CLI for Claude."
+	const mention = "Example: You are GPT-5.6 running in the Codex CLI."
+	const quoted = `"You are Codex, based on GPT-6."`
+	const userText = "Does Claude Code support claude-sonnet-4-6?"
+
+	for _, tc := range []struct {
+		name      string
+		parts     []map[string]any
+		wantParts []string
+	}{
+		{
+			name:      "native identity then stale",
+			parts:     []map[string]any{{"text": "You are Antigravity."}, {"text": identity}, {"text": otherStale}, {"text": mention}, {"text": quoted}},
+			wantParts: []string{"You are Antigravity.", "You are an AI agent.", "You are an AI agent.", mention, quoted},
+		},
+		{
+			name:      "benign then stale",
+			parts:     []map[string]any{{"text": "Keep GPT-5.6 and Claude ids."}, {"text": identity}},
+			wantParts: []string{antigravityIdentity, "Keep GPT-5.6 and Claude ids.", "You are an AI agent."},
+		},
+		{
+			name: "attribution hides neither identity nor cleanup",
+			parts: []map[string]any{
+				{"text": "x-anthropic-billing-header: cc_version=example;\nYou are Antigravity. Keep this identity."},
+				{"text": identity},
+			},
+			wantParts: []string{"You are Antigravity. Keep this identity.", "You are an AI agent."},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rawParts := make([]map[string]any, 0, len(tc.parts)+1)
+			for _, p := range tc.parts {
+				cp := make(map[string]any, len(p)+1)
+				maps.Copy(cp, p)
+				rawParts = append(rawParts, cp)
+			}
+			rawParts = append(rawParts, map[string]any{"text": identity, "custom": "preserved"})
+			wantParts := append(append([]string{}, tc.wantParts...), "You are an AI agent.")
+
+			body, err := json.Marshal(map[string]any{
+				"systemInstruction": map[string]any{"parts": rawParts},
+				"contents":          []map[string]any{{"role": "user", "parts": []map[string]string{{"text": userText}}}},
+				"tools":             []map[string]any{{"functionDeclarations": []map[string]string{{"name": "example", "description": identity}}}},
+			})
+			require.NoError(t, err)
+			got, err := InjectIdentityPatchToGeminiRequest(body)
+			require.NoError(t, err)
+
+			var gotTexts []string
+			for _, part := range gjson.GetBytes(got, "systemInstruction.parts").Array() {
+				gotTexts = append(gotTexts, part.Get("text").String())
+			}
+			require.Equal(t, wantParts, gotTexts)
+			require.Equal(t, "preserved", gjson.GetBytes(got, "systemInstruction.parts."+strconv.Itoa(len(wantParts)-1)+".custom").String())
+			require.JSONEq(t, gjson.GetBytes(body, "contents").Raw, gjson.GetBytes(got, "contents").Raw)
+			require.JSONEq(t, gjson.GetBytes(body, "tools").Raw, gjson.GetBytes(got, "tools").Raw)
+
+			again, err := InjectIdentityPatchToGeminiRequest(got)
+			require.NoError(t, err)
+			require.Equal(t, string(got), string(again))
+
+			untouched := []byte(`{"systemInstruction":{"parts":[{"text":"You are Antigravity. Keep this."},{"text":"Plain task."}]},"contents":[]}`)
+			out, err := InjectIdentityPatchToGeminiRequest(untouched)
+			require.NoError(t, err)
+			require.Equal(t, string(untouched), string(out))
+		})
+	}
+}
+
+func TestInjectIdentityPatchToGeminiRequestWithPrompt_SystemIdentity(t *testing.T) {
+	const identity = "You are a Claude agent, built on Anthropic's Claude Agent SDK."
+	const otherStale = "You are Codex, a coding agent."
+	body := []byte(`{"systemInstruction":{"parts":[{"text":"You are Antigravity. Existing."},{"text":"` + identity + `","custom":"preserved"},{"text":"` + otherStale + `"}]},"contents":[{"role":"user","parts":[{"text":"` + identity + `"},{"functionCall":{"name":"f","args":{"id":9007199254740993}}}]},{"role":"user","parts":[{"text":"` + identity + `"}]}]}`)
+
+	got, err := InjectIdentityPatchToGeminiRequestWithPrompt(body, "Custom replacement")
+	require.NoError(t, err)
+	require.Equal(t, "You are Antigravity. Existing.", gjson.GetBytes(got, "systemInstruction.parts.0.text").String())
+	require.Equal(t, "You are an AI agent.", gjson.GetBytes(got, "systemInstruction.parts.1.text").String())
+	require.Equal(t, "preserved", gjson.GetBytes(got, "systemInstruction.parts.1.custom").String())
+	require.Equal(t, "You are an AI agent.", gjson.GetBytes(got, "systemInstruction.parts.2.text").String())
+	require.Equal(t, int64(3), gjson.GetBytes(got, "systemInstruction.parts.#").Int(), "native identity present: do not prepend another identity part")
+	require.Contains(t, string(got), "9007199254740993")
+	require.JSONEq(t, gjson.GetBytes(body, "contents").Raw, gjson.GetBytes(got, "contents").Raw)
+
+	again, err := InjectIdentityPatchToGeminiRequestWithPrompt(got, "Custom replacement")
+	require.NoError(t, err)
+	require.Equal(t, string(got), string(again))
+
+	unmarked := []byte(`{"systemInstruction":{"parts":[{"text":"` + identity + `"}]},"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+	patched, err := InjectIdentityPatchToGeminiRequestWithPrompt(unmarked, "  Custom admin Antigravity prompt.  ")
+	require.NoError(t, err)
+	require.Equal(t, int64(2), gjson.GetBytes(patched, "systemInstruction.parts.#").Int())
+	require.Equal(t, "Custom admin Antigravity prompt.", gjson.GetBytes(patched, "systemInstruction.parts.0.text").String())
+	require.Equal(t, "You are an AI agent.", gjson.GetBytes(patched, "systemInstruction.parts.1.text").String())
+
+	withDefault, err := InjectIdentityPatchToGeminiRequestWithPrompt(unmarked, "")
+	require.NoError(t, err)
+	againPatched, err := InjectIdentityPatchToGeminiRequestWithPrompt(withDefault, "")
+	require.NoError(t, err)
+	require.Equal(t, string(withDefault), string(againPatched))
 }

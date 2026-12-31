@@ -19,4 +19,6 @@
 
 旧 624 条处置集合见[逐提交原因表](sub2api-unported-20261231.tsv)，旧 40 条合并集合见[未搬合并原因表](sub2api-unported-merges-20261231.tsv)，旧 pending 证据见[追加复核表](sub2api-pending-review-20261231.tsv)。这些旧集合不包含本轮从已覆盖记录中发现的全部子功能缺项。
 
+协助拒绝项的后续落地结果见 [拒绝项实施结果表](sub2api-refusal-outcome-20261231.tsv)。
+
 历史逐提交数据见 [2026-12-30 复查表](sub2api-recheck-20261230.tsv)；75 个含冲突解决的合并提交见 [合并复查表](sub2api-merge-review-20261230.tsv)。历史实施提交关系保留在 [原台账](sub2api-ledger.tsv)，身份与来源改写排除项见 [专项复查](sub2api-refused-review.tsv)。本轮实际检查与限制见 [验收表](sub2api-verification-20261230.tsv)。

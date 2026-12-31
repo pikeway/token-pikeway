@@ -36,8 +36,10 @@ import (
 // the shared pool to create and delete their databases until the package run
 // finishes.
 var (
-	integrationDSN string  // shared PostgreSQL connection URL
-	integrationDB  *sql.DB // fully migrated shared pool
+	integrationDSN string // shared PostgreSQL connection URL
+	// integrationContainerID names the container whose own pg_dump matches the server.
+	integrationContainerID string
+	integrationDB          *sql.DB // fully migrated shared pool
 )
 
 // testTx opens a transaction on the fully migrated shared database and

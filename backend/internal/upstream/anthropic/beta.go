@@ -24,9 +24,23 @@ import (
 // changing selection or filtering here also changes which extension fields can
 // be sent.
 
-// DefaultDroppedBetasSet contains static beta exclusions and is shared when
-// MergeDropSets receives no additions; callers copy it before mutation.
-var DefaultDroppedBetasSet = BuildBetaTokenSet(DroppedBetas)
+var (
+	// DefaultDroppedBetasSet contains static beta exclusions and is shared when
+	// MergeDropSets receives no additions; callers copy it before mutation.
+	DefaultDroppedBetasSet = BuildBetaTokenSet(DroppedBetas)
+
+	// bodyFieldBetas lists the capabilities whose request fields reach upstream
+	// unchanged on the OAuth mimic path. Dropping the client's token for one of them
+	// makes upstream reject the field.
+	bodyFieldBetas = []string{
+		wire.BetaStructuredOutputs,
+		wire.BetaMidConversationToolChanges,
+		wire.BetaInlineTools,
+		wire.BetaMidConversationOutputConfig,
+		wire.BetaPerTurnControl,
+		wire.BetaThinkingBindingControls,
+	}
+)
 
 // GetBetaHeader returns the OAuth beta header using client tokens or model
 // defaults. An existing OAuth substring keeps the client text unchanged;
@@ -100,12 +114,17 @@ func DefaultAPIKeyBetaHeader(body []byte) string {
 }
 
 // ApplyClaudeOAuthHeaderDefaults fills empty Accept and default fingerprint
-// values on the supplied req. Existing nonempty values found through
-// GetHeaderRaw take precedence, and a nil request produces no writes. Callers
-// initialize Header for each nonnil request before calling.
-func ApplyClaudeOAuthHeaderDefaults(req *http.Request) {
+// values on the supplied req and replaces any claude-*-3p third-party User-Agent
+// marker using fallbackUA (or the runtime default UA when fallbackUA is empty).
+// Other existing nonempty values found through GetHeaderRaw take precedence, and
+// a nil request produces no writes. Callers initialize Header before calling.
+func ApplyClaudeOAuthHeaderDefaults(req *http.Request, fallbackUA string) {
 	if req == nil {
 		return
+	}
+	if ua := GetHeaderRaw(req.Header, "User-Agent"); hasClaudeCLIThirdPartyMarker(ua) {
+		sanitized, _ := sanitizeClaudeOAuthUserAgentWithFallback(ua, fallbackUA)
+		SetHeaderRaw(req.Header, "User-Agent", sanitized)
 	}
 	if GetHeaderRaw(req.Header, "Accept") == "" {
 		SetHeaderRaw(req.Header, "Accept", "application/json")
@@ -218,18 +237,6 @@ func ComputeFinalAnthropicBeta(
 		}
 	}
 	return "", false
-}
-
-// bodyFieldBetas lists the capabilities whose request fields reach upstream
-// unchanged on the OAuth mimic path. Dropping the client's token for one of them
-// makes upstream reject the field.
-var bodyFieldBetas = []string{
-	wire.BetaStructuredOutputs,
-	wire.BetaMidConversationToolChanges,
-	wire.BetaInlineTools,
-	wire.BetaMidConversationOutputConfig,
-	wire.BetaPerTurnControl,
-	wire.BetaThinkingBindingControls,
 }
 
 // requestedBodyBetas returns the bodyFieldBetas present in the client header.
@@ -402,7 +409,7 @@ func ApplyClaudeCodeMimicHeaders(req *http.Request, isStream bool) {
 	if req == nil {
 		return
 	}
-	ApplyClaudeOAuthHeaderDefaults(req)
+	ApplyClaudeOAuthHeaderDefaults(req, pikewayDefaultHeaders()["User-Agent"])
 	// Replace forwarded fingerprint values under their selected wire spelling so
 	// the request uses one set of runtime CLI values after default filling.
 	for key, value := range pikewayDefaultHeaders() { // Pikeway: one immutable version snapshot per header pass.
