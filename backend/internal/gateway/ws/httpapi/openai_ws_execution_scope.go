@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
@@ -17,52 +18,34 @@ import (
 // connection or sharing its turn state by session would make a parent and its
 // sub-agents cancel each other.
 
-const (
-	codexThreadIDHeader = "thread-id"
-	codexWindowIDHeader = "x-codex-window-id" // "<thread>:<window number>"
-)
+const codexWindowIDHeader = "x-codex-window-id" // "<thread>:<window number>"
 
 // wsExecutionScope is empty when the client declares neither thread nor session.
 type wsExecutionScope struct {
-	hash   string // key-scoped hash of thread or session, and lane
+	hash   string // key-scoped hash of the declared conversation, and lane
 	thread string // declared thread, for logs
 	lane   string // concurrent request kind beside the user's turns, for logs
 }
 
 // resolveWSExecutionScope uses only identity the client declares. A hash of
-// request content serves provider affinity but does not identify a thread.
+// request content or a shared prompt cache key serves provider affinity but does
+// not identify a conversation.
 func resolveWSExecutionScope(c *gin.Context, body []byte, apiKeyID int64) wsExecutionScope {
-	metadata := wsTurnMetadata(c, body)
-	scope := wsExecutionScope{thread: wsClientThread(c, body, metadata), lane: wsExecutionLane(c, body, metadata)}
-	identity, value := "thread", scope.thread
-	if value == "" {
-		if identity, value = "session", strings.TrimSpace(gatewayhttp.ExplicitOpenAIRequestSessionID(c, body)); value == "" {
-			return wsExecutionScope{}
-		}
+	info := gatewayhttp.ExtractClientSession(c, body)
+	id, ok := info.ForPurpose(session.StateAccess)
+	if !ok {
+		return wsExecutionScope{}
 	}
-	seed := fmt.Sprintf("openai_ws_exec:%d|%s=%s", apiKeyID, identity, value)
+	scope := wsExecutionScope{
+		thread: info.Metadata[session.MetadataThreadID],
+		lane:   wsExecutionLane(c, body, wsTurnMetadata(c, body)),
+	}
+	seed := fmt.Sprintf("openai_ws_exec:%d|%s", apiKeyID, id)
 	if scope.lane != "" {
 		seed += "|" + scope.lane
 	}
 	scope.hash = scheduler.DeriveSessionHash(seed)
 	return scope
-}
-
-// wsClientThread prefers the handshake, which names the connection's thread.
-func wsClientThread(c *gin.Context, body []byte, metadata gjson.Result) string {
-	window, _, _ := strings.Cut(wsHeader(c, codexWindowIDHeader), ":")
-	for _, id := range []string{
-		wsHeader(c, codexThreadIDHeader),
-		gjson.Get(wsHeader(c, clientmeta.CodexTurnMetadataHeader), "thread_id").String(),
-		window,
-		gjson.GetBytes(body, "client_metadata.thread_id").String(),
-		metadata.Get("thread_id").String(),
-	} {
-		if id = strings.TrimSpace(id); id != "" {
-			return id
-		}
-	}
-	return ""
 }
 
 // wsExecutionLane separates requests that run beside the user's turns on the

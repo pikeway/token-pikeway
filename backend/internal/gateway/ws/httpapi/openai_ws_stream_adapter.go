@@ -220,12 +220,12 @@ func (p *wsStreamAdapter) EncryptedDigests(body []byte, message string) ([]strin
 	return openai.RejectedEncryptedDigests(body, message)
 }
 
-// MarkEncrypted records rejected ciphertext digests for this group and current
-// session hash. The lineage service owns optional cache writes and lifetime,
+// MarkEncrypted records rejected ciphertext digests for this group and the
+// connection's session. The lineage service owns optional cache writes and lifetime,
 // letting later ingress normalization strip only previously rejected session
 // content.
 func (p *wsStreamAdapter) MarkEncrypted(digests []string, identified bool) {
-	p.service.Lineage.Mark(p.request, p.groupID, p.state.SessionHash, p.provider.Record.ID, digests, identified)
+	p.service.Lineage.Mark(p.request, p.groupID, p.provider.Record.ID, digests, identified)
 }
 
 // SummarizeError returns normalized code, type and message labels for WS error

@@ -133,14 +133,10 @@ func runConvertedMessagesToResponses(ctx context.Context, in compat.ResponsesInp
 		p.SourceError(protocol.ProtocolAnthropicMessages, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", err.Error()).WithCause(fmt.Errorf("convert anthropic to responses: %w", err))
 	}
-	// Content-derived keys only locate a prompt cache. Turn state continues a
-	// conversation and needs a key the client declared.
-	declaredCacheKey := promptCacheKey
 	// Derive automatic compatibility cache keys from lossless raw-byte metadata,
 	// ephemeral cache_control anchors, or the longest known conversation prefix.
 	if promptCacheKey == "" && compat.ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel) {
 		promptCacheKey = session.AnthropicMetadataPromptCacheKeyBytes(body)
-		declaredCacheKey = promptCacheKey
 		if promptCacheKey == "" {
 			promptCacheKey = compat.DeriveAnthropicCacheControlPromptCacheKeyBytes(body)
 		}
@@ -212,7 +208,9 @@ func runConvertedMessagesToResponses(ctx context.Context, in compat.ResponsesInp
 			return nil, codexErr
 		}
 		if compat.ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel) {
-			turnStateKey = session.MessagesTurnStateIdentity(declaredCacheKey, body)
+			// The prompt cache key can come from content or be shared. Turn state
+			// continues one conversation and needs the identity the client declared.
+			turnStateKey = session.MessagesTurnStateIdentity(p.StateIdentity(), body)
 			compatTurnState = p.TurnState(ctx, turnStateKey)
 		}
 	}

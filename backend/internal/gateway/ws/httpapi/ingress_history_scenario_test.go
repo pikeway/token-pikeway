@@ -64,11 +64,10 @@ func (p *scriptedIngress) Parse(raw []byte, _ bool, _ int) (gatewayws.ClientPayl
 	}, nil
 }
 func (p *scriptedIngress) ShouldBridge(gatewayws.ClientPayload) bool        { return p.bridge }
-func (p *scriptedIngress) GenerateHash([]byte) string                       { return "session" }
 func (p *scriptedIngress) ExecutionHash([]byte) string                      { return p.scope }
 func (p *scriptedIngress) StoreDisabled([]byte) bool                        { return p.storeOff }
-func (p *scriptedIngress) InvalidDigests(int64, string) map[string]struct{} { return nil }
-func (p *scriptedIngress) SetRequestState(string, string)                   {}
+func (p *scriptedIngress) InvalidDigests(int64) map[string]struct{} { return nil }
+func (p *scriptedIngress) SetRequestState(string)                   {}
 func (p *scriptedIngress) OpenPool(gatewayws.ClientPayload) error           { return nil }
 func (p *scriptedIngress) PinConn(int64, string) bool                       { return true }
 func (p *scriptedIngress) UnpinConn(int64, string)                          {}
@@ -302,7 +301,6 @@ func TestUndeclaredSessionReadsNoSharedState(t *testing.T) {
 		p := &scriptedIngress{scope: tc.scope, frames: []string{userFrame("hello", "")}}
 		require.NoError(t, p.serve("openai", "oauth", store, state))
 		require.Equal(t, tc.want, state.TurnState, "scope %q", tc.scope)
-		require.Equal(t, "session", state.SessionHash, "affinity still uses the opening")
 	}
 }
 
