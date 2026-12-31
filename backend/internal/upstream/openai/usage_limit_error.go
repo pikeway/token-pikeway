@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,12 +47,7 @@ func IsSharedSubscriptionLimitError(body []byte) bool {
 	if json.Unmarshal(body, &root) != nil {
 		return false
 	}
-	for _, object := range errorObjects(root) {
-		if isSharedSubscriptionLimit(object) {
-			return true
-		}
-	}
-	return isSharedSubscriptionLimit(root)
+	return isSharedSubscriptionLimit(root) || slices.ContainsFunc(errorObjects(root), isSharedSubscriptionLimit)
 }
 
 // AccountLimitStatus returns the status that provider policy applies to a
