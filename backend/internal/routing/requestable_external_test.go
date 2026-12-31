@@ -210,6 +210,24 @@ func TestRequestableCompactAttributesUseFinalModel(t *testing.T) {
 	require.Equal(t, runtimeModel, result.Models[0].Routes[0].Target.Model)
 }
 
+// TestCatalogueListsCompletionsWithChat opens the legacy entry alone and next to
+// Chat. Both read the attributes of the same Chat execution, so enabling both
+// must not list that route twice.
+func TestCatalogueListsCompletionsWithChat(t *testing.T) {
+	chat, completions := protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAICompletions
+	record := provider.Record{ID: 1, Platform: "openai", Type: "apikey", Credentials: map[string]any{"model_whitelist": []string{"gpt-5.4"}, "upstream_protocols": []string{string(chat)}}}
+	for _, allowed := range [][]protocol.ProtocolID{{completions}, {chat, completions}} {
+		group := &routing.Group{ID: 1, AllowedProtocols: allowed}
+		policies := routing.NewPricingConfigService(nil, nil, routing.PricingConfigOptions{ReadGroup: func(context.Context, int64) (*routing.Group, error) { return group, nil }})
+		resolver := routing.RequestableResolver{GroupPolicies: &countedCataloguePolicies{PricingConfigService: policies}}
+		result := resolver.ResolveSelectedWithProviders(context.Background(), &group.ID, "", []string{"gpt-5.4"}, catalogue.CatalogueProviders([]provider.Record{record}))
+		require.Len(t, result.Models, 1)
+		require.Equal(t, allowed, result.Models[0].Protocols)
+		require.Len(t, result.Models[0].Routes, 1)
+		require.Equal(t, string(chat), result.Models[0].Routes[0].Target.ClientProtocol)
+	}
+}
+
 // TestCatalogueUsesFinalRouteOutput combines an unknown provider route with a
 // configured image route behind the same alias. Image eligibility must follow
 // each final model, retain the supported route, and keep mixed outputs on Chat.
