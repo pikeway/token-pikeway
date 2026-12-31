@@ -6,6 +6,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
 	protocolcore "github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // model_attributes_marketplace.go resolves display ranges for public models and
@@ -60,6 +61,11 @@ func (s *ModelAttributeService) ResolveMarketplaceGroups(ctx context.Context, gr
 			protocols := make(map[protocolcore.ProtocolID]modelcatalog.Presentation, len(resolved.byProtocol))
 			for protocol, values := range resolved.byProtocol {
 				protocols[protocol] = modelcatalog.Union(values)
+			}
+			for _, source := range model.Protocols {
+				if execution := capability.ExecutionProtocol(source); execution != source && len(resolved.byProtocol[execution]) > 0 {
+					protocols[source] = protocols[execution]
+				}
 			}
 			models[model.ID] = MarketplaceModelAttributes{
 				Presentation:       presentation,

@@ -113,7 +113,8 @@ func (m *ModelAttributeMatch) Validate() error {
 		}
 		found := false
 		for _, item := range capability.ProtocolCatalog() {
-			if string(item.ID) == value {
+			// Execution never carries an entry that is served as another protocol.
+			if string(item.ID) == value && capability.ExecutionProtocol(item.ID) == item.ID {
 				found = true
 				break
 			}

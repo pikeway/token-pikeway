@@ -95,7 +95,7 @@ func checkGatewayErrorMode(t *testing.T, row conversionRouteEntry, mode string, 
 	} else {
 		spec = withMatrixAuth(t, spec, mode)
 	}
-	lab := newProtocolLabRouter(t, labOptions{LocalTarget: up.URL, Providers: []labProvider{spec}, ErrorRules: rules})
+	lab := newProtocolLabRouter(t, labOptions{LocalTarget: up.URL, Providers: []labProvider{spec}, ErrorRules: rules, AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol)})
 	gw := httptest.NewServer(lab)
 	defer gw.Close()
 	got, _, payload := sendLabClientRequest(t, gw, client, req)

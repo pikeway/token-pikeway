@@ -153,10 +153,10 @@ func TestProtocolConversionRoutesMatchUpstreamFamilies(t *testing.T) {
 	}
 
 	expectedRequestFamilies := map[string]int{
-		requestFamilyResponses:         24,
-		requestFamilyChat:              24,
+		requestFamilyResponses:         30,
+		requestFamilyChat:              33,
 		requestFamilyMessagesAnthropic: 15,
-		requestFamilyMessagesCompat:    15,
+		requestFamilyMessagesCompat:    21,
 		requestFamilyGemini:            12,
 		requestFamilyAntigravity:       3,
 		requestFamilyQoder:             4,
@@ -164,9 +164,9 @@ func TestProtocolConversionRoutesMatchUpstreamFamilies(t *testing.T) {
 	require.Equal(t, expectedRequestFamilies, requestCounts)
 
 	expectedResponseFamilies := map[string]int{
-		responseFamilyResponses:   24,
-		responseFamilyChat:        24,
-		responseFamilyMessages:    30,
+		responseFamilyResponses:   30,
+		responseFamilyChat:        33,
+		responseFamilyMessages:    36,
 		responseFamilyGemini:      12,
 		responseFamilyAntigravity: 3,
 		responseFamilyQoder:       4,
@@ -844,10 +844,11 @@ func inScopeTextClientProtocols() []protocol.ProtocolID {
 	return ordered
 }
 
-// outOfScopeClientProtocols returns public client protocols that Section 2.2
-// excludes from IR text protocol conversion.
+// outOfScopeClientProtocols returns public client protocols that have no route
+// of their own in the IR text protocol conversion.
 func outOfScopeClientProtocols() []protocol.ProtocolID {
 	return []protocol.ProtocolID{
+		protocol.ProtocolOpenAICompletions, // becomes Chat before IR conversion
 		protocol.ProtocolSystemOne,
 		protocol.ProtocolEmbeddings,
 		protocol.ProtocolImagesGenerations,

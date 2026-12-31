@@ -16,7 +16,10 @@
         "zhipu",
         "deepseek",
         "minimax",
-        "opencode"
+        "opencode",
+        "ollama_cloud",
+        "command_code",
+        "cline"
       ]
     },
     {
@@ -35,7 +38,10 @@
         "zhipu",
         "deepseek",
         "minimax",
-        "opencode"
+        "opencode",
+        "ollama_cloud",
+        "command_code",
+        "cline"
       ]
     },
     {
@@ -54,7 +60,32 @@
         "zhipu",
         "deepseek",
         "minimax",
-        "opencode"
+        "opencode",
+        "ollama_cloud",
+        "command_code",
+        "cline"
+      ]
+    },
+    {
+      "id": "openai_completions",
+      "name": "Completions (legacy)",
+      "endpoint": "POST /v1/completions",
+      "upstream_only": false,
+      "platforms": [
+        "anthropic",
+        "openai",
+        "gemini",
+        "antigravity",
+        "grok",
+        "qoder",
+        "kimi",
+        "zhipu",
+        "deepseek",
+        "minimax",
+        "opencode",
+        "ollama_cloud",
+        "command_code",
+        "cline"
       ]
     },
     {
@@ -73,7 +104,10 @@
         "zhipu",
         "deepseek",
         "minimax",
-        "opencode"
+        "opencode",
+        "ollama_cloud",
+        "command_code",
+        "cline"
       ]
     },
     {
@@ -81,7 +115,7 @@
       "name": "SystemOne",
       "endpoint": "POST /v1/systemone",
       "upstream_only": false,
-      "platforms": ["jev", "opencode"]
+      "platforms": ["jev", "opencode", "ollama_cloud"]
     },
     {
       "id": "openai_embeddings",
@@ -770,6 +804,137 @@
       "type": "cosy",
       "auth_mode": "",
       "protocols": []
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "oauth",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "setup-token",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "apikey",
+      "auth_mode": "",
+      "protocols": [
+        "anthropic_messages",
+        "openai_responses",
+        "openai_chat_completions",
+        "systemone"
+      ]
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "upstream",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "bedrock",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "service_account",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "ollama_cloud",
+      "type": "cosy",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "command_code",
+      "type": "oauth",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "command_code",
+      "type": "setup-token",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "command_code",
+      "type": "apikey",
+      "auth_mode": "",
+      "protocols": ["anthropic_messages", "openai_responses", "openai_chat_completions"]
+    },
+    {
+      "platform": "command_code",
+      "type": "upstream",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "command_code",
+      "type": "bedrock",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "command_code",
+      "type": "service_account",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "command_code",
+      "type": "cosy",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "cline",
+      "type": "oauth",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "cline",
+      "type": "setup-token",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "cline",
+      "type": "apikey",
+      "auth_mode": "",
+      "protocols": ["openai_chat_completions"]
+    },
+    {
+      "platform": "cline",
+      "type": "upstream",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "cline",
+      "type": "bedrock",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "cline",
+      "type": "service_account",
+      "auth_mode": "",
+      "protocols": []
+    },
+    {
+      "platform": "cline",
+      "type": "cosy",
+      "auth_mode": "",
+      "protocols": []
     }
   ],
   "groups": [
@@ -787,6 +952,7 @@
         "anthropic_messages",
         "openai_responses",
         "openai_chat_completions",
+        "openai_completions",
         "gemini_generate_content",
         "systemone",
         "openai_embeddings",
@@ -847,6 +1013,7 @@
           "gemini_generate_content",
           "qoder_chat"
         ],
+        "openai_completions": [],
         "openai_embeddings": [],
         "openai_images_edits": ["openai_responses", "gemini_generate_content"],
         "openai_images_generations": ["openai_responses", "gemini_generate_content"],
