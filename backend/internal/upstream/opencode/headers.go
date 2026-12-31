@@ -33,26 +33,14 @@ func ApplyHeaders(headers http.Header, key string, read func(string) string) {
 		}
 	}
 	headers.Set("Authorization", "Bearer "+strings.TrimSpace(key))
-	agent := ""
-	if read != nil {
-		agent = strings.TrimSpace(read("User-Agent"))
-	}
-	if agent == "" {
-		agent = headers.Get("User-Agent")
-	}
+	agent := pikewaySelectUserAgent(headers, read) // Pikeway: validate raw caller and configured headers.
 	// Remove every wire spelling before publishing one final agent identity.
 	// A caller agent wins over configured values; absent caller identity retains
 	// the configured value even when its map key used noncanonical casing.
-	for name, values := range headers {
+	for name := range headers {
 		if strings.EqualFold(name, "user-agent") {
-			if agent == "" && len(values) > 0 {
-				agent = strings.TrimSpace(values[0])
-			}
 			delete(headers, name)
 		}
-	}
-	if agent == "" {
-		agent = "TokenRouter"
 	}
 	headers.Set("User-Agent", agent)
 	SetSession(headers, SessionID(read))
