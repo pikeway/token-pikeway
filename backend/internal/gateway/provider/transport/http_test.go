@@ -279,6 +279,9 @@ func TestHTTPUpstreamDoAppliesGrokCLIIdentityBeforeOAuthRoundTrip(t *testing.T) 
 
 			require.Equal(t, xai.CLIClientVersion, capturedHeaders.Get("x-grok-client-version"))
 			require.Equal(t, "xai-grok-cli", capturedHeaders.Get("X-XAI-Token-Auth"))
+			require.Equal(t, "grok-pager", capturedHeaders.Get("x-grok-client-identifier"))
+			require.Equal(t, "interactive", capturedHeaders.Get("x-grok-client-mode"))
+			require.Equal(t, "authenticate-response", capturedHeaders.Get("x-authenticateresponse"))
 			require.Equal(t, xai.CLIUserAgent(xai.CLIClientVersion), capturedHeaders.Get("User-Agent"))
 		})
 	}
@@ -305,6 +308,8 @@ func TestHTTPUpstreamDoFallsBackToOfficialGrokAPIOnCLIAccessDenied(t *testing.T)
 		if calls == 1 {
 			require.Equal(t, xai.CLIProxyHost, req.URL.Hostname())
 			require.Equal(t, "xai-grok-cli", req.Header.Get("X-XAI-Token-Auth"))
+			require.Equal(t, "interactive", req.Header.Get("x-grok-client-mode"))
+			require.Equal(t, "authenticate-response", req.Header.Get("x-authenticateresponse"))
 			return &http.Response{
 				StatusCode: http.StatusForbidden,
 				Header:     make(http.Header),
@@ -341,6 +346,9 @@ func TestHTTPUpstreamDoFallsBackToOfficialGrokAPIOnCLIAccessDenied(t *testing.T)
 	require.Equal(t, "Bearer oauth-token", fallbackHeaders.Get("Authorization"))
 	require.Empty(t, fallbackHeaders.Get("X-XAI-Token-Auth"))
 	require.Empty(t, fallbackHeaders.Get("x-grok-client-version"))
+	require.Empty(t, fallbackHeaders.Get("x-grok-client-mode"))
+	require.Empty(t, fallbackHeaders.Get("x-authenticateresponse"))
+	require.Empty(t, fallbackHeaders.Get("x-grok-client-identifier"))
 	require.Empty(t, fallbackHeaders.Get("User-Agent"))
 }
 
@@ -514,6 +522,9 @@ func TestApplyGrokCLIProxyHeaders(t *testing.T) {
 
 		require.Equal(t, xai.CLIClientVersion, req.Header.Get("x-grok-client-version"))
 		require.Equal(t, "xai-grok-cli", req.Header.Get("X-XAI-Token-Auth"))
+		require.Equal(t, "grok-pager", req.Header.Get("x-grok-client-identifier"))
+		require.Equal(t, "interactive", req.Header.Get("x-grok-client-mode"))
+		require.Equal(t, "authenticate-response", req.Header.Get("x-authenticateresponse"))
 		require.Equal(t, xai.CLIUserAgent(xai.CLIClientVersion), req.Header.Get("User-Agent"))
 	})
 
@@ -599,6 +610,8 @@ func TestApplyGrokCLIProxyHeaders(t *testing.T) {
 
 		require.Empty(t, req.Header.Get("x-grok-client-version"))
 		require.Empty(t, req.Header.Get("X-XAI-Token-Auth"))
+		require.Empty(t, req.Header.Get("x-grok-client-mode"))
+		require.Empty(t, req.Header.Get("x-authenticateresponse"))
 		require.Equal(t, "tokenrouter-grok/1.0", req.Header.Get("User-Agent"))
 	})
 }
