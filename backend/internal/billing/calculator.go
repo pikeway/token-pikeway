@@ -55,6 +55,10 @@ type CostInput struct {
 	ServiceTier             string                       // forwarded billing service tier
 	ReasoningEffort         string                       // forwarded billing reasoning effort
 	DefaultCacheWriteFamily purepricing.CacheWriteFamily // protocol fallback cache-write TTL family
+	// DisableCatalogLongContext skips the catalog long-context surcharge for
+	// credentials the upstream does not charge it to. Configured card intervals
+	// still apply.
+	DisableCatalogLongContext bool
 	// Resolver and Resolved govern reuse together: unified calculation consults
 	// Resolved only when Resolver is present. Reused pricing belongs to this
 	// request's full model and group.
@@ -162,7 +166,7 @@ func (s *Calculator) GetModelPricingWithConfig(model string, configPricing *pure
 // resolved tier slice available for later uses.
 func (s *Calculator) CalculateCostUnified(input CostInput) (*purepricing.CostBreakdown, error) {
 	if input.Resolver == nil {
-		breakdown, err := s.calculateCostInternalAtWithFamily(input.Model, input.Tokens, input.RateMultiplier, input.ServiceTier, nil, input.PricingAt, input.DefaultCacheWriteFamily)
+		breakdown, err := s.calculateCostInternalAtWithFamily(input.Model, input.Tokens, input.RateMultiplier, input.ServiceTier, nil, input.PricingAt, input.DefaultCacheWriteFamily, !input.DisableCatalogLongContext)
 		if err == nil {
 			// The token charge is already available; a failed second lookup leaves
 			// effort selection with the unit factor rather than discarding that
@@ -218,7 +222,8 @@ func (s *Calculator) CalculateCostUnified(input CostInput) (*purepricing.CostBre
 
 // calculateCostInternalAtWithFamily resolves catalog token rates for the
 // supplied instant and forwards defaultFamily into cache-write settlement.
-func (s *Calculator) calculateCostInternalAtWithFamily(model string, tokens purepricing.UsageTokens, rateMultiplier float64, serviceTier string, configPricing *purepricing.ModelPricingEntry, at time.Time, defaultFamily purepricing.CacheWriteFamily) (*purepricing.CostBreakdown, error) {
+// longContext permits the catalog long-context surcharge.
+func (s *Calculator) calculateCostInternalAtWithFamily(model string, tokens purepricing.UsageTokens, rateMultiplier float64, serviceTier string, configPricing *purepricing.ModelPricingEntry, at time.Time, defaultFamily purepricing.CacheWriteFamily, longContext bool) (*purepricing.CostBreakdown, error) {
 	var pricing *purepricing.ModelPricing
 	var err error
 	if configPricing != nil {
@@ -236,7 +241,7 @@ func (s *Calculator) calculateCostInternalAtWithFamily(model string, tokens pure
 		pricing = s.applyCatalogTimePricing(pricing, at)
 	}
 
-	return purepricing.ComputeTokenBreakdownAtWithFamily(pricing, tokens, rateMultiplier, serviceTier, true, at, defaultFamily), nil
+	return purepricing.ComputeTokenBreakdownAtWithFamily(pricing, tokens, rateMultiplier, serviceTier, longContext, at, defaultFamily), nil
 }
 
 // ForceUpdatePricing asks the bound catalog to refresh its pricing data. A
@@ -657,7 +662,7 @@ func (s *Calculator) ProjectCostInput(input CostInput, resolved *purepricing.Res
 		// matching independently of the configured schedule's location.
 		modelLocation, _ = s.options.LoadLocation(resolved.BasePricing.TimePricing.Timezone)
 	}
-	return purepricing.CostInput{ModelTimeLocation: modelLocation, Model: input.Model, Tokens: input.Tokens, RequestCount: input.RequestCount, UsageUnits: input.UsageUnits, SizeTier: input.SizeTier, RateMultiplier: input.RateMultiplier, PricingAt: input.PricingAt, ModelPricingAt: modelAt, ServiceTier: input.ServiceTier, ReasoningEffort: input.ReasoningEffort, TimePricingLocation: location, DefaultCacheWriteFamily: input.DefaultCacheWriteFamily}
+	return purepricing.CostInput{ModelTimeLocation: modelLocation, Model: input.Model, Tokens: input.Tokens, RequestCount: input.RequestCount, UsageUnits: input.UsageUnits, SizeTier: input.SizeTier, RateMultiplier: input.RateMultiplier, PricingAt: input.PricingAt, ModelPricingAt: modelAt, ServiceTier: input.ServiceTier, ReasoningEffort: input.ReasoningEffort, TimePricingLocation: location, DefaultCacheWriteFamily: input.DefaultCacheWriteFamily, DisableCatalogLongContext: input.DisableCatalogLongContext}
 }
 
 // GetModelModalities queries exact identity metadata when the catalog

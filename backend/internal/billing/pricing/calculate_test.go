@@ -103,7 +103,6 @@ func TestContextTierImageOverrides(t *testing.T) {
 		{"custom", ModelPricingEntry{ImageInputPrice: &imageInput, ImageOutputPrice: &imageOutput}, 1e-6, 3e-6},
 		{"scaled", ModelPricingEntry{ImageInputPrice: &imageInput, ImageOutputPrice: &imageOutput, PriceMultiplier: &multiplier}, 2e-6, 6e-6},
 		{"zero", ModelPricingEntry{InputPrice: &input, ImageInputPrice: &zero, ImageOutputPrice: &zero}, 0, 0},
-		{"omitted", ModelPricingEntry{InputPrice: &input}, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resolved := ResolvePriceCards(&tc.config, base, PricingSourceCatalog, true)
@@ -119,15 +118,9 @@ func TestContextTierImageOverrides(t *testing.T) {
 					RateMultiplier: 1,
 				})
 				require.NoError(t, err)
-				inputPrice := tc.imageInput
-				// Only the omitted card follows text input. Both cases store a zero
-				// amount, so check presence independently of the displayed number.
-				if tc.config.ImageInputPrice == nil {
-					inputPrice = input
-				}
 				// Tier charges and displayed overrides share decimal amounts; permit binary
 				// representation residue at the checked catalog boundaries.
-				require.InDelta(t, 10*inputPrice, cost.ImageInputCost, 1e-12)
+				require.InDelta(t, 10*tc.imageInput, cost.ImageInputCost, 1e-12)
 				require.InDelta(t, 10*tc.imageOutput, cost.ImageOutputCost, 1e-12)
 			}
 			for _, value := range []*ModelPricing{resolved.BasePricing, ApplyConfigPrice(base, &tc.config)} {
@@ -138,18 +131,31 @@ func TestContextTierImageOverrides(t *testing.T) {
 					require.InDelta(t, tc.imageOutput, interval.ImageOutputPricePerToken, 1e-12)
 				}
 				for _, tier := range value.ContextPrices {
-					require.Equal(t, tc.config.ImageInputPrice != nil, tier.Pricing.ImageInputPriceExplicit)
+					require.True(t, tier.Pricing.ImageInputPriceExplicit)
 					require.True(t, tier.Pricing.ImageOutputPriceExplicit)
 				}
 			}
 			require.Equal(t, before, MultiplyModelPricing(base, 1))
 		})
 	}
+
+	// A card that only sets text prices keeps each tier's catalog image prices.
+	resolved := ResolvePriceCards(&ModelPricingEntry{InputPrice: &input}, base, PricingSourceCatalog, true)
+	for i, tokens := range []int{100, 200, 201} {
+		cost, err := CalculateTokenCost(resolved, CostInput{
+			Model:          "test",
+			Tokens:         UsageTokens{InputTokens: tokens, ImageInputTokens: 10, OutputTokens: 10, ImageOutputTokens: 10},
+			RateMultiplier: 1,
+		})
+		require.NoError(t, err)
+		require.InDelta(t, 10*[]float64{9e-6, 18e-6, 36e-6}[i], cost.ImageInputCost, 1e-12)
+		require.InDelta(t, 10*[]float64{10e-6, 20e-6, 40e-6}[i], cost.ImageOutputCost, 1e-12)
+	}
 }
 
 // TestImageInputPricePresence starts with free catalog image input and a paid
-// text rate. Clearing the card field must follow the interval's text price,
-// while an explicit zero preserves the cache charge and only frees images.
+// text rate. An omitted card field keeps the catalog's free images, while an
+// explicit zero preserves the cache charge and only frees images.
 func TestImageInputPricePresence(t *testing.T) {
 	base, err := ResolveModelPricing("vision", &CatalogModelPricing{
 		InputCostPerToken:       2,
@@ -165,7 +171,7 @@ func TestImageInputPricePresence(t *testing.T) {
 		price *float64 // manual image input rate
 		want  float64  // expected uncached image charge
 	}{
-		{nil, 18},
+		{nil, 0},
 		{new(0.0), 0},
 		{new(4.0), 24},
 	} {
@@ -180,7 +186,7 @@ func TestImageInputPricePresence(t *testing.T) {
 }
 
 // TestImageInputTierPricePresence exercises standalone catalog prices for
-// Fast and Ultrafast. A manual card must preserve inheritance or free input
+// Fast and Ultrafast. A manual card must keep the catalog price or free input
 // while a later catalog lookup still sees both original tier prices.
 func TestImageInputTierPricePresence(t *testing.T) {
 	base := &ModelPricing{
@@ -193,7 +199,7 @@ func TestImageInputTierPricePresence(t *testing.T) {
 	tokens := UsageTokens{InputTokens: 1, ImageInputTokens: 1}
 	card := &ModelPricingEntry{InputPrice: new(2.0)}
 	inherited := ApplyConfigPrice(base, card)
-	require.Equal(t, 4.0, ComputeTokenBreakdownAt(inherited, tokens, 1, "priority", false, time.Now()).ImageInputCost)
+	require.Equal(t, 9.0, ComputeTokenBreakdownAt(inherited, tokens, 1, "priority", false, time.Now()).ImageInputCost)
 	card.ImageInputPrice = new(0.0)
 	free := ApplyConfigPrice(base, card)
 	require.Zero(t, ComputeTokenBreakdownAt(free, tokens, 1, "priority", false, time.Now()).ImageInputCost)
@@ -420,5 +426,25 @@ func TestComputeTokenBreakdownProgressiveImageCache(t *testing.T) {
 		require.Equal(t, 30, usage.ImageCacheReadTokens)
 		// Permit binary arithmetic residue beneath the monetary storage precision.
 		require.InDelta(t, 0.000735, cost.ActualCost, 1e-12)
+	}
+}
+
+// TestCatalogLongContextExemptionKeepsCardIntervals compares the catalog
+// surcharge with a configured interval. The exemption removes only the former.
+func TestCatalogLongContextExemptionKeepsCardIntervals(t *testing.T) {
+	base := &ModelPricing{InputPricePerToken: 1, LongContextInputThreshold: 100, LongContextInputMultiplier: 2, LongContextOutputMultiplier: 2}
+	interval := &ModelPricingEntry{Intervals: []PricingInterval{{MinTokens: 100, InputPrice: new(5.0)}}}
+	for _, tc := range []struct {
+		card   *ModelPricingEntry // optional configured card
+		exempt bool               // upstream omits the surcharge
+		want   float64            // expected charge
+	}{
+		{nil, false, 400}, {nil, true, 200}, {interval, false, 1000}, {interval, true, 1000},
+	} {
+		cost, err := CalculateTokenCost(ResolvePriceCards(tc.card, base, PricingSourceCatalog, true), CostInput{
+			Model: "test", Tokens: UsageTokens{InputTokens: 200}, RateMultiplier: 1, DisableCatalogLongContext: tc.exempt,
+		})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, cost.ActualCost)
 	}
 }

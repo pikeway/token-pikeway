@@ -9,6 +9,8 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
 
 // pricing_test.go checks how completion selects image and token prices from
@@ -18,6 +20,9 @@ import (
 
 // imageTokenCatalog supplies token prices for the specified image model.
 type imageTokenCatalog struct{}
+
+// longContextCatalog doubles every price above a small context threshold.
+type longContextCatalog struct{ imageTokenCatalog }
 
 // GetModelPricing supplies fixed ordinary-input and image-output token prices
 // for gpt-image-2. Other models return nil; the fixture has no per-image price,
@@ -69,4 +74,49 @@ func TestImageBillingUnits(t *testing.T) {
 	require.Equal(t, 2, imageBillingUnits(result, &pricing.ResolvedPricing{Mode: pricing.BillingModeToken}))
 	result.ImageFrameCount = 0
 	require.Equal(t, 2, imageBillingUnits(result, nil))
+}
+
+// GetModelPricing returns the same surcharged card for every model.
+func (longContextCatalog) GetModelPricing(string) *pricing.CatalogModelPricing {
+	return &pricing.CatalogModelPricing{
+		InputCostPerToken: 1, OutputCostPerToken: 1,
+		LongContextInputTokenThreshold: 100, LongContextInputCostMultiplier: 2, LongContextOutputCostMultiplier: 2,
+	}
+}
+
+// TestSubscriptionLongContextSurcharge follows the credential and the sent
+// model. Client aliases must not change the charge, and provider expense must
+// omit the surcharge together with the user charge.
+func TestSubscriptionLongContextSurcharge(t *testing.T) {
+	calculator := billing.NewCalculator(longContextCatalog{}, billing.CalculatorOptions{})
+	tokens := pricing.UsageTokens{InputTokens: 200, OutputTokens: 10}
+	for _, tc := range []struct {
+		name   string  // credential and model case
+		oauth  bool    // subscription credential
+		model  string  // client model
+		sent   string  // model sent upstream
+		charge float64 // expected user charge
+	}{
+		{"subscription Sol", true, "alias", "gpt-6.1-sol", 210},
+		{"subscription Terra effort", true, "alias", "openai/GPT-6.1-Terra-xhigh", 210},
+		{"unmapped model", true, "gpt-6.1-sol", "", 210},
+		{"API key", false, "gpt-6.1-sol", "gpt-6.1-sol", 420},
+		{"other sent model", true, "gpt-6.1-sol", "gpt-6.2-sol", 420},
+		{"unknown suffix", true, "alias", "gpt-6.1-solar", 420},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stats := &captureProviderStats{}
+			recorder := NewRecorder(Dependencies{Calculator: calculator}, RecorderOptions{})
+			recorder.stats = stats
+			result := &Result{Model: tc.model, UpstreamModel: tc.sent}
+			recorder.normalizeResult(result, &ProviderSnapshot{OAuthLike: tc.oauth}, protocol.InputInclusive, "")
+			cost, err := recorder.CalculateOpenAIRecordUsageCostAt(t.Context(), result, &KeySnapshot{}, []string{"billing-model"}, 1, 1, 1, 1, tokens, "", time.Now())
+			require.NoError(t, err)
+			require.Equal(t, tc.charge, cost.ActualCost)
+			require.Equal(t, tc.charge == 420, cost.LongContextBillingApplied)
+
+			recorder.applyProviderStatsCost(t.Context(), &usage.UsageLog{}, result, 1, 2, tc.sent, tc.model, "", tokens, pricing.CacheWriteFamilyOpenAI, time.Now())
+			require.Equal(t, tc.charge == 210, stats.last.DisableCatalogLongContext)
+		})
+	}
 }

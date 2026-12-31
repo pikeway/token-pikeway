@@ -299,32 +299,31 @@ func ApplyTokenOverrides(chPricing *ModelPricingEntry, resolved *ResolvedPricing
 	ApplyConfigReasoningEffortMultipliers(resolved.BasePricing, chPricing) // Pikeway: effort overrides.
 }
 
-// applyConfigImagePriceOverrides writes card image defaults into a non-nil
-// token record. Omitted output becomes an explicit zero, disabling catalog
-// text-output inheritance. An omitted input clears both the catalog amount
-// and its presence so the final text rate can apply after tier selection.
-// A supplied zero keeps that subset free. Callers validate supplied amounts.
+// applyConfigImagePriceOverrides writes supplied card image amounts into a
+// non-nil token record. An omitted amount keeps the catalog image price; when
+// the catalog has none, the final text rate applies after tier selection. A
+// supplied zero keeps that subset free. Callers validate supplied amounts.
 //
 // An absolute image price attached only to a catalog service tier could
-// replace either choice during tier selection. Omit that amount on a private
-// copy of the affected rules so other requests retain their catalog prices.
+// replace a supplied free input during tier selection. Omit that amount on a
+// private copy of the affected rules so other requests retain their catalog
+// prices.
 func applyConfigImagePriceOverrides(pricing *ModelPricing, chPricing *ModelPricingEntry) {
-	pricing.ImageOutputPricePerToken = 0
 	if chPricing.ImageOutputPrice != nil {
 		pricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
+		pricing.ImageOutputPriceExplicit = true
 	}
-	pricing.ImageOutputPriceExplicit = true
-	pricing.ImageInputPricePerToken = 0
-	pricing.ImageInputPriceExplicit = chPricing.ImageInputPrice != nil
-	if chPricing.ImageInputPrice != nil {
-		pricing.ImageInputPricePerToken = *chPricing.ImageInputPrice
+	if chPricing.ImageInputPrice == nil {
+		return
 	}
+	pricing.ImageInputPricePerToken = *chPricing.ImageInputPrice
+	pricing.ImageInputPriceExplicit = true
 	if pricing.ImageInputPricePerToken != 0 {
 		return
 	}
 
 	// A factor leaves zero intact. Only a standalone tier amount can turn
-	// inherited or free input into a separate positive image charge.
+	// free input into a separate positive image charge.
 	var rules []CatalogServicePrice
 	for i, rule := range pricing.ServiceTierPrices {
 		if _, ok := rule.Amounts["image_input"]; !ok {

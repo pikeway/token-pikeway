@@ -114,6 +114,7 @@ func (s *Recorder) normalizeResult(r *Result, a *ProviderSnapshot, accounting pr
 	resolution := ResolveBillingServiceTier(requested, r.UpstreamResponseServiceTier)
 	if accounting == protocol.InputInclusive {
 		resolution = ResolveOpenAIServiceTierBilling(a != nil && a.OAuthLike, requested, r.UpstreamResponseServiceTier)
+		r.CatalogLongContextExempt = subscriptionOmitsLongContext(a, r)
 	}
 	// Publish a cheaper charge category into the captured result before pricing and
 	// logging consume it; retained raw response evidence still explains the decision.
@@ -134,6 +135,32 @@ func (s *Recorder) normalizeResult(r *Result, a *ProviderSnapshot, accounting pr
 		s.observeEvent(event)
 	}
 	return resolution
+}
+
+// subscriptionOmitsLongContext reports whether an OpenAI subscription serves
+// the sent model without the published long-context surcharge. API keys keep
+// it. The sent model decides, so client aliases and billing models cannot
+// change what the upstream charges.
+func subscriptionOmitsLongContext(provider *ProviderSnapshot, result *Result) bool {
+	if provider == nil || !provider.OAuthLike {
+		return false
+	}
+	model := strings.TrimSpace(result.UpstreamModel)
+	if model == "" {
+		model = strings.TrimSpace(result.Model)
+	}
+	model = strings.ToLower(model[strings.LastIndexByte(model, '/')+1:])
+	for _, exempt := range []string{"gpt-6.1-sol", "gpt-6.1-terra"} {
+		suffix, ok := strings.CutPrefix(model, exempt)
+		if !ok {
+			continue
+		}
+		switch suffix {
+		case "", "-none", "-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-openai-compact":
+			return true
+		}
+	}
+	return false
 }
 
 // ResolveOpenAIServiceTierBilling applies OpenAI's OAuth default-echo exception.

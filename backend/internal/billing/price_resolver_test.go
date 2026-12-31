@@ -1524,11 +1524,10 @@ func TestModelPricingEntryHasEffectivePricingIsModeAware(t *testing.T) {
 	}).HasEffectivePricing())
 }
 
-// TestApplyTokenOverrides_FlatSetsImageOutputPriceExplicit supplies manual
-// text prices while omitting image output. Resolution must mark image output
-// explicit with zero, retaining configuration absence as the selected zero
-// image rate.
-func TestApplyTokenOverrides_FlatSetsImageOutputPriceExplicit(t *testing.T) {
+// TestApplyTokenOverrides_FlatKeepsImageOutputUnset supplies manual text
+// prices while omitting image output for a model without a catalog image
+// price. The image rate stays implicit so it follows the text output price.
+func TestApplyTokenOverrides_FlatKeepsImageOutputUnset(t *testing.T) {
 	r := newResolverWithPricingConfig(t, []billingpricing.ModelPricingEntry{{
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: billingpricing.BillingModeToken,
@@ -1542,7 +1541,7 @@ func TestApplyTokenOverrides_FlatSetsImageOutputPriceExplicit(t *testing.T) {
 	})
 
 	require.Equal(t, billingpricing.PricingSourceConfig, resolved.Source)
-	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
+	require.False(t, resolved.BasePricing.ImageOutputPriceExplicit)
 	require.Equal(t, 0.0, resolved.BasePricing.ImageOutputPricePerToken)
 }
 
@@ -1589,11 +1588,10 @@ func TestApplyTokenOverrides_FlatUsesPricingConfigImageInputPrice(t *testing.T) 
 	require.InDelta(t, 8e-6, resolved.BasePricing.ImageInputPricePerToken, 1e-12)
 }
 
-// TestIntervalToModelPricingWithBaseClearsUnsetPricingConfigImageInputPrice
-// supplies a base image-input amount but leaves that card bucket absent.
-// Interval conversion must clear the inherited image-input rate for
-// configuration-controlled image pricing.
-func TestIntervalToModelPricingWithBaseClearsUnsetPricingConfigImageInputPrice(t *testing.T) {
+// TestIntervalToModelPricingWithBaseKeepsCatalogImageInputPrice supplies a
+// base image-input amount but leaves that card bucket absent. The interval
+// must keep the catalog image-input rate.
+func TestIntervalToModelPricingWithBaseKeepsCatalogImageInputPrice(t *testing.T) {
 	base := &billingpricing.ModelPricing{ImageInputPricePerToken: 99e-6}
 	pricing := billingpricing.IntervalToModelPricingWithBase(
 		&billingpricing.PricingInterval{MinTokens: 0, InputPrice: testPtrFloat64(3e-6)},
@@ -1602,7 +1600,7 @@ func TestIntervalToModelPricingWithBaseClearsUnsetPricingConfigImageInputPrice(t
 		base,
 	)
 
-	require.Zero(t, pricing.ImageInputPricePerToken)
+	require.InDelta(t, 99e-6, pricing.ImageInputPricePerToken, 1e-12)
 }
 
 // TestIntervalToModelPricingWithBaseAppliesMultipliersAndPreservesTierRatio
@@ -1648,10 +1646,10 @@ func TestIntervalToModelPricingWithBaseAppliesMultipliersAndPreservesTierRatio(t
 	require.InDelta(t, 4, *pricing.UltrafastMultiplier, 1e-12)
 }
 
-// TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit configures text
-// intervals with omitted image output. Both the resolution's base pricing and
-// its selected interval must retain an explicit zero image-output bucket.
-func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) {
+// TestApplyTokenOverrides_IntervalKeepsImageOutputUnset configures text
+// intervals with omitted image output for a model without a catalog image
+// price. Neither view may turn the absent amount into a free one.
+func TestApplyTokenOverrides_IntervalKeepsImageOutputUnset(t *testing.T) {
 	r := newResolverWithPricingConfig(t, []billingpricing.ModelPricingEntry{{
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: billingpricing.BillingModeToken,
@@ -1665,37 +1663,29 @@ func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) 
 		GroupID: billingtestkit.GroupID(),
 	})
 
-	// Keep explicit image zero in both the default and interval views; otherwise
-	// an absent image amount could borrow text-output pricing during calculation.
-	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
+	require.False(t, resolved.BasePricing.ImageOutputPriceExplicit)
 	require.Equal(t, 0.0, resolved.BasePricing.ImageOutputPricePerToken)
 
 	pricing := billingpricing.GetIntervalPricing(resolved, 50000)
-	require.True(t, pricing.ImageOutputPriceExplicit)
+	require.False(t, pricing.ImageOutputPriceExplicit)
 	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
 }
 
-// TestIntervalToModelPricingWithBaseClearsImageOutputWhenPricingConfigUnset
-// supplies a nonzero base image-output amount and no card replacement.
-// Interval conversion must produce explicit zero image output, making card
-// control visible.
-func TestIntervalToModelPricingWithBaseClearsImageOutputWhenPricingConfigUnset(t *testing.T) {
-	base := &billingpricing.ModelPricing{
-		ImageOutputPricePerToken: 99e-6,
-	}
-	pricing := billingpricing.IntervalToModelPricingWithBase(
-		&billingpricing.PricingInterval{
-			MinTokens:   0,
-			InputPrice:  testPtrFloat64(3e-6),
-			OutputPrice: testPtrFloat64(15e-6),
-		},
-		false,
-		&billingpricing.ModelPricingEntry{BillingMode: billingpricing.BillingModeToken},
-		base,
-	)
+// TestIntervalToModelPricingWithBaseKeepsCatalogImageOutput supplies a nonzero
+// base image-output amount. An omitted card amount keeps it, while a supplied
+// zero makes image output free.
+func TestIntervalToModelPricingWithBaseKeepsCatalogImageOutput(t *testing.T) {
+	base := &billingpricing.ModelPricing{ImageOutputPricePerToken: 99e-6}
+	interval := &billingpricing.PricingInterval{InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6)}
+	card := &billingpricing.ModelPricingEntry{BillingMode: billingpricing.BillingModeToken}
 
-	require.True(t, pricing.ImageOutputPriceExplicit)
-	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
+	kept := billingpricing.IntervalToModelPricingWithBase(interval, false, card, base)
+	require.InDelta(t, 99e-6, kept.ImageOutputPricePerToken, 1e-12)
+
+	card.ImageOutputPrice = testPtrFloat64(0)
+	free := billingpricing.IntervalToModelPricingWithBase(interval, false, card, base)
+	require.True(t, free.ImageOutputPriceExplicit)
+	require.Zero(t, free.ImageOutputPricePerToken)
 }
 
 // TestApplyTokenOverrides_FlatDoesNotPolluteFallbackPrices resolves manual
@@ -1729,15 +1719,16 @@ func TestApplyTokenOverrides_FlatDoesNotPolluteFallbackPrices(t *testing.T) {
 }
 
 // TestApplyTokenOverrides_IntervalDoesNotPolluteFallbackPrices resolves a card
-// containing token intervals over a supplied base map. It checks the resolved
-// base image marker and unchanged stored text rates/marker, without querying
-// interval pricing.
+// containing token intervals and free image output over a supplied base map.
+// It checks the resolved base image marker and unchanged stored text
+// rates/marker, without querying interval pricing.
 func TestApplyTokenOverrides_IntervalDoesNotPolluteFallbackPrices(t *testing.T) {
 	prices := billingtestkit.ResolverFallbackPrices()
 	calculator := newCalculatorWithPrices(nil, prices)
 	r := billingtestkit.ResolverWithCards(t, calculator, []billingpricing.ModelPricingEntry{{
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: billingpricing.BillingModeToken,
+		Models:           []string{"claude-sonnet-4"},
+		BillingMode:      billingpricing.BillingModeToken,
+		ImageOutputPrice: testPtrFloat64(0),
 		Intervals: []billingpricing.PricingInterval{
 			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(8e-6)},
 		},

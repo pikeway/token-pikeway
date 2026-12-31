@@ -84,9 +84,9 @@ function mountCard(showFastModeMultiplier: boolean) {
 describe('PricingEntryCard', () => {
   // An empty image input field explains how to inherit the text rate. Entering zero must
   // publish a free image rate without changing the independent image output field.
-  it('图片输入提示留空继承文本价，允许填写零价', async () => {
+  it('图片输入提示留空沿用默认价，允许填写零价', async () => {
     const wrapper = mountCard(true)
-    const input = wrapper.get('input[placeholder="留空使用文本输入价格，填 0 免费"]')
+    const input = wrapper.get('input[placeholder="留空沿用默认价，填 0 免费"]')
     await input.setValue('0')
     expect(wrapper.emitted('update')?.[0]?.[0]).toMatchObject({
       image_input_price: '0',
