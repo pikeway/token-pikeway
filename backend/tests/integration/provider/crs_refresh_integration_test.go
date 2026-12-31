@@ -20,16 +20,17 @@ import (
 //
 // RefreshImported then finishes against the PostgreSQL store, making its
 // returned error and persisted credentials observable after the gate is
-// released. Every case expects a single exchange, including identity conflicts
-// that return current data instead of exchanging again. The outbox-failure case
+// released. Every case expects a single exchange, including a credential
+// conflict that returns current data instead of exchanging again. The outbox-failure case
 // exercises a database error during persistence and requires the original
 // refresh token to remain stored. The successful case also checks the retained
 // token-version value.
 
 // TestCRSRefreshDatabaseInterleaving blocks an imported token exchange while
-// credentials, status, or cancellation change. One exchange either commits the
-// expected token or leaves the competing state intact, and outbox failure rolls
-// back credential persistence.
+// credentials, status, or cancellation change. The exchange already spent the
+// old refresh token, so its result is stored after a status edit, which stays in
+// place, and after cancellation. Newer administrator credentials win, and outbox
+// failure rolls back credential persistence.
 func TestCRSRefreshDatabaseInterleaving(t *testing.T) {
 	for _, mode := range []string{"success", "credentials", "disabled", "cancelled", "outbox_failure"} {
 		t.Run(mode, func(t *testing.T) {
@@ -95,10 +96,10 @@ func TestCRSRefreshDatabaseInterleaving(t *testing.T) {
 			case "disabled":
 				require.NoError(t, result)
 				require.Equal(t, "inactive", current.Status)
-				require.Equal(t, "source", current.Credentials["refresh_token"])
+				require.Equal(t, "exchanged", current.Credentials["refresh_token"])
 			case "cancelled":
-				require.ErrorIs(t, result, context.Canceled)
-				require.Equal(t, "source", current.Credentials["refresh_token"])
+				require.NoError(t, result)
+				require.Equal(t, "exchanged", current.Credentials["refresh_token"])
 			case "outbox_failure":
 				require.Error(t, result)
 				require.Equal(t, "source", current.Credentials["refresh_token"])

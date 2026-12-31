@@ -335,9 +335,9 @@ func (s *ProviderRepoSuite) TestList() {
 }
 
 // TestListOAuthRefreshCandidatePage_GrokCursorAndExclusions mixes valid Grok
-// OAuth rows with incompatible, paused, blank-token, cooldown, and
-// other-platform fixtures. Two pages return the three expected IDs in order,
-// with no repeated ID.
+// OAuth rows, one with scheduling switched off, with incompatible, blank-token,
+// cooldown, and other-platform fixtures. Two full pages return the four
+// expected IDs in order, and the page after them is empty.
 func (s *ProviderRepoSuite) TestListOAuthRefreshCandidatePage_GrokCursorAndExclusions() {
 	now := time.Now().UTC()
 	valid1 := mustCreateProvider(s.T(), s.client, &providercore.Record{
@@ -351,9 +351,9 @@ func (s *ProviderRepoSuite) TestListOAuthRefreshCandidatePage_GrokCursorAndExclu
 			"expires_at":    now.Add(30 * time.Minute).Format(time.RFC3339),
 		},
 	})
-	// A manually unschedulable OAuth provider must not consume refresh page capacity, even with a refresh token.
+	// Switching scheduling off keeps the token fresh for quota probes and a later resume.
 	unschedulable := mustCreateProvider(s.T(), s.client, &providercore.Record{
-		Name:        "grok-oauth-unschedulable-excluded",
+		Name:        "grok-oauth-unschedulable-included",
 		Platform:    capability.PlatformGrok,
 		Type:        capability.ProviderTypeOAuth,
 		Status:      billing.StatusActive,
@@ -418,16 +418,19 @@ func (s *ProviderRepoSuite) TestListOAuthRefreshCandidatePage_GrokCursorAndExclu
 	s.Require().NoError(err)
 	first := firstPage.Providers
 	s.Require().Len(first, 2)
-	s.Require().Equal([]int64{valid1.ID, valid2.ID}, []int64{first[0].ID, first[1].ID})
-	s.Require().NotContains([]int64{first[0].ID, first[1].ID}, unschedulable.ID)
+	s.Require().Equal([]int64{valid1.ID, unschedulable.ID}, []int64{first[0].ID, first[1].ID})
 
 	options.AfterID = first[len(first)-1].ID
 	secondPage, err := s.repo.ListOAuthRefreshCandidatePage(s.ctx, options)
 	s.Require().NoError(err)
 	second := secondPage.Providers
-	s.Require().Len(second, 1)
-	s.Require().Equal(valid3.ID, second[0].ID)
-	s.Require().NotContains([]int64{first[0].ID, first[1].ID}, second[0].ID)
+	s.Require().Len(second, 2)
+	s.Require().Equal([]int64{valid2.ID, valid3.ID}, []int64{second[0].ID, second[1].ID})
+
+	options.AfterID = second[len(second)-1].ID
+	lastPage, err := s.repo.ListOAuthRefreshCandidatePage(s.ctx, options)
+	s.Require().NoError(err)
+	s.Require().Empty(lastPage.Providers)
 }
 
 // TestListWithFilters creates separate fixtures for configuration, effective

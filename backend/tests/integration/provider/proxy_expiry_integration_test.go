@@ -192,13 +192,15 @@ func (s *ProxyExpirySuite) TestSweep_NoneMode_KeepsProvider() {
 }
 
 // TestSweep_ReassignmentPreservesFilteringAndSnapshotRules expires direct and
-// backup proxies with varied provider records. Reassignment must retain existing
-// origins and deleted rows while clearing the exact managed fields on eligible rows.
+// backup proxies with varied provider records. A provider moved by an earlier
+// expiration moves again but keeps its first origin, deleted rows stay as they
+// are, and exactly the managed fields are cleared on moved rows.
 func (s *ProxyExpirySuite) TestSweep_ReassignmentPreservesFilteringAndSnapshotRules() {
 	for _, mode := range []string{egress.FallbackModeDirect, egress.FallbackModeProxy} {
 		s.Run(mode, func() {
 			past := time.Now().Add(-time.Hour)
 			backup := s.mkProxy("rules-backup-"+mode, egress.FallbackModeNone, nil, nil)
+			first := s.mkProxy("rules-first-"+mode, egress.FallbackModeNone, nil, nil)
 			source := s.mkProxy("rules-source-"+mode, mode, &past, &backup)
 			for _, tc := range []struct {
 				name           string // provider scenario label
@@ -212,7 +214,7 @@ func (s *ProxyExpirySuite) TestSweep_ReassignmentPreservesFilteringAndSnapshotRu
 				{name: "anthropic-key", platform: "anthropic", kind: "apikey", clearSnapshot: true},
 				{name: "other-platform", platform: "grok", kind: "apikey"},
 				{name: "other-kind", platform: "openai", kind: "oauth"},
-				{name: "existing-origin", platform: "openai", kind: "apikey", existingOrigin: true},
+				{name: "existing-origin", platform: "openai", kind: "apikey", existingOrigin: true, clearSnapshot: true},
 				{name: "deleted", platform: "openai", kind: "apikey", deleted: true},
 			} {
 				s.Run(tc.name, func() {
@@ -220,7 +222,7 @@ func (s *ProxyExpirySuite) TestSweep_ReassignmentPreservesFilteringAndSnapshotRu
 					extra := map[string]any{"ollama_cloud_usage_snapshot": map[string]any{"used": 1.0}, "upstream_billing_probe": true, "upstream_billing_probe_enabled": true, "keep": "value"}
 					update := s.tx.Client().Provider.UpdateOneID(id).SetPlatform(tc.platform).SetType(tc.kind).SetExtra(extra)
 					if tc.existingOrigin {
-						update.SetProxyFallbackOriginID(backup)
+						update.SetProxyFallbackOriginID(first)
 					}
 					if tc.deleted {
 						update.SetDeletedAt(time.Now())
@@ -239,18 +241,18 @@ func (s *ProxyExpirySuite) TestSweep_ReassignmentPreservesFilteringAndSnapshotRu
 					s.Require().NoError(postgresinfra.ScanSingleRow(s.ctx, s.tx, `SELECT proxy_id,proxy_fallback_origin_id,extra FROM providers WHERE id=$1`, []any{id}, &gotProxy, &origin, &raw))
 					var got map[string]any
 					s.Require().NoError(json.Unmarshal(raw, &got))
-					if tc.existingOrigin || tc.deleted {
+					if tc.deleted {
 						s.Require().Equal(&source, gotProxy)
 						s.Require().Equal(extra, got)
-						if tc.existingOrigin {
-							s.Require().Equal(&backup, origin)
-						} else {
-							s.Require().Nil(origin)
-						}
+						s.Require().Nil(origin)
 						return
 					}
+					wantOrigin := &source
+					if tc.existingOrigin {
+						wantOrigin = &first
+					}
 					s.Require().Equal(target, gotProxy)
-					s.Require().Equal(&source, origin)
+					s.Require().Equal(wantOrigin, origin)
 					s.Require().Equal("value", got["keep"])
 					s.Require().NotContains(got, "upstream_billing_probe")
 					s.Require().NotContains(got, "upstream_billing_probe_enabled")
