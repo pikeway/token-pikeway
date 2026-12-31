@@ -12,6 +12,7 @@ import (
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // TestCompletionKeySnapshotPreservesSourceGroup captures a Key twice while
@@ -91,4 +92,11 @@ func TestProjectCompletionResultPreservesMultimodalImageInputTokens(t *testing.T
 	require.Equal(t, 320, messagesProjected.Usage.ImageInputTokens)
 	require.Equal(t, 128, messagesProjected.Usage.ImageCacheReadTokens)
 	require.Equal(t, 1000, messagesProjected.Usage.ImageOutputTokens)
+}
+
+// TestUnmeasuredImageCountReachesCompletion carries a Chat reader's missing
+// image count through both projections, so pricing can tell it from zero images.
+func TestUnmeasuredImageCountReachesCompletion(t *testing.T) {
+	forwarded := ChatForwardResult(&openai.CompatResponseResult{ImageCountUnmeasured: true}, "")
+	require.True(t, ProjectOpenAICompletionResult(forwarded, nil).ImageCountUnmeasured)
 }

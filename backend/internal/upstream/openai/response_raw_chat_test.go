@@ -22,6 +22,12 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/internal/delivery"
 )
 
+// flushSignalSink reports each client flush.
+type flushSignalSink struct {
+	convertedTestSink
+	flushed chan struct{}
+}
+
 // newTestMessagesToChatExchange builds a Messages-to-Chat Exchange for unit
 // tests exercising ReadRawChatConvertedStreaming and ReadRawChatConvertedBuffered.
 // Passing stream=false switches the inbound Messages payload to unary JSON mode
@@ -308,6 +314,7 @@ func TestReadRawChatConvertedStreaming_ClientDisconnectContinuesDrainingUsage(t 
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	require.True(t, got.ClientDisconnect)
+	require.True(t, got.ImageCountUnmeasured)
 	require.Equal(t, 33, got.Usage.InputTokens)
 	require.Equal(t, 9, got.Usage.OutputTokens)
 }
@@ -374,6 +381,7 @@ func TestReadRawChatConvertedBuffered_UnaryJSONAndSniffedSSE(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		require.Equal(t, "deepseek-r1-0528", got.UpstreamResponseModel)
+		require.True(t, got.ImageCountUnmeasured)
 		require.Equal(t, 28, got.Usage.InputTokens)
 		require.Equal(t, 14, got.Usage.OutputTokens)
 		require.Equal(t, http.StatusOK, sink.status)
@@ -664,16 +672,11 @@ func TestReadRawChatStreamingBoundsSilence(t *testing.T) {
 func TestReadRawChatStreamingRestoresModel(t *testing.T) {
 	sink := &convertedTestSink{}
 	body := "data: {\"model\":\"served\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
-	_, err := ReadRawChatStreaming(upstream.NewDeferredOutputContext(sink), makeRawChatHTTPResponse("text/event-stream", "r", body), rawChatTestOptions(), "client", "mapped", nil, time.Now(), 0)
+	got, err := ReadRawChatStreaming(upstream.NewDeferredOutputContext(sink), makeRawChatHTTPResponse("text/event-stream", "r", body), rawChatTestOptions(), "client", "mapped", nil, time.Now(), 0)
 	require.NoError(t, err)
+	require.True(t, got.ImageCountUnmeasured)
 	require.Contains(t, sink.buf.String(), `"model":"client"`)
 	require.NotContains(t, sink.buf.String(), "served")
-}
-
-// flushSignalSink reports each client flush.
-type flushSignalSink struct {
-	convertedTestSink
-	flushed chan struct{}
 }
 
 func (s *flushSignalSink) Emit(ev upstream.OutputEvent) error {

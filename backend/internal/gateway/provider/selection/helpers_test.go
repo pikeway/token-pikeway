@@ -204,6 +204,7 @@ type thresholdSelectionProviderRepoStub struct {
 type selectionProviderFixture struct {
 	Providers                                     // unused selection reads panic
 	providers []gatewayprovider.ExecutionProvider // prepared compatible fixture slice
+	readErr   error                               // returned by every GetByID call
 }
 
 // responseCacheFixture combines hash-affinity fixture operations with unused
@@ -1385,13 +1386,16 @@ func responseSelectionParameters() *schedulercore.Parameters {
 // returns its pointer. Missing identifiers return an error, and supplied
 // defaults remain visible to later queries despite the value receiver.
 func (r selectionProviderFixture) GetByID(ctx context.Context, id int64) (*gatewayprovider.ExecutionProvider, error) {
+	if r.readErr != nil {
+		return nil, r.readErr
+	}
 	for i := range r.providers {
 		if r.providers[i].Record.ID == id {
 			prepareSelectionFixtureProvider(ctx, &r.providers[i], nil)
 			return &r.providers[i], nil
 		}
 	}
-	return nil, errors.New("provider not found")
+	return nil, billing.ErrProviderNotFound
 }
 
 // ListSchedulableByPlatform returns fixture values matching the requested
