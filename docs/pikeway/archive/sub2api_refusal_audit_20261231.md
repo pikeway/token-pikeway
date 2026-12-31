@@ -1,6 +1,6 @@
 # Sub2API 助手协助拒绝清单
 
-> 上级目录：[Pikeway 上游迁移复查](index.md)
+> 上级目录：[Pikeway 上游迁移复查](../index.md)
 
 ## 唯一定义
 
