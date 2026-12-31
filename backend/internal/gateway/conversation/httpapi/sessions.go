@@ -40,8 +40,11 @@ type SessionPorts struct {
 	// ReplaceSticky changes the session binding unless another request has bound
 	// the session elsewhere in the meantime.
 	ReplaceSticky func(context.Context, *int64, string, scheduler.StickyReplacement) error
-	Track         func(*scheduler.SessionAttempts, *gatewayadapter.ExecutionProvider, string) // selected provider-session registration callback
-	IncrementRPM  func(context.Context, int64) error                                          // provider soft-RPM observation callback
+	// RememberFamily records the provider that served the session whose family is
+	// in the context.
+	RememberFamily func(context.Context, *int64, int64) error
+	Track          func(*scheduler.SessionAttempts, *gatewayadapter.ExecutionProvider, string) // selected provider-session registration callback
+	IncrementRPM   func(context.Context, int64) error                                          // provider soft-RPM observation callback
 }
 
 // Begin initializes sticky-prefetch and optional session tracking for this

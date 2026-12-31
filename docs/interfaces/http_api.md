@@ -431,6 +431,7 @@ RequestLogger
 `usage_logs.timings` 唯一保存计时观测：
 
 - 接口字段：`/api/v1/usage` 返回 `ttft_ms`、`tps`、`ttft_mode`；管理端另返回 `detailed_timing` 与按需记录的 `protocol_conversion`（见[信息丢失上报](../architecture/protocol_conversion.md#loss_accounting)）。
+- 管理端用量还返回 `session_resolution`，含 `source`、`declared` 和 `selection`，取值见[选择原因](../architecture/gateway_request_lifecycle.md#selection_reason)。早期记录没有该字段。
 - 请求关联：请求详情按请求 ID 批量关联 usage 并分别展示，不回写请求摘要、不从 Ops 日志补值；历史无快照显示未记录。
 - 时刻基准：`timings` 保存当次模式、流式与完成状态、usage 完整性及相对于所属逻辑请求入口的毫秒 `values`：
 

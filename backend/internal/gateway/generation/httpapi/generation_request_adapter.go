@@ -428,7 +428,7 @@ func (p *generationRequestAdapter) completeImages(result *gatewayexecution.Obser
 	inboundEndpoint := gatewayhttp.GetInboundEndpoint(c)
 	upstreamEndpoint := gatewayhttp.GetUpstreamEndpoint(c, provider.Record.Platform)
 
-	clientSessionID := gatewayhttp.ExtractClientSessionID(c)
+	clientSessionID := gatewayhttp.UsageSessionID(c)
 
 	upstreamModel := ""
 	if result != nil {
@@ -452,6 +452,7 @@ func (p *generationRequestAdapter) completeImages(result *gatewayexecution.Obser
 		APIKeyService:      h.Resources.Quota,
 
 		ClientSessionID:    clientSessionID,
+		SessionResolution:  gatewayhttp.SessionResolution(c, p.selection),
 		PricingUsageFields: groupMapping.ToUsageFields(requestModel, upstreamModel),
 	})
 	completionRecorder := h.Recorder

@@ -42,6 +42,7 @@ const (
 	RejectionModelUnsupported                   = "model_not_supported"
 	OpenAIProviderScheduleLayerPreviousResponse = "previous_response_id" // accepted previous-response hard affinity.
 	OpenAIProviderScheduleLayerGuardianParent   = "guardian_parent"      // accepted guardian-parent provider affinity.
+	OpenAIProviderScheduleLayerParentSession    = "parent_session"       // provider of the conversation that spawned a new one.
 	OpenAIProviderScheduleLayerSessionSticky    = "session_hash"         // accepted hard session affinity.
 	OpenAIProviderScheduleLayerLoadBalance      = "load_balance"         // ranked pool acquisition or waiting.
 	openAIProviderSelectionProbeLimit           = 64                     // maximum charged probes per acquisition or recheck counter.
@@ -67,6 +68,10 @@ type PlatformSelectionInput struct {
 	// GuardianParentProviderID is an optional same-group affinity hint. Select
 	// checks it through the hard session path with PreserveStickyBinding enabled.
 	GuardianParentProviderID int64 // guardian parent provider hint
+	// ParentSessionProviderID served the conversation that spawned this one. The
+	// caller supplies it only for a session without a binding of its own, which
+	// the selected provider then receives.
+	ParentSessionProviderID int64 // parent session provider hint
 	// StickyPreviousProviderID contributes a weighted previous-response bonus
 	// only when PreviousResponseCanMove allows moving that response to another
 	// provider.
@@ -793,6 +798,29 @@ func (s *PlatformSelector) Select(
 			selection.PreserveStickyBinding = true
 			decision.Layer = OpenAIProviderScheduleLayerGuardianParent
 			decision.StickySessionHit = true
+			decision.SelectedProviderID = selection.Provider.ID
+			decision.SelectedProviderType = selection.Provider.Type
+			return selection, decision, nil
+		}
+	}
+
+	if req.ParentSessionProviderID > 0 {
+		// This is a preference for a session that has no binding yet. A parent
+		// provider that is unusable or full gives way to the ordinary pool, so a
+		// burst of children does not queue behind its parent.
+		parentReq := req
+		parentReq.StickyProviderID = req.ParentSessionProviderID
+		parentReq.PreserveStickyBinding = true
+		selection, _, err := s.SelectBySessionHash(ctx, parentReq)
+		if err != nil {
+			return nil, decision, err
+		}
+		if selection != nil && selection.Provider != nil && selection.Acquired {
+			selection.PreserveStickyBinding = req.PreserveStickyBinding
+			if !req.PreserveStickyBinding {
+				_ = s.ports.BindSticky(ctx, req.GroupID, req.SessionHash, selection.Provider.ID)
+			}
+			decision.Layer = OpenAIProviderScheduleLayerParentSession
 			decision.SelectedProviderID = selection.Provider.ID
 			decision.SelectedProviderType = selection.Provider.Type
 			return selection, decision, nil

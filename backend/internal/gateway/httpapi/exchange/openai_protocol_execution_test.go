@@ -3635,6 +3635,7 @@ func TestForwardAsAnthropic_ReusesOAuthCodexTurnState(t *testing.T) {
 	firstCtx, _ := gin.CreateTestContext(firstRec)
 	firstCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(firstBody))
 	firstCtx.Request.Header.Set("Content-Type", "application/json")
+	firstCtx.Request.Header.Set(gatewayhttp.ClaudeCodeSessionHeader, "conversation")
 
 	firstResult, err := svc.Text.Messages(context.Background(), firstCtx, provider, firstBody, "stable-cache-key", "gpt-5.4")
 	require.NoError(t, err)
@@ -3647,6 +3648,7 @@ func TestForwardAsAnthropic_ReusesOAuthCodexTurnState(t *testing.T) {
 	secondCtx, _ := gin.CreateTestContext(secondRec)
 	secondCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(secondBody))
 	secondCtx.Request.Header.Set("Content-Type", "application/json")
+	secondCtx.Request.Header.Set(gatewayhttp.ClaudeCodeSessionHeader, "conversation")
 
 	secondResult, err := svc.Text.Messages(context.Background(), secondCtx, provider, secondBody, "stable-cache-key", "gpt-5.4")
 	require.NoError(t, err)
@@ -3663,7 +3665,8 @@ func TestForwardAsAnthropic_ReusesOAuthCodexTurnState(t *testing.T) {
 // Claude Code session: the main agent, a subagent, the main agent again, then the
 // compacted history. Every request replays its complete history, and only one
 // that extends an earlier history receives the state of that history. The same
-// messages without a declared session receive none.
+// messages without a declared session receive none, even when they repeat a
+// prompt cache key, which conversations can share.
 func TestForwardAsAnthropic_TurnStateFollowsHistory(t *testing.T) {
 	t.Parallel()
 
@@ -3682,7 +3685,11 @@ func TestForwardAsAnthropic_TurnStateFollowsHistory(t *testing.T) {
 		{"after compaction", summary + `,{"role":"assistant","content":"Ready"},{"role":"user","content":"Continue"}`, "state-3"},
 	}
 	metadata := `"metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"\",\"session_id\":\"550e8400-e29b-41d4-a716-446655440000\"}"},`
-	for name, declared := range map[string]string{"declared session": metadata, "no session": ""} {
+	for name, identity := range map[string]struct{ declared, cacheKey string }{
+		"declared session": {declared: metadata},
+		"no session":       {},
+		"shared cache key": {cacheKey: "app"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -3696,14 +3703,15 @@ func TestForwardAsAnthropic_TurnStateFollowsHistory(t *testing.T) {
 			provider := openAISetupTokenCompatProvider(72)
 
 			for i, request := range requests {
-				body := []byte(`{"model":"claude-sonnet-4-5","max_tokens":16,` + declared + `"messages":[` + request.messages + `],"stream":false}`)
+				body := []byte(`{"model":"claude-sonnet-4-5","max_tokens":16,` + identity.declared + `"messages":[` + request.messages + `],"stream":false}`)
 				c, _ := gin.CreateTestContext(httptest.NewRecorder())
 				c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
-				_, err := svc.Text.Messages(context.Background(), c, provider, body, "", "gpt-5.4")
+				gatewayhttp.ResolveClientSession(c, body)
+				_, err := svc.Text.Messages(context.Background(), c, provider, body, identity.cacheKey, "gpt-5.4")
 				require.NoError(t, err, request.name)
 
 				want := request.wantState
-				if declared == "" {
+				if identity.declared == "" {
 					want = ""
 				}
 				require.Equal(t, want, upstream.requests[i].Header.Get("x-codex-turn-state"), request.name)
@@ -3873,6 +3881,7 @@ func TestForwardAsAnthropic_OAuthMetadataSessionSurvivesDigestPrefixRewrite(t *t
 	firstCtx, _ := gin.CreateTestContext(firstRec)
 	firstCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(firstBody))
 	firstCtx.Request.Header.Set("Content-Type", "application/json")
+	gatewayhttp.ResolveClientSession(firstCtx, firstBody)
 
 	firstResult, err := svc.Text.Messages(context.Background(), firstCtx, provider, firstBody, "", "gpt-5.5")
 	require.NoError(t, err)
@@ -3887,6 +3896,7 @@ func TestForwardAsAnthropic_OAuthMetadataSessionSurvivesDigestPrefixRewrite(t *t
 	secondCtx, _ := gin.CreateTestContext(secondRec)
 	secondCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(secondBody))
 	secondCtx.Request.Header.Set("Content-Type", "application/json")
+	gatewayhttp.ResolveClientSession(secondCtx, secondBody)
 
 	secondResult, err := svc.Text.Messages(context.Background(), secondCtx, provider, secondBody, "", "gpt-5.5")
 	require.NoError(t, err)
@@ -3932,6 +3942,7 @@ func TestForwardAsAnthropic_OAuthMetadataSessionSurvivesChangingCacheControlAnch
 	firstCtx, _ := gin.CreateTestContext(firstRec)
 	firstCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(firstBody))
 	firstCtx.Request.Header.Set("Content-Type", "application/json")
+	gatewayhttp.ResolveClientSession(firstCtx, firstBody)
 
 	firstResult, err := svc.Text.Messages(context.Background(), firstCtx, provider, firstBody, "", "gpt-5.5")
 	require.NoError(t, err)
@@ -3946,6 +3957,7 @@ func TestForwardAsAnthropic_OAuthMetadataSessionSurvivesChangingCacheControlAnch
 	secondCtx, _ := gin.CreateTestContext(secondRec)
 	secondCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(secondBody))
 	secondCtx.Request.Header.Set("Content-Type", "application/json")
+	gatewayhttp.ResolveClientSession(secondCtx, secondBody)
 
 	secondResult, err := svc.Text.Messages(context.Background(), secondCtx, provider, secondBody, "", "gpt-5.5")
 	require.NoError(t, err)
@@ -6490,6 +6502,7 @@ func TestOpenAISetupTokenMessagesUsesCodexBridgeAndTurnState(t *testing.T) {
 	firstCtx, _ := gin.CreateTestContext(firstRec)
 	firstCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(firstBody))
 	firstCtx.Request.Header.Set("Content-Type", "application/json")
+	firstCtx.Request.Header.Set(gatewayhttp.ClaudeCodeSessionHeader, "conversation")
 
 	firstResult, err := svc.Text.Messages(context.Background(), firstCtx, provider, firstBody, "stable-cache-key", "gpt-5.4")
 
@@ -6513,6 +6526,7 @@ func TestOpenAISetupTokenMessagesUsesCodexBridgeAndTurnState(t *testing.T) {
 	secondCtx, _ := gin.CreateTestContext(secondRec)
 	secondCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(secondBody))
 	secondCtx.Request.Header.Set("Content-Type", "application/json")
+	secondCtx.Request.Header.Set(gatewayhttp.ClaudeCodeSessionHeader, "conversation")
 
 	secondResult, err := svc.Text.Messages(context.Background(), secondCtx, provider, secondBody, "stable-cache-key", "gpt-5.4")
 

@@ -136,6 +136,7 @@ var (
 		{name: "cache_write_anomaly", dataType: "jsonb"},
 		{name: "image_pricing", dataType: "jsonb"},
 		{name: "protocol_conversion", dataType: "jsonb"},
+		{name: "session_resolution", dataType: "jsonb"},
 	}
 
 	// usageLogInsert caches fixed SQL metadata once for the direct and batch
@@ -1238,6 +1239,12 @@ func prepareUsageLogInsert(log *usage.UsageLog) usageLogInsertPrepared {
 			conversionArg = convJSON
 		}
 	}
+	var resolutionArg any
+	if resolution := telemetry.NormalizeSessionResolution(log.SessionResolution); resolution != nil {
+		if raw, err := json.Marshal(resolution); err == nil {
+			resolutionArg = raw
+		}
+	}
 	var userIDArg, keyIDArg, payerIDArg any
 	userIDArg, keyIDArg = log.UserID, log.APIKeyID
 	billingUserID := log.BillingUserID
@@ -1335,6 +1342,7 @@ func prepareUsageLogInsert(log *usage.UsageLog) usageLogInsertPrepared {
 			anomalyArg,
 			imagePricingArg,
 			conversionArg,
+			resolutionArg,
 		},
 	}
 }

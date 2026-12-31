@@ -83,10 +83,14 @@ type RuntimeSettings struct {
 	// PriorityMode and PriorityModeSet pair a dynamic priority-pool strategy
 	// override with its presence flag so ResolveEffective can distinguish
 	// explicit runtime choices from the default tiered spillover behavior.
-	PriorityMode                string // priority pool strategy override
-	PriorityModeSet             bool   // priority strategy presence
-	StickyWeightedEnabled       bool   // weighted affinity switch
-	SubscriptionPriorityEnabled bool   // subscription pool preference
+	PriorityMode    string // priority pool strategy override
+	PriorityModeSet bool   // priority strategy presence
+	// SessionParentAffinityEnabled lets a new session start on the provider of
+	// the one that spawned it. It applies to basic and advanced groups, so groups
+	// cannot override it.
+	SessionParentAffinityEnabled bool
+	StickyWeightedEnabled        bool // weighted affinity switch
+	SubscriptionPriorityEnabled  bool // subscription pool preference
 	// LbTopKOverride supplies a global candidate count when positive.
 	// ResolveEffective inherits the process count for nonpositive values
 	// and gives a positive group override precedence.

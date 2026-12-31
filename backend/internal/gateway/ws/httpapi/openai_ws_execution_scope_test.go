@@ -38,16 +38,19 @@ func TestResolveWSExecutionScope(t *testing.T) {
 	require.NotEmpty(t, parent)
 	require.NotEqual(t, parent, scope(`{}`, "session-id", "s", "thread-id", "b"))
 	require.Equal(t, parent, scope(`{}`, "session-id", "s", "x-codex-window-id", "a:3"))
-	require.Equal(t, parent, scope(`{"client_metadata":{"thread_id":"a"}}`))
-	require.NotEqual(t, parent, resolveWSExecutionScope(executionScopeContext("thread-id", "a"), nil, 12).hash)
+	thread := scope(`{}`, "thread-id", "a")
+	require.NotEmpty(t, thread)
+	require.Equal(t, thread, scope(`{"client_metadata":{"thread_id":"a"}}`))
+	require.NotEqual(t, thread, resolveWSExecutionScope(executionScopeContext("thread-id", "a"), nil, 12).hash)
 
 	for _, kind := range []string{"turn", "prewarm", "compaction"} {
-		require.Equal(t, parent, scope(`{}`, metadata, `{"thread_id":"a","request_kind":"`+kind+`"}`), kind)
+		require.Equal(t, thread, scope(`{}`, metadata, `{"thread_id":"a","request_kind":"`+kind+`"}`), kind)
 	}
-	require.NotEqual(t, parent, scope(`{}`, metadata, `{"thread_id":"a","request_kind":"memory"}`))
+	require.NotEqual(t, thread, scope(`{}`, metadata, `{"thread_id":"a","request_kind":"memory"}`))
 	require.NotEqual(t, scope(`{}`, "session-id", "s"), scope(`{}`, "session-id", "s", "X-Openai-Subagent", "review"))
 
 	require.Empty(t, scope(`{"input":"hello"}`), "request content is no execution identity")
+	require.Empty(t, scope(`{"prompt_cache_key":"app"}`), "conversations can share a cache key")
 }
 
 // TestExecutionPreemption opens connections of one Codex session. Sub-agents

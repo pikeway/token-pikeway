@@ -560,6 +560,22 @@ export default {
       quota_probe: 'Quota probe',
     },
     costStatus: 'Cost completeness',
+    // Reasons a provider was chosen for the session of a request.
+    sessionSelection: {
+      previous_response: 'Continued response',
+      guardian_parent: 'Followed reviewed session',
+      parent: 'Followed parent session',
+      sticky: 'Sticky session',
+      failover: 'Failover',
+      rebound: 'Rebound, previous provider unavailable',
+      new: 'New session',
+      no_session: 'No session',
+    },
+    sessionInferred: 'inferred from content',
+    sessionDeclaredHint: 'The client declared the session in this field',
+    sessionInferredHint:
+      'The client declared no session; the gateway inferred one from the request',
+    sessionNone: 'The request had no usable session identifier',
     title: 'Usage Records',
     description: 'View and manage all user usage records',
     userFilter: 'User',

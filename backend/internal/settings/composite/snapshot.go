@@ -300,6 +300,8 @@ type Snapshot struct {
 	PaymentVisibleMethodAlipayEnabled bool   // Alipay purchase-method visibility switch
 	PaymentVisibleMethodWxpayEnabled  bool   // WeChat Pay purchase-method visibility switch
 
+	SessionParentAffinityEnabled bool // new sessions start on their parent's provider
+
 	// AdvancedScheduler fields keep configured numeric text, strategy text, and switches beside
 	// the AdvancedSchedulerEffective values filled by the scheduler reader. Empty
 	// overrides can inherit process defaults while their displayed raw strings stay empty.

@@ -56,6 +56,7 @@ type AdminReadSettings struct {
 	AdvancedSchedulerStickyEscapeEnabledSet      bool   // valid escape switch presence
 	AdvancedSchedulerStickyEscapeErrorRate       string // stored escape error text
 	AdvancedSchedulerStickyEscapeTTFTMs          string // stored escape TTFT text
+	SessionParentAffinityEnabled                 bool   // stored parent session affinity switch
 	AdvancedSchedulerStickyWeightedEnabled       bool   // stored weighted affinity switch
 	AdvancedSchedulerSubscriptionPriorityEnabled bool   // stored subscription preference switch
 	AdvancedSchedulerWeightErrorRate             string // stored error health weight text
@@ -91,9 +92,10 @@ func RuntimeSettingsFromAdmin(value AdminSettings, defaults AdminDefaults) polic
 	stickyRate, _ := ParseAdvancedSchedulerRateOverride(value.AdvancedSchedulerStickyEscapeErrorRate, defaults.Process.StickyEscape.ErrorRate)
 	priorityMode, priorityModeSet := ParseAdvancedSchedulerPriorityModeOverride(value.AdvancedSchedulerPriorityMode)
 	return policy.RuntimeSettings{
-		PriorityMode:          priorityMode,
-		PriorityModeSet:       priorityModeSet,
-		StickyWeightedEnabled: value.AdvancedSchedulerStickyWeightedEnabled, SubscriptionPriorityEnabled: value.AdvancedSchedulerSubscriptionPriorityEnabled, LbTopKOverride: ParsePositiveIntOverride(value.AdvancedSchedulerLBTopK),
+		PriorityMode:                 priorityMode,
+		PriorityModeSet:              priorityModeSet,
+		SessionParentAffinityEnabled: value.SessionParentAffinityEnabled,
+		StickyWeightedEnabled:        value.AdvancedSchedulerStickyWeightedEnabled, SubscriptionPriorityEnabled: value.AdvancedSchedulerSubscriptionPriorityEnabled, LbTopKOverride: ParsePositiveIntOverride(value.AdvancedSchedulerLBTopK),
 		EwmaErrorRateAlpha: errorAlpha, EwmaErrorRateAlphaSet: strings.TrimSpace(value.AdvancedSchedulerEWMAErrorRateAlpha) != "", EwmaTTFTAlpha: ttftAlpha, EwmaTTFTAlphaSet: strings.TrimSpace(value.AdvancedSchedulerEWMATTFTAlpha) != "",
 		StickyEscapeEnabled: value.AdvancedSchedulerStickyEscapeEnabled, StickyEscapeEnabledSet: value.AdvancedSchedulerStickyEscapeEnabledSet, StickyEscapeTTFTMs: stickyTTFT, StickyEscapeTTFTMsSet: strings.TrimSpace(value.AdvancedSchedulerStickyEscapeTTFTMs) != "", StickyEscapeErrorRate: stickyRate, StickyEscapeErrorRateSet: strings.TrimSpace(value.AdvancedSchedulerStickyEscapeErrorRate) != "", StickyEscape: policy.StickyEscapeConfig{Enabled: value.AdvancedSchedulerStickyEscapeEnabled, TtftMs: stickyTTFT, ErrorRate: stickyRate},
 		WeightOverrides: ParseAdvancedSchedulerWeightOverrides(map[string]string{
@@ -125,6 +127,7 @@ func RuntimeSettingsFromAdmin(value AdminSettings, defaults AdminDefaults) polic
 func ReadAdminSettings(settings map[string]string, defaults AdminDefaults) *AdminReadSettings {
 	result := &AdminReadSettings{}
 	result.AdvancedSchedulerPriorityMode, _ = ParseAdvancedSchedulerPriorityModeOverride(settings[SettingKeyAdvancedSchedulerPriorityMode])
+	result.SessionParentAffinityEnabled = settings[SettingKeySessionParentAffinityEnabled] == "true"
 	result.AdvancedSchedulerStickyWeightedEnabled = settings[SettingKeyAdvancedSchedulerStickyWeightedEnabled] == "true"
 	result.AdvancedSchedulerSubscriptionPriorityEnabled = settings[SettingKeyAdvancedSchedulerSubscriptionPriorityEnabled] == "true"
 	result.AdvancedSchedulerEWMAErrorRateAlpha = strings.TrimSpace(settings[SettingKeyAdvancedSchedulerEWMAErrorRateAlpha])

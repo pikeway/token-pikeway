@@ -690,6 +690,18 @@ func (_u *UsageLogUpdate) ClearProtocolConversion() *UsageLogUpdate {
 	return _u
 }
 
+// SetSessionResolution sets the "session_resolution" field.
+func (_u *UsageLogUpdate) SetSessionResolution(v map[string]interface{}) *UsageLogUpdate {
+	_u.mutation.SetSessionResolution(v)
+	return _u
+}
+
+// ClearSessionResolution clears the value of the "session_resolution" field.
+func (_u *UsageLogUpdate) ClearSessionResolution() *UsageLogUpdate {
+	_u.mutation.ClearSessionResolution()
+	return _u
+}
+
 // SetInputCost sets the "input_cost" field.
 func (_u *UsageLogUpdate) SetInputCost(v float64) *UsageLogUpdate {
 	_u.mutation.ResetInputCost()
@@ -1622,6 +1634,12 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ProtocolConversionCleared() {
 		_spec.ClearField(usagelog.FieldProtocolConversion, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.SessionResolution(); ok {
+		_spec.SetField(usagelog.FieldSessionResolution, field.TypeJSON, value)
+	}
+	if _u.mutation.SessionResolutionCleared() {
+		_spec.ClearField(usagelog.FieldSessionResolution, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)
@@ -2644,6 +2662,18 @@ func (_u *UsageLogUpdateOne) ClearProtocolConversion() *UsageLogUpdateOne {
 	return _u
 }
 
+// SetSessionResolution sets the "session_resolution" field.
+func (_u *UsageLogUpdateOne) SetSessionResolution(v map[string]interface{}) *UsageLogUpdateOne {
+	_u.mutation.SetSessionResolution(v)
+	return _u
+}
+
+// ClearSessionResolution clears the value of the "session_resolution" field.
+func (_u *UsageLogUpdateOne) ClearSessionResolution() *UsageLogUpdateOne {
+	_u.mutation.ClearSessionResolution()
+	return _u
+}
+
 // SetInputCost sets the "input_cost" field.
 func (_u *UsageLogUpdateOne) SetInputCost(v float64) *UsageLogUpdateOne {
 	_u.mutation.ResetInputCost()
@@ -3606,6 +3636,12 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	}
 	if _u.mutation.ProtocolConversionCleared() {
 		_spec.ClearField(usagelog.FieldProtocolConversion, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.SessionResolution(); ok {
+		_spec.SetField(usagelog.FieldSessionResolution, field.TypeJSON, value)
+	}
+	if _u.mutation.SessionResolutionCleared() {
+		_spec.ClearField(usagelog.FieldSessionResolution, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)

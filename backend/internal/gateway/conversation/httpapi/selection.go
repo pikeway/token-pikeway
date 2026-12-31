@@ -24,7 +24,7 @@ import (
 func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.Selection, error) {
 	b.reqLog.Debug("openai.provider_selecting", zap.Int("excluded_provider_count", len(excluded)))
 	selectStart := time.Now()
-	ctx := b.Context()
+	ctx := gatewayhttp.WithSessionFamily(b.Context(), b.c)
 	if b.isCountTokens() {
 		ctx = scheduler.WithSelectOnly(ctx)
 	}
@@ -55,6 +55,10 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 			selectionResult.ReleaseFunc()
 		}
 		return failover.Selection{}, scheduler.ErrNoAvailableProviders
+	}
+	if selectionResult.SessionReason == "" && b.selection != nil {
+		// A retry on the same provider keeps the reason of the first attempt.
+		selectionResult.SessionReason = b.selection.SessionReason
 	}
 	b.selection = selectionResult
 	if id := selectionResult.Provider.Record.ID; id != b.stickyProviderID && !selectionResult.PreserveStickyBinding && !b.isCountTokens() {

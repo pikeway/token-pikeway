@@ -1,6 +1,8 @@
 package exchange
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -8,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 )
 
@@ -18,21 +21,23 @@ func TestEncryptedLineageScopes(t *testing.T) {
 		Store: session.NewOpenAIWSStateStore(nil),
 		TTL:   func() time.Duration { return time.Hour },
 	}
-	withKey := func(id int64) *gin.Context {
-		c := &gin.Context{}
-		c.Set("api_key", &apikey.APIKey{ID: id})
+	request := func(key int64, body string) *gin.Context {
+		c := &gin.Context{Request: httptest.NewRequest(http.MethodPost, "/v1/responses", nil)}
+		c.Set("api_key", &apikey.APIKey{ID: key})
+		gatewayhttp.ResolveClientSession(c, []byte(body))
 		return c
 	}
-	owner := withKey(1)
-	lineage.Mark(owner, 5, "first", 10, []string{"named"}, true)
-	lineage.Mark(owner, 5, "first", 10, []string{"guessed"}, false)
+	const firstTurn, laterTurn = `{"input":"first"}`, `{"input":[{"role":"user","content":"first"},{"role":"assistant","content":"done"}]}`
+	owner := request(1, firstTurn)
+	lineage.Mark(owner, 5, 10, []string{"named"}, true)
+	lineage.Mark(owner, 5, 10, []string{"guessed"}, false)
 
-	first := lineage.Digests(owner, 5, "first", 10)
+	first := lineage.Digests(request(1, laterTurn), 5, 10)
 	require.Contains(t, first, "named")
 	require.Contains(t, first, "guessed")
-	second := lineage.Digests(owner, 5, "second", 10)
+	second := lineage.Digests(request(1, `{"input":"second"}`), 5, 10)
 	require.Contains(t, second, "named")
 	require.NotContains(t, second, "guessed")
-	require.Empty(t, lineage.Digests(owner, 5, "first", 11), "another provider may read the ciphertext")
-	require.Empty(t, lineage.Digests(withKey(2), 5, "second", 10), "another API key has its own history")
+	require.Empty(t, lineage.Digests(owner, 5, 11), "another provider may read the ciphertext")
+	require.Empty(t, lineage.Digests(request(2, firstTurn), 5, 10), "another API key has its own history")
 }

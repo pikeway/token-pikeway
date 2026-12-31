@@ -262,6 +262,8 @@ type SystemSettings struct {
 	PaymentVisibleMethodAlipayEnabled bool   `json:"payment_visible_method_alipay_enabled"` // Alipay purchase-method visibility switch
 	PaymentVisibleMethodWxpayEnabled  bool   `json:"payment_visible_method_wxpay_enabled"`  // WeChat Pay purchase-method visibility switch
 
+	SessionParentAffinityEnabled bool `json:"session_parent_affinity_enabled"` // new sessions start on their parent's provider
+
 	// AdvancedScheduler fields expose configured text beside the separate
 	// AdvancedSchedulerEffective values returned by the scheduler reader. These
 	// values describe parameter selection; groups choose their own scheduler type.

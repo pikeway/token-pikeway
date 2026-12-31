@@ -14,9 +14,10 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 )
 
-// TestObserveClientSession logs the resolved session on the request's logger at
-// debug level only, without any raw identifier.
-func TestObserveClientSession(t *testing.T) {
+// TestResolveClientSession logs the resolved session on the request's logger at
+// debug level only, without any raw identifier. The session is resolved and kept
+// at every level.
+func TestResolveClientSession(t *testing.T) {
 	observe := func(debug bool) []observer.LoggedEntry {
 		level := zap.InfoLevel
 		if debug {
@@ -28,7 +29,9 @@ func TestObserveClientSession(t *testing.T) {
 		c.Request.Header.Set("Session-Id", "secret-session")
 		c.Request = c.Request.WithContext(logging.IntoContext(c.Request.Context(), zap.New(core).With(zap.String("request_id", "r1"))))
 		c.Set("api_key", &apikey.APIKey{ID: 42})
-		ObserveClientSession(c, []byte(`{"input":"hello"}`))
+		info := ResolveClientSession(c, []byte(`{"input":"hello"}`))
+		require.Equal(t, "secret-session", info.ClientSessionID)
+		require.Equal(t, info, ClientSession(c), "later consumers read the resolved session")
 		return logs.All()
 	}
 
@@ -48,5 +51,5 @@ func TestObserveClientSession(t *testing.T) {
 		require.NotEqual(t, "secret-session", value, key)
 	}
 
-	require.NotPanics(t, func() { ObserveClientSession(nil, nil) })
+	require.NotPanics(t, func() { ResolveClientSession(nil, nil) })
 }

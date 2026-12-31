@@ -240,7 +240,50 @@ HTTP 文本生成统一由 `gateway/conversation` 逐次驱动 `conversation/htt
 - 压缩响应的 ID 与普通响应一样登记提供商和归属，可用于后续 `previous_response_id`。
 - 由内容推断的哈希只用于选号。WS 的回合状态与连接亲和只按客户端声明的线程或会话共享。未声明时，这些状态仅在当前连接内有效。
 
-`session.ExtractSessionInfo` 把各客户端的会话标识、父会话、Agent、分叉和压缩信号汇总为 `SessionInfo`。`ForPurpose` 按用途返回标识：用量日志和状态读写只接受客户端声明的会话，选号还接受由首条用户内容推断的标识，亲和提示必须带 API Key 前缀。调试日志 `gateway.session_resolved` 记录识别来源与层级，标识只写摘要。选号仍使用上述哈希，不读取 `SessionInfo`。
+`session.ExtractSessionInfo` 把各客户端的会话标识、父会话、Agent、分叉和压缩信号汇总为 `SessionInfo`。`ForPurpose` 按用途返回标识：用量日志和状态读写只接受客户端声明的会话，选号还接受由首条用户内容推断的标识，亲和提示必须带 API Key 前缀。调试日志 `gateway.session_resolved` 记录识别来源与层级，标识只写摘要。
+
+<a id="session_resolution"></a>
+#### 一次解析与按用途取值
+
+Messages、Chat、Responses HTTP 与 WS、Gemini 入口各调用一次 `ResolveClientSession`，结果保存在请求上下文。后续代码通过 `ClientSession` 读取，再用 `ForPurpose` 取标识，不各自重新识别。WS 连接按握手头和首帧解析一次，后续回合沿用。
+
+| 用途 | 取值 | 隔离 |
+| --- | --- | --- |
+| 用量记录 | 仅客户端声明的会话，不含 `prompt_cache_key`、`previous_response_id` 和内容摘要 | 随用量行的 Key |
+| 选号 | 优先用入口已有的会话哈希，保持现有绑定；没有哈希时用声明的会话 | 分组 |
+| 状态读写 | 仅声明的会话，并区分线程和 Agent。用于 Codex 回合状态、WS 执行范围和 Messages 回合状态 | API Key |
+| 亲和提示 | 声明或推断的标识，前缀固定为 API Key | API Key |
+
+亲和提示用于父子会话亲和，以及剔除已被上游拒绝的加密推理。后者只删除相同的密文，不读取任何状态。
+
+`TestSessionInfo_RoutingKeepsStoredBindings` 用接入前的代码算出的 375 个哈希对照选号结果。原来有哈希的请求必须得到相同的值。
+
+Cyber 会话封禁、会话分组归属和上游提示缓存键仍用各自的取值顺序。改变它们会使已保存的封禁或归属失效，或降低缓存命中。
+
+<a id="parent_session_affinity"></a>
+#### 父子会话亲和
+
+`session_parent_affinity_enabled` 默认关闭，关闭时不读写任何父子记录。开启后，会话成功响应时按自身的会话、线程和任务标识记录提供商，键为带 API Key 的哈希，有效期与粘性绑定相同。
+
+新会话声明了父会话或根会话，且自身没有绑定时，优先选择该记录中的提供商，依次查父会话和根会话。提供商须通过常规资格检查并有空闲并发，否则按普通流程选择。选中后写入子会话自己的绑定。续接 `previous_response_id` 的请求不参与。
+
+<a id="selection_reason"></a>
+#### 选择原因
+
+`usage_logs.session_resolution` 记录标识来自哪个字段、是否由客户端声明，以及提供商的选择原因。它不保存标识，只对管理员返回。WS 后续回合沿用连接建立时的原因。
+
+| 原因 | 含义 |
+| --- | --- |
+| `previous_response` | 续接响应所属的提供商 |
+| `guardian_parent` | 跟随 Codex 自动审查的父线程 |
+| `parent` | 跟随父会话或根会话 |
+| `sticky` | 会话原来绑定的提供商 |
+| `failover` | 本次请求已排除其他提供商后重选 |
+| `rebound` | 原绑定不可用，重新选择 |
+| `new` | 会话没有绑定，普通选择 |
+| `no_session` | 请求没有会话标识，普通选择 |
+
+同一提供商重试保留首次原因。语音、视频、DeepSeek 工具和 Cyber 拦截记录只有来源，没有选择原因。
 
 Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和首次模型回复之前用户内容的普通哈希。准入预取、调度、绑定、续期与删除均使用同一分组的 `gemini:<hash>`。没有可靠归属时按签名连续性规则清理裸签名。
 

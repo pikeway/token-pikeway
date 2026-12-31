@@ -230,6 +230,9 @@ type Input struct {
 	// UserAgent: caller agent text. IPAddress: caller IP text.
 	// ClientSessionID: explicit client session identifier.
 	InboundEndpoint, UpstreamEndpoint, UserAgent, IPAddress, ClientSessionID string
+	// SessionResolution explains the session identifier and the provider choice to
+	// administrators. It has no effect on settlement.
+	SessionResolution *telemetry.SessionResolution
 	// RequestID: diagnostic request identifier. RequestPayloadHash: settlement fingerprint evidence.
 	RequestID, RequestPayloadHash string
 	RequestedReasoningEffort      *string // captured original request effort

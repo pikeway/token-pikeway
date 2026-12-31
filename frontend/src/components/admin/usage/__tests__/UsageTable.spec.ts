@@ -102,6 +102,12 @@ const messages: Record<string, string> = {
   'admin.usage.cacheWriteAnomalyPartial': 'Partial breakdown (raw {raw})',
   'admin.usage.cacheWriteAnomalyMissingTotal': 'Missing total (raw {raw})',
   'admin.usage.cacheWriteAnomalyExceeds': 'Exceeds total (raw {raw})',
+  'admin.usage.sessionSelection.sticky': 'Sticky session',
+  'admin.usage.sessionSelection.new': 'New session',
+  'admin.usage.sessionInferred': 'inferred from content',
+  'admin.usage.sessionDeclaredHint': 'Declared by the client',
+  'admin.usage.sessionInferredHint': 'Inferred by the gateway',
+  'admin.usage.sessionNone': 'No identifier',
   'requests.protocolConversion.title': 'Protocol conversion',
   'requests.protocolConversion.mode': 'Mode',
   'requests.protocolConversion.clientProtocol': 'Client protocol',
@@ -146,6 +152,7 @@ const DataTableStub = {
   template: `
     <div>
       <div v-for="row in data" :key="row.request_id">
+        <slot name="cell-provider" :row="row" />
         <slot name="cell-model" :row="row" :value="row.model" />
         <slot name="cell-endpoint" :row="row" />
         <slot name="cell-billing_mode" :row="row" />
@@ -1562,4 +1569,37 @@ it('renders protocol conversion info button, wrapping endpoint cell, and floatin
   await nextMotionFrame()
   expect(adminWrapper.find('[data-testid="protocol-conversion-tooltip"]').exists()).toBe(false)
   adminWrapper.unmount()
+})
+
+// Administrators see why a provider was chosen and which field named the session. Rows
+// recorded before the diagnostics existed show the provider alone, and a reason this page
+// does not know stays readable.
+it('explains the provider choice of a session', () => {
+  const resolutions = [
+    { source: 'X-Session-Id', declared: true, selection: 'sticky' },
+    { source: 'inferred', declared: false, selection: 'new' },
+    { declared: false, selection: 'later_reason' },
+    null,
+  ]
+  const wrapper = mount(UsageTable, {
+    props: {
+      data: resolutions.map((session_resolution, index) => ({
+        ...baseImageRow,
+        request_id: `req-session-${index}`,
+        session_resolution,
+      })),
+      columns: [{ key: 'provider', label: 'Provider' }],
+      loading: false,
+    },
+    global: {
+      stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true },
+    },
+  })
+  const cells = wrapper.findAll('[data-testid="session-resolution"]')
+  expect(cells.map((cell) => [cell.text(), cell.attributes('title')])).toEqual([
+    ['Sticky session · X-Session-Id', 'Declared by the client'],
+    ['New session · inferred from content', 'Inferred by the gateway'],
+    ['later_reason', 'No identifier'],
+  ])
+  wrapper.unmount()
 })

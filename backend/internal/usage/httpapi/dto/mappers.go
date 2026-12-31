@@ -169,6 +169,7 @@ func FromUsageAdmin(l *usage.UsageLog) *AdminUsageLog {
 		UpstreamModelMismatch:  l.UpstreamModelMismatch,
 		CacheWriteAnomaly:      anomaly,
 		ProtocolConversion:     l.ProtocolConversion.Clone(),
+		SessionResolution:      l.SessionResolution.Clone(),
 		UpstreamRequestID:      l.UpstreamRequestID,
 		PricingConfigID:        l.PricingConfigID,
 		ModelMappingChain:      l.ModelMappingChain,

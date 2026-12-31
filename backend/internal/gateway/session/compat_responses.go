@@ -61,8 +61,8 @@ func CompatResponseKey(providerID, apiKeyID int64, prompt string) string {
 }
 
 // MessagesTurnStateIdentity returns the prompt identity under which a converted
-// Messages request keeps its turn state. declaredKey is the session or cache key
-// the client declared; without one the request has no continuation identity,
+// Messages request keeps its turn state. declaredKey is the conversation the
+// client declared; without one the request has no continuation identity,
 // because an identical opening prompt does not prove the same conversation.
 //
 // The first user message separates the histories that share a declared key. A

@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	protocolgrok "github.com/TokenFlux/TokenRouter/internal/protocol/grok"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
@@ -49,6 +50,7 @@ const (
 	headerAgent               = "X-Agent-Id"
 	headerParentAgent         = "X-Parent-Agent-Id"
 	headerParentTask          = "X-Parent-Task-Id"
+	sourcePreviousResponse    = "previous_response_id"
 	bodyCodexTurnMetadataPath = "client_metadata." + clientmeta.CodexTurnMetadataHeader
 )
 
@@ -265,7 +267,7 @@ func (in signals) identifier() identifier {
 		func() identifier {
 			return identifier{value: in.claude.sessionID, source: in.claude.source, explicit: true}
 		},
-		header(headerClaudeCodeSession, headerClaudeSession, headerConversation, headerConversationLegacy),
+		header(headerClaudeCodeSession, headerClaudeSession, headerConversation, headerConversationLegacy, protocolgrok.ConversationIDHeader),
 		in.previousResponseID,
 		header(headerGoogleSession, headerAntigravitySession),
 		field("labels.cascade_id"),
@@ -321,11 +323,11 @@ func (in signals) sessionRequestID() identifier {
 // previousResponseID reads the response the request continues. Message and item
 // identifiers in this field are client mistakes that name no conversation.
 func (in signals) previousResponseID() identifier {
-	id, path := in.body.id("previous_response_id")
+	id, _ := in.body.id(sourcePreviousResponse)
 	if protocolopenai.ClassifyOpenAIPreviousResponseIDKind(id) != protocolopenai.OpenAIPreviousResponseIDKindResponseID {
 		return identifier{}
 	}
-	return identifier{value: id, source: path}
+	return identifier{value: id, source: sourcePreviousResponse}
 }
 
 // threadID returns the Codex thread. The agents of a session send the same

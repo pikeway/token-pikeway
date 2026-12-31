@@ -17,6 +17,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/server/clientip"
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
@@ -162,7 +163,8 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
-	sessionHash := session.GenerateSessionHash(parsedReq, slog.Info)
+	gatewayhttp.ResolveClientSession(c, body)
+	sessionHash := gatewayhttp.RouteClientSession(c, session.GenerateSessionHash(parsedReq, slog.Info), scheduler.DeriveSessionHash)
 
 	attempt, err := h.backend.Execution(c, apiKey, parsedReq, sessionHash, reqLog)
 	if err != nil {

@@ -1870,6 +1870,16 @@ func ProtocolConversionNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldProtocolConversion))
 }
 
+// SessionResolutionIsNil applies the IsNil predicate on the "session_resolution" field.
+func SessionResolutionIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldSessionResolution))
+}
+
+// SessionResolutionNotNil applies the NotNil predicate on the "session_resolution" field.
+func SessionResolutionNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldSessionResolution))
+}
+
 // InputCostEQ applies the EQ predicate on the "input_cost" field.
 func InputCostEQ(v float64) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldInputCost, v))

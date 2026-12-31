@@ -28,12 +28,16 @@ type IdentityPurpose int
 //     StateAccess also separates threads and agents that share a session, so a
 //     store never mixes a parent with its agents. Stores still add the API key
 //     and provider to their own keys.
-//   - Routing accepts an identifier inferred from the opening of a conversation,
-//     but not from a system prompt alone, which would send every user of one
-//     application to the same provider.
+//   - Routing returns the RoutingKey of the ingress if there is one. Otherwise it
+//     accepts an identifier inferred from the opening of a conversation, but not
+//     from a system prompt alone, which would send every user of one application
+//     to the same provider, nor a previous response, which changes every turn.
 //   - AffinityHint accepts any identifier and prefixes the tenant. Without a
 //     CallerScope there is no safe result.
 func (s SessionInfo) ForPurpose(purpose IdentityPurpose) (id string, ok bool) {
+	if purpose == Routing && s.RoutingKey != "" {
+		return s.RoutingKey, true
+	}
 	if s.ClientSessionID == "" {
 		return "", false
 	}
@@ -47,7 +51,7 @@ func (s SessionInfo) ForPurpose(purpose IdentityPurpose) (id string, ok bool) {
 			return s.conversationID(), true
 		}
 	case Routing:
-		if s.Metadata[MetadataInferredFrom] != InferredFromSystemPrompt {
+		if s.Metadata[MetadataInferredFrom] != InferredFromSystemPrompt && s.Source != sourcePreviousResponse {
 			return s.ClientSessionID, true
 		}
 	case AffinityHint:

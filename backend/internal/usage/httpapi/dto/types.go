@@ -144,6 +144,7 @@ type AdminUsageLog struct {
 	UpstreamModelMismatch *bool                         `json:"upstream_model_mismatch,omitempty"` // optional response model difference flag
 	CacheWriteAnomaly     *pricing.CacheWriteAnomaly    `json:"cache_write_anomaly,omitempty"`     // optional cache-write discrepancy diagnostics
 	ProtocolConversion    *telemetry.ProtocolConversion `json:"protocol_conversion,omitempty"`     // optional protocol conversion diagnostics
+	SessionResolution     *telemetry.SessionResolution  `json:"session_resolution,omitempty"`      // optional session source and provider choice diagnostics
 	PricingConfigID       *int64                        `json:"pricing_config_id,omitempty"`       // optional selected pricing configuration
 	ModelMappingChain     *string                       `json:"model_mapping_chain,omitempty"`     // optional recorded model mapping chain
 	UpstreamRequestID     *string                       `json:"upstream_request_id,omitempty"`     // optional immediate upstream request identifier

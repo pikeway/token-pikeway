@@ -11,7 +11,6 @@ import (
 	gatewayadapter "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
-	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
 // codex_turn_state.go relays Codex turn-state headers and filters echoed state
@@ -43,16 +42,14 @@ type CodexTurnStateHeaders struct {
 // Missing context, request, or session yields an empty seed and skips ownership
 // tracking. A missing API-key value contributes the zero ID returned by APIKeyIDFromContext.
 //
-// Session extraction runs on inbound headers before provider isolation rewrites
-// them, using the upstream helper's hyphenated-header preference. Decimal key ID,
-// a null separator, and the session form the lookup key, keeping equal client
-// sessions on different API keys in separate ownership entries.
+// The identity is the conversation the client declared at the ingress, before
+// provider isolation rewrites headers. It separates the threads and agents of
+// one session, which can run on different providers. Decimal key ID, a null
+// separator, and the identity form the lookup key, keeping equal client sessions
+// on different API keys in separate ownership entries.
 func codexTurnStateSeed(c *gin.Context) string {
-	if c == nil || c.Request == nil {
-		return ""
-	}
-	id := openai.ExtractClientSessionID(c.Request.Header)
-	if id == "" {
+	id, ok := ClientSession(c).ForPurpose(session.StateAccess)
+	if !ok {
 		return ""
 	}
 	return strconv.FormatInt(APIKeyIDFromContext(c), 10) + "\x00" + id

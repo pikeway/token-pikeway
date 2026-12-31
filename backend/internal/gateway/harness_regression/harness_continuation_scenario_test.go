@@ -40,6 +40,7 @@ type codexProvider struct {
 	apiKeyID int64
 	turns    *session.CompatResponses
 	prompts  *session.AnthropicPromptCache
+	session  session.SessionInfo // of the current request
 	sent     []sentTurn
 	reply    *httptest.ResponseRecorder
 }
@@ -118,6 +119,11 @@ func (p *codexProvider) ForcedInstructions(map[string]any, string, responses.Tem
 	return false, nil
 }
 
+func (p *codexProvider) StateIdentity() string {
+	id, _ := p.session.ForPurpose(session.StateAccess)
+	return id
+}
+
 func (p *codexProvider) MessagesEffortValue(_, _, converted string) string { return converted }
 func (p *codexProvider) ToolNameReverse(map[string]string)                 {}
 func (p *codexProvider) CyberPolicy() bool                                 { return false }
@@ -140,6 +146,7 @@ func (p *codexProvider) send(sessionID string, texts ...string) sentTurn {
 	for _, part := range parts {
 		maps.Copy(body, part.body)
 	}
+	p.session = session.ExtractSessionInfo(nil, mustJSON(p.t, body), nil)
 	p.reply = httptest.NewRecorder()
 	_, err := responses.RunConvertedResponses(p.t.Context(), compat.ResponsesInput{
 		TextInput: compat.TextInput{Source: messagesProtocol, Body: mustJSON(p.t, body), MappedModel: "gpt-5.4"},

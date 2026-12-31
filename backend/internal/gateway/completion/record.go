@@ -251,6 +251,7 @@ func (s *Recorder) BuildRecordUsageLog(
 		UserAgent:          OptionalTrimmedStringPtr(input.UserAgent),
 		IPAddress:          OptionalTrimmedStringPtr(input.IPAddress),
 		SessionID:          OptionalTrimmedStringPtr(input.ClientSessionID),
+		SessionResolution:  input.SessionResolution.Clone(),
 		GroupID:            apiKey.GroupID,
 		SubscriptionID:     optionalSubscriptionID(subscription),
 		CreatedAt:          time.Now(),
@@ -495,6 +496,7 @@ func (s *Recorder) recordInclusive(ctx context.Context, input *Input) error {
 
 	// Store the captured client session ID; empty values become nil.
 	usageLog.SessionID = OptionalTrimmedStringPtr(input.ClientSessionID)
+	usageLog.SessionResolution = input.SessionResolution.Clone()
 
 	if apiKey.GroupID != nil {
 		usageLog.GroupID = apiKey.GroupID

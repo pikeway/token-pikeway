@@ -5846,6 +5846,9 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_InvalidEncrypted
 			return
 		}
 
+		// The entry resolves the session of a connection before forwarding it.
+		ginCtx.Set("api_key", &apikey.APIKey{ID: 11})
+		gatewayhttp.ResolveClientSession(ginCtx, firstMessage)
 		serverErrCh <- svc.ProxyResponsesWebSocketFromClient(r.Context(), ginCtx, conn, provider, "sk-test", firstMessage, nil)
 	}))
 	defer wsServer.Close()

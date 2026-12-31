@@ -11,19 +11,20 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaysession "github.com/TokenFlux/TokenRouter/internal/gateway/session"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/grok"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
-// session_identity.go derives provider-affinity hashes and extracts validated
-// client session identifiers from HTTP requests.
-// Provider affinity and persisted client session correlation use different
-// input rules. Affinity can use explicit headers, a prompt cache key or
-// selected request content, while persistence reads validated session headers.
-// Selected or forced platform evidence determines whether Grok-specific
-// conversation and model qualification participate.
+// session_identity.go derives provider-affinity hashes from HTTP requests.
+// Affinity can use explicit headers, a prompt cache key or selected request
+// content. Bindings already stored under these hashes keep running sessions on
+// their provider, so the formulas stay as they are; session_resolution.go
+// describes the session for every other purpose. Selected or forced platform
+// evidence determines whether Grok-specific conversation and model
+// qualification participate.
 //
 // The scheduling hash uses one final seed. Explicit-only media callers skip content
 // fallback and Grok model qualification, while ordinary text hashing can use
@@ -31,8 +32,7 @@ import (
 // parent conversation signal distinct from per-turn request identifiers and
 // unrelated client correlation metadata.
 
-// These header names identify supported conversation signals for routing and
-// persisted session correlation; their ordered reader lists select precedence.
+// These header names identify supported conversation signals for routing.
 const (
 	OpenCodeSessionAffinityHeader = "X-Session-Affinity"
 	OpenCodeSessionIDHeader       = "X-Session-Id"
@@ -42,21 +42,17 @@ const (
 	ClaudeCodeSessionHeader = "X-Claude-Code-Session-Id"
 )
 
-// These lists order common affinity headers before the extra Claude persistence
-// signal. Grok-specific header fallback is selected separately by request context.
-var (
-	explicitOpenAIHeaderSessionNames = []string{
-		"session-id",
-		"session_id",
-		"conversation_id",
-		OpenCodeSessionAffinityHeader,
-		OpenCodeSessionIDHeader,
-		OpenCodeNativeSessionHeader,
-		CodeBuddyConversationHeader,
-	}
-
-	clientSessionIDHeaders = append(append([]string(nil), explicitOpenAIHeaderSessionNames...), ClaudeCodeSessionHeader)
-)
+// explicitOpenAIHeaderSessionNames orders the affinity headers. Grok-specific
+// header fallback is selected separately by request context.
+var explicitOpenAIHeaderSessionNames = []string{
+	"session-id",
+	"session_id",
+	"conversation_id",
+	OpenCodeSessionAffinityHeader,
+	OpenCodeSessionIDHeader,
+	OpenCodeNativeSessionHeader,
+	CodeBuddyConversationHeader,
+}
 
 // WithOpenAIGuardianParentAffinity binds the current session hash for an
 // unambiguous Codex review parent. Nil context, missing Gin context or
@@ -181,6 +177,37 @@ func GenerateOpenAISessionHash(c *gin.Context, body []byte) string {
 	return openAISessionHashFromSeed(sessionID, body, IsGrokRequestContext(c))
 }
 
+// RouteTextSession resolves the session of a Messages, Chat or Responses request
+// and returns its affinity key with the prompt cache key the client declared.
+// Responses requests keep that key in their body.
+func RouteTextSession(c *gin.Context, source protocol.ProtocolID, model string, body []byte) (sessionHash, promptCacheKey string) {
+	ResolveClientSession(c, body)
+	sessionHash = GenerateOpenAISessionHash(c, body)
+	if source != protocol.ProtocolOpenAIResponses {
+		promptCacheKey = ExplicitOpenAIRequestSessionID(c, body)
+	}
+	if source == protocol.ProtocolAnthropicMessages {
+		sessionHash, promptCacheKey = gatewaysession.MessagesMetadataSession(ClaudeCodeSessionIDFromHeader(c), sessionHash, promptCacheKey, model, body)
+	}
+	return routeOpenAISession(c, body, sessionHash), promptCacheKey
+}
+
+// RouteConnectionSession resolves the session of a WebSocket connection from its
+// handshake and opening frame and returns its affinity key. fallbackSeed keys a
+// connection without any other evidence.
+func RouteConnectionSession(c *gin.Context, body []byte, fallbackSeed string) string {
+	ResolveClientSession(c, body)
+	return routeOpenAISession(c, body, GenerateOpenAISessionHashWithFallback(c, body, fallbackSeed))
+}
+
+// routeOpenAISession applies RouteClientSession to a compatible-protocol request
+// whose body supplies the model that qualifies Grok affinity.
+func routeOpenAISession(c *gin.Context, body []byte, key string) string {
+	return RouteClientSession(c, key, func(id string) string {
+		return openAISessionHashFromSeed(id, body, IsGrokRequestContext(c))
+	})
+}
+
 // openAISessionHashFromSeed hashes a chosen seed. Grok affinity first qualifies
 // it with the request model, keeping different model affinity from sharing one
 // plain session seed. An empty seed returns empty.
@@ -214,8 +241,7 @@ func GenerateOpenAISessionHashWithFallback(c *gin.Context, body []byte, fallback
 
 // ClaudeCodeSessionIDFromHeader returns the sanitized Claude session signal for
 // Messages routing. Missing context or request yields empty; shared validation
-// rejects unusable correlation values, while usage logging resolves its own
-// header priority through ExtractClientSessionID.
+// rejects unusable correlation values.
 func ClaudeCodeSessionIDFromHeader(c *gin.Context) string {
 	if c == nil || c.Request == nil {
 		return ""
@@ -233,17 +259,6 @@ func CodexClientSessionID(c *gin.Context) string {
 		return id
 	}
 	return strings.TrimSpace(c.GetHeader("session_id"))
-}
-
-// ExtractClientSessionID resolves a validated persistence ID from supported
-// headers. Nil context or request returns empty; invalid earlier values allow
-// later headers, and Grok adds its conversation header after the common list.
-// Body cache keys and content seeds are excluded.
-func ExtractClientSessionID(c *gin.Context) string {
-	if c == nil || c.Request == nil {
-		return ""
-	}
-	return gatewaysession.ExtractClientSessionID(c.GetHeader, clientSessionIDHeaders, IsGrokRequestContext(c))
 }
 
 // IsGrokRequestContext resolves Grok classification from selected platform,

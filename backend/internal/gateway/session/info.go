@@ -81,6 +81,10 @@ type SessionInfo struct {
 	// ExtractSessionInfo supplies the authenticated API key.
 	CallerScope string
 	Metadata    map[string]string // additional signals by Metadata key; may be nil
+	// RoutingKey is the affinity key of the ingress, derived with the formula its
+	// stored provider bindings use. ForPurpose prefers it for Routing, so a new
+	// identifier source never moves a running conversation.
+	RoutingKey string
 	// IsExplicit reports that the client declared ClientSessionID as the identity
 	// of a conversation. It is false for digests, for previous_response_id, which
 	// names one turn, and for prompt_cache_key, which conversations can share.
