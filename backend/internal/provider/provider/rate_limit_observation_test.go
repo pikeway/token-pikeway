@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -199,6 +200,150 @@ func TestHandle429_FallbackUsesDefaultSecondsWhenSettingServiceMissing(t *testin
 	require.True(t, !providerRepo.lastRateLimitReset.Before(before.Add(5*time.Second)) && !providerRepo.lastRateLimitReset.After(after.Add(5*time.Second)))
 }
 
+// anthropic429Store records provider cooldowns and rejected session windows.
+type anthropic429Store struct {
+	rateLimit429ProviderRepoStub               // captures provider cooldown writes
+	providercore.SessionWindowStore            // unimplemented session-window methods
+	sessionEnd                      *time.Time // latest rejected session end
+}
+
+// TestObserve429_AnthropicCooldownFollowsRejectedQuota separates request-rate
+// limits and overage rejections, which end within seconds for the shared
+// account, from exhausted quota windows, which last until their reset.
+func TestObserve429_AnthropicCooldownFollowsRejectedQuota(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	unix := func(after time.Duration) string { return strconv.FormatInt(now.Add(after).Unix(), 10) }
+	const (
+		prefix   = "anthropic-ratelimit-unified-"
+		fallback = 5 * time.Second
+		monthEnd = 20 * 24 * time.Hour
+	)
+	tests := []struct {
+		name    string
+		headers map[string]string
+		want    time.Duration // cooldown measured from the observation
+		session time.Duration // rejected session end; zero expects no write
+	}{
+		{
+			name: "per-minute limit uses Retry-After while both windows have quota",
+			headers: map[string]string{
+				"Retry-After": "20", prefix + "5h-status": "allowed", prefix + "5h-utilization": "0.4", prefix + "5h-reset": unix(3 * time.Hour),
+				prefix + "7d-status": "allowed", prefix + "7d-utilization": "0.3", prefix + "7d-reset": unix(90 * time.Hour), prefix + "reset": unix(3 * time.Hour),
+			},
+			want: 20 * time.Second,
+		},
+		{
+			name:    "per-minute limit uses Retry-After over an unlabelled aggregate reset",
+			headers: map[string]string{"Retry-After": "20", prefix + "reset": unix(3 * time.Hour)},
+			want:    20 * time.Second,
+		},
+		{
+			name: "per-minute limit without Retry-After uses the configured cooldown",
+			headers: map[string]string{
+				prefix + "5h-utilization": "0.95", prefix + "5h-reset": unix(3 * time.Hour),
+				prefix + "7d-utilization": "0.80", prefix + "7d-reset": unix(90 * time.Hour),
+			},
+			want: fallback,
+		},
+		{
+			name: "malformed Retry-After uses the configured cooldown",
+			headers: map[string]string{
+				"Retry-After": "soon", prefix + "5h-utilization": "0.4", prefix + "5h-reset": unix(3 * time.Hour),
+				prefix + "7d-utilization": "0.3", prefix + "7d-reset": unix(90 * time.Hour),
+			},
+			want: fallback,
+		},
+		{
+			name:    "zero Retry-After uses the configured cooldown",
+			headers: map[string]string{"Retry-After": "0"},
+			want:    fallback,
+		},
+		{
+			name: "overage rejection ignores the billing period and its Retry-After",
+			headers: map[string]string{
+				"Retry-After": "1728000", prefix + "status": "rejected", prefix + "representative-claim": "overage",
+				prefix + "overage-status": "rejected", prefix + "overage-reset": unix(monthEnd), prefix + "reset": unix(monthEnd),
+			},
+			want: fallback,
+		},
+		{
+			name: "overage rejection near the month end keeps healthy windows available",
+			headers: map[string]string{
+				prefix + "status": "rejected", prefix + "representative-claim": "overage", prefix + "overage-reset": unix(48 * time.Hour), prefix + "reset": unix(48 * time.Hour),
+				prefix + "5h-status": "allowed", prefix + "5h-reset": unix(3 * time.Hour), prefix + "7d-status": "allowed_warning", prefix + "7d-reset": unix(90 * time.Hour),
+			},
+			want: fallback,
+		},
+		{
+			name:    "aggregate reset past every quota window is not a recovery time",
+			headers: map[string]string{prefix + "reset": unix(monthEnd)},
+			want:    fallback,
+		},
+		{
+			name: "exhausted session window lasts until its reset despite a short Retry-After",
+			headers: map[string]string{
+				"Retry-After": "20", prefix + "5h-status": "rejected", prefix + "5h-reset": unix(3 * time.Hour),
+				prefix + "7d-utilization": "0.3", prefix + "7d-reset": unix(90 * time.Hour),
+			},
+			want: 3 * time.Hour, session: 3 * time.Hour,
+		},
+		{
+			name: "exhausted weekly window lasts until its reset when only its status says so",
+			headers: map[string]string{
+				prefix + "5h-status": "allowed", prefix + "5h-reset": unix(3 * time.Hour),
+				prefix + "7d-status": "rejected", prefix + "7d-reset": unix(90 * time.Hour),
+			},
+			want: 90 * time.Hour, session: 3 * time.Hour,
+		},
+		{
+			name: "disabled overage does not hide an exhausted window",
+			headers: map[string]string{
+				prefix + "status": "rejected", prefix + "representative-claim": "five_hour", prefix + "overage-status": "rejected", prefix + "overage-disabled-reason": "org_level_disabled",
+				prefix + "5h-utilization": "1.0", prefix + "5h-reset": unix(3 * time.Hour), prefix + "reset": unix(3 * time.Hour),
+			},
+			want: 3 * time.Hour, session: 3 * time.Hour,
+		},
+		{
+			name: "exhausted window with a malformed reset uses the aggregate reset",
+			headers: map[string]string{
+				"Retry-After": "20", prefix + "5h-status": "rejected", prefix + "5h-reset": "later", prefix + "reset": unix(3 * time.Hour),
+			},
+			want: 3 * time.Hour, session: 3 * time.Hour,
+		},
+		{
+			name:    "rejected aggregate status keeps its reset over Retry-After",
+			headers: map[string]string{"Retry-After": "20", prefix + "status": "rejected", prefix + "representative-claim": "seven_day", prefix + "reset": unix(90 * time.Hour)},
+			want:    90 * time.Hour, session: 90 * time.Hour,
+		},
+		{
+			name:    "resets without any window evidence keep the earlier endpoint",
+			headers: map[string]string{prefix + "5h-reset": unix(3 * time.Hour), prefix + "7d-reset": unix(90 * time.Hour)},
+			want:    3 * time.Hour, session: 3 * time.Hour,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &anthropic429Store{}
+			svc := &RateLimitObserver{Health: providercore.NewHealthService(store, providercore.HealthOptions{SessionWindows: store})}
+			headers := http.Header{}
+			for name, value := range tc.headers {
+				headers.Set(name, value)
+			}
+
+			svc.Observe429(t.Context(), &providercore.Record{ID: 47, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth}, headers, nil)
+
+			require.Equal(t, 1, store.rateLimitCalls)
+			require.WithinDuration(t, now.Add(tc.want), store.lastRateLimitReset, 3*time.Second)
+			if tc.session == 0 {
+				require.Nil(t, store.sessionEnd)
+				return
+			}
+			require.NotNil(t, store.sessionEnd)
+			require.WithinDuration(t, now.Add(tc.session), *store.sessionEnd, time.Second)
+		})
+	}
+}
+
 // SetRateLimited captures the provider ID targeted by the cooldown write.
 func (r *openAI429SnapshotRepo) SetRateLimited(_ context.Context, id int64, _ time.Time) error {
 	r.rateLimitedID = id
@@ -241,5 +386,11 @@ func (r *rateLimit429ProviderRepoStub) SetRateLimited(_ context.Context, id int6
 	r.rateLimitCalls++
 	r.lastRateLimitID = id
 	r.lastRateLimitReset = resetAt
+	return nil
+}
+
+// UpdateSessionWindow captures the end of the rejected session window.
+func (s *anthropic429Store) UpdateSessionWindow(_ context.Context, _ int64, _, end *time.Time, _ string) error {
+	s.sessionEnd = end
 	return nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
@@ -50,11 +49,10 @@ type RateLimitObserver struct {
 // cooldown write.
 //
 // Kimi, Zhipu, and DeepSeek-specific quota handling wins first, then OpenAI
-// plan/snapshot writes and Codex header reset selection. Anthropic per-window
-// headers precede the aggregate header, with platform body parsing used only
-// when that aggregate value is absent. The chosen cooldown is written before
-// its session window, which can use a distinct five-hour reset. Missing or
-// invalid reset text delegates to configured fallback cooldown rules.
+// plan/snapshot writes and Codex header reset selection. Anthropic unified and
+// Retry-After headers come next, with platform body parsing used only when no
+// unified reset is present. Missing or invalid reset text delegates to
+// configured fallback cooldown rules.
 func (s *RateLimitObserver) Observe429(ctx context.Context, provider *providercore.Record, headers http.Header, responseBody []byte) {
 	if provider.Platform == capability.PlatformOpenAI && provider.IsOpenAIOAuthLike() {
 		if s.RetryOpenAI != nil && s.RetryOpenAI(provider, headers, responseBody) {
@@ -83,102 +81,73 @@ func (s *RateLimitObserver) Observe429(ctx context.Context, provider *providerco
 		}
 	}
 
-	// Per-window Anthropic headers retain the association between utilization and
-	// reset. Evaluate them before the aggregate header so exhausted-window
-	// selection can use its precise deadline.
-	if result := anthropicupstream.CalculateRateLimitReset(headers, slog.Info); result != nil {
-		if !s.Health.ApplyObservedRateLimit(ctx, provider, result.ResetAt) {
+	// Unified headers separate exhausted quota windows from request-rate limits,
+	// so they decide before any platform body is read.
+	if provider.Platform == capability.PlatformAnthropic || anthropicupstream.HasUnifiedReset(headers) {
+		s.observeAnthropic429(ctx, provider, headers)
+		return
+	}
+
+	switch provider.Platform {
+	case capability.PlatformOpenAI:
+		if resetAt := openaiupstream.ParseUsageLimitResetTime(responseBody, time.Now); resetAt != nil {
+			// Body reset seconds become an absolute provider recovery deadline.
+			resetTime := time.Unix(*resetAt, 0)
+			if !s.Health.ApplyObservedRateLimit(ctx, provider, resetTime) {
+				return
+			}
+			slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", resetTime, "reset_in", time.Until(resetTime).Truncate(time.Second))
 			return
 		}
+	case capability.PlatformGemini, capability.PlatformAntigravity:
+		// Gemini and Antigravity share this error format.
+		if resetAt := gemini.ParseGeminiRateLimitResetTime(responseBody, s.NextGeminiDaily); resetAt != nil {
+			// Body reset seconds become an absolute provider recovery deadline.
+			resetTime := time.Unix(*resetAt, 0)
+			if !s.Health.ApplyObservedRateLimit(ctx, provider, resetTime) {
+				return
+			}
+			slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", resetTime, "reset_in", time.Until(resetTime).Truncate(time.Second))
+			return
+		}
+	}
 
+	// No header or platform body supplied a reset. Delegate the remaining
+	// cooldown choice to Health so its enabled flag and configured seconds govern
+	// this observation.
+	s.Health.Apply429Fallback(ctx, provider, "no_reset_time")
+}
+
+// observeAnthropic429 applies the cooldown selected from unified and
+// Retry-After headers. Only an ended quota window updates the rejected session.
+// Responses without a usable reset, including overage rejections and "Extra
+// usage required", use the configured cooldown, which administrators can
+// disable.
+func (s *RateLimitObserver) observeAnthropic429(ctx context.Context, provider *providercore.Record, headers http.Header) {
+	result := anthropicupstream.SelectRateLimitReset(headers, time.Now())
+	if result == nil {
+		slog.Warn("rate_limit_429_no_reset_time",
+			"provider_id", provider.ID,
+			"platform", provider.Platform,
+			"unified_status", headers.Get("anthropic-ratelimit-unified-status"),
+			"unified_claim", headers.Get("anthropic-ratelimit-unified-representative-claim"),
+			"reason", "no provider-wide reset time in headers")
+		s.Health.Apply429Fallback(ctx, provider, "anthropic_no_reset_time")
+		return
+	}
+	if !s.Health.ApplyObservedRateLimit(ctx, provider, result.ResetAt) {
+		return
+	}
+	if result.QuotaWindow {
 		// Provider cooldown can follow a weekly window while session accounting still
-		// needs the five-hour endpoint. Prefer that precise reset after the cooldown
-		// write succeeds.
+		// needs the five-hour endpoint.
 		windowEnd := result.ResetAt
 		if result.FiveHourReset != nil {
 			windowEnd = *result.FiveHourReset
 		}
 		s.Health.UpdateRejectedSessionWindow(ctx, provider, windowEnd)
-
-		slog.Info("anthropic_provider_rate_limited", "provider_id", provider.ID, "reset_at", result.ResetAt, "reset_in", time.Until(result.ResetAt).Truncate(time.Second))
-		return
 	}
-
-	// Responses lacking usable per-window data can still carry the aggregate
-	// Anthropic reset. Read it before platform body parsing to retain that
-	// header's precedence.
-	resetTimestamp := headers.Get("anthropic-ratelimit-unified-reset")
-
-	// An absent aggregate reset permits body-based platform recovery times. A
-	// present but malformed aggregate value instead reaches parse-failure fallback
-	// below, keeping this precedence fixed.
-	if resetTimestamp == "" {
-		switch provider.Platform {
-		case capability.PlatformOpenAI:
-			if resetAt := openaiupstream.ParseUsageLimitResetTime(responseBody, time.Now); resetAt != nil {
-				// Body reset seconds become an absolute provider recovery deadline.
-				resetTime := time.Unix(*resetAt, 0)
-				if !s.Health.ApplyObservedRateLimit(ctx, provider, resetTime) {
-					return
-				}
-				slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", resetTime, "reset_in", time.Until(resetTime).Truncate(time.Second))
-				return
-			}
-		case capability.PlatformGemini, capability.PlatformAntigravity:
-			// Gemini and Antigravity share this error format.
-			if resetAt := gemini.ParseGeminiRateLimitResetTime(responseBody, s.NextGeminiDaily); resetAt != nil {
-				// Body reset seconds become an absolute provider recovery deadline.
-				resetTime := time.Unix(*resetAt, 0)
-				if !s.Health.ApplyObservedRateLimit(ctx, provider, resetTime) {
-					return
-				}
-				slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", resetTime, "reset_in", time.Until(resetTime).Truncate(time.Second))
-				return
-			}
-		}
-
-		// Anthropic 429 responses without a reset use the configured cooldown in seconds.
-		// This also covers Extra usage required responses; administrators can disable the cooldown.
-		if provider.Platform == capability.PlatformAnthropic {
-			slog.Warn("rate_limit_429_no_reset_time",
-				"provider_id", provider.ID,
-				"platform", provider.Platform,
-				"reason", "no rate limit reset time in headers, likely not a real rate limit")
-			s.Health.Apply429Fallback(ctx, provider, "anthropic_no_reset_time")
-			return
-		}
-
-		// No header or platform body supplied a reset. Delegate the remaining
-		// cooldown choice to Health so its enabled flag and configured seconds govern
-		// this observation.
-		s.Health.Apply429Fallback(ctx, provider, "no_reset_time")
-		return
-	}
-
-	ts, err := strconv.ParseInt(resetTimestamp, 10, 64)
-	if err != nil {
-		// Malformed aggregate reset text cannot establish a durable deadline. Log its
-		// parse failure and use the configured fallback instead of an arbitrary
-		// timestamp.
-		slog.Warn("rate_limit_reset_parse_failed", "reset_timestamp", resetTimestamp, "error", err)
-		s.Health.Apply429Fallback(ctx, provider, "reset_parse_failed")
-		return
-	}
-
-	// Aggregate reset text encodes an absolute Unix-second deadline.
-	resetAt := time.Unix(ts, 0)
-
-	if !s.Health.ApplyObservedRateLimit(ctx, provider, resetAt) {
-		return
-	}
-
-	// The provider cooldown has been accepted. Give session-window handling the
-	// same aggregate endpoint so its five-hour start can be derived consistently
-	// from that observation.
-	windowEnd := resetAt
-	s.Health.UpdateRejectedSessionWindow(ctx, provider, windowEnd)
-
-	slog.Info("provider_rate_limited", "provider_id", provider.ID, "reset_at", resetAt)
+	slog.Info("anthropic_provider_rate_limited", "provider_id", provider.ID, "quota_window", result.QuotaWindow, "reset_at", result.ResetAt, "reset_in", time.Until(result.ResetAt).Truncate(time.Second))
 }
 
 // PersistCodexSnapshot passes parsed Codex quota headers to Health for snapshot
