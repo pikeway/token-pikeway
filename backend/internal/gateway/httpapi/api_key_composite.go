@@ -214,6 +214,10 @@ func IsGrokVideoTaskRead(method, path string) bool {
 // endpoints that cannot select a single composite group from a prefixed model.
 func IsCompositeKeyUnsupportedEndpoint(method, path string) bool {
 	cleanPath := strings.TrimSuffix(path, "/")
+	// A stored cache belongs to one group, and most cache requests name no model.
+	if isBareOrSubpathOf(cleanPath, EndpointGeminiCachedContents) {
+		return true
+	}
 	if cleanPath == "/v1/tools/search" || cleanPath == "/tools/search" ||
 		cleanPath == "/v1/tools/fetch" || cleanPath == "/tools/fetch" ||
 		cleanPath == "/v1/tools/ocr" || cleanPath == "/tools/ocr" ||

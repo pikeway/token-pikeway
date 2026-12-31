@@ -36,6 +36,7 @@ var ErrAPICostRejected = errors.New("API cost guard rejected")
 // estimate and hold one API request or WebSocket turn.
 type APICostGuardInput struct {
 	image           bool                      // image-specific client advice
+	contextCache    bool                      // cache-specific client advice
 	retry           bool                      // earlier attempt may have dispatched
 	RequestID       string                    // unique request or turn identifier
 	Key             *apikey.APIKey            // authenticated API Key with payer and group
@@ -156,6 +157,34 @@ func (g *APICostGuard) CheckImage(ctx context.Context, input APICostGuardInput, 
 	}
 	input.image = true
 	return g.holdBase(ctx, input, cfg, amount)
+}
+
+// HoldExact reserves a charge whose amount is already known, such as cached
+// tokens and their storage. The operation costs money before its price is
+// known, so the reservation applies even when request estimates are disabled.
+// Rejections never promise that nothing was charged.
+func (g *APICostGuard) HoldExact(ctx context.Context, input APICostGuardInput, base float64) error {
+	if g == nil || g.holds == nil || input.Key == nil || base < 0 || math.IsInf(base, 0) || math.IsNaN(base) {
+		return errors.Join(ErrAPICostRejected, billing.ErrBillingServiceUnavailable)
+	}
+	cfg := g.settings.Get(ctx)
+	if !cfg.Enabled {
+		cfg.MaxRequestCost = 0
+	}
+	cfg.EstimateMultiplier, cfg.OverdraftTolerance = 1, 0
+	if limit := input.Key.Quota; limit > 0 {
+		spent := base
+		if input.Key.Group != nil {
+			spent *= input.Key.Group.RateMultiplier
+		}
+		if input.Key.QuotaUsed+spent > limit {
+			return errors.Join(ErrAPICostRejected, billing.ErrAPIKeyQuotaExhausted)
+		}
+	}
+	handle, _ := requeststate.CostHoldHandleFromContext(ctx)
+	_ = handle.BeginCostCheck()
+	input.retry, input.contextCache = true, true
+	return g.holdBase(ctx, input, cfg, base)
 }
 
 func (g *APICostGuard) holdBase(ctx context.Context, input APICostGuardInput, cfg billing.APICostGuardSettings, baseEstimate float64) error {

@@ -49,6 +49,9 @@ func rejectAPICost(cause error, input APICostGuardInput, cfg billing.APICostGuar
 	if input.image {
 		advice = "reduce the number, resolution or quality of images"
 	}
+	if input.contextCache {
+		advice = "cache less content, choose a shorter ttl"
+	}
 	denial, ok := errors.AsType[*billing.CostHoldRejection](cause)
 	if !ok {
 		return fmt.Errorf("%w: %w", ErrAPICostRejected, cause)

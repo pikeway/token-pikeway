@@ -6,6 +6,7 @@ import (
 	"github.com/google/wire"
 
 	gatewayadmin "github.com/TokenFlux/TokenRouter/internal/gateway/admin/httpapi"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/contextcache"
 	gatewaypg "github.com/TokenFlux/TokenRouter/internal/gateway/postgres"
 	gatewayredis "github.com/TokenFlux/TokenRouter/internal/gateway/rediscache"
 )
@@ -25,6 +26,9 @@ var (
 		provideQoderRuntime,
 		provideBackendMode,
 		provideOperationHTTP,
+		provideContextCacheHTTP,
+		contextcache.NewCaches,
+		gatewaypg.NewContextCacheStore,
 		provideGenerationHTTP,
 		provideOperationAdmission,
 		gatewaySearchProviders,

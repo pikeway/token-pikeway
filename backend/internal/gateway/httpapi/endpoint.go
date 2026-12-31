@@ -58,6 +58,7 @@ const (
 	EndpointWebSearch            = "/v1/web_search"             // Web search endpoint
 	EndpointXSearch              = "/v1/x_search"               // X search endpoint
 	EndpointGeminiModels         = "/v1beta/models"             // Gemini model family
+	EndpointGeminiCachedContents = "/v1beta/cachedContents"     // explicit Gemini context caches
 
 	// EndpointAntigravityGenerateContent is Antigravity's native streaming generation endpoint.
 	EndpointAntigravityGenerateContent = "/v1internal:streamGenerateContent"
@@ -89,6 +90,7 @@ func buildInboundEndpointRules() []inboundEndpointRule {
 		{root: "/responses/compact", canonical: EndpointResponsesCompact},
 		{root: "/responses", canonical: EndpointResponses},
 		{root: "/v1beta/models", canonical: EndpointGeminiModels},
+		{root: "/v1beta/cachedContents", canonical: EndpointGeminiCachedContents},
 		{root: "/videos", canonical: EndpointVideos},
 	}
 	seen := make(map[string]struct{}, len(rules)+len(protocolEndpoints))

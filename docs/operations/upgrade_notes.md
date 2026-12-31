@@ -32,6 +32,12 @@
 
 - Codex 自动发现的 OpenAI 型号，初始上下文窗口从目录最大值改为官方默认值 272k 或 500k，客户端会更早压缩历史，也更少触发长上下文加价。需要原来的大窗口，在 Codex 配置里设置 `model_context_window`，上限见清单的 `max_context_window`。
 
+### Pikeway 迁移 9053：Gemini 显式上下文缓存
+
+- 9053 新建 `gemini_context_caches` 表，不改已有数据。规则与计费见[显式上下文缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)。
+- 升级后，生成请求只能引用经网关创建的缓存。以前直接在 Google 创建、再经网关引用的缓存会返回 `403`，需要通过网关重新创建。
+- 回退到旧程序后，网关创建的名称无法使用，缓存在 Google 按原定时间过期。
+
 ### Pikeway 迁移 9052：会话来源与选择原因
 
 - 9052 为 `usage_logs` 增加可空的 `session_resolution`，没有默认值，不重写表。取锁最多等待 5 秒，超时则启动失败且不留改动，结束长事务后重新启动即可。历史记录为 NULL，无需回填。

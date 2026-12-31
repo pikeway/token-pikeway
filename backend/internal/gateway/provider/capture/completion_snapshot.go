@@ -231,6 +231,7 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 		DeepSeekTTSChars:            v.DeepSeekTTSChars,
 		DeepSeekASRHours:            v.DeepSeekASRHours,
 		DeepSeekToolStandalone:      v.DeepSeekToolStandalone,
+		CacheStorageTokenHours:      v.CacheStorageTokenHours,
 	}
 	captureTokenEvidence(out, v.TokenEvidence(), a)
 	captureUpstreamPricing(out, a)

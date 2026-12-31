@@ -691,3 +691,42 @@ func TestGuardUsesWalletAndTokenPeakRates(t *testing.T) {
 		})
 	}
 }
+
+// TestHoldExact covers charges known only after the upstream has worked.
+func TestHoldExact(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		base, cap          float64
+		enabled            bool
+		quota, used        float64
+		want               error
+		held               float64
+		overdraftTolerance float64
+	}{
+		{name: "disabled estimates still reserve", base: 2, held: 4},
+		{name: "disabled cap", base: 2, cap: 1, held: 4},
+		{name: "cap", base: 2, cap: 1, enabled: true, want: billing.ErrRequestCostLimitExceeded},
+		{name: "no overdraft", base: 6, enabled: true, overdraftTolerance: 100, want: billing.ErrInsufficientBalance},
+		{name: "key quota", base: 2, quota: 5, used: 2, want: billing.ErrAPIKeyQuotaExhausted},
+		{name: "within key quota", base: 2, quota: 5, used: 1, held: 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, handle := requeststate.WithCostHoldHandle(t.Context())
+			defer handle.Release(ctx)
+			store := &stubCostHoldStore{}
+			elig := billing.NewEligibility(&stubBalanceCache{balance: 10}, nil, nil, func() billing.EligibilityOptions { return billing.EligibilityOptions{} }, nil)
+			cfg := billing.NewCostGuardSettingsRuntime(nil, nil)
+			cfg.Publish(billing.APICostGuardSettings{Enabled: tc.enabled, MaxRequestCost: tc.cap, EstimateMultiplier: 3, OverdraftTolerance: tc.overdraftTolerance})
+			guard := NewAPICostGuard(billing.NewCostHoldManager(store, elig, 0, nil), cfg)
+			key := &apikey.APIKey{UserID: 7, User: &identity.User{ID: 7}, GroupID: new(int64(5)), Group: &routing.Group{ID: 5, RateMultiplier: 2}, BillingMode: billing.APIKeyBillingModeBalance, Quota: tc.quota, QuotaUsed: tc.used}
+			err := guard.HoldExact(ctx, APICostGuardInput{RequestID: "cache", Key: key}, tc.base)
+			if tc.want != nil {
+				require.ErrorIs(t, err, tc.want)
+				require.NotContains(t, err.Error(), noChargeNotice)
+				return
+			}
+			require.NoError(t, err)
+			require.InDelta(t, tc.held, store.holds["u:7"]["cache"], 1e-9)
+		})
+	}
+}
