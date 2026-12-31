@@ -47,14 +47,14 @@ func omitInlineImages(text string) string {
 		if !isInlineImage(text[start:end]) {
 			continue
 		}
-		out.WriteString(text[last:start])
-		out.WriteString(inlineImagePlaceholder)
+		_, _ = out.WriteString(text[last:start])
+		_, _ = out.WriteString(inlineImagePlaceholder)
 		last = end
 	}
 	if last == 0 {
 		return text
 	}
-	out.WriteString(text[last:])
+	_, _ = out.WriteString(text[last:])
 	return out.String()
 }
 
