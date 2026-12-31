@@ -203,8 +203,14 @@ func (s *ClientVersionService) Start(ctx context.Context) error {
 	if s.cancel != nil {
 		return errors.New("client version service already started")
 	}
-	if err := s.Refresh(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if err := s.Refresh(ctx); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.Warn("client_version_startup_refresh_failed", "error", err)
 	}
 	run, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel

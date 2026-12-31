@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 
 	"github.com/TokenFlux/TokenRouter/internal/app/lifecycle"
 	"github.com/TokenFlux/TokenRouter/internal/config"
@@ -24,6 +25,9 @@ func providePikewayClientVersion(store *settings.Store, cfg *config.Config, mana
 			value, err := client.FetchLatestRelease(ctx, "anthropics/claude-code")
 			if err != nil {
 				return pikeway.ClientRelease{}, err
+			}
+			if value == nil {
+				return pikeway.ClientRelease{}, errors.New("empty client release response")
 			}
 			return pikeway.ClientRelease{Tag: value.TagName, Draft: value.Draft, Prerelease: value.Prerelease}, nil
 		},

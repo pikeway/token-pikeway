@@ -189,7 +189,7 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 - 协议与转换归属：Anthropic 报文、Beta 常量与 thinking/tool 字节修复归 `protocol/anthropic`；跨协议转换与原生信封解封归 `protocol/convert` 与 `protocol/codec/*`；客户端 UA 解析归 `gateway/clientmeta`。
 - 平台与凭据归属：`provider.anthropic.claude_cli_version`（进程初始化解析一次）、默认 Header、指纹常量、Beta 白名单与请求构造归 `upstream/anthropic`；Claude 令牌读写与刷新协调归 `provider`。启动覆盖同时更新 Header 与新建/修复缓存的默认指纹 UA，合法调用方版本保持原值。
 - 在线版本默认值：管理员 `GET/PUT /api/v1/admin/client-version/claude` 配置固定版本和自动同步，复用 `claude_code_client_version`、`claude_code_client_version_synced`、`claude_code_version_auto_sync_enabled` 三键；同步值只读。固定值优先，其次不低于部署默认的同步值，再回退启动值。
-- 自动同步：启动后与每小时读取官方稳定发布，latest 失败或不适用时检查最近 30 条；过滤草稿、预发布和非法版本，只向前推进。存储读失败不写入，远端查询后在设置更新锁内重检开关/版本，写成功才发布不可变快照。关停取消并等待任务。
+- 自动同步：启动后与每小时读取官方稳定发布，latest 失败或不适用时检查最近 30 条；过滤草稿、预发布和非法版本，只向前推进。存储读失败不写入，远端查询后在设置更新锁内重检开关/版本，写成功才发布不可变快照。启动临时读失败记录告警并保留部署默认值，不阻止应用启动；取消启动仍返回取消。关停取消并等待任务。
 - 运行期隔离：版本更新不修改共享 Header map；默认 Header、探针和新建/修复默认指纹读取快照，Messages/count_tokens 最终 Header 与正文同步。合法缓存调用方版本不由同步任务强行抬升。
 - Bedrock 隔离：签名、区域与 AWS EventStream 隔离在 `upstream/bedrock`，与 `upstream/anthropic` 互不引用。
 - 直通与标准恢复分离：API Key 直通路径与标准路径的恢复策略独立，API Key 直通不做 400 请求体降级，也不触发上游接受回调。

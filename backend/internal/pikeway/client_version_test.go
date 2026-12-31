@@ -160,3 +160,22 @@ func TestClientVersionLifecycleCancellationAndStoppedUpdates(t *testing.T) {
 	require.NoError(t, s.Stop(t.Context()))
 	require.Zero(t, repo.writes)
 }
+
+func TestClientVersionStartupReadFailureKeepsFallback(t *testing.T) {
+	repo := &clientVersionRepository{values: map[string]string{}, readErr: errors.New("storage unavailable")}
+	opts := clientVersionTestOptions()
+	opts.Latest = func(context.Context) (ClientRelease, error) {
+		return ClientRelease{}, errors.New("release query must not run after failed settings read")
+	}
+	service := NewClientVersionService(settings.New(repo), opts)
+	require.NoError(t, service.Start(t.Context()))
+	require.Equal(t, "2.1.346", service.Version())
+	require.NoError(t, service.Stop(t.Context()))
+	require.Zero(t, repo.writes)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	service = NewClientVersionService(settings.New(repo), opts)
+	require.ErrorIs(t, service.Start(ctx), context.Canceled)
+	require.NoError(t, service.Stop(t.Context()))
+}
