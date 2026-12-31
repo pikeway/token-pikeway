@@ -9,13 +9,13 @@
 | 项目 | 值 |
 | --- | --- |
 | 基线 | `d7cf8b619c3f817540e4b9ec5761bf1eec1cf7b2` |
-| 最后审查 | `ca3da71e2d62c4a08c41539b24cbb854a0c85db5` |
+| 最后审查 | `c4aacbfdb7c41613685b4f5be3c5f8c1686c6708` |
 | 审查日期 | 2026-12-31 |
-| 提交 | 11 个，其中 1 个合并提交 |
+| 提交 | 18 个，其中 2 个合并提交 |
 
 [完整台账](cliproxyapi-ledger.tsv)分两类行：`能力` 为 22 项审计能力在当前代码中的状态，`提交` 为基线之后的每个提交。文件开头两行同样保存基线与最后审查的 SHA。
 
-提交判定：已移植 6，已有等效实现 3，不移植 2，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。
+提交判定：已移植 8，已有等效实现 4，不移植 6，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。
 
 ## 本轮移植
 
@@ -25,12 +25,13 @@
 | 断开后的失败反馈 | 客户端读到上游失败事件后断开，提供商健康和安全告警漏记 | `TestOtherFailureAfterClientLeft` |
 | Claude 线程缺失 | 可恢复的 404 被改写成通用提示，客户端不重发历史 | `TestThreadNotFoundReachesClient` |
 | `/v1/audio/speech`（17） | 只有 Grok 原生 `/v1/tts`，OpenAI SDK 的语音调用得到 404 | `TestOpenAISpeechHTTP`、`TestConvertOpenAISpeech` |
-
+| 转换目标的远程压缩 | Codex 的压缩触发条目被丢弃，模型照常回答，客户端收不到 `compaction` 条目 | `TestProtocolLabCodexCompaction` |
+| Antigravity Hub 版本 | 声明的版本下限停在 2.42.0 | `TestBuildUserAgent_VersionFloorAndChangelist` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
 
 会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变。
 
-其他规则分别见[工具配对](../architecture/protocol_conversion.md#gemini_tool_pairing)、[流式输出与重试窗口](../architecture/gateway_request_lifecycle.md#流式输出与重试窗口)和[终态错误映射](../interfaces/gateway_error_policy.md#terminal_error_mapping)。
+其他规则分别见[转换目标上的远程压缩](../architecture/protocol_conversion.md#converted_compaction)、[工具配对](../architecture/protocol_conversion.md#gemini_tool_pairing)、[流式输出与重试窗口](../architecture/gateway_request_lifecycle.md#流式输出与重试窗口)和[终态错误映射](../interfaces/gateway_error_policy.md#terminal_error_mapping)。
 
 语音字段见 [Grok 上游](../interfaces/grok_upstream.md)，声音名对照沿用 CLIProxyAPI，没有用真实 xAI 账号核对。
 

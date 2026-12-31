@@ -16,6 +16,7 @@
 - [上游方言能力](#dialect_capabilities)：按端点能力裁剪工具、推理预算或采样参数时读取。
 - [转换引擎与管线](#conversion_pipeline)：跟进请求与流式转换步骤或输出标记时读取。
 - [推理连续性](#reasoning_continuity)：维护 `trc1:` 信封、`CallMemory` 或原生路径重放时读取。
+- [转换目标上的远程压缩](#converted_compaction)：核对 Codex 压缩条目在非 Responses 上游的生成与续接时读取。
 - [工具身份降级与还原](#tool_adaptation)：修改跨协议或同协议客户端工具适配时读取。
 - [网关接线形态](#gateway_integration)：核对各上游协议族的合并入口、流控不变量或原生重放边界时读取。
 - [新增协议步骤](#adding_a_protocol)：接入新协议编解码器与测试套件时读取。
@@ -292,7 +293,7 @@ Codex 在 `input` 末尾放 `compaction_trigger`，并要求恰好收到一个 `
 | --- | --- |
 | 请求 | 历史之后追加一条摘要提示。保留函数声明并禁止调用，移除托管工具、输出格式和停止序列。`input` 没有对话内容时返回 400 |
 | 响应 | 摘要与思考文本不逐段下发，正常结束后只输出一个 `compaction` 条目和完成事件，用量按这一轮实际值结算 |
-| 失败 | 截断、过滤、空文本、拒答或工具调用都返回 `compaction_failed`，不生成条目。残缺的摘要会让客户端丢失全部历史 |
+| 失败 | 截断、过滤、空文本、拒答或工具调用都返回 `compaction_failed`，不生成条目。残缺的摘要会让客户端丢失全部历史。不换提供商重试，不影响提供商健康，已产生的用量照常记录和结算 |
 | 续接 | 条目的 `encrypted_content` 是 `trc1:plain:` 信封，内容可读且不绑定提供商。转换目标和原生 Responses 上游都收到同一段 `<conversation_summary>` 用户消息，可以换提供商继续 |
 
 其他厂商的压缩密文只有原提供商能读取。转到别的上游时，有明文 `summary` 则使用它，否则按 `opaque_item_dropped` 记录。
