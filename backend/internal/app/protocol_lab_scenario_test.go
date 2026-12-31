@@ -22,7 +22,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
@@ -2977,7 +2976,13 @@ func findLabProviderKind(kind string) labProviderKindSpec {
 // TestContextCache* cover references the gateway accepts.
 func withoutForeignContextCache(t *testing.T, body []byte) []byte {
 	t.Helper()
-	out, err := sjson.DeleteBytes(bytes.Clone(body), "cachedContent")
+	if !gjson.GetBytes(body, "cachedContent").Exists() {
+		return body
+	}
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body, &fields))
+	delete(fields, "cachedContent")
+	out, err := json.Marshal(fields)
 	require.NoError(t, err)
 	return out
 }
