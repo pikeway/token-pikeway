@@ -3,11 +3,17 @@ package chat
 import (
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/ollama"
 )
+
+// OpenAIChatReasoningContentExtraKey is the provider extra switch that mirrors
+// reasoning and reasoning_content on native Chat. Servers such as vLLM and
+// SGLang return reasoning, while many clients read only reasoning_content.
+const OpenAIChatReasoningContentExtraKey = "openai_chat_reasoning_content"
 
 // ollama_wire_policy.go selects Ollama Cloud Chat compatibility and applies
 // request and response normalization.
@@ -60,19 +66,21 @@ func ProviderHasOllamaCloudUsageExtra(provider *gatewayprovider.ExecutionProvide
 	return false
 }
 
-// OpenAIChatReasoningContentExtraKey is the provider extra switch that mirrors
-// reasoning and reasoning_content on native Chat. Servers such as vLLM and
-// SGLang return reasoning, while many clients read only reasoning_content.
-const OpenAIChatReasoningContentExtraKey = "openai_chat_reasoning_content"
-
 // mirrorsReasoningContent selects Ollama Cloud Chat targets and the OpenAI API
-// key providers that turned the mirroring on.
+// key providers that turned the mirroring on. Callers are on the Chat path, so
+// an API key provider of any platform whose Chat address is Ollama Cloud counts.
 func mirrorsReasoningContent(provider *gatewayprovider.ExecutionProvider) bool {
 	if IsOllamaCloudRawChatCompletionsProvider(provider) {
 		return true
 	}
-	return provider != nil && provider.Record.Platform == capability.PlatformOpenAI &&
-		provider.Record.Type == capability.ProviderTypeAPIKey &&
+	if provider == nil || provider.Record.Type != capability.ProviderTypeAPIKey {
+		return false
+	}
+	target := providercore.ProtocolTarget{Record: gatewayprovider.ExecutionRecord(provider), Protocol: protocol.ProtocolOpenAIChatCompletions}
+	if egress.IsOllamaCloudUpstream(target.BaseURL()) {
+		return true
+	}
+	return provider.Record.Platform == capability.PlatformOpenAI &&
 		provider.Record.GetExtraBool(OpenAIChatReasoningContentExtraKey)
 }
 

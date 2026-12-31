@@ -2,6 +2,9 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import ImageSizeTiersField from '../ImageSizeTiersField.vue'
 
+// ImageSizeTiersField.spec.ts checks the order of the emitted size tiers and
+// that an empty selection removes the limit.
+
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 describe('ImageSizeTiersField', () => {

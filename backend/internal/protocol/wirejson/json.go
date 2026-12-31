@@ -3,6 +3,8 @@ package wirejson
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"unsafe"
@@ -52,19 +54,11 @@ func DecodeUseNumber(data []byte, dst any) error {
 // newline. It returns encoding errors to the caller; valid json.Number literals
 // retain their numeric spelling through the standard encoder.
 func Marshal(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	var w documentWriter
+	if err := jsonv2.MarshalWrite(&w, v, json.DefaultOptionsV1(), jsontext.EscapeForHTML(false)); err != nil {
 		return nil, err
 	}
-	out := buf.Bytes()
-	if len(out) > 0 && out[len(out)-1] == '\n' {
-		// The encoder appends a record separator. Remove that final newline so
-		// repaired request payloads can be forwarded as standalone compact JSON bodies.
-		out = out[:len(out)-1]
-	}
-	return out, nil
+	return w.bytes(), nil
 }
 
 // ParseView returns gjson's parse result over a string view of raw's backing

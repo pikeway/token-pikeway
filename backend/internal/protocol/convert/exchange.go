@@ -684,7 +684,7 @@ func (x *Exchange) clientView() ir.ClientView {
 // isResponsesShapedChatBody reports whether body is a JSON object containing a
 // top-level "input" member without a top-level "messages" member.
 func isResponsesShapedChatBody(body []byte) bool {
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return false
