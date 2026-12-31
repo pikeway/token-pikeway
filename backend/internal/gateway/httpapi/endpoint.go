@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	providererrors "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -59,7 +59,7 @@ const (
 	EndpointWebSearch            = "/v1/web_search"             // Web search endpoint
 	EndpointXSearch              = "/v1/x_search"               // X search endpoint
 	EndpointGeminiModels         = "/v1beta/models"             // Gemini model family
-	EndpointGeminiInteractions   = interactions.Endpoint        // Gemini Interactions
+	EndpointGeminiInteractions   = gemini.InteractionsEndpoint  // Gemini Interactions
 
 	// EndpointAntigravityGenerateContent is Antigravity's native streaming generation endpoint.
 	EndpointAntigravityGenerateContent = "/v1internal:streamGenerateContent"

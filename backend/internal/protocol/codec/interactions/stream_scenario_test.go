@@ -1,7 +1,6 @@
 package interactions
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 
@@ -130,7 +129,7 @@ func TestObserve(t *testing.T) {
 
 	observed, err = Observe([]byte(`{"event_type":"error","error":{"code":"authentication","message":"no"}}`))
 	require.NoError(t, err)
-	require.Equal(t, http.StatusUnauthorized, observed.Failure.Status)
+	require.Equal(t, 401, observed.Failure.Status)
 
 	for _, payload := range []string{`{"usage":`, `{"status":"completed","usage":{"total_input_tokens":-1}}`} {
 		_, err = Observe([]byte(payload))

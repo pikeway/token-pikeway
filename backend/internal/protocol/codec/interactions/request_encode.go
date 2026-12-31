@@ -44,7 +44,7 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 	}
 	out := wireRequestWrite{
 		Model:          req.Model,
-		SafetySettings: req.Extra.Members[extraSafetySettings],
+		SafetySettings: retained(req.Extra, extraSafetySettings),
 		PromptCacheKey: req.CacheKey,
 		CacheControl:   wireCacheControl{Mode: "off"},
 		Stream:         req.Stream,
@@ -66,7 +66,7 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 			return nil, nil, fmt.Errorf("encode interactions request: unsupported %s tool", tool.Kind)
 		}
 		encoded := wireTool{Type: "function", Name: tool.Name, Description: tool.Description, Parameters: tool.InputSchema}
-		if raw := tool.Extra.Members[extraShortDescription]; len(raw) > 0 {
+		if raw := retained(tool.Extra, extraShortDescription); len(raw) > 0 {
 			if err := unmarshal(raw, &encoded.ShortDescription); err != nil {
 				return nil, nil, err
 			}
@@ -134,7 +134,7 @@ func textStep(kind string, parts []ir.Part) ([]wireStep, error) {
 }
 
 func encodeText(part ir.Part) wireText {
-	return wireText{Type: contentText, Text: part.Text, Annotations: part.Extra.Members[extraAnnotations]}
+	return wireText{Type: contentText, Text: part.Text, Annotations: retained(part.Extra, extraAnnotations)}
 }
 
 // encodeOutputStep writes text, reasoning, or a function call as one step.
@@ -172,7 +172,7 @@ func encodeFunctionResult(part ir.Part) (wireStep, error) {
 		CallID:  part.Result.CallID,
 		Name:    part.Result.Tool.Name,
 		IsError: part.Result.IsError,
-		Result:  part.Extra.Members[extraResult],
+		Result:  retained(part.Extra, extraResult),
 	}
 	if len(step.Result) > 0 {
 		return step, nil
@@ -198,7 +198,7 @@ func encodeGenerationConfig(req *ir.Request, dialect ir.Dialect, losses *[]ir.Lo
 		Seed:            req.Sampling.Seed,
 		MaxOutputTokens: req.MaxOutputTokens,
 		StopSequences:   req.Stop,
-		StreamArguments: req.Extra.Members[extraStreamArguments],
+		StreamArguments: retained(req.Extra, extraStreamArguments),
 	}
 	drop := func(kind ir.LossKind, path string) { *losses = append(*losses, ir.Loss{Kind: kind, Path: path}) }
 	if dialect.DropTemperature && out.Temperature != nil {
@@ -213,7 +213,7 @@ func encodeGenerationConfig(req *ir.Request, dialect ir.Dialect, losses *[]ir.Lo
 		out.StopSequences = nil
 		drop(ir.LossStopDropped, "stop")
 	}
-	if raw := req.Extra.Members[extraThinkingSummaries]; len(raw) > 0 {
+	if raw := retained(req.Extra, extraThinkingSummaries); len(raw) > 0 {
 		if err := unmarshal(raw, &out.ThinkingSummaries); err != nil {
 			return nil, err
 		}
@@ -284,4 +284,12 @@ func tokenData(token *ir.ReplayToken) string {
 		return ""
 	}
 	return token.Data
+}
+
+// retained returns a member kept from the decoded request, or nil. The borrowed
+// request stays unchanged.
+func retained(extra ir.Extra, name string) jsontext.Value {
+	extra = extra.Clone()
+	raw, _ := extra.Take(name)
+	return raw
 }

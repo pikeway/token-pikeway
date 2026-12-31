@@ -1,7 +1,6 @@
 package interactions
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -38,9 +37,9 @@ func TestResponseRoundTrip(t *testing.T) {
 // TestDecodeResponseFailures keeps the documented error code and its status.
 func TestDecodeResponseFailures(t *testing.T) {
 	for body, want := range map[string]ir.StreamError{
-		`{"status":"failed","error":{"code":"rate_limit_exceeded","message":"slow down"}}`: {Code: "rate_limit_exceeded", Message: "slow down", Status: http.StatusTooManyRequests},
-		`{"error":{"code":"invalid_request","message":"bad"}}`:                             {Code: "invalid_request", Message: "bad", Status: http.StatusBadRequest},
-		`{"status":"cancelled"}`: {Code: "api_error", Message: "interaction cancelled", Status: http.StatusBadGateway},
+		`{"status":"failed","error":{"code":"rate_limit_exceeded","message":"slow down"}}`: {Code: "rate_limit_exceeded", Message: "slow down", Status: 429},
+		`{"error":{"code":"invalid_request","message":"bad"}}`:                             {Code: "invalid_request", Message: "bad", Status: 400},
+		`{"status":"cancelled"}`: {Code: "api_error", Message: "interaction cancelled", Status: 502},
 	} {
 		_, err := DecodeResponse([]byte(body))
 		var failure *ir.StreamError
@@ -51,16 +50,4 @@ func TestDecodeResponseFailures(t *testing.T) {
 		_, err := DecodeResponse([]byte(body))
 		require.Error(t, err, body)
 	}
-}
-
-// TestErrorCodeStatus checks that the code sent to a client leads back to the
-// same HTTP status.
-func TestErrorCodeStatus(t *testing.T) {
-	for _, status := range []int{400, 401, 402, 403, 404, 429, 503, 504} {
-		require.Equal(t, status, streamError(&wireError{Code: ErrorCode(status)}).Status)
-	}
-	require.JSONEq(t, `{"error":{"code":"invalid_request","message":"no"}}`, string(EncodeError(ErrorCode(http.StatusUnprocessableEntity), "no")))
-	require.JSONEq(t, `{"event_type":"error","error":{"code":"not_found","message":"no"}}`, string(EncodeErrorEvent("not_found", "no")))
-	require.True(t, IsEndpoint(Endpoint) && IsEndpoint(Endpoint+"/v1_x/cancel"))
-	require.False(t, IsEndpoint(Endpoint+"s") || IsEndpoint("/v1beta/models"))
 }

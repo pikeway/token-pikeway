@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 )
 
 // interactions_error.go writes local failures of the Gemini Interactions entry.
@@ -19,7 +19,7 @@ import (
 // InboundIsInteractions reports whether the client called the Interactions entry
 // or one of its resources.
 func InboundIsInteractions(c *gin.Context) bool {
-	return c != nil && c.Request != nil && c.Request.URL != nil && interactions.IsEndpoint(c.Request.URL.Path)
+	return c != nil && c.Request != nil && c.Request.URL != nil && gemini.IsInteractionsEndpoint(c.Request.URL.Path)
 }
 
 // GeminiInteractionsResource answers for operations on a stored interaction. The
@@ -38,11 +38,11 @@ func writeInteractionsError(c *gin.Context, status int, message string) {
 	if strings.TrimSpace(message) == "" {
 		message = http.StatusText(status)
 	}
-	code := interactions.ErrorCode(status)
+	code := gemini.InteractionsErrorCode(status)
 	if !CommittedSSE(c) {
-		c.Data(status, "application/json; charset=utf-8", interactions.EncodeError(code, message))
+		c.Data(status, "application/json; charset=utf-8", gemini.EncodeInteractionsError(code, message))
 		return
 	}
 	MarkOpsStreamFailure(c, "upstream_error", code, message, status)
-	EmitLocalTerminalSSE(c, fmt.Appendf(nil, "event: error\ndata: %s\n\n", interactions.EncodeErrorEvent(code, message)))
+	EmitLocalTerminalSSE(c, fmt.Appendf(nil, "event: error\ndata: %s\n\n", gemini.EncodeInteractionsErrorEvent(code, message)))
 }

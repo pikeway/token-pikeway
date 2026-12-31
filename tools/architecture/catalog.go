@@ -181,6 +181,8 @@ internal/protocol/openai internal/protocol/sse internal/protocol/wirejson`, Test
 internal/protocol/ir internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"},
 		"internal/protocol/codec/images": {Production: `internal/protocol internal/protocol/codec/images internal/protocol/ir
 internal/protocol/openai internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"},
+		"internal/protocol/codec/interactions": {Production: `internal/protocol internal/protocol/codec/interactions internal/protocol/gemini
+internal/protocol/ir internal/protocol/sse`, Tests: "internal/protocol/testkit"},
 		"internal/protocol/codec/messages": {Production: `internal/protocol internal/protocol/anthropic internal/protocol/codec/messages
 internal/protocol/ir internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"},
 		"internal/protocol/codec/qoderchat": {Production: `internal/protocol internal/protocol/codec/qoderchat internal/protocol/ir
@@ -188,7 +190,7 @@ internal/protocol/qoder internal/protocol/sse internal/protocol/wirejson`, Tests
 		"internal/protocol/codec/responses": {Production: `internal/protocol internal/protocol/codec/responses internal/protocol/ir
 internal/protocol/openai internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"},
 		"internal/protocol/convert": {Production: `internal/protocol internal/protocol/codec/chat internal/protocol/codec/generatecontent
-internal/protocol/codec/images internal/protocol/codec/messages internal/protocol/codec/qoderchat internal/protocol/codec/responses
+internal/protocol/codec/images internal/protocol/codec/interactions internal/protocol/codec/messages internal/protocol/codec/qoderchat internal/protocol/codec/responses
 internal/protocol/convert internal/protocol/ir internal/protocol/qoder internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"},
 		"internal/protocol/systemone":            {Production: "internal/protocol internal/protocol/systemone internal/protocol/wirejson"},
 		"internal/protocol/gemini":               {Production: "internal/protocol internal/protocol/gemini"},
@@ -242,7 +244,7 @@ internal/upstream/bedrock/...`},
 internal/upstream/deepseek/... internal/upstream/internal/usageclient
 internal/upstream/usagecontract internal/upstream/usageview`},
 		"internal/upstream/gemini": {Production: `internal/infra/httpclient/... internal/infra/telemetry/... internal/pkg/ internal/protocol
-internal/protocol/codec/images internal/protocol/wirejson internal/protocol/convert internal/protocol/gemini
+internal/protocol/codec/images internal/protocol/codec/interactions internal/protocol/wirejson internal/protocol/convert internal/protocol/gemini
 internal/protocol/google internal/protocol/ir internal/protocol/sse internal/upstream internal/upstream/gemini/... internal/upstream/internal/delivery internal/upstream/internal/responsebody`, Tests: "internal/protocol/testkit"},
 		"internal/upstream/grok": {Production: `internal/provider/modelrules internal/modelcatalog internal/egress/urlpolicy internal/infra/httpclient/... internal/pkg/ internal/protocol
 internal/protocol/codec/images internal/protocol/convert internal/protocol/grok internal/protocol/ir

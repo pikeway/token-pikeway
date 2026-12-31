@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
+	geminiwire "github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -75,5 +75,5 @@ func BuildGeminiInteractionsURL(baseURL string) (string, error) {
 	if base == "" {
 		return "", errors.New("gemini base url is required")
 	}
-	return base + interactions.Endpoint, nil
+	return base + geminiwire.InteractionsEndpoint, nil
 }

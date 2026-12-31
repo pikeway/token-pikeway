@@ -8,6 +8,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
@@ -66,5 +67,5 @@ func interactionUsage(data []byte) []byte {
 // which reads the message from the error envelope.
 func NewInteractionError(failure *ir.StreamError) *GeminiStreamError {
 	message := logredact.SanitizeUpstreamQueries(failure.Message)
-	return &GeminiStreamError{Status: failure.Status, Kind: "upstream_error", Message: message, Body: interactions.EncodeError(failure.Code, message)}
+	return &GeminiStreamError{Status: failure.Status, Kind: "upstream_error", Message: message, Body: gemini.EncodeInteractionsError(failure.Code, message)}
 }

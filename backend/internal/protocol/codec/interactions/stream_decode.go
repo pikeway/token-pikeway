@@ -3,7 +3,6 @@ package interactions
 import (
 	"bytes"
 	"errors"
-	"net/http"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
@@ -96,7 +95,7 @@ func (d *StreamDecoder) Close(cause error) []ir.Event {
 		message = cause.Error()
 	}
 	return d.sequencer.Push(ir.Event{Kind: ir.EventError, Err: &ir.StreamError{
-		Code: "api_error", Message: message, Status: http.StatusBadGateway,
+		Code: "api_error", Message: message, Status: 502,
 	}})
 }
 

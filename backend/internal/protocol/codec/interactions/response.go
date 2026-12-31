@@ -2,11 +2,10 @@ package interactions
 
 import (
 	"errors"
-	"net/http"
-	"strings"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
@@ -79,52 +78,6 @@ func (Codec) EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir
 	return EncodeResponse(resp, view)
 }
 
-// IsEndpoint reports whether path is the Interactions entry or one of its resources.
-func IsEndpoint(path string) bool {
-	return path == Endpoint || strings.HasPrefix(path, Endpoint+"/")
-}
-
-// EncodeError writes the error envelope of the Interactions API.
-func EncodeError(code, message string) []byte {
-	// Two strings always encode: invalid UTF-8 is replaced.
-	body, _ := marshal(struct {
-		Error wireError `json:"error"`
-	}{wireError{Code: code, Message: message}})
-	return body
-}
-
-// EncodeErrorEvent writes the payload of the event that ends a failed stream.
-func EncodeErrorEvent(code, message string) []byte {
-	payload, _ := marshal(wireEvent{EventType: "error", Error: &wireError{Code: code, Message: message}})
-	return payload
-}
-
-// ErrorCode returns the documented error code for an HTTP status.
-func ErrorCode(status int) string {
-	switch status {
-	case http.StatusUnauthorized:
-		return "authentication"
-	case http.StatusPaymentRequired:
-		return "payment_required"
-	case http.StatusForbidden:
-		return "permission_denied"
-	case http.StatusNotFound:
-		return "not_found"
-	case http.StatusTooManyRequests:
-		return "rate_limit_exceeded"
-	case http.StatusNotImplemented:
-		return "unimplemented"
-	case http.StatusServiceUnavailable:
-		return "service_unavailable"
-	case http.StatusGatewayTimeout:
-		return "deadline_exceeded"
-	}
-	if status >= http.StatusBadRequest && status < http.StatusInternalServerError {
-		return "invalid_request"
-	}
-	return "api_error"
-}
-
 // failure returns the error of an interaction that produced no usable result.
 func (w *wireInteraction) failure() *ir.StreamError {
 	if w.Error == nil && w.Status != statusFailed && w.Status != statusCancelled {
@@ -138,35 +91,14 @@ func (w *wireInteraction) failure() *ir.StreamError {
 
 // streamError adds the HTTP status that the service documents for the code.
 func streamError(wire *wireError) *ir.StreamError {
-	out := &ir.StreamError{Code: "api_error", Message: "upstream interaction failed", Status: http.StatusBadGateway}
-	if wire == nil {
-		return out
-	}
-	if wire.Message != "" {
+	out := &ir.StreamError{Code: "api_error", Message: "upstream interaction failed"}
+	if wire != nil && wire.Message != "" {
 		out.Message = wire.Message
 	}
-	if wire.Code == "" {
-		return out
+	if wire != nil && wire.Code != "" {
+		out.Code = wire.Code
 	}
-	out.Code = wire.Code
-	switch wire.Code {
-	case "invalid_request", "parameter_unknown":
-		out.Status = http.StatusBadRequest
-	case "authentication":
-		out.Status = http.StatusUnauthorized
-	case "payment_required":
-		out.Status = http.StatusPaymentRequired
-	case "permission_denied":
-		out.Status = http.StatusForbidden
-	case "not_found", "model_not_found":
-		out.Status = http.StatusNotFound
-	case "rate_limit_exceeded", "quota_exceeded", "too_many_requests":
-		out.Status = http.StatusTooManyRequests
-	case "service_unavailable":
-		out.Status = http.StatusServiceUnavailable
-	case "deadline_exceeded":
-		out.Status = http.StatusGatewayTimeout
-	}
+	out.Status = gemini.InteractionsErrorStatus(out.Code)
 	return out
 }
 
