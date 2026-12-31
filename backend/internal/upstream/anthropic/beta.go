@@ -91,11 +91,12 @@ func GetBetaHeader(modelID string, clientBetaHeader string) string {
 // RequestNeedsBetaFeatures reports a nonempty tools array or enabled/adaptive
 // thinking in the request.
 func RequestNeedsBetaFeatures(body []byte) bool {
-	tools := gjson.GetBytes(body, "tools")
-	if tools.Exists() && tools.IsArray() && len(tools.Array()) > 0 {
+	root := parseAnthropicBodyView(body)
+	tools := root.Get("tools")
+	if tools.IsArray() && tools.Get("0").Exists() {
 		return true
 	}
-	thinkingType := gjson.GetBytes(body, "thinking.type").String()
+	thinkingType := root.Get("thinking.type").String()
 	if strings.EqualFold(thinkingType, "enabled") || strings.EqualFold(thinkingType, "adaptive") {
 		return true
 	}

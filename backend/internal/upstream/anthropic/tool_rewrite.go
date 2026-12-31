@@ -10,6 +10,8 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // tool_rewrite.go rewrites tool names across request declarations and history,
@@ -158,20 +160,15 @@ func BuildToolNameRewriteFromBody(body []byte) *ToolNameRewrite {
 	}
 
 	mimicableNames := make([]string, 0)
-	toolsArr := tools.Array()
-	for _, t := range toolsArr {
-		// Exclude server-defined tool forms from the alias map so their
-		// declarations stay under the names supplied in the request while
-		// eligible user tools can change.
+	tools.ForEach(func(_, t gjson.Result) bool {
 		if !ShouldMimicToolName(t.Get("type").String()) {
-			continue
+			return true
 		}
-		name := t.Get("name").String()
-		if name == "" {
-			continue
+		if name := t.Get("name").String(); name != "" {
+			mimicableNames = append(mimicableNames, name)
 		}
-		mimicableNames = append(mimicableNames, name)
-	}
+		return true
+	})
 
 	dynamic := BuildDynamicToolMap(mimicableNames)
 
@@ -242,21 +239,24 @@ func ApplyToolsLastCacheBreakpoint(body []byte) []byte {
 	if !tools.IsArray() {
 		return body
 	}
-	arr := tools.Array()
-	if len(arr) == 0 {
+	if !tools.Get("0").Exists() {
 		return body
 	}
+	idx := 0
 	lastIdx := -1
-	for idx, tool := range arr {
-		if IsDeferredLoadingTool(tool) {
-			continue
+	lastTool := gjson.Result{}
+	tools.ForEach(func(_, tool gjson.Result) bool {
+		if !IsDeferredLoadingTool(tool) {
+			lastIdx = idx
+			lastTool = tool
 		}
-		lastIdx = idx
-	}
+		idx++
+		return true
+	})
 	if lastIdx == -1 {
 		return body
 	}
-	existingCC := arr[lastIdx].Get("cache_control")
+	existingCC := lastTool.Get("cache_control")
 
 	if existingCC.Exists() && existingCC.Get("ttl").String() != "" {
 		return body
@@ -296,16 +296,20 @@ func StripDeferredToolCacheControl(body []byte) []byte {
 	if !tools.IsArray() {
 		return body
 	}
-	for idx, tool := range tools.Array() {
+	var edits []wirejson.SpanEdit
+	tools.ForEach(func(_, tool gjson.Result) bool {
 		if !IsDeferredLoadingTool(tool) || !tool.Get("cache_control").Exists() {
-			continue
+			return true
 		}
-		// Literal deferred tools are excluded from this cache-control
-		// preparation. Delete their marker by path; if deletion fails, retain
-		// the current body and continue checking later definitions.
-		if next, err := sjson.DeleteBytes(body, fmt.Sprintf("tools.%d.cache_control", idx)); err == nil {
-			body = next
+		if cleaned, err := sjson.Delete(tool.Raw, "cache_control"); err == nil && cleaned != tool.Raw {
+			if edit, ok := wirejson.NewSpanEdit(tool, cleaned); ok {
+				edits = append(edits, edit)
+			}
 		}
+		return true
+	})
+	if updated, ok := wirejson.ApplySpanEdits(body, edits); ok {
+		return updated
 	}
 	return body
 }

@@ -351,6 +351,16 @@ func (r *Runtime) requestOptions(ctx context.Context, output HTTPBoundary, state
 			return
 		}
 		retain := output.Present() && tokenType == "oauth"
+		state.mimicDebugLazy = nil
+		mimicLogger, canCheckMimic := r.dependencies.Debug.(interface{ MimicEnabled() bool })
+		if retain && canCheckMimic && !mimicLogger.MimicEnabled() {
+			debugger := r.dependencies.Debug
+			state.mimicDebugLazy = func() string {
+				return debugger.Capture(req, body, target, tokenType, mimic, true)
+			}
+			state.MimicDebug = ""
+			return
+		}
 		line := r.dependencies.Debug.Capture(req, body, target, tokenType, mimic, retain)
 		if retain {
 			state.MimicDebug = line

@@ -92,38 +92,39 @@ func stripMessageOutputConfigUnlessBeta(body []byte, anthropicBetaHeader string)
 		AnthropicBetaTokensContains(anthropicBetaHeader, wire.BetaPerTurnControl) {
 		return body, false
 	}
-	messages := gjson.GetBytes(body, "messages")
+	messages := parseAnthropicBodyView(body).Get("messages")
 	if !messages.IsArray() || !strings.Contains(messages.Raw, `"output_config"`) {
 		return body, false
 	}
 	var kept []string
 	changed := false
-	for _, message := range messages.Array() {
+	messages.ForEach(func(_, message gjson.Result) bool {
 		if !message.Get("output_config").Exists() {
 			kept = append(kept, message.Raw)
-			continue
+			return true
 		}
 		if message.Get("role").String() == "system" && isEmptyMessageContent(message.Get("content")) {
 			changed = true
-			continue
+			return true
 		}
 		stripped, err := sjson.Delete(message.Raw, "output_config")
 		if err != nil {
 			kept = append(kept, message.Raw)
-			continue
+			return true
 		}
 		kept = append(kept, stripped)
 		changed = true
-	}
+		return true
+	})
 	if !changed {
 		return body, false
 	}
-	updated, err := sjson.SetRawBytes(body, "messages", []byte("["+strings.Join(kept, ",")+"]"))
-	if err != nil {
-		logger.LegacyPrintf("service.gateway", "[INFO] [BetaFieldSanitize] Failed to remove messages[].output_config: %v (body len=%d)", err, len(body))
-		return body, false
+	replacement := "[" + strings.Join(kept, ",") + "]"
+	if updated, ok := applyAnthropicSpanEdits(body, messages, replacement); ok {
+		return updated, true
 	}
-	return updated, true
+	logger.LegacyPrintf("service.gateway", "[INFO] [BetaFieldSanitize] Failed to remove messages[].output_config (body len=%d)", len(body))
+	return body, false
 }
 
 // isEmptyMessageContent reports whether content is missing, null, or made up of
@@ -135,12 +136,15 @@ func isEmptyMessageContent(content gjson.Result) bool {
 	if !content.IsArray() {
 		return false
 	}
-	for _, block := range content.Array() {
+	empty := true
+	content.ForEach(func(_, block gjson.Result) bool {
 		if block.Get("type").String() != "text" || block.Get("text").String() != "" {
+			empty = false
 			return false
 		}
-	}
-	return true
+		return true
+	})
+	return empty
 }
 
 // StripAnthropicBodyFieldUnlessBeta deletes field when none of its accepted

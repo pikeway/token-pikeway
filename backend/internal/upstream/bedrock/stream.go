@@ -19,7 +19,15 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+)
+
+// AWS EventStream limits. Frame lengths come from upstream and are checked
+// before allocation, since one prelude can otherwise claim about 4 GiB.
+const (
+	maxEventStreamHeaders = 128 << 10
+	maxEventStreamPayload = 16 << 20
 )
 
 // stream.go decodes Bedrock EventStream frames and emits Claude SSE with
@@ -255,7 +263,7 @@ func StreamResponse(
 // returns its raw contents. Missing, empty, or invalid encoding returns nil;
 // it does not validate the decoded bytes as complete Claude JSON.
 func ExtractBedrockChunkData(payload []byte) []byte {
-	b64 := gjson.GetBytes(payload, "bytes").String()
+	b64 := wirejson.ParseView(payload).Get("bytes").String()
 	if b64 == "" {
 		return nil
 	}
@@ -309,13 +317,6 @@ func TransformBedrockInvocationMetrics(data []byte) []byte {
 
 	return data
 }
-
-// AWS EventStream limits. Frame lengths come from upstream and are checked
-// before allocation, since one prelude can otherwise claim about 4 GiB.
-const (
-	maxEventStreamHeaders = 128 << 10
-	maxEventStreamPayload = 16 << 20
-)
 
 // NewBedrockEventStreamDecoder wraps the borrowed source reader with a
 // sixty-four-KiB buffer. The decoder owns neither source closing nor
