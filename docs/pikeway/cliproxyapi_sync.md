@@ -13,7 +13,7 @@
 | 审查日期 | 2026-12-31 |
 | 提交 | 11 个，其中 1 个合并提交 |
 
-[总表](upstream-ledger.tsv)中 `source` 为 `cliproxyapi` 的行分两类：`cap-01` 至 `cap-22` 为 22 项审计能力在当前代码中的状态，其余为基线之后的每个提交。基线与最后审查的 SHA 保存在[来源表](upstream-sources.tsv)。
+[CLIProxyAPI 表](cliproxyapi-ledger.tsv)的行分两类：`cap-01` 至 `cap-22` 为 22 项审计能力在当前代码中的状态，其余为基线之后的每个提交。基线与最后审查的 SHA 保存在[来源表](upstream-sources.tsv)。
 
 提交判定：已移植 6，已有等效实现 3，不移植 2，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。
 
