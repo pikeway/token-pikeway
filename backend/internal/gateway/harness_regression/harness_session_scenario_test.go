@@ -293,7 +293,7 @@ func TestSessionInfo_IdentityPurpose(t *testing.T) {
 			"previous response",
 			signal{body: members{"previous_response_id": "resp_1"}},
 			none,
-			grant{"resp_1", true},
+			none,
 			none,
 			grant{"key:7|resp_1", true},
 		},

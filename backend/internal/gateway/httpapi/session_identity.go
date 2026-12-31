@@ -11,6 +11,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaysession "github.com/TokenFlux/TokenRouter/internal/gateway/session"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/grok"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -174,6 +175,37 @@ func GenerateOpenAISessionHash(c *gin.Context, body []byte) string {
 		sessionID = gatewaysession.OpenAIAnchoredContentSeed(body)
 	}
 	return openAISessionHashFromSeed(sessionID, body, IsGrokRequestContext(c))
+}
+
+// RouteTextSession resolves the session of a Messages, Chat or Responses request
+// and returns its affinity key with the prompt cache key the client declared.
+// Responses requests keep that key in their body.
+func RouteTextSession(c *gin.Context, source protocol.ProtocolID, model string, body []byte) (sessionHash, promptCacheKey string) {
+	ResolveClientSession(c, body)
+	sessionHash = GenerateOpenAISessionHash(c, body)
+	if source != protocol.ProtocolOpenAIResponses {
+		promptCacheKey = ExplicitOpenAIRequestSessionID(c, body)
+	}
+	if source == protocol.ProtocolAnthropicMessages {
+		sessionHash, promptCacheKey = gatewaysession.MessagesMetadataSession(ClaudeCodeSessionIDFromHeader(c), sessionHash, promptCacheKey, model, body)
+	}
+	return routeOpenAISession(c, body, sessionHash), promptCacheKey
+}
+
+// RouteConnectionSession resolves the session of a WebSocket connection from its
+// handshake and opening frame and returns its affinity key. fallbackSeed keys a
+// connection without any other evidence.
+func RouteConnectionSession(c *gin.Context, body []byte, fallbackSeed string) string {
+	ResolveClientSession(c, body)
+	return routeOpenAISession(c, body, GenerateOpenAISessionHashWithFallback(c, body, fallbackSeed))
+}
+
+// routeOpenAISession applies RouteClientSession to a compatible-protocol request
+// whose body supplies the model that qualifies Grok affinity.
+func routeOpenAISession(c *gin.Context, body []byte, key string) string {
+	return RouteClientSession(c, key, func(id string) string {
+		return openAISessionHashFromSeed(id, body, IsGrokRequestContext(c))
+	})
 }
 
 // openAISessionHashFromSeed hashes a chosen seed. Grok affinity first qualifies

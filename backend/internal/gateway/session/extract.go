@@ -50,6 +50,7 @@ const (
 	headerAgent               = "X-Agent-Id"
 	headerParentAgent         = "X-Parent-Agent-Id"
 	headerParentTask          = "X-Parent-Task-Id"
+	sourcePreviousResponse    = "previous_response_id"
 	bodyCodexTurnMetadataPath = "client_metadata." + clientmeta.CodexTurnMetadataHeader
 )
 
@@ -322,11 +323,11 @@ func (in signals) sessionRequestID() identifier {
 // previousResponseID reads the response the request continues. Message and item
 // identifiers in this field are client mistakes that name no conversation.
 func (in signals) previousResponseID() identifier {
-	id, path := in.body.id("previous_response_id")
+	id, _ := in.body.id(sourcePreviousResponse)
 	if protocolopenai.ClassifyOpenAIPreviousResponseIDKind(id) != protocolopenai.OpenAIPreviousResponseIDKindResponseID {
 		return identifier{}
 	}
-	return identifier{value: id, source: path}
+	return identifier{value: id, source: sourcePreviousResponse}
 }
 
 // threadID returns the Codex thread. The agents of a session send the same

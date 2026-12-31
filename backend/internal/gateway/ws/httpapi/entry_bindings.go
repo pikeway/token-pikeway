@@ -404,8 +404,7 @@ func (p *openAIWSEntryAdapter) billingKey() *apikey.APIKey {
 // signals before using the supplied fallback seed. When both normal lookup and
 // the trimmed seed are empty, it returns an empty hash.
 func (p *openAIWSEntryAdapter) SessionHash(body []byte, seed string) string {
-	gatewayhttp.ResolveClientSession(p.c, body)
-	return gatewayhttp.GenerateOpenAISessionHashWithFallback(p.c, body, seed)
+	return gatewayhttp.RouteConnectionSession(p.c, body, seed)
 }
 
 // ExplicitHash derives affinity only from declared session signals.

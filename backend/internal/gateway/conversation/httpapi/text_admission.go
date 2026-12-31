@@ -223,15 +223,8 @@ func (h *TextHandler) dispatchText(c *gin.Context, in *textIngress, key *apikey.
 		body = call.sessionHashBody
 	}
 	start := time.Now()
-	gatewayhttp.ResolveClientSession(c, body)
-	call.sessionHash = gatewayhttp.GenerateOpenAISessionHash(c, body)
+	call.sessionHash, call.promptCacheKey = gatewayhttp.RouteTextSession(c, in.source, call.reqModel, body)
 	call.grokAffinity = gatewayhttp.IsGrokRequestContext(c)
-	if in.source != protocol.ProtocolOpenAIResponses {
-		call.promptCacheKey = gatewayhttp.ExplicitOpenAIRequestSessionID(c, body)
-	}
-	if in.source == protocol.ProtocolAnthropicMessages {
-		call.sessionHash, call.promptCacheKey = session.MessagesMetadataSession(gatewayhttp.ClaudeCodeSessionIDFromHeader(c), call.sessionHash, call.promptCacheKey, call.reqModel, body)
-	}
 	if h.RejectCyber(c, key, body, call.reqModel, in.source) {
 		return
 	}

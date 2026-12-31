@@ -197,28 +197,10 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 		}
 	}
 
-	gatewayhttp.ResolveClientSession(c, original)
-	sessionHash := ExtractGeminiCLISessionHash(c, body)
-	explicitGeminiCLISession := sessionHash != ""
-	if sessionHash == "" {
-		// Without a CLI directory identity, shared detection uses parsed content and
-		// caller metadata so ordinary native clients can still obtain sticky routing.
-		// Session parsing is advisory: invalid input can leave no content seed while
-		// execution still receives the request body for its selected native action.
-		parsedReq, _ := requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRefWithContext(c.Request.Context(), inspectionBody), capability.PlatformGemini)
-		if parsedReq != nil {
-			parsedReq.SessionContext = &requeststate.SessionContext{
-				ClientIP:  clientip.GetClientIP(c),
-				UserAgent: c.GetHeader("User-Agent"),
-				APIKeyID:  apiKey.ID,
-			}
-		}
-		sessionHash = session.GenerateSessionHash(parsedReq, slog.Info)
-	}
+	sessionKey, explicitGeminiCLISession := RouteGeminiSession(c, apiKey.ID, original, body, inspectionBody)
 	// Release cached validation entries after session parsing finishes so ordinary
 	// SDK requests reuse ingress validation once and streaming retains no memo state.
 	requeststate.ClearBodyValidationMemo(c.Request.Context())
-	sessionKey := scheduler.GeminiSessionKey(sessionHash)
 	if explicitGeminiCLISession {
 		if err := h.Isolate(c.Request.Context(), apiKey, authSubject.UserID, session.SessionIsolationSourceGemini, sessionKey); geminiNativeIsolationError(c, err) {
 			return
@@ -250,6 +232,32 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 		in.acquireImage = acquireImage
 	}
 	h.executeText(c, in, apiKey, reqLog, request)
+}
+
+// RouteGeminiSession resolves the session of a native Gemini request from the
+// client's original body and returns its affinity key. cli reports that the key
+// comes from the Gemini CLI directory in body. Other clients are keyed by the
+// content of inspected, the request without a wrapping envelope.
+func RouteGeminiSession(c *gin.Context, apiKeyID int64, original, body, inspected []byte) (key string, cli bool) {
+	gatewayhttp.ResolveClientSession(c, original)
+	hash := ExtractGeminiCLISessionHash(c, body)
+	cli = hash != ""
+	if !cli {
+		// Session parsing is advisory: invalid input can leave no content seed while
+		// execution still receives the request body for its selected native action.
+		parsed, _ := requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRefWithContext(c.Request.Context(), inspected), capability.PlatformGemini)
+		if parsed != nil {
+			parsed.SessionContext = &requeststate.SessionContext{
+				ClientIP:  clientip.GetClientIP(c),
+				UserAgent: c.GetHeader("User-Agent"),
+				APIKeyID:  apiKeyID,
+			}
+		}
+		hash = session.GenerateSessionHash(parsed, slog.Info)
+	}
+	return gatewayhttp.RouteClientSession(c, scheduler.GeminiSessionKey(hash), func(id string) string {
+		return scheduler.GeminiSessionKey(scheduler.DeriveSessionHash(id))
+	}), cli
 }
 
 // ExtractGeminiCLISessionHash extracts a session seed from the first Gemini
