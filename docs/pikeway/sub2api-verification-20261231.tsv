@@ -1,6 +1,6 @@
 scope	command_or_selection	result	limitations
 source_inventory	git rev-list --no-merges ab99d56e9626e6cd731592dae8553c9758a0efa2..0cc9f5da4aadcc557fd0dad2be1b2b3e73ad12df	passed	1631 unique source prefixes exactly equal; 17 new non-merge commits; 16 new merges have empty remerge diff
-unported_inventory	all incomplete/equivalent/non-runtime decisions exported with reason and evidence	passed	625 non-merge rows and 40 merge-resolution rows; inclusion is not a missing-feature count
+unported_inventory	all incomplete/equivalent/non-runtime decisions exported with reason and evidence	passed	624 non-merge rows and 40 merge-resolution rows; inclusion is not a missing-feature count
 risk_backend	TestPikewayRisk*; TestParseRiskExceptionUsers	passed	moderation/core, postgres SQL mock, HTTP actor isolation and parser; WS separately matched TestPikewaySessionBlockPolicyChanges
 risk_pg	TestPikewayRiskEvidenceNeverBecomesPenalty	passed	Real PostgreSQL migrations, evidence readback, permanently excluded history and resumed normal penalties
 alert_pg	TestPikewayBlankPlatformSilencePostgres	passed	Real PostgreSQL exact empty-platform matching and expiry; full evaluator notification/cooldown matrix not rerun
@@ -34,4 +34,5 @@ committed_bridge_retry	git archive 9c46e656a8; TestPikewayBridgeIdentityUsesCurr
 antigravity_gateway_gzip	TestAntigravity*; TestPikewayAntigravityGatewaySendsReplayableGzip	passed	Gateway conversion/recovery/retry regressions passed after gzip-aware fixture decoding; independent wire assertion checks encoding, content length, decompression and GetBody equality. Initial gzip-as-JSON fixture failures retained in local logs; lint/architecture passed
 opencode_raw_ua	go test ./internal/upstream/opencode -count=1; lint; architecture	passed	Complete package passed; raw control-byte rejection, caller/config/default priority, valid fallback and single case-normalized UA; no fixed official-client substitution
 continued_full_upstream	go test ./internal/upstream/anthropic ./internal/upstream/openai -count=1	passed	Complete packages passed after continued migrations, including privacy challenge diagnosis; shared workspace includes separately owned changes, independent bridge archive test recorded separately
+billing_unicode	complete Anthropic package; Node.js independent vectors; lint; architecture	passed	11 independent reference values, 22 string/block checks and Unicode suffix synchronization/idempotence/payload preservation; ordinary encoding compatibility, previous exclusion corrected
 production	deploy; paid supplier probes; full repository suite	not_performed	Local targeted validation only; no deployment or real paid requests

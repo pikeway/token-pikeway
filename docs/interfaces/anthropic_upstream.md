@@ -161,7 +161,7 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 - 无计费块系统提示词：客户端设 `CLAUDE_CODE_ATTRIBUTION_HEADER=0` 省略计费归因块时，校验器除匹配官方短提示词模板外，还识别多段官方系统提示词的固定首段前缀。
 - Auto mode 安全监视器：兼容旧版 `## HARD BLOCK` 标题布局与带 `<category>` 标签的 `**HARD BLOCK**` 布局，扫描全部文本 `system` 块校验固定前缀、最小长度与全套结构标记，允许前后附带独立会话上下文块。
 - `cc_version` 与后缀同步：Messages 和 CountTokens 的 OAuth 出站 `x-anthropic-billing-header` 中 `cc_version` 须与最终 UA 一致（开启伪装取运行时 CLI 默认头或合法版本覆盖，普通转发取提供商缓存 UA）。
-- 指纹后缀重算：同步版本时由版本与首条用户消息幂等重算 3 位十六进制指纹后缀，在构造最终出站正文前完成且不改动用户消息。
+- 指纹后缀重算：同步版本时由版本与首条用户消息幂等重算 3 位十六进制后缀；按 JavaScript UTF-16 码元偏移 4/7/20 采样后连接并编码为 UTF-8，缺位补 ASCII `0`，孤立代理项替为 U+FFFD。构造最终出站正文前完成且不改动用户消息。
 
 ## 配额、调度与错误处理
 
