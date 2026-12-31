@@ -362,10 +362,12 @@ func CodexWSListInput(payload []byte) ([]byte, error) {
 // fails. Identical trimmed bytes bypass JSON normalization.
 //
 // That direct path keeps repeated full-history input comparisons from
-// rebuilding unchanged items. Differing encodings are compared using ordinary
-// JSON normalization, or trimmed raw bytes when normalization fails. Large
-// numbers can therefore match after float64 rounding on the normalized path,
-// and malformed but identical raw values can also match.
+// rebuilding unchanged items. Items whose leading non-space byte differs where
+// either starts a JSON object or array are rejected without normalization.
+// Other differing encodings use ordinary JSON normalization, or trimmed raw
+// bytes when normalization fails. Large numbers can therefore match after
+// float64 rounding on the normalized path, and malformed but identical raw
+// values can also match.
 func OpenAIWSRawItemsHasPrefix(items []json.RawMessage, prefix []json.RawMessage) bool {
 	if len(prefix) == 0 {
 		return true
@@ -376,8 +378,15 @@ func OpenAIWSRawItemsHasPrefix(items []json.RawMessage, prefix []json.RawMessage
 	for idx := range prefix {
 		// Identical retained history bytes need no JSON rebuild, keeping growing
 		// replay comparisons proportional to byte comparison on their common path.
-		if bytes.Equal(bytes.TrimSpace(prefix[idx]), bytes.TrimSpace(items[idx])) {
+		prev, cur := bytes.TrimSpace(prefix[idx]), bytes.TrimSpace(items[idx])
+		if bytes.Equal(prev, cur) {
 			continue
+		}
+		// A JSON container cannot normalize to a scalar or a different container
+		// kind, and a normalized scalar never starts with { or [. Comparing first
+		// bytes avoids decoding a large item only to reject its type.
+		if len(prev) > 0 && len(cur) > 0 && prev[0] != cur[0] && (prev[0] == '{' || prev[0] == '[' || cur[0] == '{' || cur[0] == '[') {
+			return false
 		}
 		previousNormalized := NormalizeOpenAIWSJSONForCompareOrRaw(prefix[idx])
 		currentNormalized := NormalizeOpenAIWSJSONForCompareOrRaw(items[idx])

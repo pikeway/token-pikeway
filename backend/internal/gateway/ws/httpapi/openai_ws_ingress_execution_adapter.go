@@ -412,6 +412,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		return lease, nil
 	}
 
+	var grokSeedCache grokWSSeedIdentityCache
 	port := &wsIngressAdapter{
 		ParseFn: parseClientPayload, ReadFn: readClientMessage,
 		ExecutionHashFn: func(body []byte) string {
@@ -426,11 +427,13 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		},
 		StripFn: s.Lineage.Strip,
 		BridgeIdentityFn: func(body []byte, model string, turn int) (string, error) {
-			turnContext := ctx
-			if hooks != nil && hooks.ContextForTurn != nil {
-				turnContext = hooks.ContextForTurn(turn)
-			}
-			return s.resolveGrokWSCacheIdentity(turnContext, c, provider, body, model)
+			return grokSeedCache.resolve(model, func() (string, error) {
+				turnContext := ctx
+				if hooks != nil && hooks.ContextForTurn != nil {
+					turnContext = hooks.ContextForTurn(turn)
+				}
+				return s.resolveGrokWSCacheIdentity(turnContext, c, provider, body, model)
+			})
 		},
 		BridgeFn: func(ctx context.Context, input gatewayws.ClientPayload, body []byte, identity string, turn int) (*gatewayexecution.Observation, error) {
 			if hooks != nil && hooks.ContextForTurn != nil {

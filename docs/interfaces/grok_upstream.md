@@ -45,6 +45,13 @@ Grok 平台名固定为 `grok`，正式支持两类提供商（其余通用类�
 - SSE 保活：上游 `event: ping` 按通用规则在读取侧丢弃，下游连接由统一保活维护（见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）；JSON `type` 声明业务事件时保留，未知字段、缓冲上限和不完整帧遵循保守放行。
 - WS 与媒体隔离：Responses WebSocket 仅原生支持 Grok 与 OpenAI，兼容开关不扩展到其他平台；图片和视频受独立媒体资格与分组策略控制，与文本协议集合无关。
 
+<a id="grok_cli_identity"></a>
+### Grok CLI 身份头与回退
+
+- 代理身份矩阵：`cli-chat-proxy.grok.com` 的模型探测与最终传输统一写入 `x-grok-client-identifier: grok-pager`、`x-grok-client-mode: interactive`、`x-authenticateresponse: authenticate-response`、`X-XAI-Token-Auth: xai-grok-cli` 和同一版本号。
+- UA 与通用 OAuth 头：UA 为 `grok-pager/<版本> grok-shell/<版本> (<os>; <arch>)`（Rust 平台与架构名）。`ApplyCLIHeaders` 写同一 UA、版本、标识与 `interactive` 模式；`api.x.ai` 直连不附加代理专属身份头。
+- 计费与跨主机回退：计费探测使用固定版本 `CLIUserAgent` 与 `x-grok-client-mode: interactive`；CLI `403` 兼容拒绝回退到 `https://api.x.ai` 时剥离 token-auth、版本、模式、标识、`x-authenticateresponse` 和 UA 等 CLI 身份头，仅保留 Bearer 认证。
+
 ## 媒体、搜索与语音
 
 ### 图片与视频请求格式

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,6 +46,11 @@ import (
 	xai "github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 	openaiws "github.com/TokenFlux/TokenRouter/internal/upstream/openai/ws"
+)
+
+var (
+	benchmarkOpenAIWSRawFieldSink json.RawMessage
+	benchmarkGrokSeedSink         string
 )
 
 // bridgeDiagnosticRoundTrip replaces the wire response while preserving the production
@@ -3523,5 +3530,185 @@ func TestHTTPBridgeThresholdFollowsUpstream(t *testing.T) {
 		svc := newWSFixture(wsFixtureInputs{options: &wsFixtureOptions{WS: ws.Parameters{HTTPBridgeThresholdBytes: tc.configured}}})
 		svc.Connections.Pool().RecordMessageLimit(7, http.Header{openaiws.MaxMessageBytesHeader: {tc.announced}})
 		require.Equal(t, tc.want, svc.openAIWSHTTPBridgeThresholdBytes(provider))
+	}
+}
+
+func BenchmarkOpenAIWSHTTPBridgeRawField(b *testing.B) {
+	body := []byte(`{"input":"` + strings.Repeat("x", 16<<20) + `","tools":[{"type":"function"}]}`)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		benchmarkOpenAIWSRawFieldSink, _ = openAIWSHTTPBridgeRawField(body, "tools")
+	}
+}
+
+func BenchmarkGrokWSCacheIdentityUncached(b *testing.B) {
+	svc := &OpenAIWebSocketExecutor{}
+	provider := &gatewayprovider.ExecutionProvider{
+		Record: providercore.Record{ID: 7, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth},
+	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	c.Set("api_key", &apikey.APIKey{ID: 77})
+	seed := []byte(`{"type":"response.create","model":"grok-4.5","instructions":"cache prefix instructions","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("x", 8<<20) + `"}]}]}`)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		identity, err := svc.resolveGrokWSCacheIdentity(b.Context(), c, provider, seed, "grok-4.5")
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchmarkGrokSeedSink = identity
+	}
+}
+
+func TestOpenAIWSHTTPBridgeRawFieldFastPath(t *testing.T) {
+	body := []byte(`{"input":[{"role":"user","content":"hello"}],"tools":[{"type":"function","name":"shell"}],"nullable":null}`)
+	tools, ok := openAIWSHTTPBridgeRawField(body, "tools")
+	require.True(t, ok)
+	require.JSONEq(t, `[{"type":"function","name":"shell"}]`, string(tools))
+
+	rawNull, ok := openAIWSHTTPBridgeRawField(body, "nullable")
+	require.True(t, ok)
+	require.Equal(t, "null", string(rawNull))
+
+	_, ok = openAIWSHTTPBridgeRawField(body, "missing")
+	require.False(t, ok)
+
+	_, ok = openAIWSHTTPBridgeRawField(nil, "tools")
+	require.False(t, ok)
+}
+
+func TestResolveGrokWSCacheIdentityGuardsAndModelSeed(t *testing.T) {
+	svc := &OpenAIWebSocketExecutor{}
+	provider := &gatewayprovider.ExecutionProvider{
+		Record: providercore.Record{ID: 7, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth},
+	}
+	payload := []byte(`{"type":"response.create","model":"grok-4.5","instructions":"fixed prefix","input":[{"type":"message","role":"user","content":"hello seed"}]}`)
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	// No API key: identity routing is inapplicable and must not reject even a malformed seed.
+	empty, err := svc.resolveGrokWSCacheIdentity(context.Background(), c, provider, []byte(`{"broken":`), "grok-4.5")
+	require.NoError(t, err)
+	require.Empty(t, empty)
+
+	c.Request.URL.Path = "/v1/responses/compact"
+	c.Set("api_key", &apikey.APIKey{ID: 41})
+	empty, err = svc.resolveGrokWSCacheIdentity(context.Background(), c, provider, payload, "grok-4.5")
+	require.NoError(t, err)
+	require.Empty(t, empty)
+
+	c.Request.URL.Path = "/v1/responses"
+	idA, err := svc.resolveGrokWSCacheIdentity(context.Background(), c, provider, payload, "grok-4.5")
+	require.NoError(t, err)
+	require.NotEmpty(t, idA)
+	idARepeat, err := svc.resolveGrokWSCacheIdentity(context.Background(), c, provider, payload, "grok-4.5")
+	require.NoError(t, err)
+	require.Equal(t, idA, idARepeat)
+	idB, err := svc.resolveGrokWSCacheIdentity(context.Background(), c, provider, payload, "grok-4.6")
+	require.NoError(t, err)
+	require.NotEqual(t, idA, idB)
+
+	// Different downstream API keys must never share the same seed cache identity.
+	cOther, _ := gin.CreateTestContext(httptest.NewRecorder())
+	cOther.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	cOther.Set("api_key", &apikey.APIKey{ID: 42})
+	idOtherKey, err := svc.resolveGrokWSCacheIdentity(context.Background(), cOther, provider, payload, "grok-4.5")
+	require.NoError(t, err)
+	require.NotEmpty(t, idOtherKey)
+	require.NotEqual(t, idA, idOtherKey)
+}
+
+func TestGrokWSSeedIdentityCacheModelSwitchErrorAndIsolation(t *testing.T) {
+	var cache grokWSSeedIdentityCache
+	var calls atomic.Int32
+	compute := func(value string, err error) func() (string, error) {
+		return func() (string, error) {
+			calls.Add(1)
+			return value, err
+		}
+	}
+
+	first, err := cache.resolve("grok-4.5", compute("id-a", nil))
+	require.NoError(t, err)
+	require.Equal(t, "id-a", first)
+	again, err := cache.resolve("grok-4.5", compute("unexpected", nil))
+	require.NoError(t, err)
+	require.Equal(t, "id-a", again)
+	require.EqualValues(t, 1, calls.Load())
+
+	// A model switch recomputes; a failing switch leaves the previous good model intact.
+	_, err = cache.resolve("grok-4.6", compute("", errors.New("prepare failed")))
+	require.Error(t, err)
+	afterErr, err := cache.resolve("grok-4.5", compute("unexpected", nil))
+	require.NoError(t, err)
+	require.Equal(t, "id-a", afterErr)
+	require.EqualValues(t, 2, calls.Load())
+
+	modelB, err := cache.resolve("grok-4.6", compute("id-b", nil))
+	require.NoError(t, err)
+	require.Equal(t, "id-b", modelB)
+	// Only the last model is retained: returning to A recomputes A.
+	modelAAgain, err := cache.resolve("grok-4.5", compute("id-a2", nil))
+	require.NoError(t, err)
+	require.Equal(t, "id-a2", modelAAgain)
+
+	// Empty model key on an empty cache must still run compute (ready flag, not empty model sentinel).
+	var emptyModelCache grokWSSeedIdentityCache
+	emptyVal, err := emptyModelCache.resolve("", compute("computed-empty-model", nil))
+	require.NoError(t, err)
+	require.Equal(t, "computed-empty-model", emptyVal)
+
+	// Separate cache instances (separate sockets/credentials) never share entries.
+	var otherSocketCache grokWSSeedIdentityCache
+	otherVal, err := otherSocketCache.resolve("grok-4.5", compute("other-credential-identity", nil))
+	require.NoError(t, err)
+	require.Equal(t, "other-credential-identity", otherVal)
+}
+
+func TestGrokWSSeedIdentityCacheConcurrentAccess(t *testing.T) {
+	var cache grokWSSeedIdentityCache
+	var calls atomic.Int32
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Go(func() {
+			got, err := cache.resolve("grok-4.5", func() (string, error) {
+				calls.Add(1)
+				return "shared-identity", nil
+			})
+			require.NoError(t, err)
+			require.Equal(t, "shared-identity", got)
+		})
+	}
+	wg.Wait()
+	require.EqualValues(t, 1, calls.Load())
+}
+
+func BenchmarkGrokWSCacheIdentityCached(b *testing.B) {
+	svc := &OpenAIWebSocketExecutor{}
+	provider := &gatewayprovider.ExecutionProvider{
+		Record: providercore.Record{ID: 7, Platform: capability.PlatformGrok, Type: capability.ProviderTypeOAuth},
+	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	c.Set("api_key", &apikey.APIKey{ID: 77})
+	seed := []byte(`{"type":"response.create","model":"grok-4.5","instructions":"cache prefix instructions","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("x", 8<<20) + `"}]}]}`)
+	var cache grokWSSeedIdentityCache
+	if _, err := cache.resolve("grok-4.5", func() (string, error) {
+		return svc.resolveGrokWSCacheIdentity(b.Context(), c, provider, seed, "grok-4.5")
+	}); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		identity, err := cache.resolve("grok-4.5", func() (string, error) {
+			return svc.resolveGrokWSCacheIdentity(b.Context(), c, provider, seed, "grok-4.5")
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchmarkGrokSeedSink = identity
 	}
 }

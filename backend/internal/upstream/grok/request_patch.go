@@ -779,6 +779,10 @@ func (m BodyCodec) SanitizeGrokResponsesInput(body []byte) ([]byte, error) {
 // surviving declaration set; callers using this helper independently retain that
 // cleanup responsibility.
 func (m BodyCodec) StripRedundantGrokViewImageTool(body []byte) ([]byte, error) {
+	tools := gjson.GetBytes(body, "tools")
+	if !tools.IsArray() {
+		return body, nil
+	}
 	input := gjson.GetBytes(body, "input")
 	if !input.IsArray() {
 		return body, nil
@@ -804,10 +808,6 @@ func (m BodyCodec) StripRedundantGrokViewImageTool(body []byte) ([]byte, error) 
 		}
 	}
 
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.IsArray() {
-		return body, nil
-	}
 	filtered := make([]json.RawMessage, 0, len(tools.Array()))
 	changed := false
 	for _, tool := range tools.Array() {
@@ -867,11 +867,15 @@ func (m BodyCodec) GrokResponsesToolDedupKey(tool gjson.Result) string {
 }
 
 // SanitizeGrokReasoningNullContent removes null object fields from decoded
-// Responses input before re-encoding. Unsupported input shapes and decode
-// failures return supplied bytes. The input-item dispatcher skips compaction
-// objects and keeps array positions, including null elements, while mutable
-// object cleanup reports actual deletions.
+// Responses input before re-encoding. Bodies without the literal "null" cannot
+// contain a JSON null value and return before decoding. Unsupported input
+// shapes and decode failures return supplied bytes. The input-item dispatcher
+// skips compaction objects and keeps array positions, including null elements,
+// while mutable object cleanup reports actual deletions.
 func (m BodyCodec) SanitizeGrokReasoningNullContent(body []byte) ([]byte, error) {
+	if !bytes.Contains(body, []byte("null")) {
+		return body, nil
+	}
 	input := gjson.GetBytes(body, "input")
 	if !input.Exists() || (!input.IsArray() && !input.IsObject()) {
 		return body, nil

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -117,19 +118,29 @@ type wsHTTPBridgeTurnInput struct {
 	RouterMatch       []egress.TLSFingerprintRouterMatchResult // matched TLS router overrides
 }
 
-// openAIWSHTTPBridgeRawField returns copied bytes and presence for a top-level
-// JSON field. Invalid object decoding returns false; a present null field
-// remains present, which lets tool adaptation distinguish explicit declaration
-// input from omission.
+// grokWSSeedIdentityCache holds the last resolved seed cache identity for one
+// sequential WebSocket bridge session. The owning executeWSIngressAdapter call
+// binds one provider, token and Gin context, so the entry never crosses sockets
+// or credentials and does not retain the seed payload. Only the last routing
+// model is kept so model switches never reuse another model's cache identity.
+type grokWSSeedIdentityCache struct {
+	mu       sync.Mutex
+	model    string
+	identity string
+	ready    bool
+}
+
+// openAIWSHTTPBridgeRawField returns the raw bytes and presence of a top-level
+// JSON field in an already-normalized object with unique keys. Returned bytes
+// alias body storage and remain valid while body is unchanged and alive. A
+// present null field remains present, which lets tool adaptation distinguish
+// explicit declaration input from omission.
 func openAIWSHTTPBridgeRawField(body []byte, name string) (json.RawMessage, bool) {
-	var fields map[string]json.RawMessage
-	// Presence cannot be trusted after object decoding fails; report no field so
-	// callers do not treat partial data as an explicit replacement declaration.
-	if err := json.Unmarshal(body, &fields); err != nil {
+	value := gjson.GetBytes(body, name)
+	if !value.Exists() {
 		return nil, false
 	}
-	raw, present := fields[name]
-	return append(json.RawMessage(nil), raw...), present
+	return json.RawMessage(value.Raw), true
 }
 
 // openAIWSHTTPBridgeToolUpstreamName returns the platform label used by
@@ -1418,10 +1429,16 @@ func (s *OpenAIWebSocketExecutor) bridgeBareErrorPolicy(ctx context.Context, pro
 }
 
 // resolveGrokWSCacheIdentity derives the bridge cache key from HTTP-converted
-// payload and model rules. It prepares the resolved upstream model before
-// passing request context, prepared body and model to the shared identity
-// helper; conversion or preparation errors stop identity selection.
+// payload and model rules. Requests that ResolveGrokCacheIdentity would never
+// key (no positive API key or compact request) return empty before preparing
+// the body. Other requests prepare the resolved upstream model before passing
+// request context, prepared body and model to the shared identity helper;
+// conversion or preparation errors stop identity selection.
+// @project-doc docs/interfaces/openai_upstream.md#responses_ws_warmup
 func (s *OpenAIWebSocketExecutor) resolveGrokWSCacheIdentity(ctx context.Context, c *gin.Context, provider *gatewayprovider.ExecutionProvider, payload []byte, routingModel string) (string, error) {
+	if gatewayhttp.APIKeyIDFromContext(c) <= 0 || gatewayhttp.IsOpenAIResponsesCompactPath(c) || gatewayhttp.IsOpenAINativeCompactionV2(c) {
+		return "", nil
+	}
 	body, err := prepareOpenAIWSHTTPBridgeBody(provider, payload)
 	if err != nil {
 		return "", err
@@ -1438,6 +1455,24 @@ func (s *OpenAIWebSocketExecutor) resolveGrokWSCacheIdentity(ctx context.Context
 		return "", err
 	}
 	return gatewayexchange.ResolveGrokCacheIdentity(c, body, "", upstreamModel), nil
+}
+
+// resolve returns the cached identity for model or computes and stores a fresh
+// one. Compute errors leave the previous entry unchanged so a failed turn does
+// not pin a partial identity or evict the last good model. Concurrent callers
+// are serialized by mu; a waiting caller reuses the value computed first.
+func (c *grokWSSeedIdentityCache) resolve(model string, compute func() (string, error)) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ready && c.model == model {
+		return c.identity, nil
+	}
+	identity, err := compute()
+	if err != nil {
+		return "", err
+	}
+	c.model, c.identity, c.ready = model, identity, true
+	return identity, nil
 }
 
 // resolveGrokWSUpstreamModel returns the upstream component of bridge model
