@@ -552,9 +552,10 @@ func IsUsagePricingUnavailableError(err error) bool {
 
 // chargesNoImage reports whether an image-mode card prices a response that
 // contains no image. Unit pricing reads a missing count as one unit, so such a
-// response has to be settled as zero images before the calculator sees it.
+// response has to be settled as zero images before the calculator sees it. A
+// reader that did not count images keeps the one-unit price instead.
 func chargesNoImage(resolved *pricing.ResolvedPricing, result *Result) bool {
-	return resolved != nil && resolved.Mode == pricing.BillingModeImage && (result == nil || result.ImageCount <= 0)
+	return resolved != nil && resolved.Mode == pricing.BillingModeImage && (result == nil || result.ImageCount <= 0 && !result.ImageCountUnmeasured)
 }
 
 // CalculateOpenAIRecordUsageTokenCostAt delegates one candidate's measured buckets

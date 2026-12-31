@@ -72,6 +72,9 @@ type Result struct {
 	// estimate; video duration and dimensions are normalized before cost calculation.
 	ImageFrameCount                                                           int // encoded output frame billing units
 	ImageCount, VideoCount, VideoDurationSeconds, WebSearchCalls, SearchCount int
+	// ImageCountUnmeasured separates "images were not counted" from a measured
+	// zero. Only a measured zero is free on an image price card.
+	ImageCountUnmeasured bool
 	// SearchPriceRequired charges SearchCount only when the group sets a positive
 	// search price, instead of falling back to the catalogue price.
 	SearchPriceRequired bool

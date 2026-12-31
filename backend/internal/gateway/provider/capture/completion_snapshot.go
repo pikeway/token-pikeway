@@ -60,7 +60,7 @@ func ChatForwardResult(r *openai.CompatResponseResult, billing string) *gatewaye
 		ProtocolConversion: r.ProtocolConversion,
 		ClientDisconnect:   r.ClientDisconnect,
 		ToolResult:         gatewayexecution.ToolResult{SearchCount: r.SearchCount},
-		ImageResult:        gatewayexecution.ImageResult{ImageCount: r.ImageCount, ImageFrameCount: r.ImageFrameCount, ImageOutputSizes: r.ImageOutputSizes},
+		ImageResult:        gatewayexecution.ImageResult{ImageCount: r.ImageCount, ImageCountUnmeasured: r.ImageCountUnmeasured, ImageFrameCount: r.ImageFrameCount, ImageOutputSizes: r.ImageOutputSizes},
 	}
 }
 
@@ -210,6 +210,7 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 		Duration:                    v.Duration,
 		Timings:                     v.Timings,
 		ProtocolConversion:          v.ProtocolConversion,
+		ImageCountUnmeasured:        v.ImageCountUnmeasured,
 		ImageCount:                  v.ImageCount,
 		ImageFrameCount:             v.ImageFrameCount,
 		ImageSize:                   v.ImageSize,
