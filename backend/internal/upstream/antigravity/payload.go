@@ -353,12 +353,22 @@ func stripClaudeAttribution(text string) string {
 }
 
 // WrapV1InternalRequest adds project/model routing and a fresh agent ID around
-// decoded request data. projectID is trimmed and required; request JSON can be
-// any decoded value, and reencoding uses ordinary float64 numbers.
+// decoded request data. projectID is trimmed and required; reencoding uses
+// ordinary float64 numbers. Object requests without toolConfig (or an explicit
+// snake_case tool_config alias) receive the upstream-required VALIDATED default.
 func WrapV1InternalRequest(projectID, model string, originalBody []byte) ([]byte, error) {
 	var request any
 	if err := json.Unmarshal(originalBody, &request); err != nil {
 		return nil, fmt.Errorf("parse request body: %w", err)
+	}
+	if obj, ok := request.(map[string]any); ok {
+		camel, camelOK := obj["toolConfig"]
+		snake, snakeOK := obj["tool_config"]
+		if (!camelOK || camel == nil) && (!snakeOK || snake == nil) {
+			obj["toolConfig"] = map[string]any{
+				"functionCallingConfig": map[string]any{"mode": "VALIDATED"},
+			}
+		}
 	}
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {

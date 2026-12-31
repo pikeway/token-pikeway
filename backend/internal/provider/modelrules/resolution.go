@@ -249,6 +249,7 @@ func (v View) resolve(route Target, override modelcatalog.Attributes, reference 
 		result.patch(target.ProviderModels.AdapterRestrictions(route.Model, result.Attributes), "adapter")
 	}
 	result.applyResponsesRestrictions()
+	result.applyOpenAIPlanServiceTiers(route.Model)
 	// A reference explicitly borrows all its model fields. For direct overrides,
 	// a restriction on an unrelated inherited field should not produce a warning.
 	if (reference != "" || override != (modelcatalog.Attributes{})) && !reflect.DeepEqual(configured, result.Attributes) &&

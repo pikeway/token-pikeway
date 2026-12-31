@@ -1605,3 +1605,49 @@ func TestAntigravityForwardConverted_MultipleStaleIdentityBlocks(t *testing.T) {
 		}
 	}
 }
+
+// TestAntigravityConvertedOutboundAlwaysEmitsToolConfig captures actual
+// v1internal upstream bodies when codec toolConfig encoding would return nil
+// (no choice, no extra fields) and verifies the VALIDATED default survives
+// identity patching, schema cleanup, and envelope wrapping.
+func TestAntigravityConvertedOutboundAlwaysEmitsToolConfig(t *testing.T) {
+	cases := []struct {
+		name  string
+		model string
+		body  string
+	}{
+		{name: "messages reasoning no tools", model: "gemini-3.1-pro-high", body: `{"model":"gemini-3.1-pro-high","max_tokens":1024,"stream":false,"messages":[{"role":"user","content":"Hello"}]}`},
+		{name: "messages functions no choice", model: "claude-sonnet-4-5", body: `{"model":"claude-sonnet-4-5","max_tokens":1024,"stream":false,"tools":[{"name":"lookup","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"Hello"}]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamStub := &queuedHTTPUpstreamStub{responses: []*http.Response{antigravityCompatSuccessResponse()}}
+			svc := newAntigravityCompatibilityFixture(generatecontent.Options{MaxLineSize: 500 * 1024 * 1024}, upstreamStub)
+			unified := &gatewayexchange.UnifiedTextExecutor{Antigravity: &gatewayexchange.AntigravityExecutor{Runtime: svc}}
+			prov := newAntigravityCompatProvider(capability.ProviderTypeOAuth)
+			c, rec := newAntigravityCompatContext(http.MethodPost, "/v1/messages", []byte(tc.body))
+
+			res, execErr := unified.Exchange(t.Context(), c, prov, gatewayexchange.TextExchange{Source: protocol.ProtocolAnthropicMessages, Body: []byte(tc.body), MappedModel: tc.model})
+			require.NoError(t, execErr)
+			require.NotNil(t, res)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Len(t, upstreamStub.requestBodies, 1)
+
+			var env struct {
+				Request struct {
+					ToolConfig *struct {
+						FunctionCallingConfig *struct {
+							Mode string `json:"mode"`
+						} `json:"functionCallingConfig"`
+						IncludeServerSide *bool `json:"includeServerSideToolInvocations"`
+					} `json:"toolConfig"`
+				} `json:"request"`
+			}
+			require.NoError(t, json.Unmarshal(upstreamStub.requestBodies[0], &env))
+			require.NotNil(t, env.Request.ToolConfig, "outbound v1internal envelope must include toolConfig")
+			require.NotNil(t, env.Request.ToolConfig.FunctionCallingConfig)
+			require.Equal(t, "VALIDATED", env.Request.ToolConfig.FunctionCallingConfig.Mode)
+			require.Nil(t, env.Request.ToolConfig.IncludeServerSide)
+		})
+	}
+}
