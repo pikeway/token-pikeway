@@ -164,7 +164,7 @@ func newHistoryLab(t *testing.T, up *historyUpstream, target historyTarget) (*pr
 	for _, m := range []string{"gpt-5", "gpt-5.4", "gpt-4o", "claude-sonnet-4-5", "gemini-2.5-pro"} {
 		mapping[m] = target.model
 	}
-	all := []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact}
+	all := []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact, protocol.ProtocolOpenAICompletions}
 	lab := newProtocolLabRouter(t, labOptions{
 		Providers:        []labProvider{{ID: 700, Platform: target.platform, Type: target.typ, BaseURL: up.URL, Models: []string{target.model}, ModelMapping: mapping, EnabledProtocols: target.protos, Extra: target.extra, Credentials: target.creds}},
 		AllowedProtocols: all,
@@ -254,6 +254,9 @@ func TestHistoryReferencesFromOthersStayLocal(t *testing.T) {
 		historyCase{name: "item reference", path: "/v1/chat/completions", body: chat + `,{"type":"item_reference","id":"msg_victim"}]}`, code: "unsupported_response_state"},
 		historyCase{name: "previous response", path: "/v1/chat/completions", body: `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"previous_response_id":"resp_victim"}`, code: "unsupported_response_state"},
 	)
+	for _, field := range []string{"conversation", "conversation_id", "previous_response_id"} {
+		cases = append(cases, historyCase{name: field, path: "/v1/completions", body: `{"model":"gpt-4o","prompt":"hi","` + field + `":"victim"}`})
+	}
 	const message = `{"model":"claude-sonnet-4-5","max_tokens":10,"messages":[{"role":"user","content":"hi"}],`
 	for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens"} {
 		cases = append(cases,
