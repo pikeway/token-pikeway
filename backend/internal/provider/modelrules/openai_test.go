@@ -62,3 +62,24 @@ func TestGPT62PlanServiceTiersPicker(t *testing.T) {
 		})
 	}
 }
+
+// TestGPT62ExplicitServiceTiersOverridePlan checks that an administrator grant
+// or restriction wins over the subscription default.
+func TestGPT62ExplicitServiceTiersOverridePlan(t *testing.T) {
+	fast := []string{"priority"}
+	view := ViewFromLookup(func(string) modelcatalog.Attributes {
+		return modelcatalog.Attributes{ServiceTiers: &fast}
+	})
+	for plan, want := range map[string][]string{
+		"enterprise": {"priority", "ultrafast"},
+		"promax":     {"priority"},
+	} {
+		target := Target{
+			Model: "gpt-6.2-astra", Platform: "openai", ProviderType: "oauth", PlanType: plan,
+			UpstreamProtocol: "openai_responses", ClientProtocol: "openai_responses",
+		}
+		resolved := view.Resolve(target, modelcatalog.Attributes{ServiceTiers: &want})
+		require.Equal(t, want, *resolved.Attributes.ServiceTiers, plan)
+		require.Equal(t, "config", resolved.Sources["service_tier"], plan)
+	}
+}

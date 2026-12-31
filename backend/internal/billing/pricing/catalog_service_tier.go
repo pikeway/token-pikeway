@@ -20,16 +20,18 @@ import (
 // comparisons use the directory rule's market timezone and do not depend on
 // the server's local settings.
 
-// CatalogServicePrice holds token price adjustments limited by service tier or date.
+// CatalogServicePrice holds token price adjustments limited by service tier,
+// date, or recurring hours.
 type CatalogServicePrice struct {
-	Tier       string             `json:"tier"`                  // normalized service tier
-	After      string             `json:"after,omitempty"`       // first applicable date
-	Before     string             `json:"before,omitempty"`      // first excluded date
-	Zone       string             `json:"zone,omitempty"`        // billing date timezone
-	Factor     *float64           `json:"factor,omitempty"`      // factor for all token buckets
-	TextFactor *float64           `json:"text_factor,omitempty"` // text token price factor
-	Factors    map[string]float64 `json:"factors,omitempty"`     // bucket factors by name
-	Amounts    map[string]float64 `json:"amounts,omitempty"`     // standalone USD per token
+	Tier       string                      `json:"tier"`                  // normalized service tier
+	After      string                      `json:"after,omitempty"`       // first applicable date
+	Before     string                      `json:"before,omitempty"`      // first excluded date
+	Zone       string                      `json:"zone,omitempty"`        // billing date timezone
+	Recurring  *modelcatalog.TimeCondition `json:"recurring,omitempty"`   // peak or off-peak hours
+	Factor     *float64                    `json:"factor,omitempty"`      // factor for all token buckets
+	TextFactor *float64                    `json:"text_factor,omitempty"` // text token price factor
+	Factors    map[string]float64          `json:"factors,omitempty"`     // bucket factors by name
+	Amounts    map[string]float64          `json:"amounts,omitempty"`     // standalone USD per token
 }
 
 // ServiceTierTokenQuote exposes the priced token buckets of a service tier.
@@ -55,7 +57,7 @@ func normalizeCatalogServicePrices(source []modelcatalog.ServicePrice, base mode
 	rows := make([]CatalogServicePrice, 0, len(source))
 	baseBuckets := catalogServiceBuckets(base)
 	for _, price := range source {
-		row := CatalogServicePrice{Tier: price.Tier, After: price.After, Before: price.Before, Zone: price.Zone, Factor: price.Factor, TextFactor: price.TextFactor}
+		row := CatalogServicePrice{Tier: price.Tier, After: price.After, Before: price.Before, Zone: price.Zone, Recurring: price.Recurring, Factor: price.Factor, TextFactor: price.TextFactor}
 		if price.Cost != nil {
 			row.Factors, row.Amounts = map[string]float64{}, map[string]float64{}
 			for key, amount := range catalogServiceBuckets(*price.Cost) {
@@ -115,7 +117,7 @@ func catalogServiceTierPricing(pricing *ModelPricing, tier string, at time.Time)
 	return nil, false
 }
 
-// applyCatalogCalendarPricing applies date-only rules to the selected tier.
+// applyCatalogCalendarPricing applies date and hour rules to the selected tier.
 // These rates compose with the tier already selected by the caller. A copy
 // is made only for an applicable rule, leaving the published prices stable
 // across requests and quotes evaluated at different instants.
@@ -128,9 +130,10 @@ func applyCatalogCalendarPricing(pricing *ModelPricing, at time.Time) *ModelPric
 	return pricing
 }
 
-// isCatalogCalendarRule identifies a date adjustment shared by all service tiers.
+// isCatalogCalendarRule identifies a time-limited adjustment shared by all
+// service tiers.
 func isCatalogCalendarRule(row CatalogServicePrice) bool {
-	return row.Tier == "" && (row.After != "" || row.Before != "")
+	return row.Tier == "" && (row.After != "" || row.Before != "" || row.Recurring != nil)
 }
 
 // retainFixedCalendarRates keeps explicitly configured amounts independent of
@@ -203,10 +206,13 @@ func (r CatalogServicePrice) applyToTokenRates(pricing *ModelPricing) *ModelPric
 	return &out
 }
 
-// appliesAt reports whether the request's market date falls in this price rule.
-// An undated rule applies without a request time. Dated rules require a valid
-// market timezone and use a closed start and an open end to avoid overlap.
+// appliesAt reports whether the request's instant falls in this price rule. A
+// rule without time limits applies without a request time. Dated rules require a
+// valid market timezone and use a closed start and an open end to avoid overlap.
 func (r CatalogServicePrice) appliesAt(at time.Time) bool {
+	if r.Recurring != nil && !r.Recurring.Matches(at) {
+		return false
+	}
 	if r.Before == "" && r.After == "" {
 		return true
 	}

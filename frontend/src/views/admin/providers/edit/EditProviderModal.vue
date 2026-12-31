@@ -894,6 +894,14 @@
                   :hint="t('admin.providers.openai.responsesContinuationSupportedDesc')"
                   testid="edit-openai-continuation-supported"
                 />
+                <SettingToggleRow
+                  v-if="relayHost"
+                  id="edit-openai-ignore-default-tier"
+                  v-model="ignoreDefaultTier"
+                  :label="t('admin.providers.openai.ignoreDefaultTier')"
+                  :hint="t('admin.providers.openai.ignoreDefaultTierDesc')"
+                  testid="edit-openai-ignore-default-tier"
+                />
                 <ResponsesZstdFields v-model="responsesZstd" />
                 <SettingToggleRow
                   id="edit-openai-images-url-to-b64-json"
@@ -1109,6 +1117,7 @@ import { buildPikewayVertexCredentials } from '../form-model/pikewayVertex' // P
 import { hydrateProviderEditDraft } from '../form-model/providerFormHydration'
 import AccountRpmField from '@/components/pikeway/AccountRpmField.vue' // Pikeway
 import CodexAutoResetFields from '@/components/pikeway/CodexAutoResetFields.vue' // Pikeway
+import { useDefaultTierRelay } from '@/utils/openaiRelayHost'
 import { applyAccountRpm, hasOwnRpmSection } from '@/utils/pikewayAccountRpm' // Pikeway
 import {
   applyCodexAutoReset,
@@ -1341,6 +1350,7 @@ const {
   openAINativeCompactionV2Mode,
   responsesZstd,
   openAIResponsesContinuationSupported,
+  defaultTierRelayHost,
   openAIImagesGIFEnabled,
   openAIImagesURLToB64JSON,
   responsesWSConnectionMode,
@@ -1370,6 +1380,8 @@ const {
   editResetTimezone,
   form,
 } = draft
+
+const { relayHost, ignoreDefaultTier } = useDefaultTierRelay(editBaseUrl, defaultTierRelayHost)
 
 // ProviderEditChoice identifies an administrator-loaded TLS selector option.
 interface ProviderEditChoice {

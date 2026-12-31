@@ -352,23 +352,27 @@ func stripClaudeAttribution(text string) string {
 	return rest
 }
 
+// WrapConvertedV1InternalRequest wraps a gateway-generated Gemini body, adding
+// the official client's VALIDATED function-calling mode when toolConfig is
+// missing or null. Native Gemini requests use WrapV1InternalRequest so the
+// client's omission is preserved.
+func WrapConvertedV1InternalRequest(projectID, model string, body []byte) ([]byte, error) {
+	if config := gjson.GetBytes(body, "toolConfig"); !config.Exists() || config.Type == gjson.Null {
+		var err error
+		if body, err = sjson.SetRawBytes(body, "toolConfig", []byte(`{"functionCallingConfig":{"mode":"VALIDATED"}}`)); err != nil {
+			return nil, fmt.Errorf("set default toolConfig: %w", err)
+		}
+	}
+	return WrapV1InternalRequest(projectID, model, body)
+}
+
 // WrapV1InternalRequest adds project/model routing and a fresh agent ID around
-// decoded request data. projectID is trimmed and required; reencoding uses
-// ordinary float64 numbers. Object requests without toolConfig (or an explicit
-// snake_case tool_config alias) receive the upstream-required VALIDATED default.
+// decoded request data. projectID is trimmed and required; request JSON can be
+// any decoded value, and reencoding uses ordinary float64 numbers.
 func WrapV1InternalRequest(projectID, model string, originalBody []byte) ([]byte, error) {
 	var request any
 	if err := json.Unmarshal(originalBody, &request); err != nil {
 		return nil, fmt.Errorf("parse request body: %w", err)
-	}
-	if obj, ok := request.(map[string]any); ok {
-		camel, camelOK := obj["toolConfig"]
-		snake, snakeOK := obj["tool_config"]
-		if (!camelOK || camel == nil) && (!snakeOK || snake == nil) {
-			obj["toolConfig"] = map[string]any{
-				"functionCallingConfig": map[string]any{"mode": "VALIDATED"},
-			}
-		}
 	}
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {

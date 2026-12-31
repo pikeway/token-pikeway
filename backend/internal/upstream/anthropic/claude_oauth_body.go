@@ -40,8 +40,7 @@ const ClaudeFableOAuthSystemPromptBlocks = `[
 	{"type":"text","text":"{claude_code_system_prompt}"}
 ]`
 
-// EnforceCacheControlLimit makes outbound cache markers acceptable upstream: it
-// applies the block limit and then the TTL order.
+// Byte markers let EnforceCacheControlLimit skip structural scans.
 var (
 	cacheControlKeyBytes   = []byte(`"cache_control"`)
 	thinkingBlockTypeBytes = []byte(`"thinking"`)
@@ -110,6 +109,7 @@ type CacheControlPath struct {
 	Log  string // successful removal message
 }
 
+// cacheControlTarget borrows a marker and its owning block for span edits.
 type cacheControlTarget struct {
 	parent gjson.Result
 	cc     gjson.Result
@@ -857,6 +857,8 @@ func EnforceCacheControlLimit(body []byte) []byte {
 	return raiseCacheControlTTLOrder(limitCacheControlBlocks(body))
 }
 
+// collectCacheControlTargets groups block markers by location, separating
+// markers on thinking blocks because upstream rejects them.
 func collectCacheControlTargets(root gjson.Result) (invalidThinking, messageTargets, toolTargets, systemTargets []cacheControlTarget) {
 	if system := root.Get("system"); system.IsArray() {
 		system.ForEach(func(_, item gjson.Result) bool {
@@ -902,6 +904,8 @@ func collectCacheControlTargets(root gjson.Result) (invalidThinking, messageTarg
 	return invalidThinking, messageTargets, toolTargets, systemTargets
 }
 
+// deleteTargetCacheControl queues removal of one marker and reports whether an
+// edit was added.
 func deleteTargetCacheControl(target cacheControlTarget, edits *[]wirejson.SpanEdit) bool {
 	if !target.parent.IsObject() {
 		return false
@@ -918,6 +922,11 @@ func deleteTargetCacheControl(target cacheControlTarget, edits *[]wirejson.SpanE
 	return true
 }
 
+// raiseCacheControlTTLOrder sets ephemeral markers to 1h when a later marker
+// uses 1h. Upstream reads tools, system, then messages, and rejects a 1h marker
+// after a 5m one; an omitted ttl means 5m. Markers added by the OAuth
+// preparation are 5m, so one client marker with 1h in messages would otherwise
+// fail the request. Bodies whose order is already valid are returned unchanged.
 func raiseCacheControlTTLOrder(body []byte) []byte {
 	if len(body) == 0 || !bytes.Contains(body, []byte(CacheTTLTarget1h)) {
 		return body
@@ -963,6 +972,17 @@ func raiseCacheControlTTLOrder(body []byte) []byte {
 	return body
 }
 
+// limitCacheControlBlocks removes collected thinking markers and reduces other
+// collected block markers toward MaxCacheControlBlocks. It counts message,
+// tool, and system paths alongside any present top-level cache_control marker,
+// because Anthropic counts automatic top-level caching as one of the four
+// allowed breakpoint slots.
+//
+// Excess deletion prefers tools from the end, then messages from the start,
+// then system blocks from the end. This order retains message anchors ahead of
+// tool markers and delays system removal until needed. Failed deletions keep
+// their fields and do not decrement excess, so the returned body can still
+// exceed the intended limit when edits fail.
 func limitCacheControlBlocks(body []byte) []byte {
 	if len(body) == 0 || !mayContainCacheControlToken(body) {
 		return body
@@ -1162,6 +1182,8 @@ func parseAnthropicBodyView(raw []byte) gjson.Result {
 	return wirejson.ParseView(raw)
 }
 
+// applyAnthropicSpanEdits replaces one borrowed node, returning body and false
+// when its span no longer matches.
 func applyAnthropicSpanEdits(body []byte, target gjson.Result, replacement string) ([]byte, bool) {
 	edit, ok := wirejson.NewSpanEdit(target, replacement)
 	if !ok {

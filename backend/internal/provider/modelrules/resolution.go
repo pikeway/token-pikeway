@@ -224,6 +224,9 @@ func (v View) resolve(route Target, override modelcatalog.Attributes, reference 
 		}
 	}
 	result.applyPlatform(entry, reference != "")
+	// Subscription defaults precede account discovery and administrator fields,
+	// so an explicit grant or restriction for this account stays authoritative.
+	result.applyOpenAIPlanServiceTiers(route.Model)
 	if target.ProviderModels != nil {
 		result.patch(providerAttrs, "provider")
 	}
@@ -249,7 +252,6 @@ func (v View) resolve(route Target, override modelcatalog.Attributes, reference 
 		result.patch(target.ProviderModels.AdapterRestrictions(route.Model, result.Attributes), "adapter")
 	}
 	result.applyResponsesRestrictions()
-	result.applyOpenAIPlanServiceTiers(route.Model)
 	// A reference explicitly borrows all its model fields. For direct overrides,
 	// a restriction on an unrelated inherited field should not produce a warning.
 	if (reference != "" || override != (modelcatalog.Attributes{})) && !reflect.DeepEqual(configured, result.Attributes) &&

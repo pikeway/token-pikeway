@@ -37,6 +37,8 @@
 6. 从健康 API Key 池按优先级选凭据，在并发、超时和重试上限内调用外部审核（`pre_block` 在调用上游前同步执行，`observe` 放行主请求并入队异步执行）。
 7. 按类别阈值生成 `allow`、`block`、`hash_block`、`keyword_block`、`incomplete` 或 `error` 结论并写入风控记录。
 
+文本里粘贴的 Base64 图片（Data URL）能完整解码成 PNG、JPEG、GIF 或 WebP 时，送审前换成占位符，不占字数上限，避免挤掉后面的文字；头部和其他内容照常送审，留证记录保留原文。
+
 [DeepSeek 搜索](../interfaces/http_api.md#deepseek_search)的内联图片通过准入校验后仍借用请求中的 Base64，仅在命中审核范围时构造 Data URL。审核同步提取独立内容后再入队，队列不保留原始请求体或提取回调。
 
 多单元合并原则：任一单元确认命中阻断即拒绝请求（即使其他单元审核出错）；若无明确阻断但链路不完整，记为 `incomplete` 或 `error`，不视为「已审核且安全」。

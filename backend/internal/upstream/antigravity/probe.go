@@ -73,7 +73,7 @@ func BuildGeminiTestRequest(projectID, model string, prompts ...string) ([]byte,
 	// Fixed maps and string/numeric values form this probe; encoding cannot
 	// encounter unsupported values or a reference cycle before project wrapping.
 	payloadBytes, _ := json.Marshal(payload)
-	return WrapV1InternalRequest(projectID, model, payloadBytes)
+	return WrapConvertedV1InternalRequest(projectID, model, payloadBytes)
 }
 
 // BuildClaudeTestRequest converts a short Anthropic Messages probe into a
@@ -184,7 +184,7 @@ func BuildClaudeTestRequest(projectID, mappedModel string, prompts ...string) ([
 	if cleaned, cleanErr := CleanGeminiRequest(patched); cleanErr == nil {
 		patched = cleaned
 	}
-	return WrapV1InternalRequest(projectID, mappedModel, patched)
+	return WrapConvertedV1InternalRequest(projectID, mappedModel, patched)
 }
 
 // ExtractTextFromSSEResponse joins first-candidate text from independently

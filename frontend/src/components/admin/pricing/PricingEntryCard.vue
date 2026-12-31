@@ -666,7 +666,7 @@ const billingModeLabel = computed(() => {
 // imageInputPricePlaceholder keeps the full pricing rule available on hover when a narrow
 // input clips the translated placeholder or a saved amount hides it.
 const imageInputPricePlaceholder = computed(() =>
-  t('admin.pricing.form.imageInputPricePlaceholder', '留空使用文本输入价格，填 0 免费'),
+  t('admin.pricing.form.imageInputPricePlaceholder', '留空沿用默认价，填 0 免费'),
 )
 
 // catalogDefaults, loadedCatalogModel, and catalogRequestSeq track lazy catalog default

@@ -8,7 +8,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/tierpolicy"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
-	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
@@ -75,9 +74,6 @@ func (s *ExecutionFastPolicy) Input(ctx context.Context, value *gatewayprovider.
 	if value != nil && value.View().IsOpenAI() && gatewayprovider.ExecutionProtocolRecord(value).ModelAttributeTarget(model, string(value.Route.Protocol())).ServiceID() == "openai" {
 		if resolution := gatewayprovider.ExecutionModelResolution(ctx, value, model, s.Attributes); resolution != nil {
 			tiers = resolution.Attributes.ServiceTiers
-		}
-		if rec := value.View(); rec != nil && rec.IsOpenAIOAuthLike() {
-			tiers = modelrules.GPT62ServiceTiersForPlan(model, rec.GetCredential("plan_type"), tiers)
 		}
 	}
 	return tierpolicy.DecisionInput{

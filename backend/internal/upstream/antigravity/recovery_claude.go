@@ -682,7 +682,7 @@ func wrapClaudeRecoveryGeminiBody(
 	if cleaned, cleanErr := CleanGeminiRequest(patched); cleanErr == nil {
 		patched = cleaned
 	}
-	return WrapV1InternalRequest(projectID, mappedModel, patched)
+	return WrapConvertedV1InternalRequest(projectID, mappedModel, patched)
 }
 
 // isClaudeRecoverySignatureError reports whether respBody or its unwrapped

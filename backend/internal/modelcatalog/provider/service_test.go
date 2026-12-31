@@ -1188,6 +1188,7 @@ func TestEmbeddedSupplementsPriceNewModels(t *testing.T) {
 	}{
 		{"claude-opus-5-6", 4, 20, 0.2},
 		{"claude-sonnet-5-6", 2, 10, 0.1},
+		{"claude-mythos-5-2", 8, 40, 0.2},
 		{"MiniMax-M4", 0.8, 3.1, 0.05},
 	} {
 		price := service.GetModelPricing(test.model)
@@ -1198,10 +1199,33 @@ func TestEmbeddedSupplementsPriceNewModels(t *testing.T) {
 		attributes := service.ModelAttributes(test.model)
 		require.True(t, *attributes.Reasoning, test.model)
 	}
-	for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6"} {
+	for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-mythos-5-2"} {
 		attributes := service.ModelAttributes(model)
 		require.False(t, *attributes.Temperature, model)
 		require.Equal(t, 1000000, *attributes.Context, model)
+	}
+}
+
+// TestEmbeddedSupplementsPriceQwenVectorModels resolves published prices for
+// open-weight models that the author does not sell under these names. A size
+// without a published price stays unpriced.
+func TestEmbeddedSupplementsPriceQwenVectorModels(t *testing.T) {
+	service := NewService(Options{DataDir: t.TempDir()}, nil)
+	require.NoError(t, service.Initialize())
+	for model, input := range map[string]float64{
+		"Qwen/Qwen3-Embedding-8B":   0.04,
+		"qwen/qwen3-embedding-4b":   0.02,
+		"Qwen/Qwen3-Embedding-0.6B": 0.01,
+		"Qwen/Qwen3-Reranker-8B":    0.04,
+		"Qwen/Qwen3-Reranker-0.6B":  0.01,
+	} {
+		price := service.GetModelPricing(model)
+		require.NotNil(t, price, model)
+		require.InDelta(t, input, price.InputCostPerToken*1e6, 1e-9, model)
+		require.Zero(t, price.OutputCostPerToken, model)
+	}
+	if price := service.GetModelPricing("Qwen/Qwen3-Reranker-4B"); price != nil {
+		require.True(t, price.TokenPricingAbsent)
 	}
 }
 

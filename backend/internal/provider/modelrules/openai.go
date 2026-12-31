@@ -175,11 +175,11 @@ func PlanIncludesGPT62Ultrafast(planType, base string) bool {
 	}
 }
 
-// GPT62ServiceTiersForPlan projects the effective service tiers of a GPT-6.2
+// gpt62ServiceTiersForPlan projects the default service tiers of a GPT-6.2
 // subscription route. Entitled plans gain Ultrafast even when a catalog entry
 // omits it; non-entitled plans never inherit Ultrafast from catalog capability
 // alone. Non-GPT-6.2 models return nil to leave declared tiers unchanged.
-func GPT62ServiceTiersForPlan(model, planType string, declared *[]string) *[]string {
+func gpt62ServiceTiersForPlan(model, planType string, declared *[]string) *[]string {
 	base := GPT62ModelID(model)
 	if base == "" {
 		return nil
@@ -211,12 +211,14 @@ func GPT62ServiceTiersForPlan(model, planType string, declared *[]string) *[]str
 	return &tiers
 }
 
+// applyOpenAIPlanServiceTiers replaces catalog tiers with the account plan's
+// GPT-6.2 defaults on official OpenAI OAuth routes. Other routes are unchanged.
 func (r *Resolution) applyOpenAIPlanServiceTiers(model string) {
 	t := r.Target
 	if t.Platform != "openai" || (t.ProviderType != "oauth" && t.ProviderType != "setup-token") || t.ServiceID() != "openai" {
 		return
 	}
-	if tiers := GPT62ServiceTiersForPlan(model, t.PlanType, r.Attributes.ServiceTiers); tiers != nil {
+	if tiers := gpt62ServiceTiersForPlan(model, t.PlanType, r.Attributes.ServiceTiers); tiers != nil {
 		r.patch(modelcatalog.Attributes{ServiceTiers: tiers}, "plan")
 	}
 }

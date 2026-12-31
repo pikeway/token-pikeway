@@ -2430,5 +2430,85 @@
       "reasoning": true,
       "tool_call": true
     }
+  },
+  "claude-mythos-5-2": {
+    "provider": "anthropic",
+    "input_cost_per_token": 8e-6,
+    "output_cost_per_token": 4e-5,
+    "cache_read_input_token_cost": 2e-7,
+    "cache_creation_input_token_cost": 1e-5,
+    "cache_creation_input_token_cost_above_1hr": 1.6e-5,
+    "fast_multiplier": 2,
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "verified_at": "2026-12-31",
+    "attributes": {
+      "display_name": "Claude Mythos 5.2",
+      "context": 1000000,
+      "output_limit": 128000,
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "tool_call": true,
+      "structured_output": true,
+      "attachment": true,
+      "temperature": false,
+      "service_tier": [
+        "fast"
+      ],
+      "top_p": false
+    }
+  },
+  "qwen/qwen3-embedding-8b": {
+    "provider": "siliconflow",
+    "input_cost_per_token": 4e-8,
+    "output_cost_per_token": 0,
+    "source_url": "https://www.siliconflow.com/models",
+    "verified_at": "2026-12-31"
+  },
+  "qwen/qwen3-embedding-4b": {
+    "provider": "siliconflow",
+    "input_cost_per_token": 2e-8,
+    "output_cost_per_token": 0,
+    "source_url": "https://www.siliconflow.com/models",
+    "verified_at": "2026-12-31"
+  },
+  "qwen/qwen3-embedding-0.6b": {
+    "provider": "siliconflow",
+    "input_cost_per_token": 1e-8,
+    "output_cost_per_token": 0,
+    "source_url": "https://www.siliconflow.com/models",
+    "verified_at": "2026-12-31"
+  },
+  "qwen/qwen3-reranker-8b": {
+    "provider": "siliconflow",
+    "input_cost_per_token": 4e-8,
+    "output_cost_per_token": 0,
+    "source_url": "https://www.siliconflow.com/models",
+    "verified_at": "2026-12-31"
+  },
+  "qwen/qwen3-reranker-0.6b": {
+    "provider": "siliconflow",
+    "input_cost_per_token": 1e-8,
+    "output_cost_per_token": 0,
+    "source_url": "https://www.siliconflow.com/models",
+    "verified_at": "2026-12-31"
   }
 }

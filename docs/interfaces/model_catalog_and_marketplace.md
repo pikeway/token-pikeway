@@ -264,12 +264,16 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 - 目录以美元每百万 token 提供文本和图像 token 价，计费前换算为美元每 token；按张报价独立存在。
 - v2 的 `context.gt` 与 `context.gte` 统一转换为内部区间边界，覆盖项按上下文边界合并。各阶梯保留绝对输入、输出和缓存价，按 `(min, max]` 展示与结算；价格配置手动区间优先，关闭内置长上下文规则时不应用目录阶梯。
 - xAI 在达到上下文阈值时即切档，转换层将其内部分界点减 1（例如阈值 200,000 对应基础档上限 199,999），供结算、市场与默认价格页统一使用；原始目录阈值不变，其他供应商仍须严格超过阈值才切档。
+- OpenAI 订阅账号（OAuth、Setup Token）实际发送 GPT-6.1 Sol 或 Terra 时，不收目录的长上下文加价，用户费用和提供商成本一致。API Key 照常加价，价卡里手动填写的上下文区间不受影响。
 - Fast 和 Ultrafast 使用目录档位金额或倍率（价格配置显式倍率优先），Fast 保留明确零价。独立日期倍率与所选档位叠加，手填金额的桶沿用自定义报价，其余桶按当天目录规则计价。OpenAI 日期规则按美国太平洋时间取值，其余按 UTC。v2 数值倍率作用于全部 token 桶，对象倍率仅作用于指定桶；无法从计价输入确定的区域和组合条件沿用基础报价与手动规则。
+- 目录的周期时段条件（UTC 星期、UTC 时刻、中国法定节假日及其与、或、非组合）按请求计价时刻判断，与所选档位叠加，手填金额的桶不受影响。DeepSeek 官方工作日 01:00–04:00、06:00–10:00 UTC 为两倍，周末和中国法定节假日全天低谷。条件里有任何不认识的部分，整条规则不生效。
+- 节假日名单写在 `backend/internal/modelcatalog/time_condition.go`，已含 2026 与 2027 年。每年国务院公布下一年安排后要补上，没有名单的年份只按星期判断。
 - GPT 的 `cost.text.input.cache.write` 保留 30m 与 12h 绝对价，Claude 5m 与 1h 沿用对应字段。Azure 旧 Cognitive Services 与 Vertex Claude 限定名按 v2 同服务记录解析，保持独立定价身份。
 
 ### 媒体单价与特例规则
 
-- 共享价卡和提供商成本规则分别设置图片输入单价 `image_input_price`。留空时沿用当前档的文本输入价，填 `0` 时免费。单独填写的正数单价只适用于未缓存的图片输入。图片输出单价留空或填 `0` 都免费。
+- 共享价卡和提供商成本规则分别设置图片输入单价 `image_input_price`。填 `0` 时免费；单独填写的正数单价只适用于未缓存的图片输入。
+- 价卡的图片输入、输出单价留空时沿用目录图片价；目录也没有时，分别沿用当前档的文本输入、输出价。提供商成本规则不读取目录图片价。
 - 默认目录和补充文件中，图片输入或输出单价为 `0` 时，对应的图片 token 免费。缺少单价时，图片输入沿用文本输入价，图片输出沿用文本输出价。
 - 原厂 Gemini 生图条目（不适用于 Deep Research 和中继）的文本、图像输入与图像输出独立报价，补充文件填补缺失维度且目录现价优先，管理员可通过价格配置覆盖用户单价（见 [Google 官方定价](https://ai.google.dev/gemini-api/docs/pricing)）。
 - 文本输出模型缺少完整文本输入输出价时，token 报价保持未定价，独立媒体价仍可查询，明确零价有效。
@@ -369,7 +373,7 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 
 解析与快照规则：
 
-- 服务档位 `service_tier` 未声明表示未知，空集合表示无加速能力。按最终路线分别计算可用档位，模型广场汇总可执行路线的并集。OpenAI OAuth 的 GPT-6.2 档位在目录与覆盖合并后按账号 `plan_type` 修正（来源 `plan`），缓存键包含套餐。Chat 函数工具与推理条件见 [OpenAI 上游](openai_upstream.md#openai_fast_policy)。
+- 服务档位 `service_tier` 未声明表示未知，空集合表示无加速能力。按最终路线分别计算可用档位，模型广场汇总可执行路线的并集。OpenAI OAuth 的 GPT-6.2 档位先按账号 `plan_type` 修正目录值（来源 `plan`），再合并账号模型目录与管理员覆盖，缓存键包含套餐。Chat 函数工具与推理条件见 [OpenAI 上游](openai_upstream.md#openai_fast_policy)。
 - `reasoning` 与 `reasoning_options` 分开保存（缺失为未知，空集为无可用控制）；`responses` 含 `persistent_reasoning`、`hosted_clock`、`video_read` 三态布尔值；`conditions` 表达 `temperature`、`top_p`、`tool_call` 对推理状态的条件（省略 effort 时优先按 `default_reasoning_effort` 求值）。
 - 转换器继续校验编码能力，冲突时预览同时显示配置值与可执行值。`Resolution` 返回字段来源与执行规则供协议适配器使用；属性查询只读内存目录，不发网络请求。
 - 服务身份由平台、认证类型、`provider_mode`、站点及已识别官方地址确定：Bedrock 按出站区域 ID 查 `amazon-bedrock`，Anthropic Vertex 按转换日期 ID 查 `google-vertex-anthropic`，Gemini Vertex 查 `google-vertex`。

@@ -9,6 +9,13 @@ import (
 	"github.com/tidwall/sjson"
 )
 
+// request_raw_input.go validates strict JSON objects for raw input splicing and
+// assembles rebuilt input arrays in one exact-size allocation.
+// Raw splicing preserves untouched base64 image items byte-for-byte without
+// decoding them through interface maps. Callers use it only after confirming
+// body is a complete UTF-8 JSON object with no duplicate member names anywhere,
+// so gjson's first-match view and encoding/json map decoding agree.
+
 // jsonNoDupScanner validates JSON syntax and duplicate keys in one pass while
 // skipping large string payloads through bytes.IndexByte rather than buffering
 // whole values in a token decoder.
@@ -17,13 +24,6 @@ type jsonNoDupScanner struct {
 	pos        int
 	rootObject bool
 }
-
-// request_raw_input.go validates strict JSON objects for raw input splicing and
-// assembles rebuilt input arrays in one exact-size allocation.
-// Raw splicing preserves untouched base64 image items byte-for-byte without
-// decoding them through interface maps. Callers use it only after confirming
-// body is a complete UTF-8 JSON object with no duplicate member names anywhere,
-// so gjson's first-match view and encoding/json map decoding agree.
 
 // validRawSpliceObject reports whether body is one complete JSON object with
 // valid UTF-8 and no duplicate decoded member names at any nesting depth.

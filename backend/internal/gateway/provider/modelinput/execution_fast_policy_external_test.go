@@ -516,6 +516,8 @@ func TestGPT62SubscriptionUltrafastOutboundDefaultTier(t *testing.T) {
 		{"plus", "gpt-6.2-sol", "priority"},
 		{"prolite", "gpt-6.2-sol", "priority"},
 		{"", "gpt-6.2-sol", "priority"},
+		{"plus", "gpt-5.4", "priority"},
+		{"promax", "gpt-5.4", "priority"},
 	} {
 		t.Run(tc.plan+"/"+tc.model, func(t *testing.T) {
 			record := providercore.Record{

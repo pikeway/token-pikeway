@@ -27,7 +27,7 @@ const PaginationStub = { template: '<div class="pagination-stub" />' }
 // mountTable builds a single error row from fixture defaults and caller
 // overrides. It mounts the table with controlled pagination and stubbed chrome
 // so tests inspect the recorded identities.
-function mountTable(row: Partial<OpsErrorLog>) {
+function mountTable(row: Partial<OpsErrorLog>, props: { summaryFirst?: boolean } = {}) {
   const base = {
     id: 1,
     created_at: '2026-06-05T23:59:50Z',
@@ -50,7 +50,7 @@ function mountTable(row: Partial<OpsErrorLog>) {
   } as OpsErrorLog
 
   return mount(OpsErrorLogTable, {
-    props: { rows: [base], total: 1, loading: false, page: 1, pageSize: 20 },
+    props: { rows: [base], total: 1, loading: false, page: 1, pageSize: 20, ...props },
     global: { stubs: { 'el-tooltip': TooltipStub, Pagination: PaginationStub } },
   })
 }
@@ -73,6 +73,21 @@ describe('OpsErrorLogTable user/api-key/provider columns', () => {
     expect(text).toContain('alice@test.com') // recorded caller identity
     expect(text).toContain('my-key') // recorded API-key identity
     expect(text).toContain('acct-A') // upstream provider identity
+  })
+
+  // A narrow dialog asks for the summary first. Time and message lead the
+  // header while the remaining columns keep their standard order.
+  it('puts time and message first when requested', () => {
+    localStorage.clear()
+    const headers = mountTable({}, { summaryFirst: true })
+      .findAll('th')
+      .map((header) => header.text())
+
+    expect(headers.slice(0, 3)).toEqual([
+      'admin.ops.errorLog.time',
+      'admin.ops.errorLog.message',
+      'admin.ops.errorLog.user',
+    ])
   })
 
   // A recorded API key has been soft deleted after the request. Its retained

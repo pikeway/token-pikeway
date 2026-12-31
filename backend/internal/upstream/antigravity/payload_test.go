@@ -589,10 +589,10 @@ func TestInjectIdentityPatchToGeminiRequestWithPrompt_SystemIdentity(t *testing.
 	require.Equal(t, string(withDefault), string(againPatched))
 }
 
-// TestWrapV1InternalRequestToolConfigDefault verifies the v1internal envelope
-// always carries toolConfig when the inner request omits it or sends null,
-// while explicit choices and snake_case aliases are preserved.
-func TestWrapV1InternalRequestToolConfigDefault(t *testing.T) {
+// TestWrapConvertedV1InternalRequestToolConfigDefault verifies converted bodies
+// gain toolConfig when it is missing or null, explicit choices are preserved,
+// and native wrapping keeps the client's omission.
+func TestWrapConvertedV1InternalRequestToolConfigDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		body string
@@ -613,27 +613,21 @@ func TestWrapV1InternalRequestToolConfigDefault(t *testing.T) {
 			body: `{"toolConfig":{"functionCallingConfig":{"mode":"ANY"}}}`,
 			want: `{"functionCallingConfig":{"mode":"ANY"}}`,
 		},
-		{
-			name: "snake case alias preserved",
-			body: `{"tool_config":{"functionCallingConfig":{"mode":"NONE"}}}`,
-			want: `{"functionCallingConfig":{"mode":"NONE"}}`,
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wrapped, err := WrapV1InternalRequest("project-1", "gemini-3.1-pro-high", []byte(tc.body))
+			wrapped, err := WrapConvertedV1InternalRequest("project-1", "gemini-3.1-pro-high", []byte(tc.body))
 			require.NoError(t, err)
 			inner := gjson.GetBytes(wrapped, "request")
-			require.True(t, inner.Get("toolConfig").Exists() || inner.Get("tool_config").Exists())
-			got := inner.Get("toolConfig")
-			if !got.Exists() {
-				got = inner.Get("tool_config")
-			}
-			require.JSONEq(t, tc.want, got.Raw)
+			require.JSONEq(t, tc.want, inner.Get("toolConfig").Raw)
 			if tc.name == "reasoning model without tools" {
 				require.False(t, inner.Get("toolConfig.includeServerSideToolInvocations").Exists())
 			}
 		})
 	}
+
+	native, err := WrapV1InternalRequest("project-1", "gemini-3.1-pro-high", []byte(`{"contents":[]}`))
+	require.NoError(t, err)
+	require.False(t, gjson.GetBytes(native, "request.toolConfig").Exists())
 }
 
 // TestWrapV1InternalRequestAfterMixedBuiltinDrop ensures dropping built-in
@@ -643,7 +637,7 @@ func TestWrapV1InternalRequestAfterMixedBuiltinDrop(t *testing.T) {
 	cleaned, err := DropMixedBuiltinTools(raw)
 	require.NoError(t, err)
 	require.NotContains(t, string(cleaned), "googleSearch")
-	wrapped, err := WrapV1InternalRequest("project-1", "gemini-3.1-pro-high", cleaned)
+	wrapped, err := WrapConvertedV1InternalRequest("project-1", "gemini-3.1-pro-high", cleaned)
 	require.NoError(t, err)
 	require.Equal(t, "VALIDATED", gjson.GetBytes(wrapped, `request.toolConfig.functionCallingConfig.mode`).String())
 	require.False(t, gjson.GetBytes(wrapped, `request.toolConfig.includeServerSideToolInvocations`).Exists())

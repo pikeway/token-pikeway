@@ -819,7 +819,7 @@ func prepareAntigravityWireBody(projectID, mappedModel, customIdentityPrompt str
 	if cleaned, cleanErr := antigravity.CleanGeminiRequest(geminiBody); cleanErr == nil {
 		geminiBody = cleaned
 	}
-	wrappedBody, err := antigravity.WrapV1InternalRequest(projectID, mappedModel, geminiBody)
+	wrappedBody, err := antigravity.WrapConvertedV1InternalRequest(projectID, mappedModel, geminiBody)
 	if err != nil {
 		return nil, nil, err
 	}

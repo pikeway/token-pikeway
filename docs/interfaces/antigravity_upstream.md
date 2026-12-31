@@ -17,7 +17,8 @@ Antigravity 平台标识为 `antigravity`，仅支持 `oauth` 提供商：
 
 - 授权流程：管理端通过 `/api/v1/admin/antigravity/oauth/*` 生成授权 URL（含 `aicode` 等客户端权限范围）、交换 code 或校验/刷新 refresh token，再由通用提供商接口持久化；access token 在使用前自动刷新。
 - 运行时元数据：project ID、订阅与 tier、privacy mode、额度及上游 User-Agent（默认 Hub `2.42.0` 格式，低于 `2.23.0` 的已存版本自动抬升至 `2.42.0`）存为提供商与运行时元数据。
-- 原生协议与外壳：目录声明平台适配版 GenerateContent，Messages、Responses 与 Chat 经分组转换开放（见[统一协议能力](protocol_capabilities.md)）；出站发往 `v1internal` 并封装 `project`、`model`、`request` 外壳。内部请求未带 `toolConfig`（或 `tool_config`）时外壳补 `functionCallingConfig.mode=VALIDATED`，显式配置保留。
+- 原生协议与外壳：目录声明平台适配版 GenerateContent，Messages、Responses 与 Chat 经分组转换开放（见[统一协议能力](protocol_capabilities.md)）；出站发往 `v1internal` 并封装 `project`、`model`、`request` 外壳。
+- 默认 `toolConfig`：由网关转换生成的请求（含恢复重试与连接测试）未带 `toolConfig` 时补 `functionCallingConfig.mode=VALIDATED`，显式配置保留；原生 Gemini 请求不补。
 - 多端点优先级与回退：自动模式下已识别套餐的账号（Free / Plus / Pro / Ultra）在转发与配额查询中优先使用 `[daily-cloudcode-pa, cloudcode-pa]`，遇 `404`、URL 级 `429` 或连接错误回退至 `prod`（配额查询遇 `401` 或 `5xx` 同样回退）；套餐未知时固定走 `prod`。
 - 已移除静态接入：API Key 与历史 `upstream` 接入已移除，迁移 `286` 停用存量静态提供商并保留记录 ID、凭据、分组关联与历史用量引用。接入中转网关时应按对应协议创建 Anthropic 或 Gemini API Key 提供商（填完整网关前缀）；Google 官方 Gemini Key 使用 Gemini 提供商。
 - 项目发现与建号校验：交互式换码与 refresh token 校验依次尝试 `loadCodeAssist`、`onboardUser`（含 `GET /v1internal/{name}` 轮询）与 Cloud Resource Manager 回退；仍缺少有效 GCP project ID 或填入纯数字 Project Number 时拒绝建号。
