@@ -233,12 +233,19 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 
 	// Adapt structured-output schema to user text before dropping output_config,
 	// retaining an available schema prompt when the last user content accepts
-	// text insertion.
+	// text insertion. Of output_config, Invoke accepts only the effort level.
 	body = ConvertOutputFormatToInlineSchema(body)
 
+	effort := gjson.GetBytes(body, "output_config.effort").String()
 	body, err = sjson.DeleteBytes(body, "output_config")
 	if err != nil {
 		return nil, fmt.Errorf("remove output_config field: %w", err)
+	}
+	if acceptsBedrockEffort(effort, bedrockExecutionRules(modelID, rules).ThinkingMode) {
+		body, err = sjson.SetBytes(body, "output_config.effort", effort)
+		if err != nil {
+			return nil, fmt.Errorf("set output_config.effort field: %w", err)
+		}
 	}
 
 	// Remove custom tool extension data from the Invoke definitions, including
@@ -254,6 +261,21 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 	}
 
 	return body, nil
+}
+
+// acceptsBedrockEffort reports whether Invoke accepts the effort level for a
+// model with the given thinking mode. Adaptive models take every level without a
+// beta header, except that Claude 4.6 has no xhigh. Opus 4.5 needs a beta the
+// gateway does not send, and other budget models have no effort control.
+func acceptsBedrockEffort(effort, thinkingMode string) bool {
+	switch effort {
+	case "low", "medium", "high", "max":
+		return strings.HasPrefix(thinkingMode, "adaptive")
+	case "xhigh":
+		return thinkingMode == "adaptive" || thinkingMode == "adaptive_between_tools"
+	default:
+		return false
+	}
 }
 
 // ResolveBedrockBetaTokens combines parsed header tokens with body-feature

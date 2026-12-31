@@ -8,6 +8,7 @@ import (
 	"github.com/tidwall/sjson"
 
 	protocolanthropic "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
 // thinking.go filters thinking history and normalizes effort fields for
@@ -32,6 +33,9 @@ type ThinkingRequestOptions struct {
 	// supplied empty slice removes the OpenAI effort field, and caller-owned
 	// entries stay unchanged while the functions read them.
 	Efforts []string // configured allowed effort spellings
+	// Ceiling is the highest effort the group permits. GLM normalization rounds
+	// levels up, so it checks the encoded level against this limit again.
+	Ceiling string // group reasoning effort ceiling, empty without a limit
 	// PreFilter gates initial history filtering, and RetryFilters gates both retry
 	// downgrades. Disabled gates return the supplied bytes; mapped-model policy
 	// chooses these separate transformation opportunities before forwarding.
@@ -184,6 +188,7 @@ func NormalizeGLMOpenAIReasoningEffort(body []byte, options ThinkingRequestOptio
 			return modified, true
 		}
 	}
+	mapped = capGLMEffort(mapped, options)
 	if mapped == "" || mapped == raw {
 		return body, false
 	}
@@ -241,7 +246,8 @@ func NormalizeGLM53AnthropicThinking(body []byte, options ThinkingRequestOptions
 	}
 
 	raw := gjson.GetBytes(body, "output_config.effort").String()
-	if strings.TrimSpace(raw) == "" {
+	explicit := strings.TrimSpace(raw) != ""
+	if !explicit {
 		raw = gjson.GetBytes(body, "thinking.type").String()
 	}
 
@@ -258,6 +264,10 @@ func NormalizeGLM53AnthropicThinking(body []byte, options ThinkingRequestOptions
 	}
 	if options.Efforts != nil {
 		effort = configuredGLMEffort(raw, effort, options.Efforts)
+	}
+	// The group ceiling limits explicit efforts only, not a bare thinking switch.
+	if explicit {
+		effort = capGLMEffort(effort, options)
 	}
 
 	// GLM53 carries the selected level in output_config while using enabled
@@ -279,6 +289,42 @@ func NormalizeGLM53AnthropicThinking(body []byte, options ThinkingRequestOptions
 		return body, false
 	}
 	return modified, true
+}
+
+// capGLMEffort lowers an encoded effort that rounding moved above the group
+// ceiling to the highest level the model offers within it. A model whose
+// lowest level already exceeds the ceiling keeps that lowest level.
+func capGLMEffort(effort string, options ThinkingRequestOptions) string {
+	ceiling, limited := routing.ReasoningEffortRank(options.Ceiling)
+	rank, ranked := routing.ReasoningEffortRank(effort)
+	if !limited || !ranked || rank <= ceiling {
+		return effort
+	}
+	levels := options.Efforts
+	if levels == nil {
+		levels = []string{"high", "max"}
+		if options.GLM53 {
+			levels = []string{"low", "high", "max"}
+		}
+	}
+	lowest, lowestRank := effort, rank
+	within, withinRank := "", -1
+	for _, level := range levels {
+		levelRank, known := routing.ReasoningEffortRank(level)
+		if !known {
+			continue
+		}
+		if levelRank < lowestRank {
+			lowest, lowestRank = level, levelRank
+		}
+		if levelRank <= ceiling && levelRank > withinRank {
+			within, withinRank = level, levelRank
+		}
+	}
+	if within != "" {
+		return within
+	}
+	return lowest
 }
 
 // configuredGLMEffort selects an allowed effort using explicit spelling,

@@ -50,7 +50,7 @@ type DeferredOptions struct {
 	// absent. Enqueueing calls it under lifecycleMu, so it returns without
 	// reentering a service method that acquires the same mutex.
 	Now func() time.Time
-	// Observe receives flush and stop outcomes. NewDeferredService installs a
+	// Observe receives flush failures and stop outcomes. NewDeferredService installs a
 	// no-op callback when omitted, so database failures can still be returned.
 	Observe func(string, ...any)
 }
@@ -268,6 +268,5 @@ func (s *DeferredService) flush(ctx context.Context, final bool) error {
 		}
 		return err
 	}
-	s.options.Observe("[DeferredService] BatchUpdateLastUsed flushed %d providers", len(updates))
 	return nil
 }

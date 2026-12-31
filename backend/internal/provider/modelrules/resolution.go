@@ -80,6 +80,10 @@ type Resolution struct {
 	Sources    map[string]string       `json:"sources"`    // effective attribute source labels
 	Rules      ExecutionRules          `json:"rules"`      // adapter message encoding decisions
 	Version    string                  `json:"version"`    // retained catalog publication version
+
+	// EffortCeiling is the admitted group's reasoning limit for one request.
+	// Encoders that round an effort to the levels of the model stay within it.
+	EffortCeiling string `json:"-"`
 }
 
 // View retains one catalog publication for consistent route metadata resolution.

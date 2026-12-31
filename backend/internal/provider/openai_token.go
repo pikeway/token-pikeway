@@ -159,7 +159,7 @@ func (p *OpenAITokenSource) GetAccessToken(ctx context.Context, provider *Record
 			p.Debug("openai_token_cache_hit", "provider_id", provider.ID)
 			return token, nil
 		} else if err != nil {
-			p.Warn("openai_token_cache_get_failed", "provider_id", provider.ID, "error", err)
+			p.cacheFailed(err, "openai_token_cache_get_failed", "provider_id", provider.ID, "error", err)
 		}
 	}
 
@@ -234,7 +234,7 @@ func (p *OpenAITokenSource) GetAccessToken(ctx context.Context, provider *Record
 		} else if lockErr != nil {
 			p.Metrics.lockAcquireFailure.Add(1)
 			p.Metrics.touchNow()
-			p.Warn("openai_token_lock_failed", "provider_id", provider.ID, "error", lockErr)
+			p.cacheFailed(lockErr, "openai_token_lock_failed", "provider_id", provider.ID, "error", lockErr)
 		} else {
 			p.Metrics.lockContention.Add(1)
 			p.Metrics.touchNow()
@@ -291,7 +291,7 @@ func (p *OpenAITokenSource) GetAccessToken(ctx context.Context, provider *Record
 			// Cache storage is optional to returning this resolved token; log failure
 			// while leaving request authentication able to use the selected credential string.
 			if err := p.Cache.SetAccessToken(ctx, cacheKey, accessToken, ttl); err != nil {
-				p.Warn("openai_token_cache_set_failed", "provider_id", provider.ID, "error", err)
+				p.cacheFailed(err, "openai_token_cache_set_failed", "provider_id", provider.ID, "error", err)
 			}
 		}
 	}
@@ -343,6 +343,16 @@ func (p *OpenAITokenSource) DisableProviderMissingRefreshToken(provider *Record,
 	)
 }
 
+// cacheFailed records a token cache failure. A request the client canceled also
+// cancels its cache call, which says nothing about the cache's health.
+func (p *OpenAITokenSource) cacheFailed(err error, message string, args ...any) {
+	if errors.Is(err, context.Canceled) {
+		p.Debug(message, args...)
+		return
+	}
+	p.Warn(message, args...)
+}
+
 // StopServing blocks scheduling of a provider whose stored error was already
 // written and drops its cached access token.
 func (p *OpenAITokenSource) StopServing(ctx context.Context, provider *Record, reason string) {
@@ -351,7 +361,7 @@ func (p *OpenAITokenSource) StopServing(ctx context.Context, provider *Record, r
 	}
 	if p.Cache != nil {
 		if err := p.Cache.DeleteAccessToken(ctx, OpenAITokenCacheKey(provider)); err != nil {
-			p.Warn("openai_token_provider.cache_delete_failed", "provider_id", provider.ID, "error", err)
+			p.cacheFailed(err, "openai_token_provider.cache_delete_failed", "provider_id", provider.ID, "error", err)
 		}
 	}
 }

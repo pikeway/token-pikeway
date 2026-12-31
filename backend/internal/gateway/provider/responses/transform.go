@@ -335,7 +335,16 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 	// carries their base instructions. Both synthesis steps honor that choice.
 	liteDeveloperInstructions := profile.OpenAI && liteHeader && !instructions.Exists() &&
 		openai.HasResponsesLiteDeveloperInstructions(body)
-	if instructionsEmpty && profile.UsesCodex && !compatMessagesBridge && !statelessResponses && !liteDeveloperInstructions {
+	synthesizeInstructions := instructionsEmpty && profile.UsesCodex && !compatMessagesBridge && !statelessResponses && !liteDeveloperInstructions
+	cacheableInstructions := synthesizeInstructions && !isCompactRequest && openai.UsesCacheableDeveloperPrefix(upstreamModel)
+	if cacheableInstructions {
+		decoded, decodeErr := ensureReqBody()
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+		openai.ApplyCacheableDefaultInstructions(decoded, upstreamModel)
+		markDecodedModified()
+	} else if synthesizeInstructions {
 		defaultInstructions = openai.DefaultCodexSynthInstructions(upstreamModel)
 		markPatchSet("instructions", defaultInstructions)
 	}
@@ -378,7 +387,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 			codexResult = p.CodexTransform(decoded, openai.CodexOAuthTransformOptions{
 				IsCodexCLI:                          isCodexCLI,
 				IsCompact:                           isCompactRequest,
-				SkipDefaultInstructions:             liteDeveloperInstructions,
+				SkipDefaultInstructions:             liteDeveloperInstructions || cacheableInstructions,
 				OmitPromotedSystemMessagesFromInput: omitPromotedSystemMessages,
 				ResponsesLite:                       liteHeader,
 			})
