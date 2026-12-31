@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -75,4 +76,18 @@ func TestExecutionPreemption(t *testing.T) {
 
 	_, armed = begin()
 	require.False(t, armed)
+}
+
+// TestExecutionScopeAfterHintRemoval keeps the scope of a connection whose
+// forwarded frames no longer carry the conversation that its first frame named.
+func TestExecutionScopeAfterHintRemoval(t *testing.T) {
+	c := executionScopeContext()
+	opening := []byte(`{"conversation_id":"conv_1"}`)
+	declared := resolveWSExecutionScope(c, opening, 11).hash
+	require.NotEmpty(t, declared)
+	require.Empty(t, resolveWSExecutionScope(c, []byte(`{}`), 11).hash)
+
+	gatewayhttp.ResolveClientSession(c, opening)
+	require.Equal(t, declared, resolveWSExecutionScope(c, []byte(`{}`), 11).hash)
+	require.NotEqual(t, declared, resolveWSExecutionScope(c, []byte(`{"client_metadata":{"thread_id":"a"}}`), 11).hash)
 }

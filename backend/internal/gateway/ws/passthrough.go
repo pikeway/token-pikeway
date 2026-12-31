@@ -450,6 +450,14 @@ func (s *PassthroughSession) Run(ctx context.Context, clientConn ClientSocket, f
 				}
 			}
 
+			if !isResponseCreate && hooks != nil && hooks.AuthorizeEvent != nil {
+				authorized, err := hooks.AuthorizeEvent(payload)
+				if err != nil {
+					return payload, nil, err
+				}
+				payload = authorized
+			}
+
 			// Publish a session.update default before mapping and later policy checks;
 			// rejection does not roll back that atomic value. Each response.create uses
 			// its explicit model or this default before provider-model serialization.

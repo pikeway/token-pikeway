@@ -16,6 +16,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/catalogue"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	openaiprotocol "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
@@ -70,6 +71,7 @@ type CountHTTPPorts struct {
 	Diagnoser           routing.ModelAvailabilityDiagnoser // unavailable-model diagnostic dependency
 	Executor            CountExecutor                      // count target and route operations
 	Funding             TokenFunding
+	History             *session.HistoryOwners               // stored upstream history ownership
 	Rules               *errorpolicy.ErrorPassthroughService // administrator rules for exhausted count attempts
 }
 

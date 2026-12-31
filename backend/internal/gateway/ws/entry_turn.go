@@ -62,6 +62,8 @@ func (a *entryAttempt) hooks() *OpenAIIngressHooks {
 		ResolveRoutingModel:    a.resolveRoutingModel,
 		BeforeRequest:          a.beforeRequest,
 		BeforeTurn:             a.beforeTurn,
+		AuthorizeEvent:         a.authorizeEvent,
+		Delivered:              a.delivered,
 		OnUpstreamError:        a.onUpstreamError,
 		AfterTurn:              a.afterTurn,
 	}
@@ -175,16 +177,31 @@ func (a *entryAttempt) beforeRequest(turn int, payload []byte, originalModel, _ 
 		if wire.ClassifyOpenAIPreviousResponseIDKind(payloadPreviousResponseID) == "message_id" {
 			return payload, NewClientCloseError(1008, "previous_response_id must be a response.id (resp_*), not a message id", nil)
 		}
-		if denied := a.session.checkContinuation(a.ctx, payloadPreviousResponseID); denied != nil {
-			return payload, denied
-		}
+	}
+	forwarded, denied := a.session.authorizeRequest(a.ctx, payload)
+	if denied != nil {
+		return payload, denied
 	}
 	if explicitHash := a.session.ports.ExplicitHash(payload); explicitHash != "" {
 		if err := a.session.ports.Isolate(a.ctx, "openai", explicitHash); err != nil {
 			return payload, err
 		}
 	}
-	return payload, nil
+	return forwarded, nil
+}
+
+// authorizeEvent checks a client event other than response.create, which a
+// dedicated relay forwards without turn admission.
+func (a *entryAttempt) authorizeEvent(payload []byte) ([]byte, error) {
+	forwarded, denied := a.session.authorizeHistory(a.ctx, payload)
+	if denied != nil {
+		return nil, denied
+	}
+	return forwarded, nil
+}
+
+func (a *entryAttempt) delivered(message []byte) {
+	a.session.observeDelivery(a.ctx, message)
 }
 
 func (a *entryAttempt) onUpstreamError(turn int, originalModel string, statusCode int, responseBody []byte, warningText string) {

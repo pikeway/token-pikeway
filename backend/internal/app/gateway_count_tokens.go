@@ -10,6 +10,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/promptpolicy"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/selection"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 )
 
@@ -31,6 +32,9 @@ func provideCountTokensHTTP(planner *gatewayprovider.RoutePlanner, messages *gat
 	ports := countinghttp.CountHTTPPorts{
 		Executor: countinghttp.MessagesSelection{Planner: planner, Choices: choices, Messages: messages, Counter: counter, Gemini: gemini, Cooldown: messageRetryCooldown(cooldown)},
 		Funding:  funding, Rules: rules, ClientGroupFallback: clientFallback,
+	}
+	if counter != nil && counter.Output != nil {
+		ports.History = &session.HistoryOwners{Store: counter.Output.Responses, TTL: counter.Output.ResponseTTL}
 	}
 	if availability != nil {
 		ports.Diagnoser = availability.Messages

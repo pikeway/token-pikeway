@@ -155,6 +155,14 @@ const (
 	labUserID  = int64(7)
 	labKeyID   = int64(8)
 
+	// Additional lab credentials select a second key of the lab user and a key of
+	// another user, all in the same group and therefore on the same providers.
+	labSecondKeyID     = int64(9)
+	labOtherUserID     = int64(107)
+	labOtherKeyID      = int64(108)
+	labSecondAPIKey    = "lab-second-api-key"
+	labOtherUserAPIKey = "lab-other-user-api-key"
+
 	// labCellPass, labCellFail, and labCellSkip classify T5 gateway route and T6
 	// client laboratory scenario cell evaluations across protocol lab suites.
 	labCellPass = "pass" // scenario cell satisfied all protocol and accounting laws
@@ -987,7 +995,7 @@ type protocolLabTransport struct {
 // emulation wired as in production.
 type protocolLabNoSearch struct{}
 
-// protocolLabKeyRepo supplies the active laboratory APIKey and cloned group
+// protocolLabKeyRepo supplies the laboratory APIKeys and cloned group
 // policies to APIKeyService.GetByKey and Reauthenticate across multi-turn
 // Responses WebSocket sessions.
 type protocolLabKeyRepo struct {
@@ -5795,17 +5803,15 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 	}, timezone.NewCalendar(time.UTC)).Usage
 
 	auth := keyhttp.APIKeyAuthMiddleware(func(c *gin.Context) {
-		grp := lab.cloneGroup(groupID)
-		gid := groupID
-		key := &apikey.APIKey{
-			ID:          keyID,
-			Key:         lab.APIKey,
-			Status:      billing.StatusActive,
-			UserID:      userID,
-			User:        user,
-			GroupID:     &gid,
-			Group:       grp,
-			BillingMode: billing.APIKeyBillingModeBalance,
+		// Unknown credentials keep acting as the primary lab key; the additional
+		// lab credentials select their own identity.
+		key, err := keyRepo.GetByKeyForAuth(c.Request.Context(), strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))
+		if err != nil {
+			key, err = keyRepo.GetByKeyForAuth(c.Request.Context(), lab.APIKey)
+		}
+		if err != nil {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
 		}
 		// Match the effective Key published by production authorization.
 		c.Set("gateway_effective_key", key)
@@ -5815,7 +5821,7 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 			Source:    "balance",
 			Available: true,
 		})
-		authctx.SetPrincipal(c, identity.Principal{UserID: userID}, 0, "")
+		authctx.SetPrincipal(c, identity.Principal{UserID: key.UserID}, 0, "")
 		c.Next()
 	})
 	// Leave legacyRouteMiddleware's Ops argument nil so its typed-nil concrete
@@ -7078,21 +7084,31 @@ func wrapAntigravityV1InternalSSE(raw []byte) []byte {
 }
 
 // GetByKeyForAuth returns a fresh APIKey copy bound to r.lab's current group
-// configuration when credential matches r.lab.APIKey, or ErrAPIKeyNotFound
-// otherwise. Multi-turn WebSocket sessions call Reauthenticate through this
+// configuration for the primary lab credential, the lab user's second key, or
+// the other lab user's key, and ErrAPIKeyNotFound otherwise. Multi-turn WebSocket sessions call Reauthenticate through this
 // method before admitting Turn 2 and later frames.
 func (r *protocolLabKeyRepo) GetByKeyForAuth(_ context.Context, credential string) (*apikey.APIKey, error) {
-	if r == nil || r.lab == nil || credential != r.lab.APIKey {
+	if r == nil || r.lab == nil {
+		return nil, billing.ErrAPIKeyNotFound
+	}
+	keyID, user := r.keyID, *r.user
+	switch credential {
+	case r.lab.APIKey:
+	case labSecondAPIKey:
+		keyID = labSecondKeyID
+	case labOtherUserAPIKey:
+		keyID, user.ID = labOtherKeyID, labOtherUserID
+	default:
 		return nil, billing.ErrAPIKeyNotFound
 	}
 	grp := r.lab.cloneGroup(r.groupID)
 	gid := r.groupID
 	return &apikey.APIKey{
-		ID:          r.keyID,
-		Key:         r.lab.APIKey,
+		ID:          keyID,
+		Key:         credential,
 		Status:      billing.StatusActive,
-		UserID:      r.userID,
-		User:        r.user,
+		UserID:      user.ID,
+		User:        &user,
 		GroupID:     &gid,
 		Group:       grp,
 		BillingMode: billing.APIKeyBillingModeBalance,

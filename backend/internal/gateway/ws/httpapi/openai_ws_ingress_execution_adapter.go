@@ -206,6 +206,9 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 				s.bindOpenAIWSResponseIdentity(ctx, c, provider, respID)
 			}
 		}
+		if hooks != nil && hooks.Delivered != nil {
+			hooks.Delivered(message)
+		}
 		return clientConn.Write(writeCtx, coderws.MessageText, message)
 	}
 
