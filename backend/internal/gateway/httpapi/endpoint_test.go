@@ -41,6 +41,7 @@ func TestNormalizeInboundEndpoint(t *testing.T) {
 		{"/v1/videos/extensions", EndpointVideosExtensions},
 		{"/v1/videos/req_123", EndpointVideos},
 		{"/v1beta/models", EndpointGeminiModels},
+		{"/v1beta/cachedContents/abc", EndpointGeminiCachedContents},
 
 		// Platform-prefixed paths; retired /openai/v1 prefix stays unchanged.
 		{"/antigravity/v1/messages", EndpointMessages},

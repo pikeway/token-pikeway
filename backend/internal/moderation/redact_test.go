@@ -20,3 +20,10 @@ func TestRedactContentModerationSecrets_LongHexAndTokens(t *testing.T) {
 	require.NotContains(t, out, "https://example.com/private/path")
 	require.Contains(t, out, "[REDACTED]")
 }
+
+// TestRedactContentModerationSecretsInQueries hides short credentials in relative
+// URLs, including separators escaped by JSON or HTML, and keeps other parameters.
+func TestRedactContentModerationSecretsInQueries(t *testing.T) {
+	out := redactContentModerationSecrets(`/path?page=2&key=ab1 "next":"/p&sig=xy9&size=3" &amp;token=q7&amp;id=4`)
+	require.Equal(t, `/path?page=2&key=[REDACTED] "next":"/p&sig=[REDACTED]&size=3" &amp;token=[REDACTED];id=4`, out)
+}

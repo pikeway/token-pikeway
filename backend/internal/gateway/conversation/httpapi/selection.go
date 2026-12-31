@@ -25,6 +25,13 @@ import (
 
 func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.Selection, error) {
 	b.reqLog.Debug("openai.provider_selecting", zap.Int("excluded_provider_count", len(excluded)))
+	if b.cacheProviderID != 0 {
+		// No other provider can read this cache, so a failed owner ends selection.
+		if _, failed := excluded[b.cacheProviderID]; failed {
+			return failover.Selection{}, scheduler.ErrNoAvailableProviders
+		}
+		pin = b.cacheProviderID
+	}
 	selectStart := time.Now()
 	ctx := gatewayhttp.WithSessionFamily(b.Context(), b.c)
 	if b.isCountTokens() {
