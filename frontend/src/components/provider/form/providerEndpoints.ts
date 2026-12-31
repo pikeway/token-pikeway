@@ -55,14 +55,16 @@ export const GROK_BASE_URL_PRESETS: GrokBaseUrlPreset[] = [
   { label: 'eu-west-1', url: 'https://eu-west-1.api.x.ai/v1' },
 ]
 
-// CnProviderPlatform enumerates API-key platforms that use CN mode selectors
-// and per-protocol forwarding address presets.
-export type CnProviderPlatform = 'kimi' | 'zhipu' | 'deepseek' | 'minimax'
+// CnProviderPlatform enumerates API-key platforms that use mode selectors and
+// per-protocol forwarding address presets. The name comes from the first such
+// platforms; Ollama Cloud, Command Code, and Cline use the same form.
+export type CnProviderPlatform =
+  'kimi' | 'zhipu' | 'deepseek' | 'minimax' | 'ollama_cloud' | 'command_code' | 'cline'
 
-// isCnProviderPlatform reports whether platform belongs to the CN preset family.
+// isCnProviderPlatform reports whether platform has per-protocol address presets.
 export function isCnProviderPlatform(platform: string | undefined): platform is CnProviderPlatform {
   return (
-    platform === 'kimi' || platform === 'zhipu' || platform === 'deepseek' || platform === 'minimax'
+    platform !== undefined && Object.prototype.hasOwnProperty.call(CN_BASE_URL_PRESETS, platform)
   )
 }
 
@@ -103,6 +105,21 @@ const MINIMAX_M_PLAN_MODE: ProviderModeChoice = {
   descriptionKey: 'admin.providers.cnProviders.providerMode.mPlanDesc',
 }
 
+// planMode builds a subscription or credit choice whose title and description
+// belong to one platform.
+function planMode(
+  value: CnProviderMode,
+  key: 'ollamaPlan' | 'ollamaCredits' | 'commandCode' | 'cline',
+): ProviderModeChoice {
+  const path = `admin.providers.cnProviders.providerMode.${key}`
+  return {
+    value,
+    icon: value === 'coding' ? 'bolt' : 'creditCard',
+    titleKey: path,
+    descriptionKey: `${path}Desc`,
+  }
+}
+
 // PROVIDER_MODE_CHOICES lists provider_mode values each API-key platform accepts,
 // in display order. Forms show a mode selector only for listed platforms and use
 // the first entry when the current mode is not offered by the selected platform.
@@ -111,6 +128,9 @@ const PROVIDER_MODE_CHOICES: Partial<Record<string, ProviderModeChoice[]>> = {
   zhipu: [CN_PAYG_MODE, CN_CODING_MODE],
   deepseek: [CN_PAYG_MODE],
   minimax: [CN_PAYG_MODE, MINIMAX_M_PLAN_MODE],
+  ollama_cloud: [planMode('coding', 'ollamaPlan'), planMode('payg', 'ollamaCredits')],
+  command_code: [planMode('coding', 'commandCode')],
+  cline: [planMode('payg', 'cline')],
   opencode: [
     {
       value: 'payg',
@@ -141,10 +161,19 @@ export type CnApiProtocol = 'adaptive' | 'chat_completions' | 'anthropic' | 'res
 // configurable forwarding endpoint.
 export type CnNativeApiProtocol = Exclude<CnApiProtocol, 'adaptive'>
 
-// cnSupportsNativeResponses reports whether the CN platform offers native
+// cnNativeProtocols lists the native text protocols of a platform, in display
+// order. A platform serves a protocol when a preset declares its address.
+export function cnNativeProtocols(platform: string): CnNativeApiProtocol[] {
+  if (!isCnProviderPlatform(platform)) return []
+  const presets = CN_BASE_URL_PRESETS[platform]
+  const protocols: CnNativeApiProtocol[] = ['chat_completions', 'anthropic', 'responses']
+  return protocols.filter((protocol) => presets.some((preset) => preset.protocol === protocol))
+}
+
+// cnSupportsNativeResponses reports whether the platform offers native
 // Responses endpoints.
 export function cnSupportsNativeResponses(platform: string): boolean {
-  return platform === 'deepseek' || platform === 'kimi' || platform === 'minimax'
+  return cnNativeProtocols(platform).includes('responses')
 }
 
 // isCnNativeApiProtocol reports whether slot identifies one of the three CN
@@ -323,53 +352,92 @@ export const CN_BASE_URL_PRESETS: Record<CnProviderPlatform, CnBaseUrlPreset[]> 
       url: 'https://api.minimax.io/v1',
     },
   ],
+  ollama_cloud: [
+    {
+      mode: 'coding',
+      protocol: 'chat_completions',
+      label: 'Ollama',
+      url: 'https://ollama.com/v1',
+    },
+    {
+      mode: 'coding',
+      protocol: 'anthropic',
+      label: 'Ollama Anthropic',
+      url: 'https://ollama.com',
+    },
+    {
+      mode: 'coding',
+      protocol: 'responses',
+      label: 'Ollama Responses',
+      url: 'https://ollama.com/v1',
+    },
+    {
+      mode: 'payg',
+      protocol: 'chat_completions',
+      label: 'Ollama',
+      url: 'https://ollama.com/v1',
+    },
+    {
+      mode: 'payg',
+      protocol: 'anthropic',
+      label: 'Ollama Anthropic',
+      url: 'https://ollama.com',
+    },
+    {
+      mode: 'payg',
+      protocol: 'responses',
+      label: 'Ollama Responses',
+      url: 'https://ollama.com/v1',
+    },
+  ],
+  command_code: [
+    {
+      mode: 'coding',
+      protocol: 'chat_completions',
+      label: 'Command Code',
+      url: 'https://api.commandcode.ai/provider/v1',
+    },
+    {
+      mode: 'coding',
+      protocol: 'anthropic',
+      label: 'Command Code Anthropic',
+      url: 'https://api.commandcode.ai/provider',
+    },
+    {
+      mode: 'coding',
+      protocol: 'responses',
+      label: 'Command Code Responses',
+      url: 'https://api.commandcode.ai/provider/v1',
+    },
+  ],
+  cline: [
+    {
+      mode: 'payg',
+      protocol: 'chat_completions',
+      label: 'Cline',
+      url: 'https://api.cline.bot/api/v1',
+    },
+  ],
 }
 
-// defaultCNBaseUrl returns the endpoint for a platform, billing mode, and
-// protocol. Chat Completions is the default protocol; unknown platforms
-// return an empty string, and adaptive selection uses that default address.
+// defaultCNBaseUrl returns the first preset address for a platform, billing mode,
+// and protocol. Adaptive selection uses the Chat Completions address. An unlisted
+// mode falls back to the platform's other mode; unknown platforms and protocols
+// that the platform does not serve return an empty string.
 export function defaultCNBaseUrl(
   platform: string,
   mode: ProviderMode,
   protocol: CnApiProtocol = 'chat_completions',
 ): string {
-  if (protocol === 'anthropic') {
-    switch (platform) {
-      case 'kimi':
-        return mode === 'coding'
-          ? 'https://api.kimi.com/coding'
-          : 'https://api.moonshot.cn/anthropic'
-      case 'zhipu':
-        return 'https://open.bigmodel.cn/api/anthropic'
-      case 'deepseek':
-        return 'https://api.deepseek.com/anthropic'
-      case 'minimax':
-        return 'https://api.minimaxi.com/anthropic'
-      default:
-        return ''
-    }
-  }
-  // Responses and Chat Completions share the base address; the backend
-  // appends the protocol-specific endpoint path.
-  switch (platform) {
-    case 'kimi':
-      return mode === 'coding' ? 'https://api.kimi.com/coding/v1' : 'https://api.moonshot.cn/v1'
-    case 'zhipu':
-      return mode === 'coding'
-        ? 'https://open.bigmodel.cn/api/coding/paas/v4'
-        : 'https://open.bigmodel.cn/api/paas/v4'
-    case 'deepseek':
-      return 'https://api.deepseek.com'
-    case 'minimax':
-      return 'https://api.minimaxi.com/v1'
-    default:
-      return ''
-  }
+  if (!isCnProviderPlatform(platform)) return ''
+  const native = protocol === 'adaptive' ? 'chat_completions' : protocol
+  const presets = CN_BASE_URL_PRESETS[platform].filter((preset) => preset.protocol === native)
+  return (presets.find((preset) => preset.mode === mode) ?? presets[0])?.url ?? ''
 }
 
 // defaultCNAdaptiveBaseUrls returns separate endpoint defaults for every
-// native protocol entry. Responses receives an empty string for platforms
-// that do not support it, allowing forms to retain the full record shape.
+// native protocol entry. A protocol that the platform does not serve receives an
+// empty string, allowing forms to retain the full record shape.
 export function defaultCNAdaptiveBaseUrls(
   platform: CnProviderPlatform,
   mode: ProviderMode,
@@ -377,9 +445,7 @@ export function defaultCNAdaptiveBaseUrls(
   return {
     chat_completions: defaultCNBaseUrl(platform, mode, 'chat_completions'),
     anthropic: defaultCNBaseUrl(platform, mode, 'anthropic'),
-    responses: cnSupportsNativeResponses(platform)
-      ? defaultCNBaseUrl(platform, mode, 'responses')
-      : '',
+    responses: defaultCNBaseUrl(platform, mode, 'responses'),
   }
 }
 
@@ -418,11 +484,9 @@ export function applyCnAdaptiveSlotPreset(
   nextSlots[preset.protocol] = preset.url
   const platformPresets = CN_BASE_URL_PRESETS[platform] ?? []
   const targetHost = presetUrlHostname(preset.url)
-  const slots: CnNativeApiProtocol[] = ['chat_completions', 'anthropic', 'responses']
 
-  for (const slot of slots) {
+  for (const slot of cnNativeProtocols(platform)) {
     if (slot === preset.protocol) continue
-    if (slot === 'responses' && !cnSupportsNativeResponses(platform)) continue
 
     const currentNormalized = trimTrailingSlashes(currentSlots[slot] ?? '')
     const isBuiltInSlotUrl =
@@ -593,6 +657,21 @@ const PLATFORM_APIKEY_PRESETS: Partial<Record<string, PlatformApiKeyPreset>> = {
   minimax: {
     defaultBaseUrl: 'https://api.minimaxi.com/v1',
     apiKeyPlaceholder: 'sk-api-...',
+    apiKeyOnly: true,
+  },
+  ollama_cloud: {
+    defaultBaseUrl: 'https://ollama.com/v1',
+    apiKeyPlaceholder: 'API Key',
+    apiKeyOnly: true,
+  },
+  command_code: {
+    defaultBaseUrl: 'https://api.commandcode.ai/provider/v1',
+    apiKeyPlaceholder: 'API Key',
+    apiKeyOnly: true,
+  },
+  cline: {
+    defaultBaseUrl: 'https://api.cline.bot/api/v1',
+    apiKeyPlaceholder: 'API Key',
     apiKeyOnly: true,
   },
   jev: {

@@ -83,7 +83,7 @@ export interface DefaultSubscriptionSetting {
  * percentage-based scheduling threshold settings.
  */
 export type SchedulingThresholdPlatformType =
-  'openai' | 'anthropic' | 'grok' | 'kimi' | 'zhipu' | 'minimax'
+  'openai' | 'anthropic' | 'grok' | 'kimi' | 'zhipu' | 'minimax' | 'command_code' | 'ollama_cloud'
 
 /**
  * ProviderSchedulingThresholdsMap assigns each supported platform a whole

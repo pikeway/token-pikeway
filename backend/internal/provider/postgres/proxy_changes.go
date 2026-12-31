@@ -36,7 +36,7 @@ type ProxyChanges struct {
 func ProxyChangesInTx(exec postgresinfra.Executor) ProxyChanges { return ProxyChanges{exec: exec} }
 
 // InvalidateSnapshots removes nonnull proxy-scoped usage snapshots (Ollama
-// Cloud for openai/anthropic API keys and cn_usage_monitor_snapshot for
+// Cloud for ollama_cloud/openai/anthropic API keys and cn_usage_monitor_snapshot for
 // usage-monitored API-key platforms) from nondeleted providers referencing
 // proxyID. It returns the affected IDs after consuming the result set; the
 // caller owns commit and publishing those provider changes.
@@ -51,7 +51,7 @@ func (p ProxyChanges) InvalidateSnapshots(ctx context.Context, proxyID int64) ([
 			AND deleted_at IS NULL
 			AND (
 				(
-					platform IN ('openai', 'anthropic')
+					platform IN ('openai', 'anthropic', 'ollama_cloud')
 					AND extra ? '`+acctcore.OllamaCloudUsageSnapshotExtraKey+`'
 					AND extra -> '`+acctcore.OllamaCloudUsageSnapshotExtraKey+`' <> 'null'::jsonb
 				)

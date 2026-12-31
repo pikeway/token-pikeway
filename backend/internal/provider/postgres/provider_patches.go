@@ -303,8 +303,8 @@ func (r *ProviderStore) BulkUpdate(ctx context.Context, ids []int64, updates acc
 	}
 	if _, ok := updates.Credentials["base_url"]; ok {
 		ollamaGroupIdentityChanges = append(ollamaGroupIdentityChanges,
-			"NOT ("+OllamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+
-				" AND "+OllamaCloudBaseURLMatchesSQL(credentialPlaceholder+"::jsonb ->> 'base_url'")+")")
+			"NOT ("+ollamaCloudAddressSQL("platform", "credentials")+
+				" AND "+ollamaCloudAddressSQL("platform", credentialPlaceholder+"::jsonb")+")")
 	}
 
 	// Usage observations depend on credentials, proxy and query/TLS settings; mentioning
@@ -333,7 +333,7 @@ func (r *ProviderStore) BulkUpdate(ctx context.Context, ids []int64, updates acc
 			args = append(args, encoded)
 			idx++
 		}
-		eligibleProvider := "platform IN ('openai', 'anthropic') AND type = 'apikey'"
+		eligibleProvider := "platform IN ('openai', 'anthropic', 'ollama_cloud') AND type = 'apikey'"
 		groupIdentityChanged := ""
 		if len(ollamaGroupIdentityChanges) > 0 {
 			groupIdentityChanged = "(" + eligibleProvider + " AND (" + strings.Join(ollamaGroupIdentityChanges, " OR ") + "))"

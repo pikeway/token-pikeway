@@ -16,4 +16,6 @@ export const SCHEDULING_THRESHOLD_PLATFORMS: SchedulingThresholdPlatformType[] =
   'kimi',
   'zhipu',
   'minimax',
+  'command_code',
+  'ollama_cloud',
 ]

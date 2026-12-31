@@ -41,10 +41,10 @@ import (
 // normalization entry in testdata/golden/routes.txt must run end to end through
 // the IR conversion pipeline and stay bound to AST-verified test suites.
 //
-// TestProtocolLabStage7RouteMatrixComplete executes all 97 [route_table] entries
+// TestProtocolLabStage7RouteMatrixComplete executes all 118 [route_table] entries
 // and all 14 [off_table] mechanisms against in-process gateway routers,
 // checking target request framing, client stream grammar, and usage or
-// count_tokens accounting. TestStage7RoutesLineByLineCoverage parses all 111
+// count_tokens accounting. TestStage7RoutesLineByLineCoverage parses all 132
 // effective lines in routes.txt, verifies via Go AST inspection that every
 // referenced T3, T5, and T6 test entry point exists in its package, and locks
 // testdata/golden/stage7_routes_coverage.json.
@@ -82,10 +82,10 @@ type stage7RouteCoverageEntry struct {
 // stage7RoutesCoverageReport is the deterministic JSON manifest written to
 // testdata/golden/stage7_routes_coverage.json.
 type stage7RoutesCoverageReport struct {
-	TotalLines      int                        `json:"total_lines"`       // total effective lines in routes.txt (111)
-	RouteTableLines int                        `json:"route_table_lines"` // count of [route_table] lines (97)
+	TotalLines      int                        `json:"total_lines"`       // total effective lines in routes.txt (132)
+	RouteTableLines int                        `json:"route_table_lines"` // count of [route_table] lines (118)
 	OffTableLines   int                        `json:"off_table_lines"`   // count of [off_table] lines (14)
-	T6CoveredLines  int                        `json:"t6_covered_lines"`  // count of lines with real CLI T6 coverage (103)
+	T6CoveredLines  int                        `json:"t6_covered_lines"`  // count of lines with real CLI T6 coverage (124)
 	T6ExemptLines   int                        `json:"t6_exempt_lines"`   // count of lines with documented T6 exemption (8)
 	Entries         []stage7RouteCoverageEntry `json:"entries"`           // line-ordered coverage bindings
 }
@@ -98,7 +98,7 @@ type stage7PlatformTypePair struct {
 }
 
 // TestProtocolLabStage7RouteMatrixComplete executes real in-process gateway
-// exchanges across all 97 [route_table] entries
+// exchanges across all 118 [route_table] entries
 // and all 14 [off_table] mechanisms (covering every platform and provider_type
 // scope listed in testdata/golden/routes.txt). Every cell must complete with
 // valid target request framing, valid client output grammar, and exact usage
@@ -108,10 +108,10 @@ func TestProtocolLabStage7RouteMatrixComplete(t *testing.T) {
 	require.NoError(t, err)
 	routeRows, offRows, err := parseConversionRoutesGolden(string(rawRoutes))
 	require.NoError(t, err)
-	require.Len(t, routeRows, 97)
+	require.Len(t, routeRows, 118)
 	require.Len(t, offRows, 14)
 
-	t.Run("route_table_all_97_rows", func(t *testing.T) {
+	t.Run("route_table_all_118_rows", func(t *testing.T) {
 		for idx, row := range routeRows {
 			subName := fmt.Sprintf("%02d_%s_to_%s_%s_%s", idx+1, row.ClientProtocol, row.Platform, row.ProviderType, row.UpstreamProtocol)
 			t.Run(subName, func(t *testing.T) {
@@ -129,7 +129,7 @@ func TestProtocolLabStage7RouteMatrixComplete(t *testing.T) {
 }
 
 // TestStage7RoutesLineByLineCoverage parses every effective line of
-// testdata/golden/routes.txt and binds all 111 lines to AST-verified T3 law
+// testdata/golden/routes.txt and binds all 132 lines to AST-verified T3 law
 // tests, T5 gateway scenario tests, and T6 scripted clientlab tests. Each
 // route-table line's T5 and T6 test lists derive directly from the exact route
 // constructors of those suites, and the verified manifest must match
@@ -142,7 +142,7 @@ func TestStage7RoutesLineByLineCoverage(t *testing.T) {
 	routeRows, _, err := parseConversionRoutesGolden(string(rawBytes))
 	require.NoError(t, err)
 	parsedLines := parseStage7RoutesWithLineNumbers(t, string(rawBytes))
-	require.Len(t, parsedLines, 111)
+	require.Len(t, parsedLines, 132)
 
 	testPackages := map[string]map[string]bool{
 		"internal/protocol/convert":            scanPackageTopLevelDecls(t, filepath.Join(backendRoot, "internal", "protocol", "convert"), true),
@@ -209,9 +209,9 @@ func TestStage7RoutesLineByLineCoverage(t *testing.T) {
 		entries = append(entries, cov)
 	}
 
-	require.Equal(t, 97, routeLineCount)
+	require.Equal(t, 118, routeLineCount)
 	require.Equal(t, 14, offLineCount)
-	require.Equal(t, 103, t6CoveredCount, "all 97 [route_table] rows + 6 Stage 5 [off_table] rows must have T6 coverage")
+	require.Equal(t, 124, t6CoveredCount, "all 118 [route_table] rows + 6 Stage 5 [off_table] rows must have T6 coverage")
 	require.Equal(t, 8, t6ExemptCount, "only 8 non-standalone-CLI [off_table] rows remain exempt")
 
 	report := stage7RoutesCoverageReport{
@@ -913,7 +913,7 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 	switch row.UpstreamProtocol {
 	case protocol.ProtocolAnthropicMessages:
 		model = "claude-sonnet-4-5-20250929"
-		if row.ProviderType == capability.ProviderTypeBedrock || row.ProviderType == capability.ProviderTypeServiceAccount || row.Platform == capability.PlatformOpenCode {
+		if row.ProviderType == capability.ProviderTypeBedrock || row.ProviderType == capability.ProviderTypeServiceAccount || row.Platform == capability.PlatformOpenCode || row.Platform == capability.PlatformCommandCode {
 			model = "claude-sonnet-4-6"
 		}
 		val.StrictTopLevel = true
@@ -930,6 +930,9 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
 			val.DialectRules = []string{"passback"}
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+			val.DialectRules = []string{"passback"}
 		}
 	case protocol.ProtocolOpenAIResponses:
 		switch row.Platform {
@@ -944,6 +947,11 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 			val.DialectRules = []string{"function-only"}
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
+			val.DialectRules = []string{"function-only"}
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+			val.DialectRules = []string{"function-only"}
+		case capability.PlatformCommandCode:
 			val.DialectRules = []string{"function-only"}
 		case capability.PlatformOpenCode:
 			model = "gpt-5.4"
@@ -962,6 +970,10 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 			model = "deepseek-chat"
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+		case capability.PlatformCommandCode, capability.PlatformCline:
+			model = "deepseek/deepseek-v4-flash"
 		case capability.PlatformOpenCode:
 			model = "gpt-5.4"
 		}

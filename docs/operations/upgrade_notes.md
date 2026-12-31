@@ -39,6 +39,12 @@
 
 - Codex 自动发现的 OpenAI 型号，初始上下文窗口从目录最大值改为官方默认值 272k 或 500k，客户端会更早压缩历史，也更少触发长上下文加价。需要原来的大窗口，在 Codex 配置里设置 `model_context_window`，上限见清单的 `max_context_window`。
 
+### Ollama Cloud、Command Code 与 Cline 平台
+
+- 新增三个 API Key 平台，无数据库迁移，已有提供商不变。规则见[模型聚合平台](../interfaces/model_aggregators_upstream.md)。
+- 新建提供商时切换平台，模式会回到该平台的第一个选项，不再沿用上一个平台选过的模式。
+- 旧程序不认识这三个平台。回退前停用并删除对应提供商。
+
 ### Pikeway 迁移 9053：Gemini 显式上下文缓存
 
 - 9053 新建 `gemini_context_caches` 表，不改已有数据。规则与计费见[显式上下文缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)。

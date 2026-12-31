@@ -902,3 +902,16 @@ func TestModelPolicyEffortModelMapping(t *testing.T) {
 	require.True(t, policy.ShouldStripWireEffort(highCtx, "claude-opus-5-5"))
 	require.False(t, policy.ShouldStripWireEffort(emptyCtx, "claude-opus-5-5"))
 }
+
+// TestClineLimitKeysIncludeWallet stops the models of a used-up wallet and keeps
+// models that another wallet or no wallet pays for.
+func TestClineLimitKeysIncludeWallet(t *testing.T) {
+	value := &providercore.Record{ID: 1, Platform: capability.PlatformCline, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"api_key": "k"}}
+	now := time.Now()
+	providercore.SetModelRateLimitSnapshot(value, providercore.ClineCreditsRateLimitKey, now.Add(time.Hour), "credits", now)
+	policy := ModelPolicy{Record: value}
+	require.Equal(t, []string{"openai/gpt-5.6", providercore.ClineCreditsRateLimitKey}, policy.LimitKeys(t.Context(), "openai/gpt-5.6"))
+	require.False(t, policy.AllowsModel(t.Context(), "openai/gpt-5.6"))
+	require.True(t, policy.AllowsModel(t.Context(), "cline-pass/glm-5.3-flash"))
+	require.Equal(t, []string{"cline-free/a"}, policy.LimitKeys(t.Context(), "cline-free/a"))
+}

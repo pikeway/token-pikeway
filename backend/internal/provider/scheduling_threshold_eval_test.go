@@ -107,6 +107,40 @@ func TestEvaluateProviderSchedulingThreshold_CodingPlanWindowResetSkipped(t *tes
 	require.Equal(t, capability.PlatformMinimax, minimaxDecision.Platform)
 }
 
+// TestEvaluateProviderSchedulingThresholdOllamaCloud reads the stored usage of a
+// subscription and of a credit account. Only subscription windows of a
+// successful reading can pause the provider.
+func TestEvaluateProviderSchedulingThresholdOllamaCloud(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 8, 14, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(3 * time.Hour)
+	build := func(mode, status string, used float64) *Record {
+		provider := codingPlanTestProvider(capability.PlatformOllamaCloud)
+		provider.Credentials["provider_mode"] = mode
+		provider.Extra[OllamaCloudUsageSnapshotExtraKey] = &OllamaCloudUsageSnapshot{Status: status, Data: &usageview.OllamaCloudUsageData{
+			FiveHour: &usageview.OllamaCloudUsageWindow{UsedPercent: used, ResetAt: &reset},
+			SevenDay: &usageview.OllamaCloudUsageWindow{UsedPercent: 10, ResetAt: new(now.Add(48 * time.Hour))},
+		}}
+		return provider
+	}
+	thresholds := map[string]int{capability.PlatformOllamaCloud: 80}
+	full := build(ProviderModeCoding, OllamaCloudUsageStatusOK, 100)
+	decision := EvaluateProviderSchedulingThreshold(full, thresholds, now)
+	require.True(t, decision.ShouldPause)
+	require.Equal(t, "5h", decision.Window)
+	require.True(t, reset.Equal(*decision.Until))
+	require.True(t, reset.Equal(*OllamaCloudExhaustedUntil(full, now)))
+
+	near := build(ProviderModeCoding, OllamaCloudUsageStatusOK, 85)
+	require.True(t, EvaluateProviderSchedulingThreshold(near, thresholds, now).ShouldPause)
+	require.Nil(t, OllamaCloudExhaustedUntil(near, now))
+	require.Nil(t, OllamaCloudExhaustedUntil(full, reset.Add(time.Minute)))
+	for _, provider := range []*Record{build(ProviderModePayG, OllamaCloudUsageStatusOK, 100), build(ProviderModeCoding, "failed", 100)} {
+		require.False(t, EvaluateProviderSchedulingThreshold(provider, thresholds, now).ShouldPause)
+		require.Nil(t, OllamaCloudExhaustedUntil(provider, now))
+	}
+}
+
 // TestEvaluateProviderSchedulingThreshold_OpenAIChoosesLatestResetWindow
 // supplies two reached Codex window percentages with different future
 // deadlines. It verifies the later weekly reset wins together with that

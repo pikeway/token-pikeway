@@ -716,7 +716,7 @@ func TestGatewayRoutesResponsesSubpathRejectsNonConformingSubpaths(t *testing.T)
 }
 
 // TestGatewayRoutesOpenAICompatibleCountTokensPathIsRegistered requests the
-// counting endpoint for five named platform cases. It checks each
+// counting endpoint for each named platform. It checks each
 // avoids NotFound, establishing shared route registration rather than
 // successful token counting.
 func TestGatewayRoutesOpenAICompatibleCountTokensPathIsRegistered(t *testing.T) {
@@ -726,6 +726,9 @@ func TestGatewayRoutesOpenAICompatibleCountTokensPathIsRegistered(t *testing.T) 
 		capability.PlatformZhipu,
 		capability.PlatformDeepseek,
 		capability.PlatformMinimax,
+		capability.PlatformOllamaCloud,
+		capability.PlatformCommandCode,
+		capability.PlatformCline,
 	} {
 		t.Run(platform, func(t *testing.T) {
 			router := newGatewayRoutesTestRouter(platform)

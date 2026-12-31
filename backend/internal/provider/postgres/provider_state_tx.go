@@ -198,7 +198,7 @@ func stripLegacyResponsesWSExtraKeysSQL(expr string) string {
 // for the platform/type of each updated provider row.
 func stripProxyScopedSnapshotExtraKeysSQL(expr string) string {
 	return "CASE" +
-		" WHEN platform IN ('openai', 'anthropic') AND type = 'apikey'" +
+		" WHEN platform IN ('openai', 'anthropic', 'ollama_cloud') AND type = 'apikey'" +
 		" THEN (" + expr + ") - '" + acctcore.OllamaCloudUsageSnapshotExtraKey + "'" +
 		" WHEN " + usageMonitorPlatformsSQLPredicate() + " AND type = 'apikey'" +
 		" THEN (" + expr + ") - '" + acctcore.UsageMonitorSnapshotExtraKey + "'" +

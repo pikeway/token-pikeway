@@ -22,11 +22,15 @@ const OpenAIChatReasoningContentExtraKey = "openai_chat_reasoning_content"
 // base URL identifies those targets, and the same gate controls request,
 // JSON-response, and SSE-line normalization.
 
-// IsOllamaCloudRawChatCompletionsProvider recognizes OpenAI API Key targets
-// using resolved Chat routing. Any known Ollama usage key is sufficient
+// IsOllamaCloudRawChatCompletionsProvider recognizes every target of the Ollama
+// Cloud platform, whose callers are already on the Chat path, and OpenAI API Key
+// targets using resolved Chat routing. Any known Ollama usage key is sufficient
 // evidence; otherwise a string base_url credential must identify an Ollama
 // Cloud host.
 func IsOllamaCloudRawChatCompletionsProvider(provider *gatewayprovider.ExecutionProvider) bool {
+	if provider != nil && provider.Record.Platform == capability.PlatformOllamaCloud {
+		return true
+	}
 	if provider == nil || provider.Record.Platform != capability.PlatformOpenAI || provider.Record.Type != capability.ProviderTypeAPIKey {
 		return false
 	}

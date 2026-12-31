@@ -64,6 +64,8 @@ var AllowedSchedulingThresholdPlatforms = []string{
 	capability.PlatformKimi,
 	capability.PlatformZhipu,
 	capability.PlatformMinimax,
+	capability.PlatformCommandCode,
+	capability.PlatformOllamaCloud,
 }
 
 // cachedProviderSchedulingThresholds holds an immutable platform map and its
@@ -77,7 +79,7 @@ type cachedProviderSchedulingThresholds struct {
 }
 
 // DefaultProviderSchedulingThresholds returns a new map disabling OpenAI,
-// Anthropic, and Grok with one hundred percent. Kimi, Zhipu, and MiniMax remain
+// Anthropic, and Grok with one hundred percent. Plan platforms such as Kimi remain
 // absent so their evaluators skip the platform threshold unless another setting
 // or credential override supplies it.
 func DefaultProviderSchedulingThresholds() map[string]int {

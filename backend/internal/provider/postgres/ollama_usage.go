@@ -37,9 +37,9 @@ const (
 	OllamaCloudBaseURLMatchSQLPrefix = "btrim("
 	OllamaCloudBaseURLMatchSQLSuffix = ") ~ '" + OllamaCloudBaseURLRegexSQL + "'"
 	OllamaCloudUsageEligibleSQL      = `
-	platform IN ('openai', 'anthropic')
+	(platform = 'ollama_cloud' OR (platform IN ('openai', 'anthropic')
+		AND ` + OllamaCloudBaseURLMatchSQLPrefix + `credentials ->> 'base_url'` + OllamaCloudBaseURLMatchSQLSuffix + `))
 	AND type = 'apikey'
-	AND ` + OllamaCloudBaseURLMatchSQLPrefix + `credentials ->> 'base_url'` + OllamaCloudBaseURLMatchSQLSuffix + `
 	AND jsonb_typeof(credentials -> 'api_key') = 'string'
 `
 )
@@ -51,6 +51,8 @@ type lockedOllamaCloudUsageMember struct {
 	// anchorMatches compares this member with the loaded provider's full credential
 	// and proxy identity; the group writer requires at least one matching anchor.
 	anchorMatches bool
+	// thresholds reports a platform whose scheduling limits read the snapshot.
+	thresholds bool
 	// sessionJSON, autoJSON and snapshotJSON hold JSONB text from this locked row,
 	// using literal null for missing keys. The expected-state check compares their
 	// canonical forms together against the loaded provider's three managed values.
@@ -231,8 +233,9 @@ func ollamaCloudUsageProviderHasSession(provider *acctcore.Record) bool {
 // snapshot from the supplied record must jointly match at least one locked
 // member. The update removes all three stored keys before merging payload and
 // requires every locked member to be affected. Locally opened transactions
-// commit here; context or transaction-bound clients remain caller-owned, and
-// this path emits no scheduling event.
+// commit here; context or transaction-bound clients remain caller-owned. Members
+// whose scheduling limits read the snapshot get a scheduling event in the same
+// transaction.
 func (r *ProviderStore) updateOllamaCloudUsageGroup(
 	ctx context.Context,
 	provider *acctcore.Record,
@@ -332,6 +335,14 @@ func (r *ProviderStore) updateOllamaCloudUsageGroup(
 		if affected != int64(len(members)) {
 			return acctcore.ErrOllamaCloudUsageIdentityChanged
 		}
+		for _, member := range members {
+			if !member.thresholds {
+				continue
+			}
+			if err := r.enqueue(txCtx, client, ProviderChanged, &member.id, nil, nil); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	// A context transaction owns the earlier proxy/member locks and later completion;
@@ -392,6 +403,7 @@ func lockOllamaCloudUsageGroup(
 				AND type = $4
 				AND credentials = $5::jsonb
 				AND proxy_id IS NOT DISTINCT FROM $6,
+			platform = 'ollama_cloud',
 			COALESCE((extra -> 'ollama_cloud_usage_session')::text, 'null'),
 			COALESCE((extra -> 'ollama_cloud_usage_auto_refresh')::text, 'null'),
 			COALESCE((extra -> 'ollama_cloud_usage_snapshot')::text, 'null')
@@ -412,7 +424,7 @@ func lockOllamaCloudUsageGroup(
 	members := make([]lockedOllamaCloudUsageMember, 0, 1)
 	for rows.Next() {
 		var member lockedOllamaCloudUsageMember
-		if err := rows.Scan(&member.id, &member.anchorMatches, &member.sessionJSON, &member.autoJSON, &member.snapshotJSON); err != nil {
+		if err := rows.Scan(&member.id, &member.anchorMatches, &member.thresholds, &member.sessionJSON, &member.autoJSON, &member.snapshotJSON); err != nil {
 			return nil, err
 		}
 		members = append(members, member)
@@ -731,4 +743,12 @@ func lockAndMatchProviderProxyIdentity(ctx context.Context, client *dbent.Client
 // callers supply SQL fragments rather than user text.
 func OllamaCloudBaseURLMatchesSQL(expression string) string {
 	return OllamaCloudBaseURLMatchSQLPrefix + expression + OllamaCloudBaseURLMatchSQLSuffix
+}
+
+// ollamaCloudAddressSQL returns the condition that a provider row reaches Ollama
+// Cloud. The dedicated platform always does; the compatible platforms depend on
+// their base URL. Both arguments are trusted SQL expressions.
+func ollamaCloudAddressSQL(platform, credentials string) string {
+	return "(" + platform + " = 'ollama_cloud' OR (" + platform + " IN ('openai', 'anthropic') AND " +
+		OllamaCloudBaseURLMatchesSQL(credentials+" ->> 'base_url'") + "))"
 }

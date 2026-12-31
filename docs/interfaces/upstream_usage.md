@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 普通 API Key 提供商 | `enabled=true`，`adapter=sub2api` | 可选 `sub2api`、`new_api`、`zivv`、`derouter`、`getoken`，可设 `enabled=false` 关闭 |
 | Jev | 默认关闭 | 管理员可配置兼容中继的查询适配器 |
-| Kimi、Zhipu、DeepSeek、MiniMax、OpenCode | 按平台和 `provider_mode` 确定 | 忽略 `adapter` 字段，使用固定内置适配器；当前模式无查询协议时有效 `enabled` 固定为 `false` |
+| Kimi、Zhipu、DeepSeek、MiniMax、OpenCode、Ollama Cloud、Command Code、Cline | 按平台和 `provider_mode` 确定 | 忽略 `adapter` 字段，使用固定内置适配器；当前模式无查询协议时有效 `enabled` 固定为 `false` |
 
 - 查询根地址（`base_url`）不能带用户信息、查询串或片段。后端校验 HTTPS、allowlist、私网地址和 URL 格式。留空时，`derouter`、`getoken` 和 `opencode_go` 使用各自的管理根地址，其他适配器复用转发地址。
 - 凭据隔离：API Key 始终从 `credentials` 读取，不出现在 `extra`、接口响应、审计请求体、浏览器缓存和日志中。用户无法配置任意路径、方法、Header 模板或脚本。
@@ -85,6 +85,10 @@
 ### OpenCode Go
 
 OpenCode `go` 模式自动绑定 `opencode_go` 并读取 `/zen/go/v1/usage` 的三个百分比窗口与重置时间；管理根地址留空用 `https://opencode.ai`。`payg` 无查询协议且固定关闭，手动查询直接返回不支持。详见 [OpenCode 上游](opencode_upstream.md)。
+
+### 模型聚合平台
+
+Command Code 自动绑定 `command_code`，Cline 自动绑定 `cline`，两者的主机固定、路径只读。Ollama Cloud 没有 API Key 查询接口，用量来自浏览器会话。结果规则见[用量与模型列表](model_aggregators_upstream.md#用量与模型列表)。
 
 ### 国产供应商
 

@@ -124,7 +124,7 @@ func TestGetWebSearchEmulationMode_OtherPlatforms(t *testing.T) {
 	mode := func(platform, kind, value string) string {
 		return ProviderMode(&ProviderPolicy{Platform: platform, Type: kind, Extra: map[string]any{contract.FeatureKeyWebSearchEmulation: value}}).Mode
 	}
-	for _, platform := range []string{capability.PlatformOpenAI, capability.PlatformDeepseek, capability.PlatformZhipu, capability.PlatformMinimax, capability.PlatformOpenCode} {
+	for _, platform := range []string{capability.PlatformOpenAI, capability.PlatformDeepseek, capability.PlatformZhipu, capability.PlatformMinimax, capability.PlatformOpenCode, capability.PlatformOllamaCloud, capability.PlatformCommandCode, capability.PlatformCline} {
 		require.Equal(t, ModeEnabled, mode(platform, capability.ProviderTypeAPIKey, "enabled"), platform)
 		require.Equal(t, ModeDisabled, mode(platform, capability.ProviderTypeAPIKey, "disabled"), platform)
 	}
