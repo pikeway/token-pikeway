@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tidwall/sjson"
+
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/conversation"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
@@ -177,6 +179,12 @@ func (s *Gemini) ForwardConverted(
 	if err != nil {
 		s.writeConvertedClientError(c, source, originalModel, http.StatusBadRequest, "invalid_request_error", "", err.Error())
 		return nil, apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", err.Error()).WithCause(fmt.Errorf("encode converted gemini request: %w", err))
+	}
+	if native {
+		// The model is part of the body here, not of the URL.
+		if geminiReq, err = sjson.SetBytes(geminiReq, "model", mappedModel); err != nil {
+			return nil, fmt.Errorf("set interactions model: %w", err)
+		}
 	}
 	upstream.ObserveExchangeConversion(ctx, exchange)
 

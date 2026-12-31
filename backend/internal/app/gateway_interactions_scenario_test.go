@@ -155,8 +155,8 @@ func TestInteractionsStream(t *testing.T) {
 	for _, frame := range frames {
 		events = append(events, frame.Event)
 	}
-	require.Equal(t, []string{"interaction.created", "step.start", "step.delta", "step.stop", "interaction.completed", "done"}, events)
-	require.EqualValues(t, 150, gjson.GetBytes(frames[4].Data, "interaction.usage.total_tokens").Int())
+	require.Equal(t, []string{"interaction.created", "interaction.status_update", "step.start", "step.delta", "step.stop", "interaction.completed", "done"}, events)
+	require.EqualValues(t, 150, gjson.GetBytes(frames[5].Data, "interaction.usage.total_tokens").Int())
 	require.True(t, gjson.Get(upstream.seen()[0], "stream").Bool())
 	requireInteractionsCharge(t, lab)
 }
@@ -212,13 +212,13 @@ func TestInteractionsTargets(t *testing.T) {
 		"group without permission": {func(o *labOptions) { o.AllowedProtocols = nil }, request, http.StatusForbidden},
 		"provider without protocol": {func(o *labOptions) {
 			o.Providers[0].EnabledProtocols = []protocol.ProtocolID{protocol.ProtocolGeminiGenerateContent}
-		}, request, http.StatusServiceUnavailable},
+		}, request, http.StatusNotFound},
 		"Code Assist account": {func(o *labOptions) {
 			o.Providers[0].Type, o.Providers[0].EnabledProtocols = capability.ProviderTypeOAuth, nil
-		}, request, http.StatusServiceUnavailable},
+		}, request, http.StatusNotFound},
 		"Vertex account": {func(o *labOptions) {
 			o.Providers[0].Type, o.Providers[0].EnabledProtocols = capability.ProviderTypeServiceAccount, nil
-		}, request, http.StatusServiceUnavailable},
+		}, request, http.StatusNotFound},
 		"image model": {func(o *labOptions) {
 			o.Providers[0].Models, o.Providers[0].ModelMapping = []string{"gemini-9-pro-image"}, nil
 		}, `{"model":"gemini-9-pro-image","input":"hi"}`, http.StatusBadRequest},
