@@ -18,6 +18,12 @@
 
 ## 未发布与近期升级
 
+### Gemini Interactions 入口
+
+- 新增 `POST /v1beta/interactions` 与协议 `gemini_interactions`，无数据库迁移。分组默认不开放，需要管理员在分组协议中勾选。
+- 只有 Gemini API Key 提供商支持。已保存明确原生协议集合的提供商需另行勾选，范围与限制见[无状态子集](../interfaces/gemini_upstream.md#gemini_interactions_review)。
+- 旧程序不认识该协议标识。回退前从分组 `allowed_protocols` 和提供商 `upstream_protocols` 中移除 `gemini_interactions`，否则旧程序保存这些记录时会报告未知协议。
+
 ### Pikeway 迁移 9052：会话来源与选择原因
 
 - 9052 为 `usage_logs` 增加可空的 `session_resolution`，没有默认值，不重写表。取锁最多等待 5 秒，超时则启动失败且不留改动，结束长事务后重新启动即可。历史记录为 NULL，无需回填。

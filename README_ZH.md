@@ -68,6 +68,7 @@ TokenFlux 官方运营站点：[tokenflux.com](https://tokenflux.com)。
 | Anthropic Messages      | `POST /v1/messages`                                                                               |
 | OpenAI Responses / Chat | `POST /v1/responses`、`POST /v1/chat/completions`                                                  |
 | Gemini                  | `POST /v1beta/models/{model}:generateContent`、`POST /v1beta/models/{model}:streamGenerateContent` |
+| Gemini Interactions     | `POST /v1beta/interactions`，仅无状态文本与函数工具，按分组开放                                                           |
 | WebSocket               | `GET /v1/responses`、`GET /v1/realtime`                                                            |
 | 向量                      | `POST /v1/embeddings`                                                                             |
 | 图片                      | `/v1/images/generations`、`/v1/images/edits`                                                       |

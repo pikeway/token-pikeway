@@ -62,6 +62,7 @@
 | Responses | `instructions` 独立保留。连续的推理、可合并的助手消息与调用归入助手轮，连续的工具结果归入工具轮，保留条目 ID 和顺序 | 按顺序展开 `input`，区分条目 `id` 和配对用的 `call_id`。工具调用和结果须按种类与调用 ID 对应 |
 | Chat Completions | 将 `reasoning_content`、正文、拒答与工具调用分开，兼容旧式 `function_call` 和 `function` 消息 | 跨协议设置推理历史策略时合并相邻助手轮，让推理和工具调用同轮。按调用顺序紧接工具回复，附件移到后续用户轮并标明归属 |
 | Gemini GenerateContent | `model` 对应助手，用户轮中的 `functionResponse` 拆为工具结果。区分普通文本、`thought` 和各自携带的签名 | 首个模型轮之前的指令归入 `systemInstruction`，之后的指令以 `<system-reminder>` 用户文本留在原位，使前缀缓存保持有效。连续结果按调用顺序配对，结果后的文本和媒体对标准 Gemini 拆为单独的用户条目，对 Antigravity 留在同一条目。模型与流模式取自[客户端入口](../interfaces/gemini_upstream.md#gemini_protocol_dispatch) |
+| Gemini Interactions | 只接受[无状态子集](../interfaces/gemini_upstream.md#gemini_interactions_review)，未知字段和步骤直接报错。每个步骤对应一条消息，未知的响应步骤保留原文 | 只与自身直通，仍经 IR 重建请求。固定写入 `store:false` 并关闭缓存写入 |
 | Qoder | 仅用作上游，解码结构化调用和文本编码的工具调用 | 客户端须提交完整历史。状态字段、孤立结果和能力拒绝条件见[无状态历史](../interfaces/qoder_upstream.md#qoder_execution_boundary) |
 
 目标协议要求的移位、重排、配对修复和附件迁移都按[原始坐标记账](#loss_accounting)。同协议直编保留本协议允许的结构，例如连续的 Chat 助手消息。跨协议默认值只在转换管线注入。
