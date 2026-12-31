@@ -101,7 +101,13 @@ func decodeCachedProvider(val any) (*providercore.Record, error) {
 // marshalSchedulerCacheProvider encodes the full record and its filtered
 // metadata with the storage wire encoder. A failure in either encoding
 // returns an error, so callers publish only successful payload pairs.
+//
+// The full record keeps memberships but omits expanded groups. Execution reads
+// group settings from the request, and repeating them for every provider makes
+// large groups expensive to store. The caller's record stays unchanged.
 func marshalSchedulerCacheProvider(provider providercore.Record) ([]byte, []byte, error) {
+	provider.Groups = nil
+	provider.ProviderGroups = filterSchedulerProviderGroups(provider.ProviderGroups)
 	fullPayload, err := MarshalProviderRecord(&provider)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal provider: %w", err)

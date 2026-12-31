@@ -156,7 +156,7 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullProvider(t *testing.T
 	require.Equal(t, "secret-access-token", full.GetCredential("access_token"))
 	require.Equal(t, strings.Repeat("x", 4096), full.GetCredential("huge_blob"))
 	require.Len(t, full.ProviderGroups, 1)
-	require.NotNil(t, full.ProviderGroups[0].Group)
+	require.Nil(t, full.ProviderGroups[0].Group)
 }
 
 // TestSchedulerCacheRetireAndReopenFencesOldEpochIntegration publishes and

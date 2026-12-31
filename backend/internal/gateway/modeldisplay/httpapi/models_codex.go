@@ -30,7 +30,9 @@ type codexModel struct {
 	Truncation     codexTruncation       `json:"truncation_policy"`                 // tool output budget
 	Tools          []string              `json:"experimental_supported_tools"`      // no experimental opt-ins
 	ModelMessages  codexModelMessages    `json:"model_messages"`                    // trusted instructions
-	Context        int                   `json:"context_window"`                    // common input window
+	Context        int                   `json:"context_window"`                    // initial input window
+	MaxContext     int                   `json:"max_context_window"`                // largest window a user can select
+	ServiceTiers   []codexServiceTier    `json:"service_tiers"`                     // selectable speeds, never null
 	Modalities     []string              `json:"input_modalities"`                  // Codex input vocabulary
 	DefaultEffort  string                `json:"default_reasoning_level,omitempty"` // unanimous supported default
 	Patch          string                `json:"apply_patch_tool_type"`             // custom tool or gateway adaptation
@@ -39,6 +41,13 @@ type codexModel struct {
 // codexReasoningLevel pairs a selectable wire effort with its picker description.
 type codexReasoningLevel struct {
 	Effort      string `json:"effort"`      // Responses reasoning effort
+	Description string `json:"description"` // short client-facing description
+}
+
+// codexServiceTier describes a speed that every reachable route accepts.
+type codexServiceTier struct {
+	ID          string `json:"id"`          // service_tier request value
+	Name        string `json:"name"`        // picker label
 	Description string `json:"description"` // short client-facing description
 }
 
@@ -83,6 +92,7 @@ func codexModelForRequest(ctx context.Context, group *routing.Group, public stri
 	levels := codexEfforts(group.EffortPolicy(), model.GroupMappedModel, routes)
 	var values []modelcatalog.Attributes
 	var instructions string
+	openAIOnly, defaultWindow := true, 0
 	for _, route := range routes {
 		if !route.reachable(levels) {
 			continue
@@ -93,7 +103,15 @@ func codexModelForRequest(ctx context.Context, group *routing.Group, public stri
 			inputs := slices.DeleteFunc(slices.Clone(*attrs.InputModalities), func(v string) bool { return v == "audio" })
 			attrs.InputModalities = &inputs
 		}
-		prompt := codexInstructions(resolved)
+		prompt := openai.NeutralCodingInstructions
+		if isOpenAIModelRoute(resolved) {
+			prompt = openai.CodexBaseInstructionsForModel(resolved.Target.Model)
+			if window := openai.CodexDefaultContextWindow(resolved.Target.Model); window > 0 && (defaultWindow == 0 || window < defaultWindow) {
+				defaultWindow = window
+			}
+		} else {
+			openAIOnly = false
+		}
 		if len(values) == 0 {
 			instructions = prompt
 		} else if instructions != prompt {
@@ -117,7 +135,15 @@ func codexModelForRequest(ctx context.Context, group *routing.Group, public stri
 		Tools:          []string{},
 		ModelMessages:  codexModelMessages{Instructions: instructions},
 		Context:        *window,
+		MaxContext:     *window,
+		ServiceTiers:   []codexServiceTier{},
 		Patch:          "freeform",
+	}
+	if defaultWindow > 0 {
+		entry.Context = min(entry.Context, defaultWindow)
+	}
+	if openAIOnly && common.ServiceTiers != nil && slices.Contains(*common.ServiceTiers, "priority") {
+		entry.ServiceTiers = append(entry.ServiceTiers, codexServiceTier{ID: "priority", Name: "Fast", Description: "Faster responses at a higher price"})
 	}
 	if public == model.ID && common.DisplayName != nil && strings.TrimSpace(*common.DisplayName) != "" {
 		entry.DisplayName = *common.DisplayName
@@ -138,12 +164,10 @@ func containsModality(values *[]string, value string) bool {
 	return values != nil && slices.Contains(*values, value)
 }
 
-// codexInstructions trusts the target's model name only on an OpenAI route.
-func codexInstructions(r modelrules.Resolution) string {
-	if r.Target.ServiceID() != "openai" || (r.CanonicalAuthor != "" && r.CanonicalAuthor != "openai") {
-		return openai.NeutralCodingInstructions
-	}
-	return openai.CodexBaseInstructionsForModel(r.Target.Model)
+// isOpenAIModelRoute reports whether an OpenAI service runs an OpenAI model.
+// Only then does the target's model name select built-in Codex metadata.
+func isOpenAIModelRoute(r modelrules.Resolution) bool {
+	return r.Target.ServiceID() == "openai" && (r.CanonicalAuthor == "" || r.CanonicalAuthor == "openai")
 }
 
 // reachable includes ordinary turns and overrides selected by an advertised level.
