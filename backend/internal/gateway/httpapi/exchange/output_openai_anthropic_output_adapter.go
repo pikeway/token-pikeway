@@ -1,7 +1,6 @@
 package exchange
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -22,6 +21,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
@@ -336,7 +336,7 @@ func (p *OpenAIResponseOutput) convertedAnthropicStreamFailure(
 // Anthropic SSE error JSON object via jsontext without map or gjson allocation.
 // Malformed JSON, non-object values, or missing fields return an empty string.
 func extractAnthropicStreamErrorTypeBytes(payload []byte) string {
-	dec := jsontext.NewDecoder(bytes.NewReader(payload), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(payload)
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
 		return ""
 	}
@@ -353,7 +353,7 @@ func extractAnthropicStreamErrorTypeBytes(payload []byte) string {
 		if key != "error" || len(val) == 0 || val.Kind() != '{' {
 			continue
 		}
-		subDec := jsontext.NewDecoder(bytes.NewReader(val), jsontext.AllowInvalidUTF8(true))
+		subDec := wirejson.NewDecoder(val)
 		if subTok, subErr := subDec.ReadToken(); subErr != nil || subTok.Kind() != '{' {
 			return ""
 		}

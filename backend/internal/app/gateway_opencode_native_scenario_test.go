@@ -188,7 +188,7 @@ func TestOpenCodePublicNativeHTTP(t *testing.T) {
 					services := provideTransportBindings(nil, keys, textResources, nil, nil, nil, recorders, nil, nil, compat, unified)
 					b := provideTextAttemptBindings(services, compat, choices, unified, nil, nil, nil)
 
-					handler := provideTextHTTP(nil, funding, keys, textResources, nil, nil, nil, (*promptpolicy.Service)(nil), cfg, b, activity, planner, nil, nil, nil, provideGeminiServices(choices, textResources))
+					handler := provideTextHTTP(nil, funding, keys, textResources, nil, nil, nil, (*promptpolicy.Service)(nil), cfg, b, activity, planner, nil, nil, nil, provideGeminiServices(choices, textResources, nil))
 
 					router.POST("/v1beta/models/*modelAction",
 						middleware.GoogleAPIKeyAuth, middleware.RequireGroupGoogle,
@@ -199,7 +199,7 @@ func TestOpenCodePublicNativeHTTP(t *testing.T) {
 					common := provideTransportBindings(source.Responses, keys, resources, nil, nil, nil, recorders, nil, nil, choices, nil)
 					executor := provideSystemOneExecutor(cfg, transport, nil, nil, prices, activity)
 					op := provideOperationAdmission(common, source.Responses, keys, funding, resources, planner, cfg, activity)
-					handler := provideOperationHTTP(op, common, nil, executor, nil, source.Inference, source.Grok, credentials, nil)
+					handler := provideOperationHTTP(op, common, nil, executor, nil, source.Inference, source.Grok, credentials, nil, nil)
 					router.POST(endpoint.path, middleware.APIKeyAuth, middleware.RequireGroupAnthropic,
 						guards.RequireGroupClientProtocol(endpoint.protocol, gatewayhttp.GroupClientProtocolErrorOpenAI),
 						handler.SystemOne,

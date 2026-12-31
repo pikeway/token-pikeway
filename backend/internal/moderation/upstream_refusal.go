@@ -6,17 +6,19 @@ import (
 	"strings"
 )
 
-// image_safety.go records image requests that the upstream safety system
-// refused, so administrators see them in the risk center.
+// upstream_refusal.go records requests whose content an upstream refused, so
+// administrators see them in the risk center.
 
 // contentModerationModeLogOnly labels rows written as evidence, outside the
 // configured review mode.
 const contentModerationModeLogOnly = "risk_control_log_only"
 
-// ImageSafetyRefusal describes one image request refused upstream.
-type ImageSafetyRefusal struct {
-	Request ContentModerationCheckInput // caller attribution; its body is not read
-	Prompt  string                      // original image prompt
+// UpstreamRefusal describes one request whose content was refused upstream.
+type UpstreamRefusal struct {
+	Request  ContentModerationCheckInput // caller attribution; its body is not read
+	Prompt   string                      // original prompt text
+	Action   string                      // image_safety or upstream_safety
+	Category string                      // refusal category; empty uses Action
 
 	Status    int    // upstream HTTP status
 	Type      string // upstream error type
@@ -25,12 +27,12 @@ type ImageSafetyRefusal struct {
 	RequestID string // upstream request identity
 }
 
-// RecordImageSafety stores a refusal as a flagged log row when risk control is on
-// and the group and model are in review scope. Upstream image checks have false
+// RecordUpstreamRefusal stores a refusal as a flagged log row when risk control is on
+// and the group and model are in review scope. Upstream checks have false
 // positives, so the row is evidence only: it is not counted toward a ban, no hash
 // is stored and no mail is sent. The review switch, mode and sample rate do not
 // apply, as for Cyber warnings.
-func (s *ContentModerationService) RecordImageSafety(ctx context.Context, refusal ImageSafetyRefusal) error {
+func (s *ContentModerationService) RecordUpstreamRefusal(ctx context.Context, refusal UpstreamRefusal) error {
 	if s == nil || s.settingRepo == nil || s.repo == nil {
 		return nil
 	}
@@ -44,13 +46,17 @@ func (s *ContentModerationService) RecordImageSafety(ctx context.Context, refusa
 	}
 	content := ContentModerationInput{Text: strings.TrimSpace(refusal.Prompt)}
 	detail := sanitizeContentModerationExcerpt(refusal.detail(), maxModerationExcerptRunes*4)
-	log := s.buildStructuredLog(refusal.Request, snapshot.config, ContentModerationActionImageSafety, true, ContentModerationActionImageSafety, 1, nil, content, nil, nil, detail, nil)
+	category := refusal.Action
+	if refusal.Category != "" {
+		category += ":" + refusal.Category
+	}
+	log := s.buildStructuredLog(refusal.Request, snapshot.config, refusal.Action, true, category, 1, nil, content, nil, nil, detail, nil)
 	log.Mode = contentModerationModeLogOnly
 	return s.repo.CreateLog(ctx, log)
 }
 
 // detail puts the upstream evidence on one line and the message below it.
-func (r ImageSafetyRefusal) detail() string {
+func (r UpstreamRefusal) detail() string {
 	parts := []string{fmt.Sprintf("upstream_status=%d", r.Status)}
 	for _, field := range [][2]string{{"type", r.Type}, {"code", r.Code}, {"upstream_request_id", r.RequestID}} {
 		if value := strings.TrimSpace(field[1]); value != "" {

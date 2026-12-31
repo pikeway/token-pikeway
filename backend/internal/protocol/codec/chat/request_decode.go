@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -1224,6 +1225,16 @@ func selectMessageReasoning(primary, fallback *string) string {
 		return *fallback
 	}
 	return ""
+}
+
+// ollamaThinking returns the reasoning text Ollama puts in thinking. Other
+// servers use that member for objects, which carry no plain reasoning text.
+func ollamaThinking(raw jsontext.Value) string {
+	var text string
+	if raw.Kind() != '"' || json.Unmarshal(raw, &text) != nil {
+		return ""
+	}
+	return text
 }
 
 // deriveLegacyFunctionCallID derives a deterministic correlation ID for a legacy

@@ -5,9 +5,11 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 
@@ -24,6 +26,10 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/opencode"
 )
+
+// commandCodeSession matches the session IDs Command Code accepts.
+// https://commandcode.ai/docs/provider#session-id
+var commandCodeSession = regexp.MustCompile(`^[ -~]{1,256}$`)
 
 // execution_headers.go extracts per-request template variables from gateway
 // contexts, applies rendered provider header overrides, and injects DeepSeek
@@ -464,9 +470,9 @@ func firstNonBlank(candidates ...string) string {
 //
 // An OpenCode provider owns its bearer key, agent, and session, so those
 // replace whatever the protocol builder and overrides wrote. Other API-key
-// providers addressed to HTTPS opencode.ai, such as an OpenAI relay pointed at
-// that host, receive only the conversation ID; any other destination is left
-// untouched so session data never reaches an untrusted origin.
+// providers addressed to HTTPS opencode.ai or api.commandcode.ai, such as an
+// OpenAI relay pointed at that host, receive only the conversation ID; any other
+// destination is left untouched so session data never reaches an untrusted origin.
 func FinalizeRequestHeaders(value *gatewayprovider.ExecutionProvider, targetURL string, read func(string) string, headers http.Header) {
 	if value == nil || headers == nil {
 		return
@@ -479,8 +485,39 @@ func FinalizeRequestHeaders(value *gatewayprovider.ExecutionProvider, targetURL 
 		return
 	}
 	parsed, err := url.Parse(targetURL)
-	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || !strings.EqualFold(parsed.Hostname(), "opencode.ai") {
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") {
 		return
 	}
-	opencode.SetSession(headers, opencode.SessionID(read))
+	switch strings.ToLower(parsed.Hostname()) {
+	case "opencode.ai":
+		opencode.SetSession(headers, opencode.SessionID(read))
+	case "api.commandcode.ai":
+		setCommandCodeSession(headers, read)
+	}
+}
+
+// setCommandCodeSession supplies the session ID without which Command Code
+// refuses inference. A configured header comes first, then the client's own
+// header, then its conversation ID. A client without any gets a random ID.
+func setCommandCodeSession(headers http.Header, read func(string) string) {
+	const name = "CommandCode-Session-Id"
+	var configured, client string
+	for key, values := range headers {
+		if strings.EqualFold(key, name) {
+			if len(values) > 0 {
+				configured = strings.TrimSpace(values[0])
+			}
+			delete(headers, key)
+		}
+	}
+	if read != nil {
+		client = strings.TrimSpace(read(name))
+	}
+	for _, id := range []string{configured, client, opencode.SessionID(read)} {
+		if commandCodeSession.MatchString(id) {
+			headers.Set(name, id)
+			return
+		}
+	}
+	headers.Set(name, uuid.NewString())
 }

@@ -39,6 +39,13 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
+// imageSafetySpy keeps recorded refusals; other moderation calls are not used.
+type imageSafetySpy struct {
+	gatewayhttp.ModerationPort
+	refusals []moderation.UpstreamRefusal
+	ctxErr   error
+}
+
 // TestEndImagesAfterHeartbeatRecordsFailure exhausts provider selection after
 // an earlier admission, header or body heartbeat committed HTTP 200. Final
 // failure keeps one SSE error and a failed request lifecycle, while cancellation
@@ -92,15 +99,8 @@ func TestEndImagesAfterHeartbeatRecordsFailure(t *testing.T) {
 	}
 }
 
-// imageSafetySpy keeps recorded refusals; other moderation calls are not used.
-type imageSafetySpy struct {
-	gatewayhttp.ModerationPort
-	refusals []moderation.ImageSafetyRefusal
-	ctxErr   error
-}
-
-// RecordImageSafety keeps the refusal and the state of the write context.
-func (s *imageSafetySpy) RecordImageSafety(ctx context.Context, refusal moderation.ImageSafetyRefusal) error {
+// RecordUpstreamRefusal keeps the refusal and the state of the write context.
+func (s *imageSafetySpy) RecordUpstreamRefusal(ctx context.Context, refusal moderation.UpstreamRefusal) error {
 	s.refusals, s.ctxErr = append(s.refusals, refusal), ctx.Err()
 	return nil
 }

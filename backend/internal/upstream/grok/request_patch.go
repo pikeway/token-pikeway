@@ -787,6 +787,11 @@ func (m BodyCodec) SanitizeGrokResponsesInput(body []byte) ([]byte, error) {
 // surviving declaration set; callers using this helper independently retain that
 // cleanup responsibility.
 func (m BodyCodec) StripRedundantGrokViewImageTool(body []byte) ([]byte, error) {
+	// Check the short tools list before splitting a long input array.
+	tools := gjson.GetBytes(body, "tools")
+	if !tools.IsArray() {
+		return body, nil
+	}
 	input := gjson.GetBytes(body, "input")
 	if !input.IsArray() {
 		return body, nil
@@ -812,10 +817,6 @@ func (m BodyCodec) StripRedundantGrokViewImageTool(body []byte) ([]byte, error) 
 		}
 	}
 
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.IsArray() {
-		return body, nil
-	}
 	filtered := make([]json.RawMessage, 0, len(tools.Array()))
 	changed := false
 	for _, tool := range tools.Array() {
@@ -880,6 +881,10 @@ func (m BodyCodec) GrokResponsesToolDedupKey(tool gjson.Result) string {
 // objects and keeps array positions, including null elements, while mutable
 // object cleanup reports actual deletions.
 func (m BodyCodec) SanitizeGrokReasoningNullContent(body []byte) ([]byte, error) {
+	// JSON cannot escape a null, so a body without the word has none to remove.
+	if !bytes.Contains(body, []byte("null")) {
+		return body, nil
+	}
 	input := gjson.GetBytes(body, "input")
 	if !input.Exists() || (!input.IsArray() && !input.IsObject()) {
 		return body, nil

@@ -91,7 +91,7 @@ func TestBuildContentModerationLogWhere_HitExcludesAllBlockActions(t *testing.T)
 // failed-review filter.
 func TestImageSafetyRowsAreNotErrors(t *testing.T) {
 	where, _ := buildContentModerationLogWhere(moderation.ContentModerationLogFilter{Result: "error"})
-	require.Contains(t, strings.Join(where, " AND "), "l.error <> '' AND l.action <> 'image_safety'")
+	require.Contains(t, strings.Join(where, " AND "), "l.error <> '' AND l.action NOT IN ('image_safety', 'upstream_safety')")
 }
 
 // TestContentModerationRepositoryCreateLog_PersistsMatchedKeyword supplies
@@ -419,7 +419,7 @@ func TestContentModerationRepositoryCountFlaggedByUserSince_ExcludesHashBlock(t 
 	db, mock := newSQLMock(t)
 	repo := newTestModerationRepository(db)
 	since := time.Now().Add(-time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action NOT IN ('hash_block', 'image_safety')")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action NOT IN ('hash_block', 'image_safety', 'upstream_safety')")).
 		WithArgs(int64(1001), since).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 

@@ -87,7 +87,11 @@ func (Codec) DecodeResponse(body []byte) (*ir.Response, error) {
 func decodeResponseMessageParts(m wireInboundMessage) ([]ir.Part, bool, error) {
 	parts := make([]ir.Part, 0, 2+len(m.ToolCalls))
 
-	if reasoningText := selectMessageReasoning(m.ReasoningContent, m.Reasoning); reasoningText != "" {
+	reasoningText := selectMessageReasoning(m.ReasoningContent, m.Reasoning)
+	if reasoningText == "" {
+		reasoningText = ollamaThinking(m.Unknown["thinking"])
+	}
+	if reasoningText != "" {
 		parts = append(parts, ir.Part{
 			Kind: ir.PartReasoning,
 			Reasoning: &ir.Reasoning{

@@ -168,6 +168,9 @@ func (d *StreamDecoder) decodeChoiceDelta(choice wireChunkChoice, out *[]ir.Even
 	} else {
 		reasoningFrag = delta.Reasoning
 	}
+	if delta.ReasoningContent == nil && (reasoningFrag == nil || *reasoningFrag == "") {
+		reasoningFrag = new(ollamaThinking(delta.Thinking))
+	}
 	if reasoningFrag != nil && *reasoningFrag != "" {
 		d.switchToPhase(ir.PartReasoning, out)
 		*out = append(*out, d.seq.Push(ir.Event{

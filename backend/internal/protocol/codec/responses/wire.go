@@ -14,6 +14,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // wire.go defines private OpenAI Responses JSON wire schemas, deterministic
@@ -536,7 +537,7 @@ func isValidSingleJSON(raw []byte) bool {
 	if len(trimmed) == 0 {
 		return false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if _, err := dec.ReadValue(); err != nil {
 		return false
 	}

@@ -190,7 +190,7 @@ func checkCaseInsensitiveObjectKeys(raw []byte, rootOnlyUsageMeta bool) error {
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return errors.New("usage JSON payload must be an object")
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if _, err := dec.ReadToken(); err != nil {
 		return err
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -217,7 +218,7 @@ func convertLegacyResponsesMessages(members []rawLegacyIngressMember) (converted
 		ServiceTier     jsontext.Value            `json:"service_tier"`      // converted upstream service tier string
 		Unknown         map[string]jsontext.Value `json:",embed"`            // unused converted sibling members
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(convertedBytes), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(convertedBytes)
 	if err := jsonv2.UnmarshalDecode(dec, &encoded); err != nil {
 		return out, fmt.Errorf("decode normalized legacy Responses input: %w", err)
 	}
@@ -303,7 +304,7 @@ func applyLegacyResponsesTopLevelMembers(members *[]rawLegacyIngressMember, lega
 // tolerance and duplicate-key rejection, returning ordered top-level members.
 // Non-object roots, duplicate keys, or trailing tokens return an error.
 func decodeRawLegacyIngressObject(body []byte) ([]rawLegacyIngressMember, bool, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return nil, false, err
@@ -351,11 +352,15 @@ func decodeRawLegacyIngressObject(body []byte) ([]rawLegacyIngressMember, bool, 
 }
 
 // marshalRawLegacyIngressObject writes members as a compact UTF-8 JSON object
-// without HTML escaping or trailing newlines. Each member value is compacted
-// before writing, and invalid raw JSON returns an error.
+// without HTML escaping or trailing newlines. The encoder compacts each member
+// value, and invalid raw JSON returns an error.
 func marshalRawLegacyIngressObject(members []rawLegacyIngressMember) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf, jsontext.AllowInvalidUTF8(true))
+	size := len("{}\n")
+	for _, m := range members {
+		size += len(m.name) + len(m.value) + len(`"":,`)
+	}
+	buf := wirejson.NewDocumentBuffer(size)
+	enc := jsontext.NewEncoder(buf, jsontext.AllowInvalidUTF8(true))
 	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
 		return nil, err
 	}
@@ -363,11 +368,7 @@ func marshalRawLegacyIngressObject(members []rawLegacyIngressMember) ([]byte, er
 		if err := enc.WriteToken(jsontext.String(m.name)); err != nil {
 			return nil, err
 		}
-		val := jsontext.Value(bytes.Clone(m.value))
-		if err := val.Compact(); err != nil {
-			return nil, err
-		}
-		if err := enc.WriteValue(val); err != nil {
+		if err := enc.WriteValue(m.value); err != nil {
 			return nil, err
 		}
 	}
@@ -436,7 +437,7 @@ func isNonNullRawJSON(raw jsontext.Value) bool {
 // least one element. Non-array or malformed inputs return false so legacy
 // ingress removes non-array messages fields without invoking Chat conversion.
 func isNonEmptyRawJSONArray(raw jsontext.Value) bool {
-	dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(raw)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '[' {
 		// Treat non-array or unreadable messages values as empty so outer ingress
@@ -451,7 +452,7 @@ func isNonEmptyRawJSONArray(raw jsontext.Value) bool {
 // Non-array or flat Responses tool declarations return false.
 func hasChatStyleToolsRaw(raw jsontext.Value) bool {
 	var elems []jsontext.Value
-	dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(raw)
 	if err := jsonv2.UnmarshalDecode(dec, &elems); err != nil {
 		// Non-array tools values cannot carry Chat function declarations, so leave
 		// them untouched on the outer request for upstream validation.
@@ -479,7 +480,7 @@ func hasNestedFunctionObjectRaw(raw jsontext.Value) bool {
 		Function jsontext.Value            `json:"function"` // candidate nested function member value
 		Unknown  map[string]jsontext.Value `json:",embed"`   // remaining tool or choice members
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if err := jsonv2.UnmarshalDecode(dec, &obj); err != nil {
 		// Ignore malformed candidate tool entries here so flat or custom shapes do
 		// not masquerade as Chat function wrappers.
@@ -498,7 +499,7 @@ func decodeOptionalJSONString(raw jsontext.Value) string {
 		return ""
 	}
 	var out string
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if err := jsonv2.UnmarshalDecode(dec, &out); err != nil {
 		// Return empty on malformed string tokens because validated object members
 		// only reach here after root decoding has already checked syntax.

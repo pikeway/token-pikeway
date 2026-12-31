@@ -11,6 +11,7 @@ import (
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/chat"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/compat"
 	gatewaymessages "github.com/TokenFlux/TokenRouter/internal/gateway/provider/messages"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
@@ -86,10 +87,12 @@ func (p *openAIRawFallbackAdapter) Endpoint(v string) {
 }
 
 // SendCC clears model observation and sends the prepared fallback Chat body
-// with the provider's User-Agent and TLS matches. The runner owns a successful
+// with the provider's User-Agent and TLS matches. Ollama reads the reasoning of
+// earlier turns from its own field, as on the native Chat path. The runner owns a successful
 // response body and closes it after output or failure handling.
 func (p *openAIRawFallbackAdapter) SendCC(ctx context.Context, url string, b []byte, stream bool, key string) (*http.Response, error) {
 	gatewayhttp.ResetResponseModel(p.c)
+	b = chat.ApplyOllamaCloudRawChatCompletionsRequest(p.provider, b)
 	return p.s.Requests.SendChat(ctx, p.c, p.provider, url, b, stream, key, p.provider.View().GetOpenAIUserAgent(), "", p.tls...)
 }
 

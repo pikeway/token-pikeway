@@ -21,6 +21,9 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
 
+// upstreamRefusalRecordTimeout limits how long an answered refusal waits for storage.
+const upstreamRefusalRecordTimeout = 5 * time.Second
+
 // operation_admission.go shares authenticated request admission and funding
 // rechecks. Each endpoint controls payload parsing and slot lifetimes.
 
@@ -117,13 +120,10 @@ func RecoverOutput(c *gin.Context, stream *bool) {
 	RequestLogger(c, "handler.openai_gateway.responses").Error("openai.responses_panic_recovered", zap.Bool("fallback_error_response_written", wrote), zap.Any("panic", recovered), zap.ByteString("stack", debug.Stack()))
 }
 
-// imageSafetyRecordTimeout limits how long an answered refusal waits for storage.
-const imageSafetyRecordTimeout = 5 * time.Second
-
-// RecordImageSafety stores an upstream image refusal with the caller's identity.
+// RecordImageRefusal stores an upstream image refusal with the caller's identity.
 // The provider platform is used unless the route forces one. The write survives a
 // client that left, and a failure is only logged.
-func (h *Operation) RecordImageSafety(c *gin.Context, log *zap.Logger, key *apikey.APIKey, subject authctx.AuthSubject, platform, model string, refusal moderation.ImageSafetyRefusal) {
+func (h *Operation) RecordImageRefusal(c *gin.Context, log *zap.Logger, key *apikey.APIKey, subject authctx.AuthSubject, platform, model string, refusal moderation.UpstreamRefusal) {
 	if h.Resources == nil || h.Resources.Moderation == nil {
 		return
 	}
@@ -131,9 +131,9 @@ func (h *Operation) RecordImageSafety(c *gin.Context, log *zap.Logger, key *apik
 	if refusal.Request.Provider == "" {
 		refusal.Request.Provider = platform
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), imageSafetyRecordTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), upstreamRefusalRecordTimeout)
 	defer cancel()
-	if err := h.Resources.Moderation.RecordImageSafety(ctx, refusal); err != nil {
+	if err := h.Resources.Moderation.RecordUpstreamRefusal(ctx, refusal); err != nil {
 		log.Warn("content_moderation.image_safety_record_failed", zap.Error(err))
 	}
 }

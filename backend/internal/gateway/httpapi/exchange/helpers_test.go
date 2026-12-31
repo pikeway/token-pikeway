@@ -956,8 +956,8 @@ func (p *cyberTestPorts) CyberSessionBlockGroupInScope(context.Context, *int64) 
 	return p.scope, p.scopeErr
 }
 
-// RecordImageSafety is unused by the Cyber fixtures.
-func (p *cyberTestPorts) RecordImageSafety(context.Context, moderation.ImageSafetyRefusal) error {
+// RecordUpstreamRefusal is unused by the Cyber fixtures.
+func (p *cyberTestPorts) RecordUpstreamRefusal(context.Context, moderation.UpstreamRefusal) error {
 	return nil
 }
 

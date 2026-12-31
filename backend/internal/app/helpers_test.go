@@ -3954,7 +3954,7 @@ func RegisterGatewayRoutes(
 		textHTTP = provideTextHTTP(nil, nil, nil, nil, nil, nil, nil, nil, nil, openAIRuntime, activity, nil, nil, nil, nil, conversationhttp.GeminiServices{})
 	}
 	if h.TextEnabled {
-		textHTTP.Gemini = provideGeminiServices(nil, nil)
+		textHTTP.Gemini = provideGeminiServices(nil, nil, nil)
 	}
 	responsesWSHTTP := h.ResponsesWSHTTP
 	if responsesWSHTTP == nil && h.OpenAIEnabled {
@@ -3966,7 +3966,7 @@ func RegisterGatewayRoutes(
 	}
 	op := provideOperationAdmission(commonOpenAI, nil, nil, nil, nil, nil, nil, activity)
 	generation := provideGenerationHTTP(op, commonOpenAI, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	operations := provideOperationHTTP(op, commonOpenAI, generation, nil, nil, nil, nil, nil, searchhttp.NewHandler(searchhttp.SearchPorts{}))
+	operations := provideOperationHTTP(op, commonOpenAI, generation, nil, nil, nil, nil, nil, searchhttp.NewHandler(searchhttp.SearchPorts{}), nil)
 
 	publicUsage := usagehttp.NewPublicUsageHandler(nil, nil, nil, nil, usagehttp.PublicUsageContext{
 		Key: keyhttp.GetAPIKeyFromContext,
@@ -5743,7 +5743,7 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 
 	clientFallback := provideClientGroupFallbackResolver(keys, funding, nil, cache)
 	textHTTP := endpoints.textHandler()
-	textHTTP.Gemini = provideGeminiServices(genericChoices, resources)
+	textHTTP.Gemini = provideGeminiServices(genericChoices, resources, nil)
 	countTokensHTTP := provideCountTokensHTTP(
 		planner, messagesExec, funding, errorRules, cfg, activity,
 		nil, availability, genericChoices, retryCooldown, source.Counter, geminiExec, clientFallback,
@@ -5784,7 +5784,7 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 	operations := provideOperationHTTP(op, commonOpenAI, generation,
 		provideSystemOneExecutor(cfg, transport, nil, health, prices, activity),
 		provideDeepSeekToolsExecutor(cfg, transport, nil, nil, health, activity),
-		source.Inference, source.Grok, credentials, searchHTTP)
+		source.Inference, source.Grok, credentials, searchHTTP, nil)
 
 	publicUsage := usagehttp.NewPublicUsageHandler(nil, nil, nil, nil, usagehttp.PublicUsageContext{
 		Key: keyhttp.GetAPIKeyFromContext,
