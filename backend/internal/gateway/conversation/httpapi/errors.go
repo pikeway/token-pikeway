@@ -74,6 +74,15 @@ func (b *textSession) Exhausted(failure *failover.AttemptFailure) {
 	if failure != nil {
 		errors.As(failure.Cause, &original)
 	}
+	if original != nil && original.Reason == failover.OpenAIRequestFilteredReason {
+		if b.c == nil || b.c.Writer == nil || b.c.Writer.Written() {
+			return
+		}
+		gatewayhttp.SetOpsUpstreamError(b.c, http.StatusBadRequest, failover.OpenAIRequestFilteredClientMessage, "")
+		gatewayhttp.MarkResponseCommitted(b.c)
+		b.writeError(http.StatusBadRequest, "invalid_request_error", failover.OpenAIRequestFilteredErrorCode, failover.OpenAIRequestFilteredClientMessage)
+		return
+	}
 	gatewayhttp.WriteTextFailure(b.c, b.source, b.bindings.Support.Rules, original, b.streamStarted != nil && *b.streamStarted)
 }
 

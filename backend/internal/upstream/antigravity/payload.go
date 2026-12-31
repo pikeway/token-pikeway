@@ -7,6 +7,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -28,9 +29,13 @@ import (
 // InjectIdentityPatchToGeminiRequestWithPrompt prepends custom or default
 // identity instructions through lossless jsontext member rewriting, whereas
 // InjectIdentityPatchToGeminiRequest and CleanGeminiRequest decode mutable JSON
-// maps and reencode when their conditions require changes. Existing camelCase
-// declaration arrays take precedence. Directly supplied schema maps can be
-// mutated by schema cleaners; byte wrappers work on separately decoded objects.
+// maps and reencode when their conditions require changes. Both identity patch
+// entry points first neutralize leading Claude billing attribution lines and
+// stale client identity openers in every systemInstruction text part so a stale
+// marker later in the part list is never skipped by an earlier identity hit.
+// Existing camelCase declaration arrays take precedence. Directly supplied
+// schema maps can be mutated by schema cleaners; byte wrappers work on
+// separately decoded objects.
 
 const (
 	// MaxTokensBudgetPadding defines the additional output allowance above
@@ -63,6 +68,17 @@ var (
 	// DefaultAntigravityModelMapping is an allocated empty map so the admin
 	// defaults endpoint encodes it as a JSON object.
 	DefaultAntigravityModelMapping = map[string]string{}
+
+	// systemIdentityOpeners matches vendor identity declarations anchored at
+	// the start of a system block so user instructions that merely mention
+	// Claude, GPT, or their vendors remain untouched.
+	systemIdentityOpeners = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^[ \t\r\n]*You are a Claude agent, built on Anthropic'?s Claude Agent SDK\.?`),
+		regexp.MustCompile(`(?i)^[ \t\r\n]*You are Claude Code, Anthropic'?s official CLI for Claude\.?`),
+		regexp.MustCompile(`(?i)^[ \t\r\n]*You are Codex,? (?:a coding agent |an agent )?based on GPT-[0-9]+(?:\.[0-9]+)*(?:-[a-z0-9]+)*\.?`),
+		regexp.MustCompile(`(?i)^[ \t\r\n]*You are Codex, a coding agent\.`),
+		regexp.MustCompile(`(?i)^[ \t\r\n]*You are GPT-[0-9]+(?:\.[0-9]+)*(?:-[a-z0-9]+)* running in the Codex CLI\.?`),
+	}
 )
 
 // GetDefaultIdentityPatch returns the built-in Antigravity identity
@@ -84,33 +100,54 @@ func ApplyThinkingModelSuffix(mappedModel string, thinkingEnabled bool) string {
 	return mappedModel
 }
 
-// InjectIdentityPatchToGeminiRequest adds the default identity before existing
-// camelCase systemInstruction parts. Callers supply a nonnull JSON object;
-// decoded numeric values use float64 when a changed request is reencoded.
+// InjectIdentityPatchToGeminiRequest neutralizes stale system identities and
+// attribution lines in every camelCase systemInstruction text part, then adds
+// the default identity before existing parts when none carries the Antigravity
+// marker. Callers supply a nonnull JSON object; decoded numeric values use
+// float64 when a changed request is reencoded.
 //
-// A text part containing the identity marker anywhere selects the supplied
-// bytes unchanged. Otherwise existing parts follow the injected part, while
-// absent or differently shaped instruction/parts values are replaced. This
-// ordering keeps valid user instructions after the platform identity without
-// appending another identity to a marked request.
+// Every part is inspected before deciding whether to inject so an early
+// "You are Antigravity" marker never hides stale identities in later parts.
+// When a marker is already present, the supplied bytes return unchanged only if
+// no part needed neutralization. Otherwise existing parts follow the injected
+// part, while absent or differently shaped instruction/parts values are
+// replaced. This ordering keeps user instructions after the platform identity
+// without appending another identity to a marked request.
 func InjectIdentityPatchToGeminiRequest(body []byte) ([]byte, error) {
 	var request map[string]any
 	if err := json.Unmarshal(body, &request); err != nil {
 		return nil, fmt.Errorf("parse Gemini request: %w", err)
 	}
 
+	identityFound := false
+	systemChanged := false
 	if sysInst, ok := request["systemInstruction"].(map[string]any); ok {
 		if parts, ok := sysInst["parts"].([]any); ok {
 			for _, part := range parts {
-				if partMap, ok := part.(map[string]any); ok {
-					if text, ok := partMap["text"].(string); ok {
-						if strings.Contains(text, "You are Antigravity") {
-							return body, nil
-						}
-					}
+				partMap, ok := part.(map[string]any)
+				if !ok {
+					continue
+				}
+				text, ok := partMap["text"].(string)
+				if !ok {
+					continue
+				}
+				neutral := neutralizeSystemIdentity(text)
+				if neutral != text {
+					partMap["text"] = neutral
+					systemChanged = true
+				}
+				if strings.Contains(neutral, "You are Antigravity") {
+					identityFound = true
 				}
 			}
 		}
+	}
+	if identityFound {
+		if systemChanged {
+			return json.Marshal(request)
+		}
+		return body, nil
 	}
 
 	identityPatch := GetDefaultIdentityPatch()
@@ -135,12 +172,15 @@ func InjectIdentityPatchToGeminiRequest(body []byte) ([]byte, error) {
 	return json.Marshal(request)
 }
 
-// InjectIdentityPatchToGeminiRequestWithPrompt prepends customPrompt (or
-// GetDefaultIdentityPatch when customPrompt trims to empty) before existing
-// camelCase systemInstruction parts via lossless jsontext token rewriting.
-// Requests whose existing systemInstruction.parts already contain the
-// "You are Antigravity" marker return body unchanged, while non-object inputs
-// or malformed JSON return a parse error.
+// InjectIdentityPatchToGeminiRequestWithPrompt neutralizes leading attribution
+// lines and stale identity openers in every camelCase systemInstruction text
+// part, then prepends customPrompt (or GetDefaultIdentityPatch when customPrompt
+// trims to empty) before existing parts via lossless jsontext member rewriting.
+// Parts that carry a marker after neutralization suppress injection without
+// skipping later parts; other part members, member order, and 64-bit integers
+// outside systemInstruction remain intact. Non-object inputs or malformed JSON
+// return a parse error.
+// @project-doc docs/interfaces/antigravity_upstream.md#antigravity_system_identity
 func InjectIdentityPatchToGeminiRequestWithPrompt(body []byte, customPrompt string) ([]byte, error) {
 	// textPartPayload encodes a single Gemini text part inside systemInstruction.parts.
 	type textPartPayload struct {
@@ -152,9 +192,11 @@ func InjectIdentityPatchToGeminiRequestWithPrompt(body []byte, customPrompt stri
 		return nil, fmt.Errorf("parse Gemini request: invalid JSON object")
 	}
 
+	identityFound := false
+	systemChanged := false
+	var existingParts []jsontext.Value
 	sysIdx := topMembers.IndexLast("systemInstruction")
 	var sysMembers wirejson.OrderedObject
-	var existingParts []jsontext.Value
 	hasSysObject := false
 	partsIdx := -1
 	if sysIdx >= 0 {
@@ -164,23 +206,26 @@ func InjectIdentityPatchToGeminiRequestWithPrompt(body []byte, customPrompt stri
 			partsIdx = sysMembers.IndexLast("parts")
 			if partsIdx >= 0 {
 				if elems, arrErr := wirejson.ParseRawArray(sysMembers[partsIdx].Value); arrErr == nil {
-					for _, elem := range elems {
-						if partMembers, pErr := wirejson.ParseOrderedObject(elem); pErr == nil {
-							for _, pm := range partMembers {
-								if pm.Name == "text" {
-									var txt string
-									if jsonv2.Unmarshal(pm.Value, &txt, jsontext.AllowInvalidUTF8(true)) == nil &&
-										strings.Contains(txt, "You are Antigravity") {
-										return body, nil
-									}
-								}
-							}
+					existingParts = make([]jsontext.Value, len(elems))
+					for i, elem := range elems {
+						updated, changed, foundMarker, partErr := neutralizeGeminiSystemPart(elem)
+						if partErr != nil {
+							return nil, partErr
 						}
+						existingParts[i] = updated
+						systemChanged = systemChanged || changed
+						identityFound = identityFound || foundMarker
 					}
-					existingParts = elems
 				}
 			}
 		}
+	}
+
+	if identityFound {
+		if !systemChanged {
+			return body, nil
+		}
+		return encodeGeminiSystemInstructionParts(topMembers, sysMembers, sysIdx, partsIdx, hasSysObject, existingParts)
 	}
 
 	identityPatch := strings.TrimSpace(customPrompt)
@@ -195,11 +240,56 @@ func InjectIdentityPatchToGeminiRequestWithPrompt(body []byte, customPrompt stri
 	allParts := make([]jsontext.Value, 0, 1+len(existingParts))
 	allParts = append(allParts, jsontext.Value(newPartBytes))
 	allParts = append(allParts, existingParts...)
-	newPartsValue, err := wirejson.EncodeRawArray(allParts)
+	return encodeGeminiSystemInstructionParts(topMembers, sysMembers, sysIdx, partsIdx, hasSysObject, allParts)
+}
+
+// neutralizeGeminiSystemPart applies neutralizeSystemIdentity to the last text
+// member of one systemInstruction part object and reports whether text changed
+// and whether the resulting text contains the Antigravity identity marker.
+// Non-object parts, missing text, and non-string text return unchanged without
+// rewriting so other part members and encoding stay byte-identical.
+func neutralizeGeminiSystemPart(raw jsontext.Value) (jsontext.Value, bool, bool, error) {
+	partMembers, err := wirejson.ParseOrderedObject(raw)
+	if err != nil {
+		return raw, false, false, nil
+	}
+	textIdx := partMembers.IndexLast("text")
+	if textIdx < 0 {
+		return raw, false, false, nil
+	}
+	var txt string
+	if err := jsonv2.Unmarshal(partMembers[textIdx].Value, &txt, jsontext.AllowInvalidUTF8(true)); err != nil {
+		return raw, false, false, nil
+	}
+	neutral := neutralizeSystemIdentity(txt)
+	foundMarker := strings.Contains(neutral, "You are Antigravity")
+	if neutral == txt {
+		return raw, false, foundMarker, nil
+	}
+	encodedText, err := jsonv2.Marshal(neutral, jsontext.AllowInvalidUTF8(true))
+	if err != nil {
+		return raw, false, false, err
+	}
+	partMembers[textIdx].Value = jsontext.Value(encodedText)
+	updated, err := partMembers.Encode()
+	if err != nil {
+		return raw, false, false, err
+	}
+	return updated, true, foundMarker, nil
+}
+
+// encodeGeminiSystemInstructionParts writes parts into the last systemInstruction
+// (and last parts member when present) of an already parsed top-level request.
+func encodeGeminiSystemInstructionParts(
+	topMembers, sysMembers wirejson.OrderedObject,
+	sysIdx, partsIdx int,
+	hasSysObject bool,
+	parts []jsontext.Value,
+) ([]byte, error) {
+	newPartsValue, err := wirejson.EncodeRawArray(parts)
 	if err != nil {
 		return nil, err
 	}
-
 	if hasSysObject {
 		if partsIdx >= 0 {
 			sysMembers[partsIdx].Value = newPartsValue
@@ -219,6 +309,47 @@ func InjectIdentityPatchToGeminiRequestWithPrompt(body []byte, customPrompt stri
 		topMembers = append(topMembers, wirejson.Member{Name: "systemInstruction", Value: sysBytes})
 	}
 	return topMembers.Encode()
+}
+
+// neutralizeSystemIdentity removes a leading Claude attribution metadata line
+// and rewrites a leading client identity sentence into a neutral identity while
+// keeping the rest of the block. This is prompt text, not an HTTP header, and is
+// scoped to Antigravity forwarding because native Anthropic OAuth can require
+// the attribution header in system prompts.
+func neutralizeSystemIdentity(text string) string {
+	text = stripClaudeAttribution(text)
+	for _, re := range systemIdentityOpeners {
+		if loc := re.FindStringIndex(text); loc != nil {
+			if strings.HasPrefix(text[loc[1]:], ",") {
+				return "You are an AI agent" + text[loc[1]:]
+			}
+			if loc[1] < len(text) && !strings.ContainsAny(text[loc[1]:loc[1]+1], " \t\r\n") {
+				continue
+			}
+			return "You are an AI agent." + text[loc[1]:]
+		}
+	}
+	return text
+}
+
+// stripClaudeAttribution removes one leading x-anthropic-billing-header line
+// after optional leading whitespace and returns the remaining text after LF,
+// CRLF, or CR unchanged. Text without a leading colon-terminated billing header
+// line is returned verbatim.
+func stripClaudeAttribution(text string) string {
+	trimmed := strings.TrimLeft(text, " \t\r\n")
+	if !strings.HasPrefix(trimmed, "x-anthropic-billing-header:") {
+		return text
+	}
+	end := strings.IndexAny(trimmed, "\r\n")
+	if end < 0 {
+		return ""
+	}
+	rest := trimmed[end+1:]
+	if trimmed[end] == '\r' {
+		rest = strings.TrimPrefix(rest, "\n")
+	}
+	return rest
 }
 
 // WrapV1InternalRequest adds project/model routing and a fresh agent ID around

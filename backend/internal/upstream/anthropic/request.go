@@ -178,11 +178,9 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 	}
 
 	// CLI mimic headers can override a cached fingerprint later in preparation.
-	// Select that effective UA now so system billing markers use the same
-	// version.
-	if billingUA := EffectiveBillingUserAgent(tokenType, mimicClaudeCode, fingerprint); billingUA != "" {
-		body = SyncBillingHeaderVersion(body, billingUA)
-	}
+	// Align system billing markers with that effective version and normalize
+	// third-party OAuth entrypoints in the same pass.
+	body = syncOAuthBillingHeader(body, tokenType, mimicClaudeCode, fingerprint, clientHeaders.Get("User-Agent"))
 
 	// Body feature eligibility depends on the selected beta set. Resolve policy
 	// and model betas before creating the reader that captures the sanitized
@@ -259,7 +257,7 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 		SetHeaderRaw(req.Header, "anthropic-version", "2023-06-01")
 	}
 	if tokenType == "oauth" {
-		ApplyClaudeOAuthHeaderDefaults(req)
+		ApplyClaudeOAuthHeaderDefaults(req, pikewayDefaultHeaders()["User-Agent"])
 	}
 
 	// OAuth mimic selects the package's CLI headers after fingerprint

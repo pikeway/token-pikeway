@@ -242,3 +242,31 @@ func newLocalTestServer(tb testing.TB, handler http.Handler) *httptest.Server {
 	}
 	return httptest.NewServer(handler)
 }
+
+func TestFetchUsageWithOptionsSanitizesThirdPartyFingerprint(t *testing.T) {
+	var agent string
+	srv := newLocalTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		agent = r.UserAgent()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	client := &UsageClient{UsageURL: srv.URL, AllowPrivateHosts: true}
+
+	for _, tc := range []struct {
+		name string
+		ua   string
+		want string
+	}{
+		{name: "desktop 3p keeps valid version", ua: "claude-cli/2.1.330 (external, claude-desktop-3p, agent-sdk/0.3.330)", want: "claude-cli/2.1.330 (external, cli)"},
+		{name: "malformed 3p uses runtime default", ua: "claude-cli/2.1.330-local (external, claude-desktop-3p)", want: "claude-cli/" + CLIVersion() + " (external, cli)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fp := &Fingerprint{UserAgent: tc.ua}
+			_, err := client.FetchUsageWithOptions(context.Background(), &UsageFetchOptions{AccessToken: "at", Fingerprint: fp})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, agent)
+			require.Equal(t, tc.ua, fp.UserAgent)
+		})
+	}
+}

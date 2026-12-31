@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -1366,5 +1367,241 @@ func antigravityCompatSuccessResponse() *http.Response {
 			"X-Request-Id": []string{"request-3757"},
 		},
 		Body: io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+func TestAntigravityForwardConverted_SystemIdentityAcrossProtocols(t *testing.T) {
+	const task = "Keep GPT-5.6, gpt-6 and Claude model ids unchanged."
+	const userText = "Does Claude Code support claude-sonnet-4-6?"
+	const attribution = "x-anthropic-billing-header: cc_version=2.1.278.0a9; cc_entrypoint=claude-vscode;"
+	identities := []struct {
+		opener string
+		want   string
+	}{
+		{"You are a Claude agent, built on Anthropic's Claude Agent SDK.", "You are an AI agent."},
+		{"You are Claude Code, Anthropic's official CLI for Claude.", "You are an AI agent."},
+		{"You are Codex, based on GPT-6.", "You are an AI agent."},
+		{"You are Codex, a coding agent.", "You are an AI agent."},
+		{"You are GPT-6 running in the Codex CLI.", "You are an AI agent."},
+	}
+	sources := []protocol.ProtocolID{
+		protocol.ProtocolAnthropicMessages,
+		protocol.ProtocolOpenAIResponses,
+		protocol.ProtocolOpenAIChatCompletions,
+	}
+
+	for _, id := range identities {
+		for _, model := range []string{"gemini-3.1-pro-high", "claude-sonnet-4-6"} {
+			for _, source := range sources {
+				for _, mixed := range []bool{false, true} {
+					name := strings.ReplaceAll(id.opener, "/", "_") + "/" + model + "/" + string(source)
+					t.Run(fmt.Sprintf("%s/mixed=%t", name, mixed), func(t *testing.T) {
+						texts := []string{attribution, id.opener, task}
+						if mixed {
+							texts = []string{attribution + "\r\n" + id.opener + "\n" + task}
+						}
+						blocks := make([]map[string]any, 0, len(texts))
+						for _, text := range texts {
+							blocks = append(blocks, map[string]any{"type": "text", "text": text})
+						}
+						toolParams := map[string]any{"type": "object", "properties": map[string]any{"q": map[string]string{"type": "string"}}}
+						request := map[string]any{"model": model, "max_tokens": 128}
+						switch source {
+						case protocol.ProtocolAnthropicMessages:
+							var system any = blocks
+							if mixed {
+								system = texts[0]
+							}
+							request["system"] = system
+							request["messages"] = []any{map[string]any{"role": "user", "content": userText}}
+							request["tools"] = []any{map[string]any{"name": "example", "description": id.opener, "input_schema": toolParams}}
+						case protocol.ProtocolOpenAIChatCompletions:
+							var content any = blocks
+							if mixed {
+								content = texts[0]
+							}
+							request["messages"] = []any{
+								map[string]any{"role": "system", "content": content},
+								map[string]any{"role": "developer", "content": "Developer standing instruction."},
+								map[string]any{"role": "user", "content": userText},
+							}
+							request["tools"] = []any{map[string]any{"type": "function", "function": map[string]any{"name": "example", "description": id.opener, "parameters": toolParams}}}
+						case protocol.ProtocolOpenAIResponses:
+							if mixed {
+								request["instructions"] = texts[0]
+								request["input"] = []any{
+									map[string]any{"role": "developer", "content": "Developer standing instruction."},
+									map[string]any{"role": "user", "content": userText},
+								}
+							} else {
+								request["instructions"] = attribution
+								request["input"] = []any{
+									map[string]any{"role": "developer", "content": id.opener},
+									map[string]any{"role": "developer", "content": []map[string]any{{"type": "input_text", "text": task}}},
+									map[string]any{"role": "user", "content": userText},
+								}
+							}
+							request["tools"] = []any{map[string]any{"type": "function", "name": "example", "description": id.opener, "parameters": toolParams}}
+						}
+						body, err := json.Marshal(request)
+						require.NoError(t, err)
+
+						upstreamStub := &queuedHTTPUpstreamStub{responses: []*http.Response{antigravityCompatSuccessResponse()}}
+						svc := newAntigravityCompatibilityFixture(generatecontent.Options{MaxLineSize: 500 * 1024 * 1024}, upstreamStub)
+						unified := &gatewayexchange.UnifiedTextExecutor{Antigravity: &gatewayexchange.AntigravityExecutor{Runtime: svc}}
+						prov := newAntigravityCompatProvider(capability.ProviderTypeOAuth)
+						mapping, ok := prov.Record.Credentials["model_mapping"].(map[string]any)
+						require.True(t, ok)
+						mapping["claude-sonnet-4-6"] = "claude-sonnet-4-6"
+
+						c, rec := newAntigravityCompatContext(http.MethodPost, antigravityPathForProtocol(source), body)
+						c.Set("api_key", &apikey.APIKey{ID: 77})
+						_, execErr := unified.Exchange(t.Context(), c, prov, gatewayexchange.TextExchange{Source: source, Body: body, MappedModel: model})
+						require.NoError(t, execErr)
+						require.Equal(t, http.StatusOK, rec.Code)
+						require.Len(t, upstreamStub.requestBodies, 1)
+
+						sent := decodeCapturedAntigravityEnvelope(t, upstreamStub.requestBodies[0])
+						require.Equal(t, model, sent.Model)
+						var systemTexts []string
+						for _, part := range sent.Request.SystemInstruction.Parts {
+							systemTexts = append(systemTexts, part.Text)
+						}
+						joinedSystem := strings.Join(systemTexts, "\n")
+						require.NotContains(t, joinedSystem, "x-anthropic-billing-header")
+						require.Contains(t, joinedSystem, task)
+						if mixed {
+							require.Contains(t, systemTexts, "You are an AI agent.\n"+task)
+						} else {
+							require.Contains(t, systemTexts, "You are an AI agent.")
+						}
+						for _, sysText := range systemTexts {
+							if strings.Contains(sysText, "You are Antigravity") {
+								continue
+							}
+							require.NotContains(t, sysText, id.opener)
+						}
+						require.NotEmpty(t, sent.Request.Contents)
+						require.Equal(t, userText, sent.Request.Contents[0].Parts[0].Text)
+						require.Len(t, sent.Request.Tools, 1)
+						require.Equal(t, id.opener, sent.Request.Tools[0].FunctionDeclarations[0].Description)
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestAntigravityForwardConverted_MultipleStaleIdentityBlocks(t *testing.T) {
+	const model = "gemini-3.1-pro-high"
+	const stale = "You are Codex, based on GPT-6."
+	const otherStale = "You are Claude Code, Anthropic's official CLI for Claude."
+	const benign = "Keep GPT-5.6, gpt-6 and Claude model ids unchanged."
+	const quoted = `"You are Codex, based on GPT-6."`
+	const embedded = "Example identity:\nYou are Codex, based on GPT-6."
+	const userText = stale + "\n" + otherStale
+
+	scenarios := []struct {
+		name   string
+		blocks []string
+	}{
+		{"benign_then_stale", []string{benign, stale}},
+		{"native_then_stale", []string{"You are Antigravity, a helpful assistant.", stale}},
+		{"multiple_stale", []string{stale, otherStale}},
+	}
+	sources := []protocol.ProtocolID{
+		protocol.ProtocolAnthropicMessages,
+		protocol.ProtocolOpenAIResponses,
+		protocol.ProtocolOpenAIChatCompletions,
+	}
+
+	for _, scenario := range scenarios {
+		for _, source := range sources {
+			for _, separateMessages := range []bool{false, true} {
+				if source == protocol.ProtocolAnthropicMessages && separateMessages {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s/%s/separate=%t", scenario.name, source, separateMessages), func(t *testing.T) {
+					texts := append(append([]string{}, scenario.blocks...), quoted, embedded, benign)
+					blocks := make([]map[string]any, 0, len(texts))
+					for _, text := range texts {
+						blocks = append(blocks, map[string]any{"type": "text", "text": text})
+					}
+					request := map[string]any{"model": model, "max_tokens": 128}
+					switch source {
+					case protocol.ProtocolOpenAIResponses:
+						inBlocks := make([]map[string]any, 0, len(texts))
+						for _, text := range texts {
+							inBlocks = append(inBlocks, map[string]any{"type": "input_text", "text": text})
+						}
+						messages := []any{map[string]any{"role": "system", "content": inBlocks}}
+						if separateMessages {
+							messages = nil
+							for index, text := range texts {
+								role := "system"
+								if index%2 == 1 {
+									role = "developer"
+								}
+								if index == 0 {
+									request["instructions"] = text
+									continue
+								}
+								messages = append(messages, map[string]any{"role": role, "content": text})
+							}
+						}
+						messages = append(messages, map[string]any{"role": "user", "content": userText})
+						request["input"] = messages
+						request["tools"] = []any{map[string]any{"type": "function", "name": "example", "description": userText, "parameters": map[string]any{"type": "object"}}}
+					case protocol.ProtocolOpenAIChatCompletions:
+						messages := []any{map[string]any{"role": "system", "content": blocks}}
+						if separateMessages {
+							messages = nil
+							for index, text := range texts {
+								role := "system"
+								if index%2 == 1 {
+									role = "developer"
+								}
+								messages = append(messages, map[string]any{"role": role, "content": text})
+							}
+						}
+						messages = append(messages, map[string]any{"role": "user", "content": userText})
+						request["messages"] = messages
+						request["tools"] = []any{map[string]any{"type": "function", "function": map[string]any{"name": "example", "description": userText, "parameters": map[string]any{"type": "object"}}}}
+					case protocol.ProtocolAnthropicMessages:
+						request["system"] = blocks
+						request["messages"] = []any{map[string]any{"role": "user", "content": userText}}
+						request["tools"] = []any{map[string]any{"name": "example", "description": userText, "input_schema": map[string]any{"type": "object"}}}
+					}
+					body, err := json.Marshal(request)
+					require.NoError(t, err)
+
+					upstreamStub := &queuedHTTPUpstreamStub{responses: []*http.Response{antigravityCompatSuccessResponse()}}
+					svc := newAntigravityCompatibilityFixture(generatecontent.Options{MaxLineSize: 500 * 1024 * 1024}, upstreamStub)
+					unified := &gatewayexchange.UnifiedTextExecutor{Antigravity: &gatewayexchange.AntigravityExecutor{Runtime: svc}}
+					prov := newAntigravityCompatProvider(capability.ProviderTypeOAuth)
+					c, rec := newAntigravityCompatContext(http.MethodPost, antigravityPathForProtocol(source), body)
+					c.Set("api_key", &apikey.APIKey{ID: 77})
+					_, execErr := unified.Exchange(t.Context(), c, prov, gatewayexchange.TextExchange{Source: source, Body: body, MappedModel: model})
+					require.NoError(t, execErr)
+					require.Equal(t, http.StatusOK, rec.Code)
+
+					sent := decodeCapturedAntigravityEnvelope(t, upstreamStub.requestBodies[0])
+					gotTexts := make([]string, 0, len(sent.Request.SystemInstruction.Parts))
+					for _, part := range sent.Request.SystemInstruction.Parts {
+						gotTexts = append(gotTexts, part.Text)
+					}
+					wantTexts := append([]string{}, texts...)
+					for index, text := range wantTexts {
+						if text == stale || text == otherStale {
+							wantTexts[index] = "You are an AI agent."
+						}
+					}
+					require.GreaterOrEqual(t, len(gotTexts), len(wantTexts))
+					require.Equal(t, wantTexts, gotTexts[len(gotTexts)-len(wantTexts):])
+					require.Equal(t, userText, sent.Request.Contents[0].Parts[0].Text)
+					require.Equal(t, userText, sent.Request.Tools[0].FunctionDeclarations[0].Description)
+				})
+			}
+		}
 	}
 }
