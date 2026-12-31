@@ -95,11 +95,12 @@ type BodyValidationMemo struct {
 	// mu serializes reads, ring insertions, clearing, and diagnostic run counts
 	// across entries, count, next, and runs so request-scoped validation state
 	// stays race-free across sub-operations.
-	mu      sync.Mutex                                 // guards entries, count, next, and runs
-	entries [bodyValidationMemoCap]bodyValidationEntry // bounded ring of validated subslices
-	count   int                                        // populated entry count up to bodyValidationMemoCap
-	next    int                                        // next ring slot index to overwrite
-	runs    int                                        // uncached wirejson.ValidateRequestObject executions
+	mu         sync.Mutex                                 // guards entries, count, next, runs, and field-scan entries
+	entries    [bodyValidationMemoCap]bodyValidationEntry // bounded ring of validated subslices
+	count      int                                        // populated entry count up to bodyValidationMemoCap
+	next       int                                        // next ring slot index to overwrite
+	runs       int                                        // uncached wirejson.ValidateRequestObject executions
+	fieldScans bodyFieldScanCache                         // optional multi-field single-pass scan cache
 }
 
 // RequestBodyRef retains forwarding bytes shared with its request owner.
@@ -208,9 +209,10 @@ func ValidateRequestObject(ctx context.Context, body []byte) error {
 	return validateRequestObjectWithMemo(bodyValidationMemoFromContext(ctx), body)
 }
 
-// ClearBodyValidationMemo releases all cached subslice entries from ctx's
-// BodyValidationMemo once ingress admission and parsing finish, while retaining
-// the cumulative validation run counter. Nil or unmarked contexts are ignored.
+// ClearBodyValidationMemo releases all cached subslice entries and cached
+// multi-field scan results from ctx's BodyValidationMemo once ingress admission
+// and parsing finish, while retaining cumulative run counters. Nil or unmarked
+// contexts are ignored.
 func ClearBodyValidationMemo(ctx context.Context) {
 	memo := bodyValidationMemoFromContext(ctx)
 	if memo == nil {
@@ -220,6 +222,7 @@ func ClearBodyValidationMemo(ctx context.Context) {
 	clear(memo.entries[:])
 	memo.count = 0
 	memo.next = 0
+	memo.fieldScans.clearLocked()
 	memo.mu.Unlock()
 }
 

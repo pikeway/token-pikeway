@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
@@ -22,7 +21,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
@@ -115,14 +113,15 @@ func (h *TextHandler) prepareResponses(c *gin.Context, in *textIngress) {
 	body = h.prompt.ApplyUserPromptReplacementToBody(c.Request.Context(), body, "openai_responses")
 	sessionHashBody := body
 
-	// Extract fields needed for validation using a borrowed view and cloned short string.
-	modelResult := wirejson.ParseView(body).Get("model")
-	if !modelResult.Exists() || modelResult.Type != gjson.String || modelResult.String() == "" {
+	// Extract model once into the request memo's detached field scan; later
+	// stream, tier, and continuation checks on the same bytes reuse this scan.
+	ingressFields := requeststate.ScanResponsesIngress(c.Request.Context(), body)
+	if !ingressFields.ModelExists || !ingressFields.ModelIsString || ingressFields.Model == "" {
 		recordIngressValidate()
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return
 	}
-	reqModel := strings.Clone(modelResult.String())
+	reqModel := strings.Clone(ingressFields.Model)
 	apiKey, err = gatewayhttp.ResolveClientGroupForRequest(c, h.bindings.ClientGroupFallback, apiKey, protocol.ProtocolOpenAIResponses)
 	if err != nil {
 		recordIngressValidate()
@@ -162,19 +161,21 @@ func (h *TextHandler) prepareResponses(c *gin.Context, in *textIngress) {
 	bootstrapElapsed = time.Since(bootstrapStart)
 	timing.ObserveSubstage(c.Request.Context(), "bootstrap_ms", bootstrapElapsed)
 
-	reqStream, ok := gatewayhttp.ParseOpenAICompatibleStream(body)
-	if !ok {
+	// Bootstrap rewrites replace body bytes; rescan only when the slice changed.
+	ingressFields = requeststate.ScanResponsesIngress(c.Request.Context(), body)
+	reqStream, streamOK := ingressFields.Stream, ingressFields.StreamValid
+	if !streamOK {
 		recordIngressValidate()
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", gatewayhttp.InvalidStreamFieldTypeMessage)
 		return
 	}
-	if _, err := protocolopenai.ValidateServiceTierField(body); err != nil {
+	if ingressFields.ServiceTierErr != nil {
 		recordIngressValidate()
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", ingressFields.ServiceTierErr.Error())
 		return
 	}
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
-	previousResponseID := strings.Clone(strings.TrimSpace(wirejson.ParseView(body).Get("previous_response_id").String()))
+	previousResponseID := ingressFields.PreviousResponseID
 	if previousResponseID != "" {
 		previousResponseIDKind := protocolopenai.ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
 		reqLog = reqLog.With(

@@ -295,7 +295,7 @@ func PreparePrelude(ctx context.Context, body []byte, profile gatewayprovider.Pr
 	if profile.Grok {
 		return value, nil
 	}
-	if err := requeststate.ValidateOpenAIReasoningEffort(body, value.View.Model); err != nil {
+	if err := requeststate.ValidateOpenAIReasoningEffortForContext(ctx, body, value.View.Model); err != nil {
 		p.Reject(Rejection{Status: 400, Type: "invalid_request_error", Message: err.Error(), Param: "reasoning.effort"})
 		return nil, err
 	}

@@ -5,11 +5,13 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
@@ -22,6 +24,8 @@ const samplePayload = `{"model":"gpt-5.5","input":"hi","stream":false}`
 
 // zeroReader generates zero bytes on demand for compression tests.
 type zeroReader struct{}
+
+type benchBodyReaderOnly struct{ io.Reader }
 
 // TestReadRequestBodyWithPrealloc_PassesThroughIdentity
 // reads a request with no encoding header.
@@ -307,4 +311,79 @@ func newRequestWithBody(t *testing.T, body []byte, encoding string) *http.Reques
 func (zeroReader) Read(p []byte) (int, error) {
 	clear(p)
 	return len(p), nil
+}
+
+func BenchmarkResponsesLargeBodyRead(b *testing.B) {
+	for _, size := range []int{8 << 20, 32 << 20} {
+		body := bytes.Repeat([]byte{'A'}, size)
+		for _, declared := range []bool{true, false} {
+			name := fmt.Sprintf("size_%d/known_length", size)
+			if !declared {
+				name = fmt.Sprintf("size_%d/unknown_length", size)
+			}
+			b.Run(name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(size))
+				for b.Loop() {
+					contentLength := int64(size)
+					if !declared {
+						contentLength = -1
+					}
+					req := &http.Request{
+						Body:          io.NopCloser(benchBodyReaderOnly{bytes.NewReader(body)}),
+						ContentLength: contentLength,
+						Header:        make(http.Header),
+					}
+					got, compressed, err := ReadRequestBodyWithMaxPrealloc(req, 8<<20)
+					if err != nil || compressed || !bytes.Equal(got, body) {
+						b.Fatalf("body read changed: len=%d compressed=%v err=%v", len(got), compressed, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestReadRequestBodyChunksPreservesContentAndLengthHints(t *testing.T) {
+	for _, size := range []int{0, 1, 511, 512, 513, 1 << 20, (3 << 20) + 17} {
+		want := bytes.Repeat([]byte("x"), size)
+		for _, declared := range []int64{-1, 0, 1, int64(size), int64(size) + 1000, 1 << 40} {
+			t.Run(fmt.Sprintf("size_%d_len_%d", size, declared), func(t *testing.T) {
+				req := &http.Request{
+					Body:          io.NopCloser(benchBodyReaderOnly{bytes.NewReader(want)}),
+					ContentLength: declared,
+					Header:        make(http.Header),
+				}
+				got, compressed, err := ReadRequestBodyWithMaxPrealloc(req, 1<<20)
+				require.NoError(t, err)
+				require.False(t, compressed)
+				require.NotNil(t, got)
+				require.True(t, bytes.Equal(want, got))
+			})
+		}
+	}
+}
+
+func TestReadRequestBodyChunksPreservesErrorsAndLimits(t *testing.T) {
+	readErr := errors.New("connection reset")
+	req := &http.Request{
+		Body:          io.NopCloser(io.MultiReader(bytes.NewReader([]byte("partial")), iotest.ErrReader(readErr))),
+		ContentLength: 100,
+		Header:        make(http.Header),
+	}
+	got, _, err := ReadRequestBodyWithMaxPrealloc(req, 0)
+	require.ErrorIs(t, err, readErr)
+	require.Nil(t, got)
+
+	body := bytes.Repeat([]byte("x"), (2<<20)+1)
+	req = &http.Request{
+		Body:          http.MaxBytesReader(nil, io.NopCloser(bytes.NewReader(body)), 2<<20),
+		ContentLength: int64(len(body)),
+		Header:        make(http.Header),
+	}
+	got, _, err = ReadRequestBodyWithMaxPrealloc(req, 0)
+	var limitErr *http.MaxBytesError
+	require.ErrorAs(t, err, &limitErr)
+	require.EqualValues(t, 2<<20, limitErr.Limit)
+	require.Nil(t, got)
 }
