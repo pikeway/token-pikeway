@@ -180,8 +180,13 @@ func TestIsAcceptableFingerprintUserAgent(t *testing.T) {
 	}{
 		{name: "official_cli", userAgent: "claude-cli/2.1.220 (external, cli)", want: true},
 		{name: "official_cli_no_meta", userAgent: "claude-cli/2.1.220", want: true},
+		{name: "first_party_vscode", userAgent: "claude-cli/2.1.220 (external, claude-vscode)", want: true},
 		{name: "next_major_still_allowed", userAgent: "claude-cli/4.0.0 (external, cli)", want: true},
-		{name: "other_product_valid_form", userAgent: "some-sdk/1.2.3 (node)", want: true},
+		{name: "other_product_valid_form", userAgent: "some-sdk/1.2.3 (node)", want: false},
+		{name: "curl_product", userAgent: "curl/8.14.1", want: false},
+		{name: "desktop_3p", userAgent: "claude-cli/2.1.330 (external, claude-desktop-3p, agent-sdk/0.3.330)", want: false},
+		{name: "desktop_3p_product", userAgent: "claude-desktop-3p/2.1.330 (external, cli)", want: false},
+		{name: "vscode_3p_upper", userAgent: "claude-cli/2.1.330 (external, CLAUDE-VSCODE-3P)", want: false},
 		{name: "local_build_suffix", userAgent: "claude-cli/999.0.0-local (undefined, cli)", want: false},
 		{name: "dev_build_suffix", userAgent: "claude-cli/2.1.220-dev (external, cli)", want: false},
 		{name: "build_metadata_suffix", userAgent: "claude-cli/2.1.220+build1 (external, cli)", want: false},
@@ -223,8 +228,9 @@ func TestGetOrCreateFingerprintRejectsMalformedUserAgentOnCreate(t *testing.T) {
 // malformed sentinel above a healthy cached version. It checks the cached UA is
 // returned and no fingerprint write is recorded.
 func TestGetOrCreateFingerprintRejectsSentinelVersionOnUpgrade(t *testing.T) {
+	cachedUA := "claude-cli/" + CLIVersion() + " (external, cli)"
 	cache := &stubIdentityCache{fingerprint: &Fingerprint{
-		UserAgent: "claude-cli/2.1.22 (external, cli)",
+		UserAgent: cachedUA,
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
@@ -236,7 +242,7 @@ func TestGetOrCreateFingerprintRejectsSentinelVersionOnUpgrade(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	require.Equal(t, "claude-cli/2.1.22 (external, cli)", fingerprint.UserAgent)
+	require.Equal(t, cachedUA, fingerprint.UserAgent)
 	require.Zero(t, cache.setCalls)
 }
 
@@ -251,7 +257,7 @@ func TestGetOrCreateFingerprintStillUpgradesOnValidNewerVersion(t *testing.T) {
 	}}
 	service := NewRequestFingerprint(cache)
 
-	newUserAgent := "claude-cli/2.1.223 (external, cli)"
+	newUserAgent := "claude-cli/2.9.0 (external, cli)"
 	fingerprint, err := service.GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(newUserAgent))
 
 	require.NoError(t, err)
@@ -294,11 +300,13 @@ func TestGetOrCreateFingerprintHealsPoisonedCacheUsingValidClientUA(t *testing.T
 	}}
 	service := NewRequestFingerprint(cache)
 	realUserAgent := "claude-cli/2.1.22 (external, cli)"
+	wantUA := "claude-cli/" + CLIVersion() + " (external, cli)"
 
 	fingerprint, err := service.GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(realUserAgent))
 
 	require.NoError(t, err)
-	require.Equal(t, realUserAgent, fingerprint.UserAgent)
+	require.Equal(t, wantUA, fingerprint.UserAgent)
+	require.Equal(t, wantUA, cache.lastSet.UserAgent)
 	require.Equal(t, 1, cache.setCalls)
 	require.NotContains(t, cache.lastSet.UserAgent, "999.0.0")
 	require.Equal(t, "cid-1", fingerprint.ClientID)
@@ -329,8 +337,9 @@ func TestGetOrCreateFingerprintHealsPoisonedCacheWithoutValidClientUA(t *testing
 // UA to a recently updated healthy cache. It checks the higher cached version
 // remains selected and no persistence write occurs.
 func TestGetOrCreateFingerprintDoesNotRewriteHealthyCache(t *testing.T) {
+	cachedUA := "claude-cli/" + CLIVersion() + " (external, cli)"
 	cache := &stubIdentityCache{fingerprint: &Fingerprint{
-		UserAgent: "claude-cli/2.1.220 (external, cli)",
+		UserAgent: cachedUA,
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
@@ -342,7 +351,7 @@ func TestGetOrCreateFingerprintDoesNotRewriteHealthyCache(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	require.Equal(t, "claude-cli/2.1.220 (external, cli)", fingerprint.UserAgent)
+	require.Equal(t, cachedUA, fingerprint.UserAgent)
 	require.Zero(t, cache.setCalls)
 }
 
@@ -357,4 +366,295 @@ func TestGetOrCreateFingerprintMissingUserAgentKeepsDefault(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, DefaultFingerprint.UserAgent, fingerprint.UserAgent)
+}
+
+func TestFloorClaudeCLIUserAgentVersion(t *testing.T) {
+	floorVersion := CLIVersion()
+	floorUA := "claude-cli/" + floorVersion
+	cases := []struct {
+		name        string
+		ua          string
+		want        string
+		wantChanged bool
+	}{
+		{name: "old_version_upgraded", ua: "claude-cli/2.1.1 (external, cli)", want: floorUA + " (external, cli)", wantChanged: true},
+		{name: "old_version_with_vscode_suffix", ua: "claude-cli/2.1.100 (external, claude-vscode, agent-sdk/0.3.100)", want: floorUA + " (external, claude-vscode, agent-sdk/0.3.100)", wantChanged: true},
+		{name: "equal_to_floor", ua: floorUA + " (external, cli)", want: floorUA + " (external, cli)", wantChanged: false},
+		{name: "newer_than_floor_not_downgraded", ua: "claude-cli/2.9.0 (external, cli)", want: "claude-cli/2.9.0 (external, cli)", wantChanged: false},
+		{name: "other_product_untouched", ua: "opencode/1.2.3 (external, cli)", want: "opencode/1.2.3 (external, cli)", wantChanged: false},
+		{name: "empty", ua: "", want: "", wantChanged: false},
+		{name: "no_version", ua: "claude-cli (external, cli)", want: "claude-cli (external, cli)", wantChanged: false},
+		{name: "unparseable_version", ua: "claude-cli/abc (external, cli)", want: "claude-cli/abc (external, cli)", wantChanged: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, changed := floorClaudeCLIUserAgentVersion(tc.ua)
+			require.Equal(t, tc.want, got)
+			require.Equal(t, tc.wantChanged, changed)
+		})
+	}
+}
+
+func TestGetOrCreateFingerprintFloorsStaleCachedUserAgent(t *testing.T) {
+	cache := &stubIdentityCache{fingerprint: &Fingerprint{
+		UserAgent:               "claude-cli/2.1.22 (external, cli)",
+		ClientID:                "cid-1",
+		StainlessPackageVersion: "0.91.1",
+		UpdatedAt:               time.Now().Unix(),
+	}}
+
+	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(
+		context.Background(), 147,
+		fingerprintHeadersWithUA("claude-cli/2.1.10 (external, cli)"),
+	)
+
+	wantUA := "claude-cli/" + CLIVersion() + " (external, cli)"
+	require.NoError(t, err)
+	require.Equal(t, wantUA, fingerprint.UserAgent)
+	require.Equal(t, 1, cache.setCalls)
+	require.Equal(t, wantUA, cache.lastSet.UserAgent)
+	require.Equal(t, "cid-1", fingerprint.ClientID)
+	require.Equal(t, "0.91.1", fingerprint.StainlessPackageVersion)
+}
+
+func TestGetOrCreateFingerprintDoesNotTouchCacheAboveFloor(t *testing.T) {
+	ua := "claude-cli/2.9.0 (external, cli)"
+	cache := &stubIdentityCache{fingerprint: &Fingerprint{
+		UserAgent:               ua,
+		ClientID:                "cid-1",
+		StainlessPackageVersion: "0.91.1",
+		UpdatedAt:               time.Now().Unix(),
+	}}
+
+	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(
+		context.Background(), 1,
+		fingerprintHeadersWithUA("claude-cli/2.1.10 (external, cli)"),
+	)
+
+	require.NoError(t, err)
+	require.Equal(t, ua, fingerprint.UserAgent)
+	require.Zero(t, cache.setCalls)
+}
+
+func TestGetOrCreateFingerprintClientNewerThanFloorStillWins(t *testing.T) {
+	newUA := "claude-cli/2.9.0 (external, cli)"
+	cache := &stubIdentityCache{fingerprint: &Fingerprint{
+		UserAgent: "claude-cli/2.1.22 (external, cli)",
+		ClientID:  "cid-1",
+		UpdatedAt: time.Now().Unix(),
+	}}
+
+	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(newUA))
+
+	require.NoError(t, err)
+	require.Equal(t, newUA, fingerprint.UserAgent)
+	require.Equal(t, 1, cache.setCalls)
+}
+
+func TestGetOrCreateFingerprintFloorWinsOverStaleClientUpgrade(t *testing.T) {
+	cache := &stubIdentityCache{fingerprint: &Fingerprint{
+		UserAgent: "claude-cli/2.1.10 (external, cli)",
+		ClientID:  "cid-1",
+		UpdatedAt: time.Now().Unix(),
+	}}
+
+	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(
+		context.Background(), 1,
+		fingerprintHeadersWithUA("claude-cli/2.1.22 (external, cli)"),
+	)
+
+	require.NoError(t, err)
+	require.Equal(t, "claude-cli/"+CLIVersion()+" (external, cli)", fingerprint.UserAgent)
+	require.Equal(t, 1, cache.setCalls)
+}
+
+func TestCreateFingerprintFromHeadersFloorsOldClientUserAgent(t *testing.T) {
+	cache := &stubIdentityCache{}
+
+	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(
+		context.Background(), 1,
+		fingerprintHeadersWithUA("claude-cli/2.1.22 (external, claude-vscode)"),
+	)
+
+	require.NoError(t, err)
+	require.Equal(t, "claude-cli/"+CLIVersion()+" (external, claude-vscode)", fingerprint.UserAgent)
+	require.Equal(t, 1, cache.setCalls)
+}
+
+func TestGetOrCreateFingerprintFloorWriteFailureLeavesBorrowedCacheUnchanged(t *testing.T) {
+	borrowed := &Fingerprint{
+		UserAgent: "claude-cli/2.1.1 (external, cli)",
+		ClientID:  "retained",
+		UpdatedAt: time.Now().Unix(),
+	}
+	before := *borrowed
+	cache := &pikewayBorrowedFingerprintCache{borrowed: borrowed}
+
+	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 11, nil)
+
+	require.NoError(t, err)
+	require.Equal(t, "claude-cli/"+CLIVersion()+" (external, cli)", fingerprint.UserAgent)
+	require.Equal(t, "retained", fingerprint.ClientID)
+	require.Equal(t, before, *borrowed)
+}
+
+func TestSanitizeClaudeOAuthUserAgent(t *testing.T) {
+	defaultUA := "claude-cli/" + CLIVersion() + " (external, cli)"
+	require.Equal(t, "claude-cli/2.1.330 (external, cli)", sanitizeClaudeOAuthUserAgent("claude-cli/2.1.330 (external, claude-desktop-3p, agent-sdk/0.3.330)"))
+	require.Equal(t, defaultUA, sanitizeClaudeOAuthUserAgent("claude-cli/2.1.330-local (external, claude-desktop-3p)"))
+	require.Equal(t, defaultUA, sanitizeClaudeOAuthUserAgent("claude-cli/999.0.0 (external, claude-desktop-3p)"))
+	require.Equal(t, defaultUA, sanitizeClaudeOAuthUserAgent("claude-desktop-3p/2.1.330 (external, cli)"))
+	require.Equal(t, "claude-cli/2.1.330 (external, claude-vscode)", sanitizeClaudeOAuthUserAgent("claude-cli/2.1.330 (external, claude-vscode)"))
+}
+
+func TestGetOrCreateFingerprintRejectsAndHealsThirdPartyUserAgent(t *testing.T) {
+	const desktop3pUA = "claude-cli/2.9.0 (external, claude-desktop-3p, agent-sdk/0.3.330)"
+	defaultUA := "claude-cli/" + CLIVersion() + " (external, cli)"
+
+	t.Run("create_falls_back_to_default", func(t *testing.T) {
+		cache := &stubIdentityCache{}
+		fp, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(desktop3pUA))
+		require.NoError(t, err)
+		require.Equal(t, defaultUA, fp.UserAgent)
+		require.NotContains(t, cache.lastSet.UserAgent, "claude-desktop-3p")
+	})
+
+	t.Run("upgrade_does_not_overwrite_healthy_cache", func(t *testing.T) {
+		cache := &stubIdentityCache{fingerprint: &Fingerprint{
+			UserAgent: defaultUA,
+			ClientID:  "cid-1",
+			UpdatedAt: time.Now().Unix(),
+		}}
+		fp, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(desktop3pUA))
+		require.NoError(t, err)
+		require.Equal(t, defaultUA, fp.UserAgent)
+		require.Zero(t, cache.setCalls)
+	})
+
+	t.Run("heals_previously_poisoned_cache", func(t *testing.T) {
+		cache := &stubIdentityCache{fingerprint: &Fingerprint{
+			UserAgent: desktop3pUA,
+			ClientID:  "cid-1",
+			UpdatedAt: time.Now().Unix(),
+		}}
+		fp, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(desktop3pUA))
+		require.NoError(t, err)
+		require.Equal(t, defaultUA, fp.UserAgent)
+		require.Equal(t, 1, cache.setCalls)
+		require.Equal(t, "cid-1", fp.ClientID)
+	})
+}
+
+func TestGetOrCreateFingerprintKeepsOtherClientsOut(t *testing.T) {
+	sdkHeaders := func(ua string, stainless Fingerprint) http.Header {
+		h := fingerprintHeadersWithUA(ua)
+		h.Set("X-Stainless-Lang", stainless.StainlessLang)
+		h.Set("X-Stainless-Package-Version", stainless.StainlessPackageVersion)
+		h.Set("X-Stainless-OS", stainless.StainlessOS)
+		h.Set("X-Stainless-Arch", stainless.StainlessArch)
+		h.Set("X-Stainless-Runtime", stainless.StainlessRuntime)
+		h.Set("X-Stainless-Runtime-Version", stainless.StainlessRuntimeVersion)
+		return h
+	}
+	python := Fingerprint{
+		StainlessLang: "python", StainlessPackageVersion: "0.200.0", StainlessOS: "MacOS",
+		StainlessArch: "x64", StainlessRuntime: "CPython", StainlessRuntimeVersion: "3.14.0",
+	}
+	js := Fingerprint{
+		StainlessLang: "js", StainlessPackageVersion: "0.60.0", StainlessOS: "MacOS",
+		StainlessArch: "x64", StainlessRuntime: "deno", StainlessRuntimeVersion: "2.6.0",
+	}
+	newer := Fingerprint{
+		UserAgent: "claude-cli/2.9.0 (external, cli)", StainlessLang: "js", StainlessPackageVersion: "0.300.1", StainlessOS: "Windows",
+		StainlessArch: "x64", StainlessRuntime: "node", StainlessRuntimeVersion: "v99.1.0",
+	}
+	defaults := pikewayDefaultFingerprint()
+
+	otherClients := []struct {
+		name    string
+		headers http.Header
+	}{
+		{name: "no user agent", headers: http.Header{}},
+		{name: "curl", headers: fingerprintHeadersWithUA("curl/8.14.1")},
+		{name: "python sdk", headers: sdkHeaders("Anthropic/Python 0.200.0", python)},
+		{name: "js sdk", headers: sdkHeaders("Anthropic/JS 0.60.0", js)},
+		{name: "other product", headers: sdkHeaders("some-sdk/1.2.3 (node)", js)},
+		{name: "cli ua with python sdk", headers: sdkHeaders(newer.UserAgent, python)},
+	}
+	requireFields := func(t *testing.T, want Fingerprint, got *Fingerprint) {
+		t.Helper()
+		require.Equal(t, want.UserAgent, got.UserAgent)
+		require.Equal(t, want.StainlessLang, got.StainlessLang)
+		require.Equal(t, want.StainlessPackageVersion, got.StainlessPackageVersion)
+		require.Equal(t, want.StainlessOS, got.StainlessOS)
+		require.Equal(t, want.StainlessArch, got.StainlessArch)
+		require.Equal(t, want.StainlessRuntime, got.StainlessRuntime)
+		require.Equal(t, want.StainlessRuntimeVersion, got.StainlessRuntimeVersion)
+	}
+
+	for _, other := range otherClients {
+		t.Run("first request from "+other.name+" then newer claude code", func(t *testing.T) {
+			cache := &stubIdentityCache{}
+			svc := NewRequestFingerprint(cache)
+			first, err := svc.GetOrCreateFingerprint(context.Background(), 1, other.headers)
+			require.NoError(t, err)
+			requireFields(t, defaults, first)
+			clientID := first.ClientID
+			require.NotEmpty(t, clientID)
+
+			second, err := svc.GetOrCreateFingerprint(context.Background(), 1, sdkHeaders(newer.UserAgent, newer))
+			require.NoError(t, err)
+			requireFields(t, newer, second)
+			require.Equal(t, clientID, second.ClientID)
+		})
+		t.Run("first request from "+other.name+" then current claude code", func(t *testing.T) {
+			cache := &stubIdentityCache{}
+			svc := NewRequestFingerprint(cache)
+			first, err := svc.GetOrCreateFingerprint(context.Background(), 1, other.headers)
+			require.NoError(t, err)
+			clientID := first.ClientID
+
+			second, err := svc.GetOrCreateFingerprint(context.Background(), 1, fingerprintHeadersWithUA(defaults.UserAgent))
+			require.NoError(t, err)
+			requireFields(t, defaults, second)
+			require.Equal(t, clientID, second.ClientID)
+		})
+	}
+
+	pythonHeads := defaults
+	pythonHeads.StainlessLang = "python"
+	pythonHeads.StainlessPackageVersion = "0.200.0"
+	stored := []struct {
+		name string
+		fp   Fingerprint
+	}{
+		{name: "curl", fp: Fingerprint{UserAgent: "curl/8.14.1", StainlessLang: "js", StainlessPackageVersion: "0.94.0", StainlessOS: "Linux", StainlessArch: "arm64", StainlessRuntime: "node", StainlessRuntimeVersion: "v24.3.0"}},
+		{name: "default UA with python lang", fp: pythonHeads},
+	}
+	withoutSDKHeaders := defaults
+	withoutSDKHeaders.UserAgent = newer.UserAgent
+	for _, item := range stored {
+		for _, next := range []struct {
+			name    string
+			headers http.Header
+			want    Fingerprint
+		}{
+			{name: "a newer claude code", headers: sdkHeaders(newer.UserAgent, newer), want: newer},
+			{name: "a current claude code", headers: sdkHeaders(defaults.UserAgent, defaults), want: defaults},
+			{name: "without sdk headers", headers: fingerprintHeadersWithUA(newer.UserAgent), want: withoutSDKHeaders},
+		} {
+			t.Run("stored from "+item.name+" then "+next.name, func(t *testing.T) {
+				fp := item.fp
+				fp.ClientID = "client-1"
+				fp.UpdatedAt = time.Now().Unix()
+				cache := &stubIdentityCache{fingerprint: &fp}
+				got, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 1, next.headers)
+				require.NoError(t, err)
+				requireFields(t, next.want, got)
+				require.Equal(t, "client-1", got.ClientID)
+				require.Equal(t, 1, cache.setCalls)
+			})
+		}
+	}
 }

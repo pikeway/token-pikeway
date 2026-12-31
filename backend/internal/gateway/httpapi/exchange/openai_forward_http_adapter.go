@@ -62,7 +62,7 @@ func (s *OpenAIResponsesExecutor) nativeForwardHTTPOptions(ctx context.Context, 
 	if input.Stream {
 		sink = s.Output.streamSink(c, provider)
 	}
-	return gatewayresponses.HTTPOptions{
+	options := gatewayresponses.HTTPOptions{
 		Exchange: exchange, Sink: sink,
 		StreamOptions: func() openai.StreamOptions {
 			return s.Output.StreamOptions(ctx, c, provider, input.ReasoningEffortValue)
@@ -165,6 +165,8 @@ func (s *OpenAIResponsesExecutor) nativeForwardHTTPOptions(ctx context.Context, 
 		ObservedServiceTier:  func() string { return gatewayhttp.ObservedUpstreamResponseServiceTier(c) },
 		ResolvedServiceTier:  func(tier *string) *string { return gatewayhttp.ResolvedOpenAIUpstreamServiceTier(c, tier) },
 	}
+	configureOpenAIRequestFilteredHTTPOptions(s, c, ctx, provider, input, &options)
+	return options
 }
 
 // prepareOpenAIHTTPEncryptedRetry removes encrypted reasoning from a decoded

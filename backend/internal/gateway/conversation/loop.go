@@ -46,6 +46,14 @@ type Ports interface {
 	Completed(int)
 }
 
+// FilteredFailoverRecovery optionally constrains recovery for one opt-in
+// cross-host filtered retry. stop ends the loop after Exhausted; switchOnce
+// spends an ordinary provider switch without same-provider retry. When both
+// are false, ordinary failover policy applies unchanged.
+type FilteredFailoverRecovery interface {
+	FilteredFailoverRecovery(failure *failover.AttemptFailure) (stop bool, switchOnce bool)
+}
+
 // Run retains the selected plan by value and counts only Forward calls.
 // A rejected continuation never spends a switch or registers a completion.
 // @project-doc docs/architecture/gateway_request_lifecycle.md#account_selection_and_failover
@@ -148,7 +156,18 @@ func Run(options Options, p Ports) (result execution.ExecutionResult, err error)
 			if !p.RetryReady(failure) {
 				return result, out.Err
 			}
-			decision := state.Recover(p.Context(), p, failover.Recovery{ProviderID: selected.Provider.ID, RetryLimit: selected.RetryLimit, FirstOutput: out.FirstOutputRecovery}, failure)
+			retryLimit := selected.RetryLimit
+			if guard, ok := p.(FilteredFailoverRecovery); ok {
+				stop, switchOnce := guard.FilteredFailoverRecovery(failure)
+				if stop {
+					p.Exhausted(failure)
+					return result, out.Err
+				}
+				if switchOnce {
+					retryLimit = 0
+				}
+			}
+			decision := state.Recover(p.Context(), p, failover.Recovery{ProviderID: selected.Provider.ID, RetryLimit: retryLimit, FirstOutput: out.FirstOutputRecovery}, failure)
 			switch decision.Action {
 			case failover.RetrySameProvider:
 				pin = decision.ProviderID

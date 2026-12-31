@@ -33,6 +33,9 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
 
+// antigravity_gemini_external_test.go tests native Gemini requests forwarded to
+// Antigravity v1internal, including identity patching and error recovery.
+
 // The assertion checks that the forwarding fixture supplies the complete
 // execution-provider store method set through its implemented and embedded
 // methods.
@@ -1010,4 +1013,83 @@ func (s *stubAntigravityProviderRepo) UpdateExtra(ctx context.Context, id int64,
 func (c *stubSmartRetryCache) DeleteSessionProviderID(_ context.Context, groupID int64, sessionHash string) error {
 	c.deleteCalls = append(c.deleteCalls, deleteSessionCall{groupID: groupID, sessionHash: sessionHash})
 	return nil
+}
+
+// TestAntigravityForwardGemini_SystemIdentityNeutralization checks native Gemini
+// requests forwarded to Antigravity through the real v1internal transport hook.
+func TestAntigravityForwardGemini_SystemIdentityNeutralization(t *testing.T) {
+	const staleCodex = "You are Codex, based on GPT-6."
+	const staleClaude = "You are a Claude agent, built on Anthropic's Claude Agent SDK. Name this session."
+	const attribution = "x-anthropic-billing-header: cch=abc;\nKeep leading instructions."
+	const mention = "Use claude-sonnet-4-6 and mention You are Codex, based on GPT-6. in docs."
+
+	for _, ua := range []string{"curl/8", "antigravity/cli/1.6.4 (aidev_client; auth_method=gateway)"} {
+		t.Run(ua, func(t *testing.T) {
+			payload := map[string]any{
+				"systemInstruction": map[string]any{
+					"parts": []map[string]any{
+						{"text": attribution},
+						{"text": staleCodex},
+						{"text": staleClaude},
+						{"text": mention},
+					},
+				},
+				"contents": []map[string]any{{"role": "user", "parts": []map[string]any{{"text": staleCodex}}}},
+			}
+			if ua != "curl/8" {
+				payload["labels"] = map[string]any{"client": "antigravity-cli"}
+			}
+			body, err := json.Marshal(payload)
+			require.NoError(t, err)
+			writer := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(writer)
+			c.Request = httptest.NewRequest(http.MethodPost, "/antigravity/v1beta/models/gemini-2.5-flash:generateContent", bytes.NewReader(body))
+			c.Request.Header.Set("User-Agent", ua)
+
+			upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader("data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":1}}}\n\n")),
+			}}}
+			svc := newAntigravityFixture(antigravityDependencies{
+				settingService: newExecutionReadersFixture(&antigravitySettingRepoStub{}),
+				options:        fixtureOptions(&generatecontent.Options{MaxLineSize: 500 * 1024 * 1024}),
+				tokenProvider:  newAntigravityTokenSourceForTest(nil),
+				httpUpstream:   upstream,
+			})
+			provider := &gatewayprovider.ExecutionProvider{
+				Record: providercore.Record{
+					LoadLocation: time.LoadLocation,
+					ID:           105,
+					Name:         "native-gemini-identity",
+					Platform:     capability.PlatformAntigravity,
+					Type:         capability.ProviderTypeOAuth,
+					Status:       billing.StatusActive,
+					Concurrency:  1,
+					Credentials: map[string]any{
+						"access_token":  "token",
+						"project_id":    "project-105",
+						"model_mapping": map[string]any{"gemini-2.5-flash": "gemini-2.5-flash"},
+					},
+				},
+			}
+
+			result, err := svc.ForwardGemini(t.Context(), gatewayexchange.NewGoogleBoundary(c, svc.Options, true), provider, "gemini-2.5-flash", "generateContent", false, body)
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			require.Len(t, upstream.requestBodies, 1)
+			sent := upstream.requestBodies[0]
+
+			if ua == "curl/8" {
+				require.Equal(t, "Keep leading instructions.", gjson.GetBytes(sent, "request.systemInstruction.parts.1.text").String())
+				require.Equal(t, "You are an AI agent.", gjson.GetBytes(sent, "request.systemInstruction.parts.2.text").String())
+				require.Equal(t, "You are an AI agent. Name this session.", gjson.GetBytes(sent, "request.systemInstruction.parts.3.text").String())
+				require.Equal(t, mention, gjson.GetBytes(sent, "request.systemInstruction.parts.4.text").String())
+			} else {
+				require.Equal(t, attribution, gjson.GetBytes(sent, "request.systemInstruction.parts.0.text").String())
+				require.Equal(t, staleCodex, gjson.GetBytes(sent, "request.systemInstruction.parts.1.text").String())
+			}
+			require.Equal(t, staleCodex, gjson.GetBytes(sent, "request.contents.0.parts.0.text").String())
+		})
+	}
 }

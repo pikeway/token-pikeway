@@ -104,6 +104,7 @@ func textOptions(cfg *config.Config) conversationhttp.TextOptions {
 			options.MaxSwitches = cfg.Gateway.Failover.MaxProviderSwitches
 		}
 		options.DisconnectGrace = time.Duration(cfg.Gateway.NonstreamDisconnectTimeoutSeconds) * time.Second
+		options.OpenAIRequestFilteredHosts = append([]string(nil), cfg.Gateway.Pikeway.OpenAIRequestFilteredHosts...)
 		if cfg.Gateway.Streaming.KeepaliveIntervalSeconds > 0 {
 			// Compact heartbeats use the positive keepalive interval in configured seconds.
 			options.CompactKeepaliveInterval = time.Duration(cfg.Gateway.Streaming.KeepaliveIntervalSeconds) * time.Second

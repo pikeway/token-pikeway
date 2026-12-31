@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -440,4 +441,16 @@ func TestComputeFinalAnthropicBetaKeepsRequestedBodyBetas(t *testing.T) {
 		absent, _ := ComputeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", http.Header{}, []byte(`{}`), nil, false)
 		require.False(t, ContainsBetaToken(absent, token), "未请求的能力不得自动补充")
 	}
+}
+
+func TestApplyClaudeOAuthHeaderDefaultsThirdPartyUserAgent(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages", nil)
+	req.Header.Set("User-Agent", "claude-cli/2.1.330 (external, claude-desktop-3p, agent-sdk/0.3.330)")
+	ApplyClaudeOAuthHeaderDefaults(req, "")
+	require.Equal(t, "claude-cli/2.1.330 (external, cli)", GetHeaderRaw(req.Header, "User-Agent"))
+	require.Equal(t, "application/json", GetHeaderRaw(req.Header, "Accept"))
+
+	req.Header.Set("User-Agent", "claude-cli/2.9.0-local (external, claude-desktop-3p)")
+	ApplyClaudeOAuthHeaderDefaults(req, "claude-cli/2.9.1 (external, cli)")
+	require.Equal(t, "claude-cli/2.9.1 (external, cli)", GetHeaderRaw(req.Header, "User-Agent"))
 }

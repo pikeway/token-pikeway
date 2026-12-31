@@ -83,3 +83,44 @@ func TestSyncBillingHeaderVersion_RecomputesSuffixAndIsIdempotent(t *testing.T) 
 	require.Equal(t, string(result), string(SyncBillingHeaderVersion(result, "claude-cli/"+version)))
 	require.JSONEq(t, gjson.GetBytes(body, "messages").Raw, gjson.GetBytes(result, "messages").Raw)
 }
+
+func TestSyncOAuthBillingHeaderThirdPartyEntrypoints(t *testing.T) {
+	const body = `{"model":"claude-sonnet-4-5","system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.330.abc; cc_entrypoint=claude-desktop-3p; cch=00000;"},{"type":"text","text":"Keep claude-desktop-3p in prompt"}],"messages":[{"role":"user","content":"hello"}]}`
+	desktop3pUA := "claude-cli/2.1.330 (external, claude-desktop-3p, agent-sdk/0.3.330)"
+
+	t.Run("oauth fingerprint keeps version and rewrites entrypoint", func(t *testing.T) {
+		out := syncOAuthBillingHeader([]byte(body), "oauth", false, &Fingerprint{UserAgent: "claude-cli/2.9.0 (external, cli)"}, desktop3pUA)
+		text := gjson.GetBytes(out, "system.0.text").String()
+		version := "2.9.0"
+		require.Contains(t, text, "cc_version="+version+"."+ComputeClaudeCodeFingerprint(out, version)+";")
+		require.Contains(t, text, "cc_entrypoint=cli;")
+		require.NotContains(t, text, "claude-desktop-3p")
+		require.Equal(t, "Keep claude-desktop-3p in prompt", gjson.GetBytes(out, "system.1.text").String())
+	})
+
+	t.Run("oauth without fingerprint entrypoint preserves version", func(t *testing.T) {
+		out := syncOAuthBillingHeader([]byte(body), "oauth", false, nil, desktop3pUA)
+		text := gjson.GetBytes(out, "system.0.text").String()
+		require.Contains(t, text, "cc_version=2.1.330.abc;")
+		require.Contains(t, text, "cc_entrypoint=cli;")
+	})
+
+	t.Run("oauth malformed marked client UA syncs fallback version", func(t *testing.T) {
+		out := syncOAuthBillingHeader([]byte(body), "oauth", false, nil, "claude-cli/2.9.0-local (external, claude-desktop-3p)")
+		text := gjson.GetBytes(out, "system.0.text").String()
+		version := CLIVersion()
+		require.Contains(t, text, "cc_version="+version+"."+ComputeClaudeCodeFingerprint(out, version)+";")
+		require.Contains(t, text, "cc_entrypoint=cli;")
+	})
+
+	t.Run("oauth first party vscode entrypoint unchanged", func(t *testing.T) {
+		vscodeBody := `{"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.330; cc_entrypoint=claude-vscode;"}]}`
+		out := syncOAuthBillingHeader([]byte(vscodeBody), "oauth", false, nil, "claude-cli/2.1.330 (external, claude-vscode)")
+		require.Contains(t, gjson.GetBytes(out, "system.0.text").String(), "cc_entrypoint=claude-vscode;")
+	})
+
+	t.Run("apikey preserves third party entrypoint", func(t *testing.T) {
+		out := syncOAuthBillingHeader([]byte(body), "apikey", false, nil, desktop3pUA)
+		require.Equal(t, body, string(out))
+	})
+}

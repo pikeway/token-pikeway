@@ -54,6 +54,9 @@ type SelectionPorts struct {
 	// the prior provider's session registration.
 	RecordOpenAIProviderSwitchForSelection func(selection *gatewaycapture.SelectionResult)
 	SelectText                             func(context.Context, selection.TextRequest) (*gatewaycapture.SelectionResult, scheduler.PlatformDecision, error)
+	// PrepareOpenAIRequestFilteredRetry pre-excludes group members that cannot
+	// serve as a different trusted-host alternate and reports whether one remains.
+	PrepareOpenAIRequestFilteredRetry func(ctx context.Context, groupID *int64, model, sourceHost string, trustedHosts []string, excluded map[int64]struct{}) bool
 
 	// UpdateCodexUsageSnapshotFromHeaders observes successful
 	// OAuth response headers. It updates provider quota snapshots
