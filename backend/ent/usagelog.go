@@ -94,6 +94,8 @@ type UsageLog struct {
 	CacheWriteAnomaly map[string]interface{} `json:"cache_write_anomaly,omitempty"`
 	// ProtocolConversion holds the value of the "protocol_conversion" field.
 	ProtocolConversion map[string]interface{} `json:"protocol_conversion,omitempty"`
+	// SessionResolution holds the value of the "session_resolution" field.
+	SessionResolution map[string]interface{} `json:"session_resolution,omitempty"`
 	// InputCost holds the value of the "input_cost" field.
 	InputCost float64 `json:"input_cost,omitempty"`
 	// OutputCost holds the value of the "output_cost" field.
@@ -248,7 +250,7 @@ func (*UsageLog) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case usagelog.FieldSystemUsage, usagelog.FieldImagePricing, usagelog.FieldCacheWriteAnomaly, usagelog.FieldProtocolConversion, usagelog.FieldBillingAllocations, usagelog.FieldTimings, usagelog.FieldImageSizeBreakdown:
+		case usagelog.FieldSystemUsage, usagelog.FieldImagePricing, usagelog.FieldCacheWriteAnomaly, usagelog.FieldProtocolConversion, usagelog.FieldSessionResolution, usagelog.FieldBillingAllocations, usagelog.FieldTimings, usagelog.FieldImageSizeBreakdown:
 			values[i] = new([]byte)
 		case usagelog.FieldUpstreamModelMismatch, usagelog.FieldLongContextBillingApplied, usagelog.FieldStream, usagelog.FieldCacheTTLOverridden:
 			values[i] = new(sql.NullBool)
@@ -508,6 +510,14 @@ func (_m *UsageLog) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.ProtocolConversion); err != nil {
 					return fmt.Errorf("unmarshal field protocol_conversion: %w", err)
+				}
+			}
+		case usagelog.FieldSessionResolution:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field session_resolution", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.SessionResolution); err != nil {
+					return fmt.Errorf("unmarshal field session_resolution: %w", err)
 				}
 			}
 		case usagelog.FieldInputCost:
@@ -901,6 +911,9 @@ func (_m *UsageLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("protocol_conversion=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ProtocolConversion))
+	builder.WriteString(", ")
+	builder.WriteString("session_resolution=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SessionResolution))
 	builder.WriteString(", ")
 	builder.WriteString("input_cost=")
 	builder.WriteString(fmt.Sprintf("%v", _m.InputCost))

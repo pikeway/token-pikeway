@@ -38,6 +38,9 @@ type UsageLog struct {
 	// scheme, and aggregated LossKind counts for administrator diagnostics; nil on
 	// lossless native passthrough rows and omitted from regular user responses.
 	ProtocolConversion *telemetry.ProtocolConversion
+	// SessionResolution tells administrators where the session identifier came
+	// from and why the provider was chosen; nil on rows that recorded neither.
+	SessionResolution *telemetry.SessionResolution
 
 	ID int64 // usage row identifier
 	// UserID records the acting member, BillingUserID the payer and TeamID

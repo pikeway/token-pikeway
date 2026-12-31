@@ -56,6 +56,10 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 		}
 		return failover.Selection{}, scheduler.ErrNoAvailableProviders
 	}
+	if selectionResult.SessionReason == "" && b.selection != nil {
+		// A retry on the same provider keeps the reason of the first attempt.
+		selectionResult.SessionReason = b.selection.SessionReason
+	}
 	b.selection = selectionResult
 	if id := selectionResult.Provider.Record.ID; id != b.stickyProviderID && !selectionResult.PreserveStickyBinding && !b.isCountTokens() {
 		b.tentativeProviderIDs = append(b.tentativeProviderIDs, id)

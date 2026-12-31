@@ -516,6 +516,7 @@ func TestUsageLogFromService_NormalizesCacheWriteBucketsAndScopesAnomalyToAdmin(
 				ReplayScheme:     "antigravity_claude",
 				LossCounts:       map[string]int{"replay_token_dropped": 2},
 			},
+			SessionResolution: &telemetry.SessionResolution{Source: "X-Session-Id", Declared: true, Selection: "sticky"},
 		}
 		userDTO := FromUsage(row)
 		adminDTO := FromUsageAdmin(row)
@@ -526,6 +527,9 @@ func TestUsageLogFromService_NormalizesCacheWriteBucketsAndScopesAnomalyToAdmin(
 		require.NotContains(t, string(userJSON), "cache_write_anomaly")
 		require.NotContains(t, string(userJSON), "protocol_conversion")
 		require.NotContains(t, string(userJSON), "antigravity_claude")
+		require.NotContains(t, string(userJSON), "session_resolution")
+		require.NotContains(t, string(userJSON), "sticky")
+		require.Equal(t, row.SessionResolution, adminDTO.SessionResolution)
 
 		require.NotNil(t, adminDTO.CacheWriteAnomaly)
 		require.Equal(t, "partial_breakdown", adminDTO.CacheWriteAnomaly.Kind)

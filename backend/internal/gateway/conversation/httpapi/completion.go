@@ -50,6 +50,7 @@ func (b *textSession) captureCompletion(capture gatewaycaptureadapter.OpenAICapt
 	capture.InboundEndpoint = gatewayhttp.GetInboundEndpoint(b.c)
 	capture.UpstreamEndpoint = gatewayhttp.ResolveOpenAIUpstreamEndpoint(b.c, b.provider, capture.Result)
 	capture.ClientSessionID = gatewayhttp.UsageSessionID(b.c)
+	capture.SessionResolution = gatewayhttp.SessionResolution(b.c, b.selection)
 	capture.APIKey = b.apiKey
 	capture.User = b.apiKey.User
 	capture.Provider = gatewaycapture.ExecutionCompletionRecord(b.provider)

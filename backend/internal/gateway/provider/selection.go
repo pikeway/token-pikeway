@@ -13,6 +13,18 @@ import (
 // parameters chosen for this request, while text capture records the selected
 // route and retry limit for the provider loop.
 
+// Reasons a provider was chosen for a session, as usage records store them.
+const (
+	SelectedByPreviousResponse = "previous_response" // the provider that owns the continued response
+	SelectedByGuardianParent   = "guardian_parent"   // the provider of the conversation under Guardian review
+	SelectedByParent           = "parent"            // the provider of the session that spawned this one
+	SelectedBySticky           = "sticky"            // the provider the session was bound to
+	SelectedByFailover         = "failover"          // the pool, after another provider was given up
+	SelectedByRebinding        = "rebound"           // the pool, because the bound provider was not usable
+	SelectedForNewSession      = "new"               // the pool, for a session without a binding
+	SelectedWithoutSession     = "no_session"        // the pool, for a request without a session
+)
+
 // SelectionResult describes the chosen execution target, capacity outcome, and
 // request feedback configuration.
 type SelectionResult struct {
@@ -45,6 +57,9 @@ type SelectionResult struct {
 	// DegradedFastSwitch instructs the forwarding caller to suppress same-provider
 	// pool retries when the chosen target is already degraded and peers exist.
 	DegradedFastSwitch bool
+	// SessionReason is one of the Selected constants. It is empty for a retry on
+	// the same provider and for selections that do not follow sessions.
+	SessionReason string
 }
 
 // CaptureTextSelection captures candidate routing, pool retry count, and

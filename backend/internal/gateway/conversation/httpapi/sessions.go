@@ -43,8 +43,8 @@ type SessionPorts struct {
 	// RememberFamily records the provider that served the session whose family is
 	// in the context.
 	RememberFamily func(context.Context, *int64, int64) error
-	Track         func(*scheduler.SessionAttempts, *gatewayadapter.ExecutionProvider, string) // selected provider-session registration callback
-	IncrementRPM  func(context.Context, int64) error                                          // provider soft-RPM observation callback
+	Track          func(*scheduler.SessionAttempts, *gatewayadapter.ExecutionProvider, string) // selected provider-session registration callback
+	IncrementRPM   func(context.Context, int64) error                                          // provider soft-RPM observation callback
 }
 
 // Begin initializes sticky-prefetch and optional session tracking for this

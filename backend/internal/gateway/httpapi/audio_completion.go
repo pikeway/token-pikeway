@@ -90,6 +90,7 @@ func (h *Operation) RecordAudioUsage(
 		APIKeyService:      h.Resources.Quota,
 
 		ClientSessionID:    sessionID,
+		SessionResolution:  SessionResolution(c, nil),
 		PricingUsageFields: pricingFields,
 	})
 	completionRecorder := h.Recorder

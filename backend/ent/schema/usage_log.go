@@ -151,6 +151,10 @@ func (UsageLog) Fields() []ent.Field {
 		field.JSON("protocol_conversion", map[string]any{}).
 			Optional().
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}),
+		// Administrator session diagnostics; null when neither a session source nor a selection reason is known.
+		field.JSON("session_resolution", map[string]any{}).
+			Optional().
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}),
 
 		// USD input-token cost.
 		field.Float("input_cost").

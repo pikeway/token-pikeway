@@ -7,8 +7,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaysession "github.com/TokenFlux/TokenRouter/internal/gateway/session"
+	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
@@ -102,6 +104,17 @@ func sessionFamilyKeys(hints []string) []string {
 func UsageSessionID(c *gin.Context) string {
 	id, _ := ClientSession(c).ForPurpose(gatewaysession.UsageLog)
 	return id
+}
+
+// SessionResolution explains the session of this request to administrators: the
+// field that named it and, when selection is known, why it chose the provider.
+func SessionResolution(c *gin.Context, selection *gatewayprovider.SelectionResult) *telemetry.SessionResolution {
+	info := ClientSession(c)
+	resolution := &telemetry.SessionResolution{Source: info.Source, Declared: info.IsExplicit}
+	if selection != nil {
+		resolution.Selection = selection.SessionReason
+	}
+	return telemetry.NormalizeSessionResolution(resolution)
 }
 
 func logClientSession(c *gin.Context, info gatewaysession.SessionInfo) {

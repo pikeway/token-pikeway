@@ -452,6 +452,7 @@ func (p *generationRequestAdapter) completeImages(result *gatewayexecution.Obser
 		APIKeyService:      h.Resources.Quota,
 
 		ClientSessionID:    clientSessionID,
+		SessionResolution:  gatewayhttp.SessionResolution(c, p.selection),
 		PricingUsageFields: groupMapping.ToUsageFields(requestModel, upstreamModel),
 	})
 	completionRecorder := h.Recorder

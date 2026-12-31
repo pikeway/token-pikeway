@@ -49252,6 +49252,7 @@ type UsageLogMutation struct {
 	image_pricing                **pricing.ImageUsage
 	cache_write_anomaly          *map[string]interface{}
 	protocol_conversion          *map[string]interface{}
+	session_resolution           *map[string]interface{}
 	input_cost                   *float64
 	addinput_cost                *float64
 	output_cost                  *float64
@@ -51154,6 +51155,55 @@ func (m *UsageLogMutation) ResetProtocolConversion() {
 	delete(m.clearedFields, usagelog.FieldProtocolConversion)
 }
 
+// SetSessionResolution sets the "session_resolution" field.
+func (m *UsageLogMutation) SetSessionResolution(value map[string]interface{}) {
+	m.session_resolution = &value
+}
+
+// SessionResolution returns the value of the "session_resolution" field in the mutation.
+func (m *UsageLogMutation) SessionResolution() (r map[string]interface{}, exists bool) {
+	v := m.session_resolution
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSessionResolution returns the old "session_resolution" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldSessionResolution(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSessionResolution is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSessionResolution requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSessionResolution: %w", err)
+	}
+	return oldValue.SessionResolution, nil
+}
+
+// ClearSessionResolution clears the value of the "session_resolution" field.
+func (m *UsageLogMutation) ClearSessionResolution() {
+	m.session_resolution = nil
+	m.clearedFields[usagelog.FieldSessionResolution] = struct{}{}
+}
+
+// SessionResolutionCleared returns if the "session_resolution" field was cleared in this mutation.
+func (m *UsageLogMutation) SessionResolutionCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldSessionResolution]
+	return ok
+}
+
+// ResetSessionResolution resets all changes to the "session_resolution" field.
+func (m *UsageLogMutation) ResetSessionResolution() {
+	m.session_resolution = nil
+	delete(m.clearedFields, usagelog.FieldSessionResolution)
+}
+
 // SetInputCost sets the "input_cost" field.
 func (m *UsageLogMutation) SetInputCost(f float64) {
 	m.input_cost = &f
@@ -52882,7 +52932,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 63)
+	fields := make([]string, 0, 64)
 	if m.image_frame_count != nil {
 		fields = append(fields, usagelog.FieldImageFrameCount)
 	}
@@ -52984,6 +53034,9 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.protocol_conversion != nil {
 		fields = append(fields, usagelog.FieldProtocolConversion)
+	}
+	if m.session_resolution != nil {
+		fields = append(fields, usagelog.FieldSessionResolution)
 	}
 	if m.input_cost != nil {
 		fields = append(fields, usagelog.FieldInputCost)
@@ -53148,6 +53201,8 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.CacheWriteAnomaly()
 	case usagelog.FieldProtocolConversion:
 		return m.ProtocolConversion()
+	case usagelog.FieldSessionResolution:
+		return m.SessionResolution()
 	case usagelog.FieldInputCost:
 		return m.InputCost()
 	case usagelog.FieldOutputCost:
@@ -53283,6 +53338,8 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldCacheWriteAnomaly(ctx)
 	case usagelog.FieldProtocolConversion:
 		return m.OldProtocolConversion(ctx)
+	case usagelog.FieldSessionResolution:
+		return m.OldSessionResolution(ctx)
 	case usagelog.FieldInputCost:
 		return m.OldInputCost(ctx)
 	case usagelog.FieldOutputCost:
@@ -53587,6 +53644,13 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetProtocolConversion(v)
+		return nil
+	case usagelog.FieldSessionResolution:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSessionResolution(v)
 		return nil
 	case usagelog.FieldInputCost:
 		v, ok := value.(float64)
@@ -54211,6 +54275,9 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	if m.FieldCleared(usagelog.FieldProtocolConversion) {
 		fields = append(fields, usagelog.FieldProtocolConversion)
 	}
+	if m.FieldCleared(usagelog.FieldSessionResolution) {
+		fields = append(fields, usagelog.FieldSessionResolution)
+	}
 	if m.FieldCleared(usagelog.FieldBillingAllocations) {
 		fields = append(fields, usagelog.FieldBillingAllocations)
 	}
@@ -54326,6 +54393,9 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldProtocolConversion:
 		m.ClearProtocolConversion()
+		return nil
+	case usagelog.FieldSessionResolution:
+		m.ClearSessionResolution()
 		return nil
 	case usagelog.FieldBillingAllocations:
 		m.ClearBillingAllocations()
@@ -54475,6 +54545,9 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldProtocolConversion:
 		m.ResetProtocolConversion()
+		return nil
+	case usagelog.FieldSessionResolution:
+		m.ResetSessionResolution()
 		return nil
 	case usagelog.FieldInputCost:
 		m.ResetInputCost()

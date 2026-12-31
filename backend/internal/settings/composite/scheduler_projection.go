@@ -24,7 +24,7 @@ func (s *Snapshot) SchedulerAdminSettings() scheduler.AdminSettings {
 		AdvancedSchedulerStickyEscapeEnabledSet:      s.AdvancedSchedulerStickyEscapeEnabledSet,
 		AdvancedSchedulerStickyEscapeErrorRate:       s.AdvancedSchedulerStickyEscapeErrorRate,
 		AdvancedSchedulerStickyEscapeTTFTMs:          s.AdvancedSchedulerStickyEscapeTTFTMs,
-		SessionParentAffinityEnabled: s.SessionParentAffinityEnabled,
+		SessionParentAffinityEnabled:                 s.SessionParentAffinityEnabled,
 		AdvancedSchedulerStickyWeightedEnabled:       s.AdvancedSchedulerStickyWeightedEnabled,
 		AdvancedSchedulerSubscriptionPriorityEnabled: s.AdvancedSchedulerSubscriptionPriorityEnabled,
 		AdvancedSchedulerWeightErrorRate:             s.AdvancedSchedulerWeightErrorRate,

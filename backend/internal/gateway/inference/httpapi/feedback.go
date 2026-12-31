@@ -45,6 +45,7 @@ func (p *request) capture(result *gatewayexecution.Observation, hash string) com
 		UpstreamEndpoint: gatewayhttp.GetUpstreamEndpoint(c, target.Record.Platform),
 		UserAgent:        c.GetHeader("User-Agent"), IPAddress: clientip.GetClientIP(c),
 		RequestPayloadHash: hash, APIKeyService: p.h.Resources.Quota, ClientSessionID: gatewayhttp.UsageSessionID(c),
+		SessionResolution:  gatewayhttp.SessionResolution(c, p.selection),
 		PricingUsageFields: p.groupMapping.ToUsageFields(p.requestedModel, result.UpstreamModel),
 	})
 	recorder := p.h.Recorder

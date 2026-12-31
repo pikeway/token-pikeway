@@ -173,12 +173,12 @@ func TestSettingsRuntimeLoadsBatchAndFallback(t *testing.T) {
 				SettingKeyAdvancedSchedulerWeightSessionSticky:         "9",
 			},
 			want: policy.RuntimeSettings{
-				PriorityMode:                policy.PriorityModeWeighted,
-				PriorityModeSet:             true,
+				PriorityMode:                 policy.PriorityModeWeighted,
+				PriorityModeSet:              true,
 				SessionParentAffinityEnabled: true,
-				StickyWeightedEnabled:       true,
-				SubscriptionPriorityEnabled: true,
-				LbTopKOverride:              3,
+				StickyWeightedEnabled:        true,
+				SubscriptionPriorityEnabled:  true,
+				LbTopKOverride:               3,
 				WeightOverrides: map[string]float64{
 					"priority": 2.5, "load": 0, "queue": 3, "error_rate": 4, "ttft": 5,
 					"reset": 6, "quota_headroom": 7, "previous_response": 8, "session_sticky": 9,

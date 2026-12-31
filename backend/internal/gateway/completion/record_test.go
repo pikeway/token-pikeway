@@ -620,6 +620,25 @@ func TestRecordPersistsProtocolConversionAndLeavesPassthroughNil(t *testing.T) {
 	require.Equal(t, input3.Result.ProtocolConversion, logs3.rows[0].ProtocolConversion)
 }
 
+// TestRecordPersistsSessionResolution keeps the session explanation of both
+// settlement paths and of the queue snapshot apart from its source.
+func TestRecordPersistsSessionResolution(t *testing.T) {
+	for _, openAI := range []bool{false, true} {
+		recorder, _, logs, input, _ := recordFixture()
+		input.Provider.OpenAI = openAI
+		input.SessionResolution = &telemetry.SessionResolution{Source: "X-Session-Id", Declared: true, Selection: "sticky"}
+		captured := Snapshot(input)
+		input.SessionResolution.Selection = "new"
+		if openAI {
+			require.NoError(t, recorder.recordInclusive(t.Context(), captured))
+		} else {
+			require.NoError(t, recorder.RecordDisjoint(t.Context(), captured, nil))
+		}
+		require.Len(t, logs.rows, 1)
+		require.Equal(t, &telemetry.SessionResolution{Source: "X-Session-Id", Declared: true, Selection: "sticky"}, logs.rows[0].SessionResolution)
+	}
+}
+
 // TestCompletionKeepsLocalHoldIdentity verifies the queue copies the HTTP
 // or WebSocket turn identifier independently of the financial replay key.
 func TestCompletionKeepsLocalHoldIdentity(t *testing.T) {

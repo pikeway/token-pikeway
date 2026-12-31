@@ -496,7 +496,13 @@ func (s *Compatible) selectProviderWithSchedulerForRouting(
 	}
 	excludedIDs = cloneExcludedProviderIDs(excludedIDs)
 	for {
-		selection, decision, err = s.selectProviderWithSchedulerForRoutingOnce(ctx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)
+		// The binding the session has now decides candidate eligibility and later
+		// explains the choice, which can replace it.
+		candidateCtx := s.withCandidatePolicy(ctx, groupID, sessionHash)
+		selection, decision, err = s.selectProviderWithSchedulerForRoutingOnce(candidateCtx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)
+		if selection != nil && selection.Provider != nil {
+			selection.SessionReason = sessionSelectionReason(candidateCtx, sessionHash, decision, selection.Provider.Record.ID, excludedIDs)
+		}
 		if pin := schedulercore.RetryProvider(ctx); pin != 0 && selection != nil && selection.Provider != nil && selection.Provider.Record.ID != pin {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
@@ -601,7 +607,8 @@ func (s *Compatible) loadOpenAIGroupRequiresPrivacySet(ctx context.Context, grou
 }
 
 // selectProviderWithSchedulerForRoutingOnce chooses the current group's basic
-// or advanced path using captured candidate, quota, and privacy inputs.
+// or advanced path using captured candidate, quota, and privacy inputs. The
+// caller captures candidate policy in ctx.
 // Immutable HTTP continuation resolves its response-bound provider before
 // either scheduler mode. Other previous-response requests suppress guardian
 // and parent-session lookup, and preserved parent affinity prevents basic fallback
@@ -627,7 +634,6 @@ func (s *Compatible) selectProviderWithSchedulerForRoutingOnce(
 	platform string,
 	previousResponseCanMove bool,
 ) (*gatewayprovider.SelectionResult, schedulercore.PlatformDecision, error) {
-	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash)
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
 	ctx = s.withOpenAIGroupPrivacyRequirement(ctx, groupID)
 	platform = strings.TrimSpace(platform)

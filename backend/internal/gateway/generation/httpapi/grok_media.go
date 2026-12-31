@@ -188,6 +188,7 @@ func recordGrokMediaUsage(
 		APIKeyService:      h.Resources.Quota,
 
 		ClientSessionID:    sessionID,
+		SessionResolution:  gatewayhttp.SessionResolution(c, nil),
 		PricingUsageFields: pricingUsageFields,
 	})
 	completionRecorder := h.Recorder

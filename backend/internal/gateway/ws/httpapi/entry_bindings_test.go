@@ -399,9 +399,11 @@ func TestPrepareCompletionKeepsTurnIdentity(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil).WithContext(root)
 	target := &openAIWSEntryTarget{
-		root:     &openAIWSEntryAdapter{bindings: Bindings{Resources: &gatewayhttp.AttemptResources{}}, c: c, key: &apikey.APIKey{ID: 1, UserID: 2, User: &identity.User{ID: 2}}},
-		provider: &gatewayprovider.ExecutionProvider{Record: provider.Record{ID: 3, Platform: "openai"}},
+		root:      &openAIWSEntryAdapter{bindings: Bindings{Resources: &gatewayhttp.AttemptResources{}}, c: c, key: &apikey.APIKey{ID: 1, UserID: 2, User: &identity.User{ID: 2}}},
+		provider:  &gatewayprovider.ExecutionProvider{Record: provider.Record{ID: 3, Platform: "openai"}},
+		selection: &gatewayprovider.SelectionResult{SessionReason: gatewayprovider.SelectedByParent},
 	}
+	c.Request.Header.Set("X-Session-Id", "connection-session")
 	for id, body := range map[string]string{"first-turn": `{"input":[]}`, "second-turn": `{"input":[{"type":"compaction_trigger"}]}`} {
 		ctx := telemetry.WithChildRequest(root, telemetry.RequestRecord{RequestID: id, State: "running", StartedAt: time.Now()})
 		result := &gatewayexecution.Observation{RequestID: "response-" + id, ModelIdentity: gatewayexecution.ModelIdentity{Model: "model"}, ConversationResult: gatewayexecution.ConversationResult{OpenAIWSMode: true}}
@@ -409,6 +411,8 @@ func TestPrepareCompletionKeepsTurnIdentity(t *testing.T) {
 		require.Equal(t, id == "second-turn", input.NativeCompactionV2)
 		require.Equal(t, id, input.RequestID)
 		require.Equal(t, "response-"+id, input.BillingKey)
+		require.Equal(t, "connection-session", input.ClientSessionID)
+		require.Equal(t, &telemetry.SessionResolution{Source: "X-Session-Id", Declared: true, Selection: gatewayprovider.SelectedByParent}, input.SessionResolution)
 	}
 	require.Equal(t, "connection", telemetry.RequestIDValue(c.Request.Context()))
 }

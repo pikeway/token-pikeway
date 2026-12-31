@@ -308,6 +308,7 @@ func (p *deepSeekToolRun) complete(execProvider *gatewayprovider.ExecutionProvid
 		RequestPayloadHash: requestPayloadHash,
 		APIKeyService:      p.h.Resources.Quota,
 		ClientSessionID:    sessionID,
+		SessionResolution:  gatewayhttp.SessionResolution(p.c, nil),
 	})
 	recorder := p.h.Recorder
 	completionLog := logging.L().With(
