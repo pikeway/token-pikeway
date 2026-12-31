@@ -109,7 +109,7 @@ Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesO
 | 容器 | 存放内容 | 消费与写出边界 |
 | --- | --- | --- |
 | 建模字段加方案标记 | 语义相同但取值互不通用的跨轮状态，当前为 `ReplayToken`（签名与加密推理载荷） | `convert` 按目标 `Dialect.ReplayScheme` 与提供商归属决定还原或丢弃 |
-| `OpaqueItem` | 仅来源协议可表达的完整条目或托管工具声明（如 `compaction`、`web_search_call`、`server_tool_use`） | 同源编码器原样写回，异源编码器丢弃并记录 `opaque_item_dropped` 或 `hosted_tool_dropped` |
+| `OpaqueItem` | 仅来源协议可表达的完整条目或托管工具声明（如 `compaction`、`web_search_call`、`server_tool_use`） | 同源编码器原样写回，异源编码器丢弃并记录 `opaque_item_dropped` 或 `hosted_tool_dropped`。`agent_message` 与可读的 `compaction` 先转为用户消息 |
 | `Extra` | 已建模 JSON 对象上未声明的额外成员（`Origin` 加 `map[string]jsontext.Value`） | 同源编码器整体写回，异源编码器丢弃并记录 `extra_dropped` |
 
 编解码器在私有线结构体上通过 `encoding/json/v2` 的 `json:",embed"` 自动收集未知成员，保留原始数字字面量与字符编码，`Extra.IsZero` 确保空映射在序列化时省略。
@@ -282,6 +282,22 @@ flowchart LR
 | 常规 Messages | 删除对应思考块；assistant `content` 变空时填入 `(assistant content removed)` 文本块；若启用了 `thinking` 且当前工具循环末条 assistant 失去前导思考块，将剩余 `thinking` 块降级为文本块，并移除顶层 `thinking` 及 `context_management.edits` 中的 `clear_thinking_20251015` |
 | Responses HTTP 与 WS | 仍有非空可见 `summary` 或 `content` 且其后存在关联助手消息或工具调用（可跳过相邻 `reasoning`）时，删除 `encrypted_content` 与 `"content": null`（`store: false` 同步移除合成 `id`），否则删除整条 `reasoning` 条目；密文失败重试复用同一剥离规则 |
 | Gemini GenerateContent | `antigravity_claude` 方案将含可见文本的异源或 `plain` `thought` 部件降级为普通文本并移除 `generationConfig.thinkingConfig`，其余 Gemini 方言删除异源或 `plain` `thought` 部件（`parts` 变空时补 `(assistant content removed)` 文本部件）；普通文本剥离异源 `thoughtSignature`，失去异源信封或原本无签名的步骤首个 `functionCall` 在非计数请求上补方言占位签名 |
+
+<a id="converted_compaction"></a>
+### 转换目标上的远程压缩
+
+Codex 在 `input` 末尾放 `compaction_trigger`，并要求恰好收到一个 `compaction` 条目，用它替换此前的历史。OpenAI 与 Grok 有各自的实现。其他上游由 `convert/compaction.go` 处理：
+
+| 阶段 | 规则 |
+| --- | --- |
+| 请求 | 历史之后追加一条摘要提示。保留函数声明并禁止调用，移除托管工具、输出格式和停止序列。`input` 没有对话内容时返回 400 |
+| 响应 | 摘要与思考文本不逐段下发，正常结束后只输出一个 `compaction` 条目和完成事件，用量按这一轮实际值结算 |
+| 失败 | 截断、过滤、空文本、拒答或工具调用都返回 `compaction_failed`，不生成条目。残缺的摘要会让客户端丢失全部历史 |
+| 续接 | 条目的 `encrypted_content` 是 `trc1:plain:` 信封，内容可读且不绑定提供商。转换目标和原生 Responses 上游都收到同一段 `<conversation_summary>` 用户消息，可以换提供商继续 |
+
+其他厂商的压缩密文只有原提供商能读取。转到别的上游时，有明文 `summary` 则使用它，否则按 `opaque_item_dropped` 记录。
+
+信封没有加密，内容与客户端自行填写的历史消息同等对待，不作为任何授权依据。
 
 <a id="tool_adaptation"></a>
 ## 工具身份降级与还原

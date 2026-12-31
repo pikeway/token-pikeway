@@ -97,9 +97,9 @@ func (b *Buffer) Close(cause error) ([]byte, error) {
 	}
 	if streamErr := b.acc.StreamError(); streamErr != nil {
 		if streamErr.Type != "" {
-			return nil, fmt.Errorf("upstream stream error (%s): %s", streamErr.Type, streamErr.Message)
+			return nil, fmt.Errorf("upstream stream error (%s): %w", streamErr.Type, streamErr)
 		}
-		return nil, fmt.Errorf("upstream stream error: %s", streamErr.Message)
+		return nil, fmt.Errorf("upstream stream error: %w", streamErr)
 	}
 
 	resp := b.acc.Response()

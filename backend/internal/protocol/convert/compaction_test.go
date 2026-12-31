@@ -180,9 +180,9 @@ func TestCompactionRejectsUnusableSummary(t *testing.T) {
 			buffer := x.Buffer()
 			require.NoError(t, buffer.Write(frame))
 			_, err = buffer.Close(nil)
-			require.Error(t, err)
+			require.True(t, IsCompactionFailure(err), err)
 			_, err = x.Response(frame.Data)
-			require.Error(t, err)
+			require.True(t, IsCompactionFailure(err), err)
 		})
 	}
 }

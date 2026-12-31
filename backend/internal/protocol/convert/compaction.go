@@ -51,6 +51,8 @@ const (
 	compactionItemType        = "compaction"         // summary of earlier turns
 	compactionSummaryItemType = "compaction_summary" // earlier label of compactionItemType
 	compactionTriggerItemType = "compaction_trigger" // request to summarize the input
+
+	compactionFailedCode = "compaction_failed" // error code of an unusable summary
 )
 
 // errCompactionInput rejects a compaction request without a conversation.
@@ -61,6 +63,19 @@ var errCompactionInput = errors.New("compaction requires a conversation in input
 type compactionStage struct {
 	runtime ir.Runtime     // item ID callback
 	acc     ir.Accumulator // output withheld from the client
+}
+
+// IsCompactionFailure reports whether err is a finished summary turn without a
+// usable summary. The upstream answered, so another attempt would process the
+// whole conversation again and the provider is not at fault.
+func IsCompactionFailure(err error) bool {
+	streamErr, ok := errors.AsType[*ir.StreamError](err)
+	return ok && streamErr != nil && streamErr.Code == compactionFailedCode
+}
+
+// compactionFailure returns the client error of an unusable summary.
+func compactionFailure(reason string) *ir.StreamError {
+	return &ir.StreamError{Type: "upstream_error", Code: compactionFailedCode, Message: reason}
 }
 
 // lowerConversationItems gives upstreams other than Responses the conversation
@@ -143,9 +158,9 @@ func compactionHistoryText(summary string) string {
 }
 
 // compactionPart builds the compaction item from the output of a summary turn.
-func compactionPart(parts []ir.Part, finish ir.Finish, runtime ir.Runtime) (ir.Part, error) {
+func compactionPart(parts []ir.Part, finish ir.Finish, runtime ir.Runtime) (ir.Part, *ir.StreamError) {
 	if finish.Reason != ir.FinishStop {
-		return ir.Part{}, errors.New("the model did not finish the conversation summary (" + string(finish.Reason) + ")")
+		return ir.Part{}, compactionFailure("the model did not finish the conversation summary (" + string(finish.Reason) + ")")
 	}
 	var summary strings.Builder
 	for _, part := range parts {
@@ -153,16 +168,16 @@ func compactionPart(parts []ir.Part, finish ir.Finish, runtime ir.Runtime) (ir.P
 		case ir.PartText:
 			summary.WriteString(part.Text)
 		case ir.PartToolCall, ir.PartRefusal:
-			return ir.Part{}, errors.New("the model did not answer with a conversation summary")
+			return ir.Part{}, compactionFailure("the model did not answer with a conversation summary")
 		}
 	}
 	text := strings.TrimSpace(summary.String())
 	if text == "" {
-		return ir.Part{}, errors.New("the model returned an empty conversation summary")
+		return ir.Part{}, compactionFailure("the model returned an empty conversation summary")
 	}
 	encrypted, err := ir.FormatCarrier(ir.Carrier{Scheme: ir.SchemePlain, Text: text})
 	if err != nil {
-		return ir.Part{}, err
+		return ir.Part{}, compactionFailure(err.Error())
 	}
 	id := runtime.NextID("cmp_", "cmp_0")
 	raw, err := wirejson.OrderedObject{
@@ -171,7 +186,7 @@ func compactionPart(parts []ir.Part, finish ir.Finish, runtime ir.Runtime) (ir.P
 		{Name: "encrypted_content", Value: wirejson.MarshalString(encrypted)},
 	}.Encode()
 	if err != nil {
-		return ir.Part{}, err
+		return ir.Part{}, compactionFailure(err.Error())
 	}
 	return ir.Part{Kind: ir.PartOpaque, ID: id, Opaque: &ir.OpaqueItem{
 		Origin: protocol.ProtocolOpenAIResponses, Type: compactionItemType, Raw: raw,
@@ -205,9 +220,7 @@ func (s *compactionStage) events(events []ir.Event) []ir.Event {
 			}
 			part, err := compactionPart(s.acc.Response().Parts, finish, s.runtime)
 			if err != nil {
-				out = append(out, ir.Event{Kind: ir.EventError, Err: &ir.StreamError{
-					Type: "upstream_error", Code: "compaction_failed", Message: err.Error(),
-				}})
+				out = append(out, ir.Event{Kind: ir.EventError, Err: err})
 				continue
 			}
 			out = append(out, ir.Event{Kind: ir.EventPartStart, Part: &part}, ir.Event{Kind: ir.EventPartEnd, Part: &part}, ev)
