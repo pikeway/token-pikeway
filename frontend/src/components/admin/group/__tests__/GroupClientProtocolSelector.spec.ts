@@ -51,6 +51,16 @@ describe('GroupClientProtocolSelector', () => {
     expect(wrapper.find('.protocol-mode-select').exists()).toBe(false)
   })
 
+  // Legacy Completions has no conversion setting of its own, so the row explains which one
+  // applies instead of offering a mode selector.
+  it('explains that legacy Completions follows the Chat conversion setting', async () => {
+    const wrapper = mount(GroupClientProtocolSelector, { props: { modelValue: [] } })
+    expect(wrapper.text()).not.toContain('admin.protocols.completionsHint')
+    await wrapper.setProps({ modelValue: ['openai_completions'] })
+    expect(wrapper.text()).toContain('admin.protocols.completionsHint')
+    expect(wrapper.find('.protocol-mode-select').exists()).toBe(false)
+  })
+
   // Each supported protocol is supplied by the catalog fixture. Rendered endpoint text must
   // match its canonical route so administrators see the request entry point being configured.
   it('shows the canonical endpoint for each supported protocol', () => {

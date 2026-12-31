@@ -2971,6 +2971,22 @@ func findLabProviderKind(kind string) labProviderKindSpec {
 	panic("unknown lab provider kind: " + kind)
 }
 
+// withoutForeignContextCache removes the corpus's cachedContent reference. It
+// names a cache the gateway did not create, which every Gemini route refuses;
+// TestContextCache* cover references the gateway accepts.
+func withoutForeignContextCache(t *testing.T, body []byte) []byte {
+	t.Helper()
+	if !gjson.GetBytes(body, "cachedContent").Exists() {
+		return body
+	}
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body, &fields))
+	delete(fields, "cachedContent")
+	out, err := json.Marshal(fields)
+	require.NoError(t, err)
+	return out
+}
+
 // runLabScenarioCell executes one canonical wire scenario over combo and returns
 // its T5_STREAM and T5_USAGE cell results. Scenarios without matching client
 // request or upstream stream fixtures, as well as fault scenarios on T5_USAGE,
@@ -3017,6 +3033,7 @@ func runLabScenarioCell(t *testing.T, corpus *testkit.Corpus, combo labRouteComb
 		return baseStream, baseUsage
 	}
 
+	reqMatches[0].Data = withoutForeignContextCache(t, reqMatches[0].Data)
 	valOpts := validationOptionsForLabCombo(combo, reqMatches[0].Data)
 	mockH := mockupstream.NewWithConfig(mockupstream.Config{
 		Script: testkit.Script{

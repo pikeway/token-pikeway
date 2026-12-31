@@ -676,6 +676,10 @@ func (s *Recorder) applyProviderStatsForRecord(
 	if groupID != nil {
 		s.applyProviderStatsCost(ctx, usageLog, result, providerID, *groupID, upstreamModel, requestedModel, mappedModel, tokens, defaultFamily, at)
 	}
+	if storage := cacheStorageCost(result); storage > 0 && usageLog.ProviderStatsCost != nil {
+		// Provider rules know token prices only.
+		usageLog.ProviderStatsCost = new(*usageLog.ProviderStatsCost + storage)
+	}
 }
 
 // hasBillableDeepSeekToolUnits reports whether a standalone DeepSeek tool or

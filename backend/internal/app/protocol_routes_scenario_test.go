@@ -837,6 +837,7 @@ func inScopeTextClientProtocols() []protocol.ProtocolID {
 // to another protocol in the IR text protocol conversion.
 func outOfScopeClientProtocols() []protocol.ProtocolID {
 	return []protocol.ProtocolID{
+		protocol.ProtocolOpenAICompletions,  // becomes Chat before IR conversion
 		protocol.ProtocolGeminiInteractions, // native only
 		protocol.ProtocolSystemOne,
 		protocol.ProtocolEmbeddings,

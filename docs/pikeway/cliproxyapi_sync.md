@@ -29,6 +29,9 @@
 | Antigravity Hub 版本 | 声明的版本下限停在 2.42.0 | `TestBuildUserAgent_VersionFloorAndChangelist` |
 | Gemini Interactions（16） | 没有该入口。只接无状态的文本和函数工具请求，其余在本地返回 400 | `TestInteractionsBuffered`、`TestInteractionsRefusals`、`TestInteractionsFailover` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
+| 旧 Completions（21） | 没有 `/v1/completions`，旧客户端得到 404 | `TestCompletionsMatchesChat`、`TestCompletionsAccess`、`TestCompletionsRejectsUnsupported` |
+
+旧 Completions 的参数范围与开放方式见[旧版文本补全](../interfaces/protocol_capabilities.md#legacy_completions)。
 
 会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变。
 
@@ -96,7 +99,6 @@
 | 视频文件上传（17） | 需要临时文件归属、容量上限和过期清理，单独设计存储后再接 `/v1/files` |
 | 协议扩展插件（18） | 先定义插件可见的请求字段和超时行为，再开放请求规范化。流分片拦截最后做 |
 | Decisions（19） | 新增协议标识和分组开关，转发给声明该能力的上游。先确认可用上游与计费单位 |
-| 旧 Completions（21） | 新增协议标识，在 HTTP 层与 Chat 互转。数组提示、`suffix`、`echo` 和 `logprobs` 无法等价表达，应返回 400 |
 
 ## 需要用户决定
 
@@ -107,5 +109,6 @@
 | Grok 压缩已完成但结果不可用时的用量 | 保持不计；或按上游用量结算 | 只写入运维日志，暂不向用户收费 |
 | 粘性绑定按 API Key 隔离 | 保持按分组共享；或把 API Key 加入键 | 择期切换。目前同组的不同 Key 使用相同会话标识时会绑定到同一提供商，只影响选号，不共享状态。切换会使全部会话重选一次 |
 | Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按声明的会话选号 | 保持内容哈希；或改用声明的标识 | 择期切换。声明的标识在历史压缩后仍稳定，但切换会使这些客户端的现有会话重选一次，损失一次提示缓存 |
+| 重新授权时登录了另一个账号 | 保持现状，直接替换凭据；或账号不一致时拒绝 | 拒绝，并提示新建提供商。换成别的账号会沿用原提供商的用量、额度和会话绑定 |
 | Muse Code 辅助接口（20） | 不接；或新增 Meta 上游和凭据类型 | 没有 Meta 账号前不接 |
 | OpenAI Live 与 `realtime/calls`（17） | 保持移除；或恢复入口与计费 | 保持移除，当前接口文档已声明返回 404 |

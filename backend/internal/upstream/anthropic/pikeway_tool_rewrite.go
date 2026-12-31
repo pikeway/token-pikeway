@@ -6,6 +6,8 @@ import (
 	"sort"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // pikeway_tool_rewrite.go applies structured tool-name edits with one body copy.
@@ -37,7 +39,7 @@ func pikewayRewriteToolNames(body []byte, rw *ToolNameRewrite) []byte {
 			edits = append(edits, pikewayToolNameEdit{start: name.Index, end: name.Index + len(name.Raw), value: encoded})
 		}
 	}
-	if tools := gjson.GetBytes(body, "tools"); tools.IsArray() {
+	if tools := wirejson.ParseView(body).Get("tools"); tools.IsArray() {
 		tools.ForEach(func(_, tool gjson.Result) bool {
 			if ShouldMimicToolName(tool.Get("type").String()) {
 				add(tool.Get("name"))
@@ -48,7 +50,7 @@ func pikewayRewriteToolNames(body []byte, rw *ToolNameRewrite) []byte {
 	if choice := gjson.GetBytes(body, "tool_choice"); choice.Get("type").String() == "tool" {
 		add(choice.Get("name"))
 	}
-	messages := gjson.GetBytes(body, "messages")
+	messages := wirejson.ParseView(body).Get("messages")
 	if !messages.IsArray() {
 		messages = gjson.Result{}
 	}

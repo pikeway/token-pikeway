@@ -182,6 +182,9 @@ type OpsRuntimeLogConfig struct {
 	Caller          bool   `json:"caller"`           // include log caller location
 	StacktraceLevel string `json:"stacktrace_level"` // stacktrace emission level threshold
 	RetentionDays   int    `json:"retention_days"`   // system log retention days
+	// SkipAccessLogs keeps the one row per request out of the database. Warnings,
+	// errors and audit events are always stored; the log output is unaffected.
+	SkipAccessLogs bool `json:"skip_access_logs"`
 	// Source, UpdatedAt, and UpdatedByUserID identify a runtime logging update or
 	// reset returned to administrators. Updates store these values with the
 	// setting; a reset returns its metadata after deleting the override.

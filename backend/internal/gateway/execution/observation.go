@@ -182,9 +182,11 @@ type ToolResult struct {
 	// tool, Codex Alpha Search, or optional model-API tool surcharges.
 	// DeepSeekToolStandalone marks model-free tool and DeepSeek Alpha Search calls
 	// that bypass token pricing.
-	DeepSeekSearchCalls    int  // billable DeepSeek search operations
-	DeepSeekFetchCalls     int  // billable DeepSeek fetch operations
-	DeepSeekOCRPages       int  // billable DeepSeek OCR pages
+	DeepSeekSearchCalls int // billable DeepSeek search operations
+	DeepSeekFetchCalls  int // billable DeepSeek fetch operations
+	DeepSeekOCRPages    int // billable DeepSeek OCR pages
+	// CacheStorageTokenHours is the storage bought for an explicit Gemini cache.
+	CacheStorageTokenHours float64
 	DeepSeekToolStandalone bool // true for standalone DeepSeek tool or Alpha Search calls
 }
 

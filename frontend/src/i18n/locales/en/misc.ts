@@ -109,6 +109,7 @@ export default {
       anthropic_messages: 'Messages',
       openai_responses: 'Responses',
       openai_chat_completions: 'Chat Completions',
+      openai_completions: 'Completions (legacy)',
       gemini_generate_content: 'GenerateContent',
       gemini_interactions: 'Interactions',
       systemone: 'SystemOne',

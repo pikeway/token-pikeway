@@ -28,6 +28,7 @@ export const MARKETPLACE_PROTOCOLS: readonly MarketplaceProtocol[] = [
   { id: 'anthropic_messages', brand: 'anthropic', endpoint: 'POST /v1/messages' },
   { id: 'openai_responses', brand: 'openai', endpoint: 'POST /v1/responses' },
   { id: 'openai_chat_completions', brand: 'openai', endpoint: 'POST /v1/chat/completions' },
+  { id: 'openai_completions', brand: 'openai', endpoint: 'POST /v1/completions' },
   {
     id: 'gemini_generate_content',
     brand: 'google',

@@ -10,6 +10,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // request_encode.go serializes validated IR Requests into deterministic Google
@@ -169,7 +170,7 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 		GenerationConfig:  genCfg,
 		Unknown:           topUnknown,
 	}
-	encoded, err := marshalDeterministic(out)
+	encoded, err := wirejson.MarshalRequest(out)
 	if err != nil {
 		return nil, nil, err
 	}

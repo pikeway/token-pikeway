@@ -57,7 +57,7 @@ type ExecutionPlan struct {
 // A missing entry can occur in model-only lookups and must not imply a chat.
 // @project-doc docs/interfaces/protocol_capabilities.md#group_protocol_routes
 func PlanExecution(source, target protocol.ProtocolID, intent protocol.ImageIntent) ExecutionPlan {
-	return ExecutionPlan{ClientProtocol: source, UpstreamProtocol: target, Operation: operationFor(source, intent)}
+	return ExecutionPlan{ClientProtocol: source, UpstreamProtocol: target, Operation: operationFor(ExecutionProtocol(source), intent)}
 }
 
 func operationFor(source protocol.ProtocolID, intent protocol.ImageIntent) Operation {

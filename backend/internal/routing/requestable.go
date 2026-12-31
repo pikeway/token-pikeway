@@ -616,8 +616,8 @@ func (q *requestableQuery) resolve(ctx context.Context, requestedModel string) (
 			}
 			contributed := false
 			for _, route := range routes {
-				source := route.source
-				target := provider.Rules.AttributeTarget(groupMappedModel, upstreamModel, source, route.target)
+				source, execution := route.source, capability.ExecutionProtocol(route.source)
+				target := provider.Rules.AttributeTarget(groupMappedModel, upstreamModel, execution, route.target)
 				if !q.preview {
 					resolution, err := q.attributes.readRoute(ctx, q.groupID, target, target.Key())
 					if err != nil {
@@ -628,7 +628,9 @@ func (q *requestableQuery) resolve(ctx context.Context, requestedModel string) (
 						continue
 					}
 				}
-				admitted = append(admitted, RequestableRoute{Target: target, Efforts: variant.Scope})
+				if source == execution || !slices.Contains(routes, catalogueRoute{source: execution, target: route.target}) {
+					admitted = append(admitted, RequestableRoute{Target: target, Efforts: variant.Scope})
+				}
 				contributed = true
 				if source == "" {
 					continue

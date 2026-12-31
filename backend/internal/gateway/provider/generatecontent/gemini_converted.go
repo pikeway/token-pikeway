@@ -3,7 +3,6 @@ package generatecontent
 import (
 	"bytes"
 	"context"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +32,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/generatecontent"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -702,7 +702,7 @@ func geminiCompatProtocolForSource(source protocol.ProtocolID) gemini.OpenAIComp
 // or trailing data return false.
 func inspectConvertedGeminiClientModel(body []byte) (string, bool) {
 	var model string
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return "", false

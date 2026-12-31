@@ -246,7 +246,7 @@ func UnwrapGeminiCountTokensBody(body []byte) ([]byte, error) {
 		val jsontext.Value // validated raw JSON value bytes
 	}
 	readObjectMembers := func(raw []byte) ([]rawMember, jsontext.Value, bool, error) {
-		dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+		dec := wirejson.NewDecoder(raw)
 		tok, err := dec.ReadToken()
 		if err != nil {
 			return nil, nil, false, err
@@ -712,7 +712,7 @@ func decodeCountingItemOutputText(raw jsontext.Value) (string, error) {
 // into dst with invalid-UTF-8 tolerance and duplicate-key rejection. Any
 // trailing token or syntax error after the first value returns an error.
 func unmarshalCountingSingleValue(data []byte, dst any) error {
-	dec := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(data)
 	if err := jsonv2.UnmarshalDecode(dec, dst); err != nil {
 		return err
 	}

@@ -21,8 +21,9 @@ import (
 // normalization removes a leading models/ prefix before trimming whitespace;
 // missing records, blank names, and denied final targets return an empty
 // string. Callers use that empty result to reject the attempted route before
-// forwarding. A bare Gemini name that no mapping covers becomes the thinking
-// tier for the requested effort, because upstream serves only the tiered names.
+// forwarding. A bare Gemini or Claude 5.5 name that no mapping covers becomes the
+// thinking tier for the requested effort, because upstream serves only the
+// tiered names.
 
 // resolveAntigravityModelForEffort resolves one provider mapping after
 // normalizing the request, consulting effort_model_mapping when effort is
@@ -43,10 +44,9 @@ func resolveAntigravityModelForEffort(value *provider.Record, requested, effort 
 	return mapped, matched
 }
 
-// antigravityTierModel names the thinking tier that serves a bare Gemini model
-// at effort. A missing effort selects high, as Gemini 3 and later think by
-// default. When allows rejects the wanted tier, the first permitted tier is
-// used; without one, and for models without tiers, model is returned unchanged.
+// antigravityTierModel names the thinking tier that serves a bare model at
+// effort. A missing effort selects high, as these models think by default. When
+// allows rejects the wanted tier, the first permitted tier is used; without one, and for models without tiers, model is returned unchanged.
 func antigravityTierModel(model, effort string, allows func(string) bool) string {
 	tiers := modelrules.AntigravityModelTiers(model)
 	if len(tiers) == 0 {

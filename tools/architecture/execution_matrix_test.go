@@ -61,7 +61,7 @@ func TestExecutionEvidence(t *testing.T) {
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if len(aux) != 0 || len(required) != 36 {
+	if len(aux) != 0 || len(required) != 37 {
 		t.Fatalf("unexpected protocol coverage count %d, missing %v", len(required), aux)
 	}
 	found := make(map[string]bool)

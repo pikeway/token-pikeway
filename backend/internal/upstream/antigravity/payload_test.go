@@ -588,3 +588,23 @@ func TestInjectIdentityPatchToGeminiRequestWithPrompt_SystemIdentity(t *testing.
 	require.NoError(t, err)
 	require.Equal(t, string(withDefault), string(againPatched))
 }
+
+// TestPrepareConvertedRequestToolConfig sends every converted request with a tool
+// configuration. An expressed tool choice stays, and tool-free requests use VALIDATED.
+func TestPrepareConvertedRequestToolConfig(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string // converted Gemini request
+		want string // expected function calling configuration
+	}{
+		"no tools":       {`{"contents":[]}`, `{"mode":"VALIDATED"}`},
+		"no tool choice": {`{"contents":[],"tools":[{"functionDeclarations":[{"name":"ls"}]}]}`, `{"mode":"VALIDATED"}`},
+		"tool choice":    {`{"contents":[],"toolConfig":{"functionCallingConfig":{"mode":"NONE"}}}`, `{"mode":"NONE"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body, wrapped, err := PrepareConvertedRequest("project", "gemini-3.1-pro-high", "", []byte(tc.body))
+			require.NoError(t, err)
+			require.JSONEq(t, tc.want, gjson.GetBytes(body, "toolConfig.functionCallingConfig").Raw)
+			require.JSONEq(t, string(body), gjson.GetBytes(wrapped, "request").Raw)
+		})
+	}
+}

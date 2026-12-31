@@ -35,6 +35,7 @@ type RouteEndpoints struct {
 
 	Messages           gin.HandlerFunc
 	ChatCompletions    gin.HandlerFunc
+	Completions        gin.HandlerFunc
 	Responses          gin.HandlerFunc
 	GeminiV1BetaModels gin.HandlerFunc
 	GeminiInteractions gin.HandlerFunc
@@ -61,9 +62,12 @@ type OperationRoutes struct {
 	GrokVideoEdit       gin.HandlerFunc
 	GrokVideoExtension  gin.HandlerFunc
 
-	SystemOne      gin.HandlerFunc
-	Embeddings     gin.HandlerFunc
-	AlphaSearch    gin.HandlerFunc
+	SystemOne   gin.HandlerFunc
+	Embeddings  gin.HandlerFunc
+	AlphaSearch gin.HandlerFunc
+	// Explicit Gemini context caches.
+	GeminiCacheCreate, GeminiCacheList, GeminiCacheGet, GeminiCacheUpdate, GeminiCacheDelete gin.HandlerFunc
+
 	DeepSeekSearch gin.HandlerFunc
 	DeepSeekFetch  gin.HandlerFunc
 	DeepSeekOCR    gin.HandlerFunc
@@ -121,6 +125,7 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	messagesProtocolGate := requireGroupClientProtocol(wireprotocol.ProtocolAnthropicMessages, GroupClientProtocolErrorAnthropic)
 	responsesProtocolGate := requireGroupClientProtocol(wireprotocol.ProtocolOpenAIResponses, GroupClientProtocolErrorOpenAI)
 	chatCompletionsProtocolGate := requireGroupClientProtocol(wireprotocol.ProtocolOpenAIChatCompletions, GroupClientProtocolErrorOpenAI)
+	completionsProtocolGate := requireGroupClientProtocol(wireprotocol.ProtocolOpenAICompletions, GroupClientProtocolErrorOpenAI)
 
 	// Group requirements report errors in the client's protocol format.
 	requireGroupAnthropic := options.RequireGroupAnthropic
@@ -190,6 +195,8 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		gateway.GET("/responses", endpoints.ResponsesWS)
 		// Chat Completions execution uses the selected provider's capabilities.
 		gateway.POST("/chat/completions", chatCompletionsProtocolGate, endpoints.ChatCompletions)
+		// Legacy Completions have their own permission and run on the Chat path.
+		gateway.POST("/completions", completionsProtocolGate, endpoints.Completions)
 		gateway.POST("/systemone", textBodyLimit, endpoints.SystemOne)
 		gateway.POST("/embeddings", textBodyLimit, endpoints.Embeddings)
 		gateway.POST("/images/generations", endpoints.Images)
@@ -243,6 +250,12 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		gemini.GET("/interactions/:id", GeminiInteractionsResource)
 		gemini.DELETE("/interactions/:id", GeminiInteractionsResource)
 		gemini.POST("/interactions/:id/cancel", GeminiInteractionsResource)
+		caches := gemini.Group("/cachedContents", requireGroupClientProtocol(wireprotocol.ProtocolGeminiGenerateContent, GroupClientProtocolErrorGoogle))
+		caches.POST("", endpoints.GeminiCacheCreate)
+		caches.GET("", endpoints.GeminiCacheList)
+		caches.GET("/:id", endpoints.GeminiCacheGet)
+		caches.PATCH("/:id", endpoints.GeminiCacheUpdate)
+		caches.DELETE("/:id", endpoints.GeminiCacheDelete)
 	}
 
 	// Responses aliases without /v1 use the same provider selection and execution.
@@ -269,6 +282,7 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	}
 	// Chat Completions aliases without /v1 use the same provider selection and execution.
 	r.POST("/chat/completions", bodyLimit, clientRequestID, TextRequestTiming(), downstreamKeepalive, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, chatCompletionsProtocolGate, endpoints.ChatCompletions)
+	r.POST("/completions", bodyLimit, clientRequestID, TextRequestTiming(), downstreamKeepalive, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, completionsProtocolGate, endpoints.Completions)
 	r.POST("/embeddings", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.Embeddings)
 	r.POST("/images/generations", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.Images)
 	r.POST("/images/edits", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.Images)

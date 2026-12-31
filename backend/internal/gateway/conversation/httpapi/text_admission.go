@@ -128,6 +128,8 @@ func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 		return
 	}
 	switch source {
+	case protocol.ProtocolOpenAICompletions:
+		h.serveCompletions(c, in)
 	case protocol.ProtocolOpenAIChatCompletions:
 		h.prepareChat(c, in)
 	case protocol.ProtocolOpenAIResponses:

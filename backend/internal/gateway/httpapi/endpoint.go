@@ -34,6 +34,7 @@ const (
 
 	EndpointMessages             = "/v1/messages"               // Messages inference endpoint
 	EndpointChatCompletions      = "/v1/chat/completions"       // Chat inference endpoint
+	EndpointCompletions          = "/v1/completions"            // legacy Completions endpoint
 	EndpointSystemOne            = "/v1/systemone"              // SystemOne decision endpoint
 	EndpointEmbeddings           = "/v1/embeddings"             // vector embedding endpoint
 	EndpointAlphaSearch          = "/v1/alpha/search"           // Alpha search endpoint
@@ -60,6 +61,7 @@ const (
 	EndpointXSearch              = "/v1/x_search"               // X search endpoint
 	EndpointGeminiModels         = "/v1beta/models"             // Gemini model family
 	EndpointGeminiInteractions   = gemini.InteractionsEndpoint  // Gemini Interactions
+	EndpointGeminiCachedContents = "/v1beta/cachedContents"     // explicit Gemini context caches
 
 	// EndpointAntigravityGenerateContent is Antigravity's native streaming generation endpoint.
 	EndpointAntigravityGenerateContent = "/v1internal:streamGenerateContent"
@@ -87,11 +89,13 @@ func buildInboundEndpointRules() []inboundEndpointRule {
 	rules := []inboundEndpointRule{
 		{root: "/messages", canonical: EndpointMessages},
 		{root: "/chat/completions", canonical: EndpointChatCompletions},
+		{root: "/completions", canonical: EndpointCompletions},
 		{root: "/responses/input_tokens", canonical: EndpointResponsesInputTokens},
 		{root: "/responses/compact", canonical: EndpointResponsesCompact},
 		{root: "/responses", canonical: EndpointResponses},
 		{root: "/v1beta/models", canonical: EndpointGeminiModels},
 		{root: EndpointGeminiInteractions, canonical: EndpointGeminiInteractions},
+		{root: "/v1beta/cachedContents", canonical: EndpointGeminiCachedContents},
 		{root: "/videos", canonical: EndpointVideos},
 	}
 	seen := make(map[string]struct{}, len(rules)+len(protocolEndpoints))
@@ -146,6 +150,7 @@ func IsRealtimeEndpoint(path string) bool {
 //
 //	"/antigravity/v1/messages"                     → "/v1/messages"
 //	"/chat/completions"                            → "/v1/chat/completions"
+//	"/completions"                                 → "/v1/completions"
 //	"/embeddings"                                  → "/v1/embeddings"
 //	"/videos"                                      → "/v1/videos"
 //	"/v1/responses/compact/detail"                 → "/v1/responses/compact"

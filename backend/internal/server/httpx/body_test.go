@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
@@ -252,6 +253,42 @@ func TestReadRequestBodyWithPrealloc_MaxBytesError(t *testing.T) {
 	require.Error(t, err)
 	var maxErr *http.MaxBytesError
 	require.ErrorAs(t, err, &maxErr)
+}
+
+// TestReadRequestBodyJoinsChunks reads bodies around every allocation boundary
+// with exact, missing, and wrong declared lengths. The bytes must be unchanged,
+// and a body that fits the declared preallocation must use a single buffer.
+func TestReadRequestBodyJoinsChunks(t *testing.T) {
+	const initCap = 2 << 20
+	for _, size := range []int{0, 1, 511, 512, 513, 1 << 20, initCap - 1, initCap, initCap + 1, 5<<20 + 7} {
+		payload := make([]byte, size)
+		for i := range payload {
+			payload[i] = byte(i * 31 >> 3)
+		}
+		for _, declared := range []int64{int64(size), -1, 0, int64(size / 2), int64(size) + 9} {
+			req := newRequestWithBody(t, payload, "")
+			req.Body = io.NopCloser(iotest.HalfReader(bytes.NewReader(payload)))
+			req.ContentLength = declared
+			got, _, err := ReadRequestBodyWithMaxPrealloc(req, initCap)
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			require.True(t, bytes.Equal(payload, got), "size %d declared %d", size, declared)
+			if declared == int64(size) && size >= 512 && size < initCap {
+				require.Equal(t, size+1, cap(got))
+			}
+		}
+	}
+}
+
+// TestReadRequestBodyRejectsTruncatedBody returns the error net/http reports for
+// a body shorter than its declared length instead of the partial bytes.
+func TestReadRequestBodyRejectsTruncatedBody(t *testing.T) {
+	req := newRequestWithBody(t, nil, "")
+	req.Body = io.NopCloser(io.MultiReader(strings.NewReader(`{"model":`), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	req.ContentLength = 100
+	got, _, err := ReadRequestBodyWithMaxPrealloc(req, 0)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	require.Nil(t, got)
 }
 
 // TestBindJSONStrictIsLocalAndValidatesStructure

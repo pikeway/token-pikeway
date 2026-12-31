@@ -30,6 +30,8 @@ export default {
       editMode: '图片编辑模式',
     },
 
+    completionsHint:
+      '旧版文本补全按 Chat Completions 请求执行，沿用该协议的转换设置，每次只接受一段文本提示词。',
     geminiImageFallbackHint:
       '仅明确请求生图或使用纯图片模型时，才会转换到 Images 或 OpenAI OAuth 的图片工具。有参考图时使用编辑接口，普通看图问答仍走文本路线。',
     interactionsHint:

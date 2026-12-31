@@ -231,7 +231,7 @@ internal/routing/accessview internal/routing/httpapi/dto internal/usage internal
 		"internal/upstream/opencode": {Production: "internal/upstream/opencode/... internal/upstream/internal/usageclient internal/upstream/usagecontract internal/upstream/usageview"},
 		"internal/upstream/jev":      {Production: "internal/infra/httpclient/... internal/protocol internal/protocol/systemone internal/upstream internal/upstream/jev/..."},
 		"internal/upstream/anthropic": {Production: `internal/gateway/clientmeta internal/infra/httpclient/... internal/infra/telemetry/... internal/pkg/
-internal/protocol internal/protocol/anthropic internal/routing/capability internal/routing/modelmap
+internal/protocol internal/protocol/anthropic internal/protocol/wirejson internal/routing/capability internal/routing/modelmap
 internal/protocol/sse
 internal/upstream internal/upstream/anthropic/... internal/upstream/internal/delivery internal/upstream/internal/responsebody`, Tests: "internal/testutil/rediscontainer"},
 		"internal/upstream/antigravity": {Production: `internal/provider/modelrules internal/modelcatalog internal/infra/httpclient/... internal/infra/telemetry/... internal/pkg/ internal/protocol

@@ -111,6 +111,7 @@ func bindFailure(c *gin.Context, ev *ops.OpsUpstreamErrorEvent, wire int) {
 	}
 	state := getOrCreateOpsRequestState(c)
 	state.policy = attemptPolicy{event: ev}
+	state.refusalWatch.observe(ev, raw)
 	if ev.Stage == "provider_auth" || (inferred == 0 && ev.UpstreamStatusCode == 0 && ev.EventStatus == 0) {
 		return
 	}

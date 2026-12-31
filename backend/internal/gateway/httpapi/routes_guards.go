@@ -232,6 +232,8 @@ func groupClientProtocolDeniedMessage(protocol wireprotocol.ProtocolID) string {
 		return "This group does not allow OpenAI Responses requests"
 	case wireprotocol.ProtocolOpenAIChatCompletions:
 		return "This group does not allow OpenAI Chat Completions requests"
+	case wireprotocol.ProtocolOpenAICompletions:
+		return "This group does not allow OpenAI Completions requests"
 	case wireprotocol.ProtocolGeminiGenerateContent:
 		return "This group does not allow Gemini GenerateContent requests"
 	case wireprotocol.ProtocolGeminiInteractions:

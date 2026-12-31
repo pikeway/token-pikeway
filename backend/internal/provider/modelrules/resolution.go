@@ -43,7 +43,6 @@ type ExecutionRules struct {
 	// these mappings.
 	EffortAliases          map[string]string `json:"effort_aliases,omitempty"`
 	DropFields             []string          `json:"drop_fields,omitempty"`              // request fields removed before forwarding
-	OmitEmptyToolConfig    bool              `json:"omit_empty_tool_config,omitempty"`   // omit empty Gemini tool configuration
 	OmitStopSequences      bool              `json:"omit_stop_sequences,omitempty"`      // omit transformed Gemini stop sequences
 	AdaptiveThinkingBudget int               `json:"adaptive_thinking_budget,omitempty"` // tokens
 	// BudgetPadding reserves output tokens above positive thinking budgets;

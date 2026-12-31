@@ -8,6 +8,7 @@ import (
 
 	logger "github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // beta_body.go removes request fields whose required capabilities are absent
@@ -92,7 +93,7 @@ func stripMessageOutputConfigUnlessBeta(body []byte, anthropicBetaHeader string)
 		AnthropicBetaTokensContains(anthropicBetaHeader, wire.BetaPerTurnControl) {
 		return body, false
 	}
-	messages := gjson.GetBytes(body, "messages")
+	messages := wirejson.ParseView(body).Get("messages")
 	if !messages.IsArray() || !strings.Contains(messages.Raw, `"output_config"`) {
 		return body, false
 	}

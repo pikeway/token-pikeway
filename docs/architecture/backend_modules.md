@@ -54,6 +54,8 @@ backend/
 │   │   ├── clientmeta/                                  客户端识别、版本规则与审查亲缘线索解析
 │   │   ├── compact/                                     压缩请求恢复、流观察与回退规则
 │   │   ├── completion/                                  完成快照、结算、记录和有界任务池
+│   │   ├── contextcache/                                Gemini 显式缓存的归属、提供商绑定与修改租约
+│   │   │   └── httpapi/                                 缓存创建、改期、删除与存储计费
 │   │   ├── conversation/                                对话与多模态推理的提供商循环、恢复和完成资格
 │   │   │   └── httpapi/                                 文本准入、派发适配和用量交接
 │   │   ├── counting/                                    无计费的 Messages 与 Responses 计数循环

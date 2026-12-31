@@ -29,6 +29,8 @@ export default {
       editMode: 'Image editing modes',
     },
 
+    completionsHint:
+      "Legacy text completions run as Chat Completions requests, follow that protocol's conversion setting, and accept a single text prompt.",
     geminiImageFallbackHint:
       'Only image generation requests and image-only models can use Images or the OpenAI OAuth image tool. References select image editing. Questions about images still use text routes.',
     interactionsHint:

@@ -30,6 +30,8 @@ func TestPricingUsesCompleteIdentity(t *testing.T) {
 	// Antigravity route names differ only in thinking effort, so they share the
 	// price of their public model until they have their own.
 	require.Same(t, price, query.GetModelPricing("models/gemini-3.8-flash-high"))
+	require.Same(t, price, query.GetModelPricing("claude-opus-5-5-high"))
+	require.Nil(t, query.GetModelPricing("claude-opus-5-5-tiered"))
 	query.Entries["gemini-3.8-flash-low"] = &CatalogModelPricing{Source: "unpriced"}
 	require.Same(t, price, query.GetModelPricing("gemini-3.8-flash-low"))
 	zero := 0.0

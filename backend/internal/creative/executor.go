@@ -85,6 +85,7 @@ func (e *Executor) Prepare(ctx context.Context, run CreativeRun, payload gateway
 	}
 	intent := gatewayimage.ImageOperationIntent(run.Operation)
 	intent.References = len(payload.Sources)
+	intent.Size = run.ImageSize
 	intent.GIF = run.FrameCount > 0 || gatewayimage.OutputFormatFromMIME(run.ResponseMIMEType) == "gif"
 	var lastErr error
 	waiting := false

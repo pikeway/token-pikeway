@@ -2,6 +2,7 @@
 anthropic_messages	POST /v1/messages	conversation	JSON/JSON,SSE	before semantic output	request: disjoint tokens and tools	TestProtocolLabIRMessagesUpstreamMatrix
 openai_responses	POST /v1/responses	conversation	JSON/JSON,SSE	continuation affinity, before output	request: tokens and tools	TestProtocolLabIRResponsesUpstreamMatrix
 openai_chat_completions	POST /v1/chat/completions	conversation	JSON/JSON,SSE	before semantic output	request: tokens and tools	TestProtocolLabIRChatUpstreamMatrix
+openai_completions	POST /v1/completions	conversation	JSON/JSON,SSE	before semantic output	request: tokens	TestCompletionsMatchesChat
 gemini_generate_content	POST /v1beta/models/{model}:generateContent / :streamGenerateContent	conversation	JSON/JSON,SSE	before output or image receipt	request: tokens or images	TestProtocolLabIRGeminiUpstreamMatrix
 gemini_interactions	POST /v1beta/interactions	conversation	JSON/JSON,SSE	before semantic output	request: tokens	TestInteractionsFailover
 systemone	POST /v1/systemone	decision	JSON,multipart/JSON	before output	request: valid tokens only	TestSystemOneMissingUsageRetainsSuccessfulRequest
@@ -43,26 +44,32 @@ custom voice read/update/delete/audio	grok_custom_voices	protocol_and_resource
 anthropic	oauth		anthropic_messages	conversation	anthropic_messages	native
 anthropic	oauth		openai_responses	conversation	anthropic_messages	converted
 anthropic	oauth		openai_chat_completions	conversation	anthropic_messages	converted
+anthropic	oauth		openai_completions	conversation	anthropic_messages	converted
 anthropic	oauth		gemini_generate_content	conversation	anthropic_messages	converted
 anthropic	setup-token		anthropic_messages	conversation	anthropic_messages	native
 anthropic	setup-token		openai_responses	conversation	anthropic_messages	converted
 anthropic	setup-token		openai_chat_completions	conversation	anthropic_messages	converted
+anthropic	setup-token		openai_completions	conversation	anthropic_messages	converted
 anthropic	setup-token		gemini_generate_content	conversation	anthropic_messages	converted
 anthropic	apikey		anthropic_messages	conversation	anthropic_messages	native
 anthropic	apikey		openai_responses	conversation	anthropic_messages	converted
 anthropic	apikey		openai_chat_completions	conversation	anthropic_messages	converted
+anthropic	apikey		openai_completions	conversation	anthropic_messages	converted
 anthropic	apikey		gemini_generate_content	conversation	anthropic_messages	converted
 anthropic	bedrock		anthropic_messages	conversation	anthropic_messages	native
 anthropic	bedrock		openai_responses	conversation	anthropic_messages	converted
 anthropic	bedrock		openai_chat_completions	conversation	anthropic_messages	converted
+anthropic	bedrock		openai_completions	conversation	anthropic_messages	converted
 anthropic	bedrock		gemini_generate_content	conversation	anthropic_messages	converted
 anthropic	service_account		anthropic_messages	conversation	anthropic_messages	native
 anthropic	service_account		openai_responses	conversation	anthropic_messages	converted
 anthropic	service_account		openai_chat_completions	conversation	anthropic_messages	converted
+anthropic	service_account		openai_completions	conversation	anthropic_messages	converted
 anthropic	service_account		gemini_generate_content	conversation	anthropic_messages	converted
 openai	oauth		anthropic_messages	conversation	openai_responses	converted
 openai	oauth		openai_responses	conversation	openai_responses	native
 openai	oauth		openai_chat_completions	conversation	openai_responses	converted
+openai	oauth		openai_completions	conversation	openai_responses	converted
 openai	oauth		gemini_generate_content	conversation	openai_responses	converted
 openai	oauth		gemini_generate_content	generate	openai_responses	converted
 openai	oauth		gemini_generate_content	edit	openai_responses	converted
@@ -75,6 +82,7 @@ openai	oauth		openai_alpha_search	alpha-search	openai_alpha_search	native
 openai	oauth	personalAccessToken	anthropic_messages	conversation	openai_responses	converted
 openai	oauth	personalAccessToken	openai_responses	conversation	openai_responses	native
 openai	oauth	personalAccessToken	openai_chat_completions	conversation	openai_responses	converted
+openai	oauth	personalAccessToken	openai_completions	conversation	openai_responses	converted
 openai	oauth	personalAccessToken	gemini_generate_content	conversation	openai_responses	converted
 openai	oauth	personalAccessToken	gemini_generate_content	generate	openai_responses	converted
 openai	oauth	personalAccessToken	gemini_generate_content	edit	openai_responses	converted
@@ -87,6 +95,7 @@ openai	oauth	personalAccessToken	openai_alpha_search	alpha-search	openai_respons
 openai	oauth	agentIdentity	anthropic_messages	conversation	openai_responses	converted
 openai	oauth	agentIdentity	openai_responses	conversation	openai_responses	native
 openai	oauth	agentIdentity	openai_chat_completions	conversation	openai_responses	converted
+openai	oauth	agentIdentity	openai_completions	conversation	openai_responses	converted
 openai	oauth	agentIdentity	gemini_generate_content	conversation	openai_responses	converted
 openai	oauth	agentIdentity	gemini_generate_content	generate	openai_responses	converted
 openai	oauth	agentIdentity	gemini_generate_content	edit	openai_responses	converted
@@ -102,6 +111,8 @@ openai	apikey		openai_responses	conversation	openai_responses	native
 openai	apikey		openai_responses	conversation	openai_chat_completions	converted
 openai	apikey		openai_chat_completions	conversation	openai_responses	converted
 openai	apikey		openai_chat_completions	conversation	openai_chat_completions	native
+openai	apikey		openai_completions	conversation	openai_responses	converted
+openai	apikey		openai_completions	conversation	openai_chat_completions	converted
 openai	apikey		gemini_generate_content	conversation	openai_responses	converted
 openai	apikey		gemini_generate_content	conversation	openai_chat_completions	converted
 openai	apikey		gemini_generate_content	generate	openai_images_generations	converted
@@ -116,6 +127,7 @@ openai	apikey		openai_alpha_search	alpha-search	openai_alpha_search	native
 gemini	oauth		anthropic_messages	conversation	gemini_generate_content	converted
 gemini	oauth		openai_responses	conversation	gemini_generate_content	converted
 gemini	oauth		openai_chat_completions	conversation	gemini_generate_content	converted
+gemini	oauth		openai_completions	conversation	gemini_generate_content	converted
 gemini	oauth		gemini_generate_content	conversation	gemini_generate_content	native
 gemini	oauth		gemini_generate_content	generate	gemini_generate_content	native
 gemini	oauth		gemini_generate_content	edit	gemini_generate_content	native
@@ -124,6 +136,7 @@ gemini	oauth		openai_images_edits	edit	gemini_generate_content	converted
 gemini	apikey		anthropic_messages	conversation	gemini_generate_content	converted
 gemini	apikey		openai_responses	conversation	gemini_generate_content	converted
 gemini	apikey		openai_chat_completions	conversation	gemini_generate_content	converted
+gemini	apikey		openai_completions	conversation	gemini_generate_content	converted
 gemini	apikey		gemini_generate_content	conversation	gemini_generate_content	native
 gemini	apikey		gemini_generate_content	generate	gemini_generate_content	native
 gemini	apikey		gemini_generate_content	edit	gemini_generate_content	native
@@ -133,6 +146,7 @@ gemini	apikey		openai_images_edits	edit	gemini_generate_content	converted
 gemini	service_account		anthropic_messages	conversation	gemini_generate_content	converted
 gemini	service_account		openai_responses	conversation	gemini_generate_content	converted
 gemini	service_account		openai_chat_completions	conversation	gemini_generate_content	converted
+gemini	service_account		openai_completions	conversation	gemini_generate_content	converted
 gemini	service_account		gemini_generate_content	conversation	gemini_generate_content	native
 gemini	service_account		gemini_generate_content	generate	gemini_generate_content	native
 gemini	service_account		gemini_generate_content	edit	gemini_generate_content	native
@@ -141,6 +155,7 @@ gemini	service_account		openai_images_edits	edit	gemini_generate_content	convert
 antigravity	oauth		anthropic_messages	conversation	gemini_generate_content	converted
 antigravity	oauth		openai_responses	conversation	gemini_generate_content	converted
 antigravity	oauth		openai_chat_completions	conversation	gemini_generate_content	converted
+antigravity	oauth		openai_completions	conversation	gemini_generate_content	converted
 antigravity	oauth		gemini_generate_content	conversation	gemini_generate_content	native
 antigravity	oauth		gemini_generate_content	generate	gemini_generate_content	native
 antigravity	oauth		gemini_generate_content	edit	gemini_generate_content	native
@@ -150,6 +165,8 @@ grok	oauth		openai_responses	conversation	openai_responses	native
 grok	oauth		openai_responses	conversation	openai_chat_completions	converted
 grok	oauth		openai_chat_completions	conversation	openai_responses	converted
 grok	oauth		openai_chat_completions	conversation	openai_chat_completions	native
+grok	oauth		openai_completions	conversation	openai_responses	converted
+grok	oauth		openai_completions	conversation	openai_chat_completions	converted
 grok	oauth		gemini_generate_content	conversation	openai_responses	converted
 grok	oauth		gemini_generate_content	conversation	openai_chat_completions	converted
 grok	oauth		gemini_generate_content	generate	openai_images_generations	converted
@@ -173,6 +190,8 @@ grok	apikey		openai_responses	conversation	openai_responses	native
 grok	apikey		openai_responses	conversation	openai_chat_completions	converted
 grok	apikey		openai_chat_completions	conversation	openai_responses	converted
 grok	apikey		openai_chat_completions	conversation	openai_chat_completions	native
+grok	apikey		openai_completions	conversation	openai_responses	converted
+grok	apikey		openai_completions	conversation	openai_chat_completions	converted
 grok	apikey		gemini_generate_content	conversation	openai_responses	converted
 grok	apikey		gemini_generate_content	conversation	openai_chat_completions	converted
 grok	apikey		gemini_generate_content	generate	openai_images_generations	converted
@@ -193,6 +212,7 @@ grok	apikey		grok_x_search	x-search	openai_responses	converted
 qoder	cosy		anthropic_messages	conversation	qoder_chat	converted
 qoder	cosy		openai_responses	conversation	qoder_chat	converted
 qoder	cosy		openai_chat_completions	conversation	qoder_chat	converted
+qoder	cosy		openai_completions	conversation	qoder_chat	converted
 qoder	cosy		gemini_generate_content	conversation	qoder_chat	converted
 kimi	apikey		anthropic_messages	conversation	anthropic_messages	native
 kimi	apikey		anthropic_messages	conversation	openai_responses	converted
@@ -203,6 +223,9 @@ kimi	apikey		openai_responses	conversation	openai_chat_completions	converted
 kimi	apikey		openai_chat_completions	conversation	anthropic_messages	converted
 kimi	apikey		openai_chat_completions	conversation	openai_responses	converted
 kimi	apikey		openai_chat_completions	conversation	openai_chat_completions	native
+kimi	apikey		openai_completions	conversation	anthropic_messages	converted
+kimi	apikey		openai_completions	conversation	openai_responses	converted
+kimi	apikey		openai_completions	conversation	openai_chat_completions	converted
 kimi	apikey		gemini_generate_content	conversation	anthropic_messages	converted
 kimi	apikey		gemini_generate_content	conversation	openai_responses	converted
 kimi	apikey		gemini_generate_content	conversation	openai_chat_completions	converted
@@ -212,6 +235,8 @@ zhipu	apikey		openai_responses	conversation	anthropic_messages	converted
 zhipu	apikey		openai_responses	conversation	openai_chat_completions	converted
 zhipu	apikey		openai_chat_completions	conversation	anthropic_messages	converted
 zhipu	apikey		openai_chat_completions	conversation	openai_chat_completions	native
+zhipu	apikey		openai_completions	conversation	anthropic_messages	converted
+zhipu	apikey		openai_completions	conversation	openai_chat_completions	converted
 zhipu	apikey		gemini_generate_content	conversation	anthropic_messages	converted
 zhipu	apikey		gemini_generate_content	conversation	openai_chat_completions	converted
 deepseek	apikey		anthropic_messages	conversation	anthropic_messages	native
@@ -223,6 +248,9 @@ deepseek	apikey		openai_responses	conversation	openai_chat_completions	converted
 deepseek	apikey		openai_chat_completions	conversation	anthropic_messages	converted
 deepseek	apikey		openai_chat_completions	conversation	openai_responses	converted
 deepseek	apikey		openai_chat_completions	conversation	openai_chat_completions	native
+deepseek	apikey		openai_completions	conversation	anthropic_messages	converted
+deepseek	apikey		openai_completions	conversation	openai_responses	converted
+deepseek	apikey		openai_completions	conversation	openai_chat_completions	converted
 deepseek	apikey		gemini_generate_content	conversation	anthropic_messages	converted
 deepseek	apikey		gemini_generate_content	conversation	openai_responses	converted
 deepseek	apikey		gemini_generate_content	conversation	openai_chat_completions	converted
@@ -241,6 +269,9 @@ minimax	apikey		openai_responses	conversation	openai_chat_completions	converted
 minimax	apikey		openai_chat_completions	conversation	anthropic_messages	converted
 minimax	apikey		openai_chat_completions	conversation	openai_responses	converted
 minimax	apikey		openai_chat_completions	conversation	openai_chat_completions	native
+minimax	apikey		openai_completions	conversation	anthropic_messages	converted
+minimax	apikey		openai_completions	conversation	openai_responses	converted
+minimax	apikey		openai_completions	conversation	openai_chat_completions	converted
 minimax	apikey		gemini_generate_content	conversation	anthropic_messages	converted
 minimax	apikey		gemini_generate_content	conversation	openai_responses	converted
 minimax	apikey		gemini_generate_content	conversation	openai_chat_completions	converted
@@ -257,6 +288,10 @@ opencode	apikey		openai_chat_completions	conversation	anthropic_messages	convert
 opencode	apikey		openai_chat_completions	conversation	openai_responses	converted
 opencode	apikey		openai_chat_completions	conversation	openai_chat_completions	native
 opencode	apikey		openai_chat_completions	conversation	gemini_generate_content	converted
+opencode	apikey		openai_completions	conversation	anthropic_messages	converted
+opencode	apikey		openai_completions	conversation	openai_responses	converted
+opencode	apikey		openai_completions	conversation	openai_chat_completions	converted
+opencode	apikey		openai_completions	conversation	gemini_generate_content	converted
 opencode	apikey		gemini_generate_content	conversation	anthropic_messages	converted
 opencode	apikey		gemini_generate_content	conversation	openai_responses	converted
 opencode	apikey		gemini_generate_content	conversation	openai_chat_completions	converted

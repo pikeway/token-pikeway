@@ -91,9 +91,8 @@ type ModerationPort interface {
 	// session blocking. The group pointer can be absent, and callers retain the
 	// returned error separately from scope eligibility.
 	CyberSessionBlockGroupInScope(context.Context, *int64) (bool, error)
-	// RecordImageSafety stores an image request that the upstream safety system
-	// refused. The refusal is already answered, so callers only log an error.
-	RecordImageSafety(context.Context, moderation.ImageSafetyRefusal) error
+	// RecordUpstreamRefusal stores a request whose content an upstream refused. The refusal is already answered, so callers only log an error.
+	RecordUpstreamRefusal(context.Context, moderation.UpstreamRefusal) error
 }
 
 // GatewayModerationEndpoints reads the request route and forced platform.
@@ -341,6 +340,7 @@ func CheckContentModeration(c *gin.Context, reqLog *zap.Logger, svc ModerationPo
 		return nil
 	}
 	pikewayCapture(c, input) // Pikeway
+	watchUpstreamRefusal(c, svc, input)
 	if reqLog != nil {
 		reqLog.Info("content_moderation.gateway_check_start",
 			zap.String("request_id", input.RequestID),

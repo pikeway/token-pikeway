@@ -82,11 +82,12 @@ func TestGatewayExecutionMatrix(t *testing.T) {
 func checkExecutionTargets(t *testing.T, out *strings.Builder, p capability.ProviderProtocols, source protocol.ProtocolID, operation string, intent protocol.ImageIntent) {
 	t.Helper()
 	native := capability.NativeProtocolOptions(p.Platform, p.Type, p.AuthMode)
+	execution := capability.ExecutionProtocol(source)
 	for _, target := range capability.ProtocolCatalog() {
 		p.Enabled = []protocol.ProtocolID{target.ID}
-		onlyNative := map[protocol.ProtocolID][]protocol.ProtocolID{source: {}}
+		onlyNative := map[protocol.ProtocolID][]protocol.ProtocolID{execution: {}}
 		got, allowed := capability.ResolveRouteForIntent(p, source, onlyNative, intent)
-		if allowed != (source == target.ID && slices.Contains(native, source)) || allowed && got != source {
+		if allowed != (execution == target.ID && slices.Contains(native, execution)) || allowed && got != execution {
 			t.Fatalf("native-only resolution %v %s: %s %v", p, source, got, allowed)
 		}
 		got, allowed = capability.ResolveRouteForIntent(p, source, nil, intent)
@@ -100,7 +101,7 @@ func checkExecutionTargets(t *testing.T, out *strings.Builder, p capability.Prov
 		path := "native"
 		if source != got {
 			path = "converted"
-			require.True(t, capability.SupportsProtocolConversion(p.Platform, p.Type, p.AuthMode, source, got))
+			require.True(t, execution == got || capability.SupportsProtocolConversion(p.Platform, p.Type, p.AuthMode, execution, got))
 		}
 		route := executionRoute{p.Platform, p.Type, p.AuthMode, plan}
 		t.Run(route.name(), func(t *testing.T) {
@@ -116,6 +117,7 @@ func executionContracts() map[protocol.ProtocolID]executionEvidence {
 		protocol.ProtocolAnthropicMessages:     {"conversation", "JSON/JSON,SSE", "before semantic output", "request: disjoint tokens and tools", "TestProtocolLabIRMessagesUpstreamMatrix"},
 		protocol.ProtocolOpenAIResponses:       {"conversation", "JSON/JSON,SSE", "continuation affinity, before output", "request: tokens and tools", "TestProtocolLabIRResponsesUpstreamMatrix"},
 		protocol.ProtocolOpenAIChatCompletions: {"conversation", "JSON/JSON,SSE", "before semantic output", "request: tokens and tools", "TestProtocolLabIRChatUpstreamMatrix"},
+		protocol.ProtocolOpenAICompletions:     {"conversation", "JSON/JSON,SSE", "before semantic output", "request: tokens", "TestCompletionsMatchesChat"},
 		protocol.ProtocolGeminiGenerateContent: {"conversation", "JSON/JSON,SSE", "before output or image receipt", "request: tokens or images", "TestProtocolLabIRGeminiUpstreamMatrix"},
 		protocol.ProtocolGeminiInteractions:    {"conversation", "JSON/JSON,SSE", "before semantic output", "request: tokens", "TestInteractionsFailover"},
 		protocol.ProtocolQoderChat:             {"conversation", "COSY/SSE", "credential repair before output", "request: observed usage", "TestProtocolLabIRQoderUpstreamMatrix"},

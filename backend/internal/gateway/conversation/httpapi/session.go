@@ -32,6 +32,7 @@ type textSession struct {
 	nativeClientDisconnect bool
 
 	action            string
+	cacheProviderID   int64 // only provider that holds the referenced context cache
 	geminiConcurrency *gatewayhttp.ConcurrencyHelper
 	acquireImage      func() bool
 

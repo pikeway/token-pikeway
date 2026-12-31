@@ -38,6 +38,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -653,7 +654,7 @@ func (s *GrokExecutor) handleConvertedHTTPError(
 // while tolerating invalid UTF-8 in strings. Non-object roots, syntax errors,
 // or trailing tokens return an error without mutating body.
 func inspectGrokChatClientBody(body []byte) (grokChatClientBodyInfo, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return grokChatClientBodyInfo{}, err
@@ -712,7 +713,7 @@ func jsonBytesMayContainImageInput(raw jsontext.Value) bool {
 	if len(raw) == 0 || (!bytes.Contains(raw, []byte("image")) && !bytes.Contains(raw, []byte(`\u`))) {
 		return false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(raw)
 	return scanDecoderForImageInput(dec)
 }
 
@@ -879,7 +880,7 @@ func grokChatCacheIntentBodyBytes(body []byte) ([]byte, error) {
 // cloned value slices and invalid UTF-8 tolerated. Non-object roots or syntax
 // errors return a nil slice and the underlying jsontext error.
 func readGrokJSONObjectMembers(raw []byte) ([]rawGrokJSONMember, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(raw)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return nil, err

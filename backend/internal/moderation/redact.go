@@ -21,7 +21,7 @@ import (
 // Cyber review fields.
 
 // contentModerationSecretPatterns applies URL, labeled credential, bearer,
-// token, long-string, and UUID substitutions in order for excerpt redaction.
+// token, long-string, UUID, and URL query substitutions in order for excerpt redaction.
 var contentModerationSecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>，。；、]+`),
 	regexp.MustCompile(`(?i)\b((?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|token|session|cookie|set[_-]?cookie|authorization|bearer|password|passwd|pwd|secret|client[_-]?secret|private[_-]?key)\s*[:=]\s*)(["']?)[^"'\s,;，。；、]{6,}`),
@@ -32,6 +32,9 @@ var contentModerationSecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\b[A-Za-z0-9_-]{48,}\b`),
 	regexp.MustCompile(`\b[A-Za-z0-9+/]{48,}={0,2}\b`),
 	regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`),
+	// Credentials in a URL query, including "&" escaped by JSON or HTML. Short
+	// values and vendor names are not covered by the labeled pattern above.
+	regexp.MustCompile(`(?i)((?:[?&#]|\\u0026|&amp;)(?:key|api[_-]?key|x-api-key|(?:access|refresh|id|session|security)[_-]?token|token|auth|authorization|password|passwd|pwd|secret|client[_-]?secret|private[_-]?key|sig|signature|cookie|x-(?:amz|goog)-(?:security-token|signature|credential))=)[^&#;\\\s"'<>，。；、)]+`),
 }
 
 // redactContentModerationSecrets replaces recognized secret-like text for
@@ -56,7 +59,7 @@ func redactContentModerationSecrets(text string) string {
 		switch idx {
 		case 1:
 			out = pattern.ReplaceAllString(out, `${1}${2}[REDACTED]`)
-		case 2:
+		case 2, len(contentModerationSecretPatterns) - 1:
 			out = pattern.ReplaceAllString(out, `${1}[REDACTED]`)
 		default:
 			out = pattern.ReplaceAllString(out, `[REDACTED]`)

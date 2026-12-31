@@ -73,6 +73,7 @@ Gemini 的 `functionCall.id` 和 `functionResponse.id` 都可以省略。`gemini
 - 带 ID 的结果先匹配同 ID 的调用，其余按函数名和先后顺序匹配。
 - 只有一侧带 ID 时，另一侧采用该 ID。两侧都没有时，由位置和参数生成固定 ID。
 - 并行调用或结果分散在多个条目时仍属同一轮。未回答的调用不会带入下一轮，已出现过的 ID 不会分给第二个调用。
+- 发给 Gemini 时，同一轮里被用户文字隔开的并行工具结果会移到一起、排在文字之前；Gemini 把其他内容当作这批结果的结尾，隔开会报错。
 
 Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesOutputTokens` 显式传入非负值（`0` 禁止抬升）；同协议及未传上限不受影响。网关配置见 [Pikeway 兼容配置](../interfaces/configuration.md#pikeway_gateway_compatibility)。
 
@@ -117,6 +118,10 @@ Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesO
 编解码器在私有线结构体上通过 `encoding/json/v2` 的 `json:",embed"` 自动收集未知成员，保留原始数字字面量与字符编码，`Extra.IsZero` 确保空映射在序列化时省略。
 
 请求解码显式开启 `jsontext.AllowInvalidUTF8(true)` 兼容非 UTF-8 历史字节，同时保持默认重名键拒绝，与网关入口 `wirejson` 校验一致。
+
+整份请求可达数十 MB，读写都要避免反复复制。扫描已有字节用 `wirejson.NewDecoder`，它直接读原字节；`jsontext.NewDecoder(bytes.NewReader(...))` 会复制并成倍扩容。返回的值与原字节共用存储，两者都不得原地修改。
+
+写出整份请求用 `wirejson.MarshalRequest`，重组对象用 `wirejson.NewDocumentBuffer` 预留空间。`protocol`、`protocol/ir` 与 `upstream/qoder` 不依赖 `wirejson`，只处理小片段或自带等价函数。
 
 为防止无类型扩展退化为隐式耦合通道，仓库通过测试执行三条约束：
 

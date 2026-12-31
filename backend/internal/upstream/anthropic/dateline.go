@@ -8,6 +8,8 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // dateline.go normalizes date sentences in system instructions and message
@@ -200,6 +202,12 @@ func normalizeSystemReminderScopedText(text string) (string, []DatelineHit) {
 	return b.String(), hits
 }
 
+// mayContainSystemReminder reports whether raw JSON can decode to text with a
+// system-reminder tag, whose characters are spelled plainly or as \u escapes.
+func mayContainSystemReminder(raw string) bool {
+	return strings.Contains(raw, "system-reminder") || strings.Contains(raw, `\u00`)
+}
+
 // NormalizeDateline rewrites system text and reminder-scoped message text,
 // returning successful hits and a changed flag. Empty or unchanged requests
 // return the supplied body, nil hits, and false; tool blocks and nontext
@@ -221,7 +229,7 @@ func NormalizeDateline(body []byte) ([]byte, []DatelineHit, bool) {
 	// System and message updates record hits only after the JSON write succeeds,
 	// so failed text edits cannot create normalization observations for unchanged
 	// request fields.
-	sys := gjson.GetBytes(out, "system")
+	sys := wirejson.ParseView(out).Get("system")
 	if sys.Exists() {
 		switch {
 		case sys.Type == gjson.String:
@@ -256,8 +264,8 @@ func NormalizeDateline(body []byte) ([]byte, []DatelineHit, bool) {
 		}
 	}
 
-	messages := gjson.GetBytes(out, "messages")
-	if messages.IsArray() {
+	messages := wirejson.ParseView(out).Get("messages")
+	if messages.IsArray() && mayContainSystemReminder(messages.Raw) {
 		msgIdx := -1
 		messages.ForEach(func(_, msg gjson.Result) bool {
 			msgIdx++

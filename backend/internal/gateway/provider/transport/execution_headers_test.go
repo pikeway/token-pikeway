@@ -429,6 +429,20 @@ func TestFinalizeRequestHeadersSessionTrustBoundary(t *testing.T) {
 	}
 }
 
+func TestFinalizeRequestHeadersCommandCodeSession(t *testing.T) {
+	value := &gatewayprovider.ExecutionProvider{Record: providercore.Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey}}
+	send := func(target string, configured http.Header, client map[string]string) string {
+		FinalizeRequestHeaders(value, target, func(name string) string { return client[strings.ToLower(name)] }, configured)
+		return configured.Get("CommandCode-Session-Id")
+	}
+	const target = "https://api.commandcode.ai/provider/v1/chat/completions"
+	require.Equal(t, "override", send(target, http.Header{"commandcode-session-id": {"override"}}, map[string]string{"commandcode-session-id": "explicit"}))
+	require.Equal(t, "explicit", send(target, http.Header{}, map[string]string{"commandcode-session-id": "explicit", "session-id": "conversation"}))
+	require.Equal(t, "conversation", send(target, http.Header{}, map[string]string{"commandcode-session-id": "会话", "session-id": "conversation"}))
+	require.Len(t, send(target, http.Header{}, map[string]string{"commandcode-session-id": strings.Repeat("a", 257)}), 36)
+	require.Empty(t, send("https://api.commandcode.ai.example/v1", http.Header{}, map[string]string{"session-id": "conversation"}))
+}
+
 // TestFinalizeRequestHeadersOpenCodeOwnsAuthentication finalizes an OpenCode
 // request whose builder wrote another protocol's key. The provider's bearer key
 // replaces it and the client's session reaches the upstream.
