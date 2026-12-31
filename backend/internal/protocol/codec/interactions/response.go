@@ -79,10 +79,10 @@ func (Codec) EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir
 }
 
 // EncodeError writes the error envelope of the Interactions API.
-func EncodeError(status int, message string) ([]byte, error) {
+func EncodeError(code, message string) ([]byte, error) {
 	return marshal(struct {
 		Error wireError `json:"error"`
-	}{wireError{Code: ErrorCode(status), Message: message}})
+	}{wireError{Code: code, Message: message}})
 }
 
 // ErrorCode returns the documented error code for an HTTP status.

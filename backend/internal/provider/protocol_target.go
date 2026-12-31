@@ -98,7 +98,7 @@ func (a ProtocolTarget) BaseURL() string {
 	switch selected {
 	case protocolcore.ProtocolSystemOne:
 		return a.GetJevBaseURL()
-	case protocolcore.ProtocolGeminiGenerateContent:
+	case protocolcore.ProtocolGeminiGenerateContent, protocolcore.ProtocolGeminiInteractions:
 		return a.GetGeminiBaseURL("https://generativelanguage.googleapis.com")
 	case protocolcore.ProtocolAnthropicMessages:
 		if a.HasProtocolEndpointDefaults() {

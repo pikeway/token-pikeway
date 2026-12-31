@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
@@ -115,7 +116,25 @@ func unmarshal(raw []byte, dst any) error {
 
 // decodeStrict decodes client JSON at path. A field the gateway does not support
 // is an error that names it, because dropping it would change what is asked for.
+// Null means that the client left the field out, so any member may be null.
 func decodeStrict(path string, raw []byte, dst any) error {
+	if jsontext.Value(raw).Kind() == '{' {
+		var members map[string]jsontext.Value
+		if err := decodeClient(path, raw, &members); err != nil {
+			return err
+		}
+		maps.DeleteFunc(members, func(_ string, value jsontext.Value) bool { return isNull(value) })
+		stripped, err := marshal(members)
+		if err != nil {
+			return err
+		}
+		raw = stripped
+	}
+	return decodeClient(path, raw, dst)
+}
+
+// decodeClient decodes client JSON at path and names the field of any error.
+func decodeClient(path string, raw []byte, dst any) error {
 	err := json.Unmarshal(raw, dst, jsontext.AllowInvalidUTF8(true), json.RejectUnknownMembers(true))
 	var semantic *json.SemanticError
 	if !errors.As(err, &semantic) {

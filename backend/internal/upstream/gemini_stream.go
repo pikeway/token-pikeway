@@ -63,6 +63,9 @@ type GeminiStreamOptions struct {
 	// when another protocol is presented: its client would see an empty successful
 	// turn, while a native client reads the finish reason itself.
 	RejectInvalidOutput bool
+	// Interactions selects the event stream of the Interactions endpoint, which
+	// ends with interaction.completed and has no candidates or envelope.
+	Interactions bool
 }
 
 // GeminiStreamEvent carries one normalized generation payload or completion notification.
@@ -289,6 +292,9 @@ func (s *geminiStreamState) incompleteTail(ctx context.Context, cause error) Gem
 // finish reasons do not create additional terminal notifications, while trailing
 // payloads can still update accounting after the first terminal was delivered.
 func (s *geminiStreamState) accept(frame geminiStreamFrame) (GeminiStreamEvent, bool, error) {
+	if s.options.Interactions {
+		return s.acceptInteraction(frame)
+	}
 	data := bytes.TrimSpace(frame.data)
 	if bytes.Equal(data, []byte("[DONE]")) {
 		if !s.result.Completed && !s.content {

@@ -31,22 +31,31 @@ const (
 	mimeText = "text/plain"
 )
 
+// stepFields lists the members that each accepted step type may have besides type.
+var stepFields = map[string][]string{
+	stepUserInput:      {"content"},
+	stepSystemInput:    {"content"},
+	stepModelOutput:    {"content"},
+	stepThought:        {"signature", "summary"},
+	stepFunctionCall:   {"id", "name", "arguments", "signature"},
+	stepFunctionResult: {"call_id", "name", "result", "is_error"},
+}
+
 // wireRequest is the accepted part of a create request.
 type wireRequest struct {
-	Model             string                    `json:"model"`              // requested model
-	Input             jsontext.Value            `json:"input"`              // string, content, content list, or step list
-	SystemInstruction string                    `json:"system_instruction"` // leading instruction
-	Tools             []wireTool                `json:"tools"`              // function declarations
-	GenerationConfig  *wireGenerationConfig     `json:"generation_config"`  // sampling, thinking, and tool choice
-	ResponseFormat    jsontext.Value            `json:"response_format"`    // text format or a list with one
-	SafetySettings    jsontext.Value            `json:"safety_settings"`    // forwarded unchanged
-	CacheControl      jsontext.Value            `json:"cache_control"`      // only "off"
-	PromptCacheKey    string                    `json:"prompt_cache_key"`   // cache routing key
-	ServiceTier       string                    `json:"service_tier"`       // only "standard"
-	Stream            bool                      `json:"stream"`             // deliver stream events
-	Store             bool                      `json:"store"`              // only false
-	Background        bool                      `json:"background"`         // only false
-	Unknown           map[string]jsontext.Value `json:",unknown"`           // refused unless null
+	Model             string           `json:"model"`              // requested model
+	Input             jsontext.Value   `json:"input"`              // string, content, content list, or step list
+	SystemInstruction string           `json:"system_instruction"` // leading instruction
+	Tools             []jsontext.Value `json:"tools"`              // function declarations
+	GenerationConfig  jsontext.Value   `json:"generation_config"`  // sampling, thinking, and tool choice
+	ResponseFormat    jsontext.Value   `json:"response_format"`    // text format or a list with one
+	SafetySettings    jsontext.Value   `json:"safety_settings"`    // forwarded unchanged
+	CacheControl      jsontext.Value   `json:"cache_control"`      // only "off"
+	PromptCacheKey    string           `json:"prompt_cache_key"`   // cache routing key
+	ServiceTier       string           `json:"service_tier"`       // only "standard"
+	Stream            bool             `json:"stream"`             // deliver stream events
+	Store             bool             `json:"store"`              // only false
+	Background        bool             `json:"background"`         // only false
 }
 
 // wireTool is a function declaration.
@@ -136,11 +145,6 @@ func (Codec) DecodeRequest(body []byte) (*ir.Request, error) { return DecodeRequ
 
 // refuse reports top-level settings that need stored state or other prices.
 func (r *wireRequest) refuse() error {
-	for _, name := range slices.Sorted(maps.Keys(r.Unknown)) {
-		if !isNull(r.Unknown[name]) {
-			return unsupported(name)
-		}
-	}
 	switch {
 	case r.Store:
 		return errors.New("store=true is not supported by this gateway; interactions are never stored")
@@ -262,10 +266,18 @@ func decodeContent(path string, raw jsontext.Value) (ir.Part, error) {
 // decodeStep turns one step into one message, so the encoder can restore the
 // same step list. Steps written by server-side tools are refused.
 func decodeStep(path, kind string, raw jsontext.Value) (ir.Message, error) {
-	switch kind {
-	case stepUserInput, stepSystemInput, stepModelOutput, stepThought, stepFunctionCall, stepFunctionResult:
-	default:
+	fields, known := stepFields[kind]
+	if !known {
 		return ir.Message{}, fmt.Errorf("%s: step type %q is not supported by this gateway", path, kind)
+	}
+	var members map[string]jsontext.Value
+	if err := decodeClient(path, raw, &members); err != nil {
+		return ir.Message{}, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(members)) {
+		if name != "type" && !slices.Contains(fields, name) && !isNull(members[name]) {
+			return ir.Message{}, unsupported(path + "." + name)
+		}
 	}
 	// Content is checked block by block, so a refused block is reported by type.
 	var step struct {
@@ -370,12 +382,20 @@ func decodeFunctionResult(path string, step wireStep) (ir.Part, error) {
 
 // decodeTools accepts function declarations. Server-side tools have their own
 // charges, and deferred loading depends on the server's tool search.
-func decodeTools(tools []wireTool) ([]ir.Tool, error) {
+func decodeTools(tools []jsontext.Value) ([]ir.Tool, error) {
 	out := make([]ir.Tool, 0, len(tools))
-	for i, tool := range tools {
+	for i, raw := range tools {
 		path := fmt.Sprintf("tools[%d]", i)
-		if tool.Type != "function" {
-			return nil, fmt.Errorf("%s: tool type %q is not supported by this gateway; only function is", path, tool.Type)
+		kind, err := itemType(path, raw)
+		if err != nil {
+			return nil, err
+		}
+		if kind != "function" {
+			return nil, fmt.Errorf("%s: tool type %q is not supported by this gateway; only function is", path, kind)
+		}
+		var tool wireTool
+		if err := decodeStrict(path, raw, &tool); err != nil {
+			return nil, err
 		}
 		if tool.DeferLoading {
 			return nil, unsupported(path + ".defer_loading")
@@ -401,9 +421,13 @@ func decodeTools(tools []wireTool) ([]ir.Tool, error) {
 
 // decodeGenerationConfig fills the model controls of req and adds the settings
 // without an IR field to extra.
-func decodeGenerationConfig(req *ir.Request, config *wireGenerationConfig, extra map[string]jsontext.Value) error {
-	if config == nil {
+func decodeGenerationConfig(req *ir.Request, raw jsontext.Value, extra map[string]jsontext.Value) error {
+	if isNull(raw) {
 		return nil
+	}
+	var config wireGenerationConfig
+	if err := decodeStrict("generation_config", raw, &config); err != nil {
+		return err
 	}
 	req.Sampling = ir.Sampling{Temperature: config.Temperature, TopP: config.TopP, Seed: config.Seed}
 	req.MaxOutputTokens = config.MaxOutputTokens
