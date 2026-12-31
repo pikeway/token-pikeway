@@ -57,7 +57,7 @@ func NormalizeTextEndpointCredentials(provider *Record, isCreate bool) error {
 		return nil
 	}
 	if provider.Type != capability.ProviderTypeAPIKey {
-		return infraerrors.BadRequest("CN_PROVIDER_PROVIDER_TYPE_INVALID", "Kimi, Zhipu, DeepSeek, and MiniMax require API Key credentials")
+		return infraerrors.BadRequest("CN_PROVIDER_PROVIDER_TYPE_INVALID", provider.Platform+" requires API Key credentials")
 	}
 	if provider.Credentials == nil {
 		provider.Credentials = make(map[string]any)
@@ -72,7 +72,7 @@ func NormalizeTextEndpointCredentials(provider *Record, isCreate bool) error {
 	}
 	modeRules, knownMode := provider.rules().text.modes[mode]
 	if !knownMode {
-		return infraerrors.BadRequest("CN_PROVIDER_PROVIDER_MODE_INVALID", "provider_mode must be payg or coding")
+		return infraerrors.BadRequest("CN_PROVIDER_PROVIDER_MODE_INVALID", provider.Platform+" does not support this provider_mode")
 	}
 	// Validate any caller-supplied legacy protocol key. Creation seeds the
 	// unified upstream_protocols default instead of writing legacy api_protocol.
@@ -81,7 +81,7 @@ func NormalizeTextEndpointCredentials(provider *Record, isCreate bool) error {
 	if protocol == "" {
 		protocol = APIProtocolChatCompletions
 		if _, unified := provider.Credentials[UpstreamProtocolsKey]; isCreate && !unified {
-			provider.Credentials[UpstreamProtocolsKey] = []protocolcore.ProtocolID{protocolcore.ProtocolOpenAIChatCompletions}
+			provider.Credentials[UpstreamProtocolsKey] = defaultTextProtocols(provider)
 		}
 	}
 	switch protocol {
@@ -91,7 +91,7 @@ func NormalizeTextEndpointCredentials(provider *Record, isCreate bool) error {
 		// legacy selection that cannot be served before it is saved as provider
 		// configuration.
 		if !provider.SupportsAPIKeyResponses() {
-			return infraerrors.BadRequest("CN_PROVIDER_PROTOCOL_INVALID", "only DeepSeek, Kimi, and MiniMax support Responses protocol")
+			return infraerrors.BadRequest("CN_PROVIDER_PROTOCOL_INVALID", provider.Platform+" does not support the Responses protocol")
 		}
 	default:
 		return infraerrors.BadRequest("CN_PROVIDER_PROTOCOL_INVALID", "api_protocol is unsupported")
@@ -100,6 +100,16 @@ func NormalizeTextEndpointCredentials(provider *Record, isCreate bool) error {
 		return infraerrors.BadRequest(modeRules.rejectionCode, modeRules.rejectionMessage)
 	}
 	return nil
+}
+
+// defaultTextProtocols returns the protocols enabled on a new record that names
+// none. Platforms whose models use different endpoints enable all of them,
+// because Chat alone would hide part of their models.
+func defaultTextProtocols(provider *Record) []protocolcore.ProtocolID {
+	if provider.ModelProtocols() != nil {
+		return provider.NativeProtocolOptions()
+	}
+	return []protocolcore.ProtocolID{protocolcore.ProtocolOpenAIChatCompletions}
 }
 
 // ValidateGrokMediaEligibilityExtra validates a Grok media-eligibility override

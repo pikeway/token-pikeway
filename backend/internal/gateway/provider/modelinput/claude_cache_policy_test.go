@@ -43,7 +43,7 @@ func TestAPIKeyForceClaude1hCacheContextHelpers(t *testing.T) {
 
 // TestIsClaudeCachePolicyEligible evaluates platform, credential type, and
 // mapped model precedence. Claude targets must qualify across Anthropic,
-// OpenCode, and OpenAI relays while passback families and non-Claude platforms
+// OpenCode, Command Code, and OpenAI relays while passback families and non-Claude platforms
 // stay excluded.
 func TestIsClaudeCachePolicyEligible(t *testing.T) {
 	newTarget := func(platform, providerType string) *gatewayprovider.ExecutionProvider {
@@ -79,6 +79,9 @@ func TestIsClaudeCachePolicyEligible(t *testing.T) {
 		{name: "anthropic apikey with non-claude unknown model", platform: capability.PlatformAnthropic, providerType: capability.ProviderTypeAPIKey, models: []string{"gpt-oss:20b"}, want: false},
 		{name: "opencode with claude model", platform: capability.PlatformOpenCode, providerType: capability.ProviderTypeAPIKey, models: []string{"claude-sonnet-4-6"}, want: true},
 		{name: "opencode with glm model", platform: capability.PlatformOpenCode, providerType: capability.ProviderTypeAPIKey, models: []string{"glm-5"}, want: false},
+		{name: "command code with claude model", platform: capability.PlatformCommandCode, providerType: capability.ProviderTypeAPIKey, models: []string{"claude-sonnet-4-6"}, want: true},
+		{name: "command code with deepseek model", platform: capability.PlatformCommandCode, providerType: capability.ProviderTypeAPIKey, models: []string{"deepseek/deepseek-v4-flash"}, want: false},
+		{name: "ollama cloud platform excluded", platform: capability.PlatformOllamaCloud, providerType: capability.ProviderTypeAPIKey, models: []string{"claude-sonnet-4-6"}, want: false},
 		{name: "openai compatible relay with prefixed claude model", platform: capability.PlatformOpenAI, providerType: capability.ProviderTypeAPIKey, models: []string{"anthropic/claude-sonnet-4.6"}, want: true},
 		{name: "openai with gpt model", platform: capability.PlatformOpenAI, providerType: capability.ProviderTypeAPIKey, models: []string{"gpt-5.4"}, want: false},
 		{name: "kimi platform excluded even with claude alias", platform: capability.PlatformKimi, providerType: capability.ProviderTypeAPIKey, models: []string{"claude-sonnet-4-6"}, want: false},

@@ -252,6 +252,8 @@ const brands = [
   brand('byteplus', 'BytePlus', 'sky', ['modelark']),
   brand('cerebras', 'Cerebras', 'orange'),
   brand('clarifai', 'Clarifai', 'blue'),
+  brand('cline', 'Cline', 'sky', ['cline pass', 'clinepass']),
+  brand('command-code', 'Command Code', 'violet', ['commandcode', 'command_code']),
   brand('deepinfra', 'DeepInfra', 'blue'),
   brand('elevenlabs', 'ElevenLabs', 'neutral', ['eleven labs']),
   brand('fal', 'fal.ai', 'rose'),

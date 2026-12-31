@@ -11,6 +11,7 @@ import (
 
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
 // openAI429SnapshotRepo captures provider limits, quota patches, and observed
@@ -96,6 +97,22 @@ func TestHandle429_OpenAISyncsObservedPlanType(t *testing.T) {
 	require.Equal(t, "free", repo.bulkUpdatedPayload.Credentials["plan_type"])
 	require.Equal(t, "free", provider.Credentials["plan_type"])
 	require.Equal(t, provider.ID, repo.rateLimitedID)
+}
+
+// TestHandle429OllamaCloudUsesFullWindow waits for the reset of a full window in
+// the last usage reading instead of the short fallback.
+func TestHandle429OllamaCloudUsesFullWindow(t *testing.T) {
+	repo := &rateLimit429ProviderRepoStub{}
+	observer := &RateLimitObserver{Health: providercore.NewHealthService(repo, providercore.HealthOptions{})}
+	reset := time.Now().Add(3 * time.Hour)
+	provider := &providercore.Record{ID: 5, Platform: capability.PlatformOllamaCloud, Type: capability.ProviderTypeAPIKey, Extra: map[string]any{
+		providercore.OllamaCloudUsageSnapshotExtraKey: &providercore.OllamaCloudUsageSnapshot{Status: providercore.OllamaCloudUsageStatusOK, Data: &usageview.OllamaCloudUsageData{
+			FiveHour: &usageview.OllamaCloudUsageWindow{UsedPercent: 100, ResetAt: &reset},
+		}},
+	}}
+	observer.Observe429(t.Context(), provider, http.Header{}, []byte(`{"error":"too many requests"}`))
+	require.Equal(t, 1, repo.rateLimitCalls)
+	require.True(t, reset.Equal(repo.lastRateLimitReset))
 }
 
 // TestHandle429_FallbackUsesDBSeconds supplies a 429 without reset data and a

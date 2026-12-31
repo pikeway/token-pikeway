@@ -43,10 +43,20 @@ export function readUpstreamBalanceAlert(
   return config
 }
 
+// PLATFORMS_WITHOUT_BALANCE_ALERT lists platforms without a plain wallet balance.
+const PLATFORMS_WITHOUT_BALANCE_ALERT = new Set([
+  'zhipu',
+  'minimax',
+  'opencode',
+  'ollama_cloud',
+  'command_code',
+  'cline',
+])
+
 /**
  * supportsUpstreamBalanceAlert checks whether the provider category offers
- * wallet-balance reminders. API keys qualify except OpenCode, Zhipu, MiniMax,
- * and Kimi or DeepSeek coding modes; this predicate does not inspect enabled
+ * wallet-balance reminders. API keys qualify except the listed platforms and
+ * Kimi or DeepSeek coding modes; this predicate does not inspect enabled
  * state or recipient validity.
  */
 export function supportsUpstreamBalanceAlert(
@@ -54,14 +64,7 @@ export function supportsUpstreamBalanceAlert(
   platform: string,
   providerMode: string,
 ): boolean {
-  if (
-    type !== 'apikey' ||
-    platform === 'zhipu' ||
-    platform === 'minimax' ||
-    platform === 'opencode'
-  ) {
-    return false
-  }
+  if (type !== 'apikey' || PLATFORMS_WITHOUT_BALANCE_ALERT.has(platform)) return false
   const isCNPlatform = platform === 'kimi' || platform === 'deepseek'
   return !isCNPlatform || providerMode !== 'coding'
 }

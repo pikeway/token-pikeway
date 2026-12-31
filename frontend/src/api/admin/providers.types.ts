@@ -24,6 +24,9 @@ export type ProviderPlatform =
   | 'minimax'
   | 'jev'
   | 'opencode'
+  | 'ollama_cloud'
+  | 'command_code'
+  | 'cline'
 
 // ProviderType identifies the credential and connection mode of an upstream provider.
 export type ProviderType =
@@ -565,6 +568,8 @@ export type UpstreamUsageAdapter =
   | 'minimax_coding'
   | 'deepseek_balance'
   | 'opencode_go'
+  | 'command_code'
+  | 'cline'
 
 // UpstreamUsageAmount contains optional used, total, and remaining upstream quota
 // amounts.

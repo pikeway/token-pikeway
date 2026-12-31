@@ -5,7 +5,7 @@ import "github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 // usage_catalog.go lists supported upstream usage adapters and filters
 // administrator-selectable formats. Usage queries expose
 // administrator-selectable relay formats alongside platform-selected Kimi,
-// Zhipu, and DeepSeek and OpenCode Go formats. The catalog keeps those
+// Zhipu, DeepSeek, OpenCode Go, Cline, and Command Code formats. The catalog keeps those
 // categories together so diagnostics can name every adapter while administrator
 // choices remain limited to the manual formats.
 
@@ -39,6 +39,8 @@ var usageAdapterCatalog = []UsageAdapterSpec{
 	{Name: usageview.UpstreamUsageAdapterMinimaxCoding, Label: "MiniMax M Plan", Automatic: true},
 	{Name: usageview.UpstreamUsageAdapterKimiBalance, Label: "Kimi Balance", Automatic: true},
 	{Name: usageview.UpstreamUsageAdapterDeepseekBalance, Label: "DeepSeek Balance", Automatic: true},
+	{Name: usageview.UpstreamUsageAdapterCline, Label: "Cline", Automatic: true},
+	{Name: usageview.UpstreamUsageAdapterCommandCode, Label: "Command Code", Automatic: true},
 }
 
 // UsageAdapterSpec names a usage format, its selection category, and its

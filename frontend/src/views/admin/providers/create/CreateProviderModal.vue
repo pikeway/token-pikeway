@@ -328,6 +328,11 @@
               <p class="input-hint">{{ t('admin.providers.cnProviders.zhipuTeam.hint') }}</p>
             </div>
 
+            <OllamaCreditField
+              v-if="isOllamaCreditAccount(form.platform, providerMode)"
+              v-model="ollamaMonthlyCredit"
+            />
+
             <!-- Gemini provider authentication category. -->
             <div v-if="form.platform === 'gemini'" v-content-reveal class="space-y-4">
               <div class="space-y-2">
@@ -1809,6 +1814,8 @@ import {
   stripRetiredProtocolFields,
 } from '../form-model/providerFormCredentials'
 import CodexImageToolModeSelector from '@/components/provider/CodexImageToolModeSelector.vue'
+import OllamaCreditField from '@/components/provider/form/OllamaCreditField.vue'
+import { applyMonthlyCredit, isOllamaCreditAccount } from '@/components/provider/form/ollamaCredit'
 import OpenCodeFields from '@/components/provider/form/OpenCodeFields.vue'
 import { openCodeDraft, openCodeCredentials } from '@/components/provider/form/openCodeDraft'
 import ProviderProtocolSelector from '../../../../components/provider/ProviderProtocolSelector.vue'
@@ -1901,6 +1908,7 @@ import {
 import {
   apiKeyPreset,
   applyCnAdaptiveSlotPreset,
+  cnNativeProtocols,
   cnSupportsNativeResponses,
   defaultCNAdaptiveBaseUrls,
   defaultCNBaseUrl,
@@ -1958,6 +1966,7 @@ const {
   editProviderMode: providerMode,
   editZhipuOrganization: zhipuOrganization,
   editZhipuProject: zhipuProject,
+  ollamaMonthlyCredit,
   editAdaptiveBaseUrls: adaptiveBaseUrls,
   editBedrockAccessKeyId: bedrockAccessKeyId,
   editBedrockSecretAccessKey: bedrockSecretAccessKey,
@@ -2246,14 +2255,9 @@ const cnPresetPlatform = computed<CnProviderPlatform>(() => {
   }
   return 'kimi'
 })
-// CN protocol choices include native Responses only for platforms whose preset metadata declares that endpoint.
+// CN protocol choices follow the endpoints that the platform's presets declare.
 const cnAdaptiveProtocolOptions = computed<Array<{ value: CnNativeApiProtocol }>>(() => {
-  const opts: Array<{ value: CnNativeApiProtocol }> = [
-    { value: 'chat_completions' },
-    { value: 'anthropic' },
-  ]
-  if (cnSupportsNativeResponses(form.platform)) opts.push({ value: 'responses' })
-  return opts
+  return cnNativeProtocols(form.platform).map((value) => ({ value }))
 })
 // endpointSlots lists the per-protocol address inputs with catalog protocol names. CN
 // adaptive mode edits every native slot prefilled from presets; root-derived platforms
@@ -2628,7 +2632,7 @@ const isManualInputMethod = computed(() => {
   return oauthFlowRef.value?.inputMethod === 'manual'
 })
 
-// platformRows distributes the platform choices across rows of six and five;
+// platformRows distributes the platform choices across rows;
 // labels and brand colors come from the shared platform catalog.
 const platformRows: Array<
   Array<{
@@ -2652,21 +2656,23 @@ const platformRows: Array<
     { value: 'deepseek' },
     { value: 'minimax' },
   ],
+  [
+    { value: 'ollama_cloud', testid: 'create-provider-platform-ollama_cloud' },
+    { value: 'command_code', testid: 'create-provider-platform-command_code' },
+    { value: 'cline', testid: 'create-provider-platform-cline' },
+  ],
 ]
 // selectPlatform selects a platform through the CN preset reset when
 // applicable. International platforms update the platform field directly,
 // letting the existing platform watcher restore their authentication and
 // endpoint defaults.
 //
-// A mode chosen for the previous platform may not exist on the new one, so the
-// mode falls back to the new platform's first choice before any endpoint
-// defaults are computed. Address slots belong to one platform, so international
+// Each platform bills its modes differently, so another platform starts in its
+// own first mode before any endpoint defaults are computed. Address slots belong to one platform, so international
 // platforms start with blank slots.
 function selectPlatform(platform: ProviderPlatform) {
   const choices = providerModeChoices(platform)
-  if (choices.length > 0 && !choices.some((choice) => choice.value === providerMode.value)) {
-    providerMode.value = choices[0]!.value
-  }
+  if (platform !== form.platform && choices.length > 0) providerMode.value = choices[0]!.value
   if (isCnProviderPlatform(platform)) {
     selectCNPlatform(platform)
     return
@@ -3460,6 +3466,16 @@ const handleSubmit = async () => {
     api_key: apiKeyValue.value.trim(),
   }
   if (modeChoices.value.length > 0) credentials.provider_mode = providerMode.value
+  const creditError = applyMonthlyCredit(
+    form.platform,
+    providerMode.value,
+    ollamaMonthlyCredit.value,
+    credentials,
+  )
+  if (creditError) {
+    failAt(t(creditError), 'ollama-monthly-credit')
+    return
+  }
 
   const walletError = applyUpstreamUsageCredentials(
     draft,

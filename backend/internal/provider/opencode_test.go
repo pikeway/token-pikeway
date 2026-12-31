@@ -21,7 +21,7 @@ func TestOpenCodeCredentialsValidateAndResolveMode(t *testing.T) {
 	r.Credentials["provider_mode"] = ProviderModeGo
 	r.Credentials[OpenCodeModelProtocolsKey] = map[string]any{"go": map[string]any{"custom": "systemone"}, "payg": map[string]any{"custom": "anthropic_messages"}}
 	require.NoError(t, ValidateOpenCodeCredentials(r))
-	require.Equal(t, protocol.ProtocolSystemOne, r.ModelProtocols()["custom"])
+	require.Equal(t, []protocol.ProtocolID{protocol.ProtocolSystemOne}, r.ModelProtocols().For("custom"))
 	require.Equal(t, "https://opencode.ai/inference/go/google/v1beta", (ProtocolTarget{Record: r, Protocol: protocol.ProtocolGeminiGenerateContent}).BaseURL())
 	r.Credentials["api_base_urls"] = map[string]any{"gemini": "https://relay.example/google/v1beta"}
 	require.Equal(t, "https://relay.example/google/v1beta", (ProtocolTarget{Record: r, Protocol: protocol.ProtocolGeminiGenerateContent}).BaseURL())
@@ -59,9 +59,9 @@ func TestOpenCodeAcceptedCatalogRoutesAndManualOverrides(t *testing.T) {
 		OpenCodeModelProtocolsKey:   map[string]any{"go": map[string]any{"new-model": "systemone"}},
 	}}
 	require.NoError(t, ValidateOpenCodeCredentials(r))
-	require.Equal(t, protocol.ProtocolSystemOne, r.ModelProtocols()["new-model"])
+	require.Equal(t, []protocol.ProtocolID{protocol.ProtocolSystemOne}, r.ModelProtocols().For("new-model"))
 	r.Credentials[OpenCodeModelProtocolsKey] = map[string]any{}
-	require.Equal(t, protocol.ProtocolAnthropicMessages, r.ModelProtocols()["new-model"])
+	require.Equal(t, []protocol.ProtocolID{protocol.ProtocolAnthropicMessages}, r.ModelProtocols().For("new-model"))
 	resolved, ok := r.RoutingSnapshot().ResolveModelRoute("new-model", "", nil)
 	require.True(t, ok)
 	require.Equal(t, protocol.ProtocolAnthropicMessages, resolved.Protocol)

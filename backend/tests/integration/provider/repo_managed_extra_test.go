@@ -247,7 +247,7 @@ func TestUpdateCredentialsRollsBackWhenOutboxFails(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	mock.ExpectBegin()
-	mock.ExpectExec(`(?s)UPDATE providers.*credentials IS DISTINCT FROM \$1::jsonb.*- 'upstream_billing_probe'.*- 'ollama_cloud_usage_snapshot'.*platform IN \('kimi', 'zhipu', 'deepseek', 'minimax'\).*- 'cn_usage_monitor_snapshot'`).
+	mock.ExpectExec(`(?s)UPDATE providers.*credentials IS DISTINCT FROM \$1::jsonb.*- 'upstream_billing_probe'.*- 'ollama_cloud_usage_snapshot'.*platform IN \('kimi', 'zhipu', 'deepseek', 'minimax', 'command_code', 'cline'\).*- 'cn_usage_monitor_snapshot'`).
 		WithArgs(`{"api_key":"sk-new"}`, int64(27)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO scheduler_outbox")).WillReturnError(errors.New("outbox failed"))
@@ -298,7 +298,7 @@ func TestBulkUpdateInvalidatesMinimaxUsageMonitorSnapshotOnCredentialChange(t *t
 	t.Cleanup(func() { _ = client.Close() })
 
 	mock.ExpectBegin()
-	mock.ExpectExec(`(?s)UPDATE providers SET credentials = .*CASE WHEN platform IN \('kimi', 'zhipu', 'deepseek', 'minimax'\) AND type = 'apikey' THEN .* - 'cn_usage_monitor_snapshot'`).
+	mock.ExpectExec(`(?s)UPDATE providers SET credentials = .*CASE WHEN platform IN \('kimi', 'zhipu', 'deepseek', 'minimax', 'command_code', 'cline'\) AND type = 'apikey' THEN .* - 'cn_usage_monitor_snapshot'`).
 		WithArgs([]byte(`{"api_key":"sk-rotated"}`), `{27}`).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO scheduler_outbox")).
