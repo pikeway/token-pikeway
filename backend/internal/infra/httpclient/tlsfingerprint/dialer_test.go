@@ -5,6 +5,7 @@ import (
 	stdtls "crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -275,6 +276,42 @@ func TestHTTPProxyDialerSupportsHTTPSProxyCONNECT(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "TLS handshake failed") {
 		t.Fatalf("expected target TLS handshake failure after CONNECT, got %v", err)
+	}
+}
+
+// TestHTTPProxyDialerSilentProxy ends a dial through a proxy that accepts the
+// connection and never answers, on cancellation and on its own limit.
+func TestHTTPProxyDialerSilentProxy(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+
+	for _, scheme := range []string{"http", "https"} {
+		for name, want := range map[string]error{"canceled": context.Canceled, "limit": context.DeadlineExceeded} {
+			dialer := NewHTTPProxyDialer(&Profile{Name: "Test Profile"}, mustParseURL(scheme+"://"+listener.Addr().String()))
+			ctx, cancel := context.WithCancel(t.Context())
+			if name == "limit" {
+				dialer.tunnelTimeout = 50 * time.Millisecond
+			} else {
+				time.AfterFunc(50*time.Millisecond, cancel)
+			}
+			result := make(chan error, 1)
+			go func() {
+				_, dialErr := dialer.DialTLSContext(ctx, "tcp", "upstream.example:443")
+				result <- dialErr
+			}()
+			select {
+			case dialErr := <-result:
+				if !errors.Is(dialErr, want) {
+					t.Errorf("%s %s: got %v, want %v", scheme, name, dialErr, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Errorf("%s %s: dial still waits", scheme, name)
+			}
+			cancel()
+		}
 	}
 }
 
