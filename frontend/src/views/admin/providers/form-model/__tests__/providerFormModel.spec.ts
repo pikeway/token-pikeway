@@ -69,6 +69,24 @@ describe('provider form model representations', () => {
     expect(enabled.extra?.retained).toBe(true)
   })
 
+  // A stored size limit is hydrated in display order, and clearing it removes the
+  // setting instead of storing an empty list.
+  it.each(['oauth', 'apikey'] as const)('preserves image size tiers for %s providers', (type) => {
+    const source = provider({ type, extra: { image_size_tiers: ['2K', '1K'], retained: true } })
+    const draft = createProviderEditDraft()
+    hydrateProviderEditDraft(draft, source, { loadFromExtra: vi.fn(), reset: vi.fn() })
+    expect(draft.openAIImageSizeTiers.value).toEqual(['1K', '2K'])
+    draft.openAIImageSizeTiers.value = ['4K']
+    const limited = buildProviderBasePatch(draft)
+    applyProviderExtraPatch(draft, source, limited, vi.fn())
+    expect(limited.extra?.image_size_tiers).toEqual(['4K'])
+    draft.openAIImageSizeTiers.value = []
+    const unlimited = buildProviderBasePatch(draft)
+    applyProviderExtraPatch(draft, source, unlimited, vi.fn())
+    expect(unlimited.extra).not.toHaveProperty('image_size_tiers')
+    expect(unlimited.extra?.retained).toBe(true)
+  })
+
   // Separate dialogs receive their own nested endpoint maps and model arrays.
   // Mutating one draft leaves the other draft's default values and collections unchanged.
   it('allocates independent draft refs and nested collections', () => {

@@ -679,6 +679,16 @@
           </BulkApplyField>
 
           <BulkApplyField
+            v-if="allOpenAIPassthroughCapable"
+            id="bulk-edit-image-size-tiers"
+            v-model="enableImageSizeTiers"
+            :label="t('admin.providers.openai.imageSizeTiers')"
+            :hint="t('admin.providers.openai.imageSizeTiersDesc')"
+          >
+            <ImageSizeTiersField v-model="imageSizeTiers" />
+          </BulkApplyField>
+
+          <BulkApplyField
             v-if="allOpenAIOAuth"
             id="bulk-edit-image-responses-model"
             v-model="enableCodexImageResponsesModel"
@@ -887,6 +897,8 @@ import SettingsSegmented from '@/components/common/settings/SettingsSegmented.vu
 import SettingsSubpanel from '@/components/common/settings/SettingsSubpanel.vue'
 import SettingsTabs from '@/components/common/settings/SettingsTabs.vue'
 import { readResponsesZstd, responsesZstdLevels } from '@/components/provider/form/responsesZstd'
+import ImageSizeTiersField from '@/components/provider/form/ImageSizeTiersField.vue'
+import type { ImageSizeTier } from '@/components/provider/form/imageSizeTiers'
 import BulkApplyField from '@/components/provider/form/BulkApplyField.vue'
 import CustomErrorCodesFields from '@/components/provider/form/CustomErrorCodesFields.vue'
 import RpmLimitPanel from '@/components/provider/form/RpmLimitPanel.vue'
@@ -1260,6 +1272,9 @@ const enableCodexImageResponsesModel = ref(false)
 /** GIF bulk changes remain opt-in while their proposed value defaults on. */
 const enableImagesGIF = ref(false)
 const imagesGIFEnabled = ref(true)
+// A size limit is applied only when selected; an empty list lifts the limit.
+const enableImageSizeTiers = ref(false)
+const imageSizeTiers = ref<ImageSizeTier[]>([])
 const codexImageResponsesModel = ref('')
 const enableUpstreamProtocols = ref(false)
 const upstreamProtocols = ref<ProtocolID[] | undefined>(undefined)
@@ -1834,6 +1849,10 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
   if (enableImagesGIF.value && allOpenAIPassthroughCapable.value) {
     ensureExtra().images_gif_enabled = imagesGIFEnabled.value
   }
+  // Bulk extra updates merge keys, so lifting the limit must send an empty list.
+  if (enableImageSizeTiers.value && allOpenAIPassthroughCapable.value) {
+    ensureExtra().image_size_tiers = [...imageSizeTiers.value]
+  }
   if (enableCodexImageResponsesModel.value && allOpenAIOAuth.value) {
     applyCodexImageResponsesModel(ensureExtra(), codexImageResponsesModel.value)
   }
@@ -2080,6 +2099,7 @@ const handleSubmit = async () => {
 
   const hasAnyFieldEnabled =
     enableImagesGIF.value ||
+    enableImageSizeTiers.value ||
     applyImageModes.images_generations_mode ||
     applyImageModes.images_edits_mode ||
     enableUpstreamProtocols.value ||
@@ -2248,6 +2268,8 @@ const resetBulkEditFormState = () => {
   enableCodexImageResponsesModel.value = false
   enableImagesGIF.value = false
   imagesGIFEnabled.value = true
+  enableImageSizeTiers.value = false
+  imageSizeTiers.value = []
   codexImageResponsesModel.value = ''
   enableUpstreamProtocols.value = false
   upstreamProtocols.value = undefined

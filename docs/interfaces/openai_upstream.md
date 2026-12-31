@@ -211,6 +211,7 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 - 模型参数：`gpt-image-2.6*` 在 Images、OAuth 转 Responses 及图片工具同步支持 `complexity`（`low`/`medium`/`high`，缺省按 `high`，无加价；目标路线 `complexities=[]` 时剥离），`sunburst`/`flare` 另支持 `xhigh`/`max`。
 - GIF 参数：`output_format=gif` 接受 `frame_count`（2..16，默认 9）与 `frame_duration_ms`（20..2000，默认 200，10ms 舍入），尺寸为 `auto` 或 16 倍数正整数。
 - 资格与参数限制：`extra.images_gif_enabled` 默认开启（`false` 关闭），仅流式 API Key Images 不接 GIF；GIF 拒绝 `stream=true`、`partial_images`、mask 与 `output_compression`，OAuth 经图片工具发送动画参数且无预览帧。
+- 图片尺寸限制：`extra.image_size_tiers` 列出 OpenAI OAuth 或 API Key 上游支持的 `1K`/`2K`/`4K`，缺省或空列表不限制。选路跳过不支持所请求尺寸的提供商，没有可用提供商时返回 400 `IMAGE_SIZE_UNSUPPORTED`；`auto` 和未写尺寸的请求不受限制。
 - 容器校验：HTTP、SSE 和 WS 均按完整 GIF 容器字节解析真实 MIME、尺寸与帧数（允许返回帧数超出 2 到 16），容器损坏或无帧时按结果失败处理且不重提生图。
 - 尺寸同步与计费：所有项同尺寸时同步顶层 `size`，不一致时移除顶层 `size`；按帧计费与文件/帧记录规则见[共享模型价卡与计费设置](../domains/routing_and_billing.md#group_model_pricing)。
 

@@ -1,3 +1,4 @@
+import type { ImageSizeTier } from '@/components/provider/form/imageSizeTiers'
 import { createPikewayVertexDraft, resetPikewayVertexDraft } from './pikewayVertex' // Pikeway
 import { ref, reactive } from 'vue'
 import { readResponsesZstd } from '@/components/provider/form/responsesZstd'
@@ -231,6 +232,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     openAIResponsesContinuationSupported: ref(false), // HTTP response continuation capability.
     defaultTierRelayHost: ref(''), // Relay whose default tier echo is ignored.
     openAIImagesGIFEnabled: ref(true), // Missing settings enable GIF generation.
+    openAIImageSizeTiers: ref<ImageSizeTier[]>([]), // An empty list accepts every image size.
     openAIImagesURLToB64JSON: ref(false), // Image URL backfill switch.
     responsesWSConnectionMode: ref<ResponsesWSConnectionMode>(RESPONSES_WS_POOLED), // Responses WebSocket connection mode.
     codexCLIOnlyAllowClaudeCodeEnabled: ref(false), // Claude Code client exemption.
@@ -330,6 +332,7 @@ export function resetOpenAIScopedDraft(draft: ProviderFormDraft) {
   draft.openAIResponsesContinuationSupported.value = false
   draft.defaultTierRelayHost.value = ''
   draft.openAIImagesGIFEnabled.value = true
+  draft.openAIImageSizeTiers.value = []
   draft.openAIImagesURLToB64JSON.value = false
   draft.responsesWSConnectionMode.value = RESPONSES_WS_POOLED
   draft.codexCLIOnlyAllowClaudeCodeEnabled.value = false

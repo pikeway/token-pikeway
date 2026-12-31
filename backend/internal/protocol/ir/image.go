@@ -163,6 +163,7 @@ func (r *Request) ImageIntent() protocol.ImageIntent {
 		in.Mask = o.Mask != nil || o.Operation == "inpaint"
 		in.Markup = o.Markup != nil
 		in.GIF = strings.EqualFold(o.OutputFormat, "gif")
+		in.Size = o.Size
 		in.Preview = o.PartialImages != nil && *o.PartialImages > 0
 	}
 	return in

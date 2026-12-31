@@ -6,11 +6,41 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
+	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 )
 
 // dimensions.go resolves model size modes and validates preset or custom pixel
 // dimensions against catalog media capabilities.
+
+// RequireImageSize checks requested sizes against the 1K, 2K and 4K tiers a
+// provider accepts, using the billing classification. No tiers accept every
+// size. Automatic and unrecognized sizes pass, because their tier is unknown
+// until the image exists.
+func RequireImageSize(accepted []string, sizes ...string) error {
+	if len(accepted) == 0 {
+		return nil
+	}
+	for _, size := range sizes {
+		tier, known := pricing.ClassifyImageBillingTier(size)
+		if !known {
+			continue
+		}
+		switch tier {
+		case pricing.ImageBillingSize512:
+			tier = pricing.ImageBillingSize1K
+		case pricing.ImageBillingSize1Point5K:
+			tier = pricing.ImageBillingSize2K
+		case pricing.ImageBillingSize8K:
+			tier = pricing.ImageBillingSize4K
+		}
+		if !slices.Contains(accepted, tier) {
+			return apperror.BadRequest("IMAGE_SIZE_UNSUPPORTED", fmt.Sprintf("no provider accepts the image size %q", size))
+		}
+	}
+	return nil
+}
 
 // EffectiveMediaSizeMode returns the explicit or inferred geometry mode for
 // media capabilities.

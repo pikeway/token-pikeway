@@ -1054,6 +1054,8 @@ export default {
       textRouteForceResponses: '强制 Responses',
       textRouteForceChatCompletions: '强制 Chat Completions',
       textRouteTextDisabledHint: '关闭文本生成能力后，文本协议路由设置不适用。',
+      imageSizeTiers: '可生成的图片尺寸',
+      imageSizeTiersDesc: '勾选上游支持的尺寸，不勾选表示不限制。请求其他尺寸时会换用别的提供商。',
       imagesGIFEnabled: 'GIF 生成',
       imagesGIFEnabledDesc: '默认开启。上游不支持 GIF 动画输出时，请关闭此开关。',
       imagesURLToB64JSON: '自动补全图片 Base64',

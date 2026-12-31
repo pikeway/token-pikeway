@@ -1004,6 +1004,9 @@ export default {
       textRouteForceChatCompletions: 'Force Chat Completions',
       textRouteTextDisabledHint:
         'Text protocol routing is not applicable when text generation is disabled.',
+      imageSizeTiers: 'Image sizes',
+      imageSizeTiersDesc:
+        'Select the sizes this upstream supports. Leave all clear for no limit. Requests for other sizes use another provider.',
       imagesGIFEnabled: 'GIF generation',
       imagesGIFEnabledDesc:
         'Enabled by default. Disable this for upstreams that do not support animated GIF output.',
