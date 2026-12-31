@@ -10,6 +10,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // reasoning_effort.go extracts requested and recorded reasoning effort from
@@ -151,6 +152,7 @@ func ExtractOpenAIServiceTierFromBody(body []byte) *string {
 // at its known HTTP, Gemini thinkingLevel, Realtime response, and session
 // effort paths. Other values pass this narrow check, requestedModel is unused,
 // and general JSON/type/capability validation belongs to callers.
+func ValidateOpenAIReasoningEffort(body []byte, requestedModel string) error {
 func ValidateOpenAIReasoningEffort(body []byte, requestedModel string) error {
 	return ValidateOpenAIReasoningEffortForContext(context.Background(), body, requestedModel)
 }

@@ -228,7 +228,11 @@ func NativeAnthropicStreaming(ctx context.Context, resp *http.Response, c *upstr
 
 			line := ev.line
 			if data, ok := ExtractSSEDataLine(line); ok {
-				modelObserver.ObserveAnthropic([]byte(data))
+				// Anthropic observation retains only the first usable model; once
+				// captured (or when no model field appears) skip parsing and copies.
+				if modelObserver.Model() == "" && strings.Contains(data, "model") {
+					modelObserver.ObserveAnthropic([]byte(data))
+				}
 				trimmed := strings.TrimSpace(data)
 				if StreamEventIsTerminal("", trimmed) {
 					sawTerminalEvent = true
