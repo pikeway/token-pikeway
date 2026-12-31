@@ -326,6 +326,29 @@ func (p *wireOutPart) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return unmarshalJSONObject(p.raw, &p.part)
 }
 
+// liftTranscript moves the transcript of a speech-to-text model, which arrives
+// in an audioTranscription member, into Text. Other parts stay unchanged.
+func (p *wirePart) liftTranscript() {
+	raw, ok := p.Unknown["audioTranscription"]
+	if !ok || p.Text != nil {
+		return
+	}
+	var transcript struct {
+		Text *string `json:"text"` // recognized speech
+	}
+	if json.Unmarshal(raw, &transcript) != nil || transcript.Text == nil {
+		return
+	}
+	p.Text = transcript.Text
+	delete(p.Unknown, "audioTranscription")
+}
+
+// isDraftMedia reports whether p is a draft image from the thinking phase of an
+// image model. It is not part of the answer.
+func (p wirePart) isDraftMedia() bool {
+	return p.Thought && (p.InlineData != nil || p.FileData != nil)
+}
+
 // marshalDeterministic encodes v with sorted map keys so identical IR inputs
 // produce byte-for-byte identical JSON outputs. Invalid UTF-8 sequences inside
 // caller strings survive serialization without error.

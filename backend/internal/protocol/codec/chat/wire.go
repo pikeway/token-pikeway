@@ -175,10 +175,12 @@ type wireOutMessage struct {
 
 // wireContentPart represents one typed element inside an array-valued Chat message content field.
 type wireContentPart struct {
-	Type        string                    `json:"type"`                 // text, image_url, input_audio, file, or refusal
+	Type        string                    `json:"type"`                 // text, thinking, image_url, video_url, input_audio, file, or refusal
 	Text        string                    `json:"text,omitzero"`        // text payload when type is text
+	Thinking    jsontext.Value            `json:"thinking,omitzero"`    // string or text parts when type is thinking
 	Refusal     string                    `json:"refusal,omitzero"`     // refusal payload when type is refusal
 	ImageURL    jsontext.Value            `json:"image_url,omitzero"`   // object or string URL when type is image_url
+	VideoURL    jsontext.Value            `json:"video_url,omitzero"`   // object or string URL when type is video_url
 	InputAudio  *wireInputAudio           `json:"input_audio,omitzero"` // audio payload when type is input_audio
 	File        *wireFile                 `json:"file,omitzero"`        // document payload when type is file
 	Annotations []wireAnnotation          `json:"annotations,omitzero"` // optional text-part citation annotations
@@ -368,7 +370,7 @@ type wireChunkChoiceWrite struct {
 // wireDelta represents incremental assistant fields inside an incoming Chat SSE chunk.
 type wireDelta struct {
 	Role             string            `json:"role,omitzero"`              // "assistant" on initial chunk
-	Content          *string           `json:"content,omitzero"`           // visible text fragment
+	Content          jsontext.Value    `json:"content,omitzero"`           // visible text fragment or part array
 	ReasoningContent *string           `json:"reasoning_content,omitzero"` // primary reasoning fragment
 	Reasoning        *string           `json:"reasoning,omitzero"`         // fallback reasoning fragment
 	Refusal          *string           `json:"refusal,omitzero"`           // refusal text fragment

@@ -244,6 +244,10 @@ func cleanGeminiSchemaValue(schema any) any {
 		}
 		return cleaned
 
+	case bool:
+		// JSON Schema allows true and false as schemas; Gemini accepts only objects.
+		return map[string]any{}
+
 	default:
 		return v
 	}

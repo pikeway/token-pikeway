@@ -21,6 +21,10 @@ func TestStandardizeGeminiSchema(t *testing.T) {
 			in:   `{"type":"OBJECT","properties":{"type":{"type":"STRING","enum":["OBJECT","STRING"],"default":"OBJECT"}}}`,
 			want: `{"type":"object","properties":{"type":{"type":"string","enum":["OBJECT","STRING"],"default":"OBJECT"}}}`,
 		},
+		"limits as strings": {
+			in:   `{"type":"ARRAY","minItems":"1","maxItems":9,"items":{"type":"STRING","minLength":"0","maxLength":"9223372036854775807","minimum":"x"}}`,
+			want: `{"type":"array","minItems":1,"maxItems":9,"items":{"type":"string","minLength":0,"maxLength":9223372036854775807,"minimum":"x"}}`,
+		},
 		"type list":        {in: `{"type":["STRING","NULL"]}`, want: `{"type":["string","null"]}`},
 		"unspecified type": {in: `{"type":"TYPE_UNSPECIFIED","description":"any"}`, want: `{"description":"any"}`},
 	} {
@@ -30,7 +34,7 @@ func TestStandardizeGeminiSchema(t *testing.T) {
 			require.JSONEq(t, tc.want, string(out))
 		})
 	}
-	for _, unchanged := range []string{`{"type":"object","properties":{"a":{"type":"string"}}}`, `{"type":"CUSTOM"}`, `true`, `null`, ``} {
+	for _, unchanged := range []string{`{"type":"object","properties":{"a":{"type":"string"}}}`, `{"type":"CUSTOM"}`, `{"maxItems":"many"}`, `true`, `null`, ``} {
 		out, changed := standardizeGeminiSchema(json.RawMessage(unchanged))
 		require.False(t, changed, unchanged)
 		require.Equal(t, unchanged, string(out))

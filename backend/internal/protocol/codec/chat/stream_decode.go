@@ -177,12 +177,25 @@ func (d *StreamDecoder) decodeChoiceDelta(choice wireChunkChoice, out *[]ir.Even
 		})...)
 	}
 
-	if delta.Content != nil && *delta.Content != "" {
-		d.switchToPhase(ir.PartText, out)
+	contentParts, err := decodeMessageContentParts(delta.Content, ir.RoleAssistant)
+	if err != nil {
+		return err
+	}
+	for _, part := range contentParts {
+		// An array holds text and thinking fragments. Other part types have no
+		// incremental form and are left out.
+		text := part.Text
+		if part.Kind == ir.PartReasoning {
+			text = strings.Join(part.Reasoning.Segments, "")
+		}
+		if text == "" || (part.Kind != ir.PartText && part.Kind != ir.PartReasoning) {
+			continue
+		}
+		d.switchToPhase(part.Kind, out)
 		*out = append(*out, d.seq.Push(ir.Event{
 			Kind:  ir.EventPartDelta,
 			Index: d.phaseSlot,
-			Delta: &ir.Delta{Text: *delta.Content},
+			Delta: &ir.Delta{Text: text},
 		})...)
 	}
 

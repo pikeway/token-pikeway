@@ -342,3 +342,23 @@ func FuzzRequestDecode(f *testing.F) {
 		}
 	})
 }
+
+// TestDecodeRequestTurnRoles accepts the role spellings of older Google SDKs and
+// infers an omitted role from the parts.
+func TestDecodeRequestTurnRoles(t *testing.T) {
+	for _, tc := range []struct{ callRole, resultRole string }{
+		{`"role":"model",`, `"role":"function",`},
+		{`"role":"model",`, `"role":"tool",`},
+		{``, ``},
+	} {
+		req, err := DecodeRequest([]byte(`{"contents":[{"parts":[{"text":"hi"}]},
+			{` + tc.callRole + `"parts":[{"functionCall":{"name":"f","args":{}}}]},
+			{` + tc.resultRole + `"parts":[{"functionResponse":{"name":"f","response":{"ok":true}}}]}]}`))
+		require.NoError(t, err)
+		require.Len(t, req.Messages, 3)
+		require.Equal(t, ir.RoleUser, req.Messages[0].Role)
+		require.Equal(t, ir.RoleAssistant, req.Messages[1].Role)
+		require.Equal(t, ir.RoleTool, req.Messages[2].Role)
+		require.Equal(t, req.Messages[1].Parts[0].Call.CallID, req.Messages[2].Parts[0].Result.CallID)
+	}
+}

@@ -1,6 +1,7 @@
 package generatecontent
 
 import (
+	"encoding/json"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -483,5 +484,31 @@ func TestLegalizeKeepsParallelResultsTogether(t *testing.T) {
 		require.Equal(t, []string{"first notice", "second notice"}, texts)
 		require.Contains(t, losses, ir.Loss{Kind: ir.LossPartsReordered, Path: "messages[4]"})
 		require.Contains(t, losses, ir.Loss{Kind: ir.LossPartsReordered, Path: "messages[6]"})
+	}
+}
+
+// TestFunctionResponseWrapsJSONReferences sends a tool result that contains $ref,
+// such as a JSON Schema file, as text. Gemini would resolve the reference and
+// refuse the request, and the result stays in the history of every later turn.
+func TestFunctionResponseWrapsJSONReferences(t *testing.T) {
+	response := func(dialect ir.SchemaDialect, text string) string {
+		var losses []ir.Loss
+		result := ir.ToolResult{Content: []ir.Part{{Kind: ir.PartText, Text: text}}}
+		payload, _, err := buildFunctionResponsePayload(result, ir.Dialect{SchemaDialect: dialect}, "p", &losses)
+		require.NoError(t, err)
+		return string(payload)
+	}
+	for _, text := range []string{
+		`{"$ref":"#/$defs/a"}`,
+		`{"properties":[{"a":{"$ref":"#/$defs/a"}}]}`,
+		`{"$ref":"x"}`,
+	} {
+		quoted, err := json.Marshal(text)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"content":`+string(quoted)+`}`, response(ir.SchemaGemini, text))
+		require.JSONEq(t, `{"result":`+string(quoted)+`}`, response(ir.SchemaAntigravity, text))
+	}
+	for _, text := range []string{`{"a":"$ref"}`, `{"$ref":{"type":"string"}}`} {
+		require.JSONEq(t, text, response(ir.SchemaGemini, text))
 	}
 }

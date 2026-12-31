@@ -156,3 +156,35 @@ func FuzzResponseDecode(f *testing.F) {
 		}
 	})
 }
+
+// TestThinkingContentPartsBecomeReasoning decodes the part arrays that Mistral and
+// compatible upstreams use for replies, buffered and streamed.
+func TestThinkingContentPartsBecomeReasoning(t *testing.T) {
+	checkReply := func(resp *ir.Response) {
+		require.Len(t, resp.Parts, 2)
+		require.Equal(t, []string{"The verse."}, resp.Parts[0].Reasoning.Segments)
+		require.Equal(t, "Fine", resp.Parts[1].Text)
+	}
+
+	buffered, err := DecodeResponse([]byte(`{"id":"c","object":"chat.completion","model":"magistral","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":[
+		{"type":"thinking","thinking":[{"type":"text","text":"The "},{"type":"text","text":"verse."}],"closed":true},
+		{"type":"thinking","thinking":[]},
+		{"type":"text","text":"Fine"}]}}]}`))
+	require.NoError(t, err)
+	checkReply(buffered)
+
+	var stream strings.Builder
+	for _, delta := range []string{
+		`{"role":"assistant","content":""}`,
+		`{"content":[{"type":"thinking","thinking":[{"type":"text","text":"The "}],"closed":false}]}`,
+		`{"content":[{"type":"thinking","thinking":"verse."}]}`,
+		`{"content":[{"type":"text","text":"Fi"}]}`,
+		`{"content":"ne"}`,
+	} {
+		stream.WriteString(`data: {"id":"c","object":"chat.completion.chunk","model":"magistral","choices":[{"index":0,"delta":` + delta + `,"finish_reason":null}]}` + "\n\n")
+	}
+	stream.WriteString(`data: {"id":"c","object":"chat.completion.chunk","model":"magistral","choices":[{"index":0,"delta":{"content":null},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n")
+	streamed, err := ir.Accumulate(decodeFullSSEStream(t, []byte(stream.String())))
+	require.NoError(t, err)
+	checkReply(streamed)
+}

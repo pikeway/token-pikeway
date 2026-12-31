@@ -59,8 +59,8 @@
 | --- | --- | --- |
 | Messages | 同一 `user` 消息按连续的 `tool_result` 和普通内容切段，分别形成 `tool` 与 `user` 消息，保留段序 | 系统与开发者指令归入 `system`，合并相邻同角色轮次。工具结果放在调用后紧邻的用户轮开头，图片留在结果块内 |
 | Responses | `instructions` 独立保留。连续的推理、可合并的助手消息与调用归入助手轮，连续的工具结果归入工具轮，保留条目 ID 和顺序 | 按顺序展开 `input`，区分条目 `id` 和配对用的 `call_id`。工具调用和结果须按种类与调用 ID 对应 |
-| Chat Completions | 将 `reasoning_content`、正文、拒答与工具调用分开，兼容旧式 `function_call` 和 `function` 消息 | 跨协议设置推理历史策略时合并相邻助手轮，让推理和工具调用同轮。按调用顺序紧接工具回复，附件移到后续用户轮并标明归属 |
-| Gemini GenerateContent | `model` 对应助手，用户轮中的 `functionResponse` 拆为工具结果。区分普通文本、`thought` 和各自携带的签名 | 首个模型轮之前的指令归入 `systemInstruction`，之后的指令以 `<system-reminder>` 用户文本留在原位，使前缀缓存保持有效。连续结果按调用顺序配对，结果后的文本和媒体对标准 Gemini 拆为单独的用户条目，对 Antigravity 留在同一条目。模型与流模式取自[客户端入口](../interfaces/gemini_upstream.md#gemini_protocol_dispatch) |
+| Chat Completions | 将 `reasoning_content`、正文、拒答与工具调用分开，兼容旧式 `function_call` 和 `function` 消息。助手正文数组中的 `thinking` 部件作为推理 | 跨协议设置推理历史策略时合并相邻助手轮，让推理和工具调用同轮。按调用顺序紧接工具回复，附件移到后续用户轮并标明归属 |
+| Gemini GenerateContent | `model` 对应助手，用户轮中的 `functionResponse` 拆为工具结果。区分普通文本、`thought` 和各自携带的签名。`role: function` 按用户轮读取。思考阶段的草稿图不属于回答，直接跳过 | 首个模型轮之前的指令归入 `systemInstruction`，之后的指令以 `<system-reminder>` 用户文本留在原位，使前缀缓存保持有效。连续结果按调用顺序配对，结果后的文本和媒体对标准 Gemini 拆为单独的用户条目，对 Antigravity 留在同一条目。模型与流模式取自[客户端入口](../interfaces/gemini_upstream.md#gemini_protocol_dispatch) |
 | Qoder | 仅用作上游，解码结构化调用和文本编码的工具调用 | 客户端须提交完整历史。状态字段、孤立结果和能力拒绝条件见[无状态历史](../interfaces/qoder_upstream.md#qoder_execution_boundary) |
 
 目标协议要求的移位、重排、配对修复和附件迁移都按[原始坐标记账](#loss_accounting)。同协议直编保留本协议允许的结构，例如连续的 Chat 助手消息。跨协议默认值只在转换管线注入。
@@ -213,6 +213,7 @@ flowchart LR
 6. 应用 `Dialect` 采样、停止词、`StripEffort` 与跨协议默认参数（单协议直编不注入跨协议默认值以保持往返不动点）：
    - Messages 或 Gemini `thinkingBudget: 0` 关闭思考转往 Responses/Chat 时，经 `Dialect.Reasoning` 校验能力，仅在模型支持 `"none"` 时输出 `effort="none"`，否则按能力回退 `"minimal"`、最低推理档位或直接省略。
    - Gemini 客户端转往其他协议时，工具与输出 Schema 的 `OBJECT`、`STRING` 等类型枚举改写为 JSON Schema 的小写名称，并记 `schema_approximated`。同协议路线保留原写法。
+   - 上游会拒绝的 Schema 写法改为等价或更宽的形式：Gemini 的布尔子 Schema 改为 `{}`，字符串形式的数字边界改为数字。Messages 的特殊参数名使整份 Schema 改写进工具说明，并记 `schema_approximated`。
 7. 跨协议时检查调用 ID。Anthropic 只收字母、数字、下划线与连字符，OpenAI Responses 与 Chat 最长 64 字节。不合规的 ID 换成可读前缀加内容摘要，调用与结果同步改写并记 `id_rewritten`，再执行 `ir.Link` 补齐结果归属。
 8. 调用上游协议 `EncodeRequest`，开启 `json.Deterministic(true)` 保证键序确定，缺失历史条目 ID 一律由内容 SHA-256 派生，保证相同输入在同版本内逐字节稳定以命中提示缓存。
 
@@ -295,6 +296,12 @@ Responses 客户端支持 `custom` 自由语法工具、`namespace` 作用域工
 | `tool_search` | 降为固定 Schema 的 `tool_search` 代理函数，并将历史 `tool_search_output` 发现的声明提升入工具列表 | 将 `tool_search` 函数调用还原为 `ToolClientSearch` 调用 |
 | `namespace` | 按确定性规则扁平化为单层函数名（默认 `functions` 作用域还原裸名，超长名带哈希后缀截断至上限并做冲突检测） | 按 `ToolMap` 将扁平函数名拆分还原为原命名空间与工具名 |
 | Messages `tool_reference` | 同协议 Messages 保留块数组结构；跨协议发往非 Messages 上游时按 `ToolMap` 或目标名称规则同步改写工具名并内联为 `text` 部件（记录 `tool_lowered`），剥离孤立 `defer_loading`，且不将历史已移除工具反向注入当前轮 `tools` 声明 | 超长延迟工具名若发生截断清洗，按 `ToolMap` 将上游返回的函数调用名还原为客户端原始工具名 |
+
+<a id="message_tool_changes"></a>
+Messages 客户端可以在系统消息中用 `tool_addition` 和 `tool_removal` 块改变工具。转往其他协议时，`message_tools.go` 按先后顺序并入顶层工具列表：同名定义原位替换，移除的工具不再声明。同协议路线原样保留这些块，不影响提示缓存。
+
+<a id="video_input"></a>
+视频输入来自 Chat 的 `video_url`、Responses 的 `input_video` 或 Gemini 的视频媒体。目标为 Chat 或 Gemini 时转换，其他目标返回 400，不会丢掉视频后继续请求。
 
 声明、`tool_choice`、历史调用和关联结果使用同一套名称映射。工具名须符合目标字符集和字节上限。同版本内相同声明与历史生成相同名称，已从声明中删除的历史工具也要分配无冲突的重放名。
 

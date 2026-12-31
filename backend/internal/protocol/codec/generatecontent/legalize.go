@@ -36,6 +36,10 @@ const systemKeptInPlace = "kept_in_place"
 // antigravity_claude replay scheme, and step-initial unsigned functionCall parts
 // receive Dialect.PlaceholderToken when required (4b05d79a5).
 
+// systemKeptInPlace details a LossSystemRelocated for a system message that stays
+// at its position as user text.
+const systemKeptInPlace = "kept_in_place"
+
 // geminiIdentPattern matches legal Gemini FunctionDeclaration names
 // (ASCII letter or underscore start followed by up to 63 identifier bytes).
 var geminiIdentPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.:-]*$`)
@@ -1144,8 +1148,8 @@ func serializeToolResultRun(
 // functionResponse.response, lowers standalone nested tool_reference items into
 // text with LossToolLowered, and extracts nested media parts for sibling
 // user-turn relocation with LossMediaRelocated. Non-error single-part JSON
-// objects pass through directly unless they match reserved wrapper keys,
-// whereas plain text wraps inside {"content":...} under standard Gemini or
+// objects pass through directly unless they match reserved wrapper keys or
+// contain a $ref, whereas plain text wraps inside {"content":...} under standard Gemini or
 // {"result":...} under SchemaAntigravity, and errors wrap inside {"error":...}.
 func buildFunctionResponsePayload(
 	res ir.ToolResult,
@@ -1211,7 +1215,8 @@ func buildFunctionResponsePayload(
 	// Preserve structured JSON object tool outputs directly unless they match the
 	// reserved single-key {"error":"..."}, {"content":"..."}, or {"result":"..."} envelopes.
 	trimmedJoined := strings.TrimSpace(joined)
-	if len(textPieces) == 1 && isValidSingleJSONObject([]byte(trimmedJoined)) && !isReservedResponseEnvelope([]byte(trimmedJoined)) {
+	if len(textPieces) == 1 && isValidSingleJSONObject([]byte(trimmedJoined)) &&
+		!isReservedResponseEnvelope([]byte(trimmedJoined)) && !containsJSONReference([]byte(trimmedJoined)) {
 		return compactRawJSON(jsontext.Value(trimmedJoined)), relocatedMedia, nil
 	}
 
@@ -1224,6 +1229,39 @@ func buildFunctionResponsePayload(
 		return nil, nil, err
 	}
 	return jsontext.Value(rawObj), relocatedMedia, nil
+}
+
+// containsJSONReference reports whether raw holds a string $ref member at any
+// depth. Gemini resolves $ref inside functionResponse.response as a reference to
+// a sibling part and rejects the request when it names none, which would repeat
+// on every later turn of the conversation.
+func containsJSONReference(raw []byte) bool {
+	if !bytes.Contains(raw, []byte("$ref")) && !bytes.Contains(raw, []byte(`\u`)) {
+		return false
+	}
+	var value any
+	if unmarshalJSONValue(raw, &value) != nil {
+		return false
+	}
+	return hasReferenceMember(value)
+}
+
+// hasReferenceMember searches a decoded JSON value for a string $ref member.
+func hasReferenceMember(value any) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		if _, ok := v["$ref"].(string); ok {
+			return true
+		}
+		for _, child := range v {
+			if hasReferenceMember(child) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(v, hasReferenceMember)
+	}
+	return false
 }
 
 // isReservedResponseEnvelope reports whether objBytes is a 1-key {"error":string},
