@@ -321,7 +321,7 @@ func TestConstants_值正确(t *testing.T) {
 	if RedirectURI != "http://localhost:8085/callback" {
 		t.Errorf("RedirectURI 不匹配: got %s", RedirectURI)
 	}
-	expectedDefaultUA := "antigravity/hub/2.42.0 (aidev_client; os_type=" + runtime.GOOS + "; arch=" + runtime.GOARCH + "; cl=1047352452)"
+	expectedDefaultUA := "antigravity/hub/2.43.1 (aidev_client; os_type=" + runtime.GOOS + "; arch=" + runtime.GOARCH + "; cl=1051944599)"
 	if GetUserAgentForContext(context.Background()) != expectedDefaultUA {
 		t.Errorf("UserAgent 不匹配: got %s, want %s", GetUserAgentForContext(context.Background()), expectedDefaultUA)
 	}
@@ -356,8 +356,8 @@ func TestScopes_包含必要范围(t *testing.T) {
 func TestBuildUserAgent_VersionFloorAndChangelist(t *testing.T) {
 	platform := "; os_type=" + runtime.GOOS + "; arch=" + runtime.GOARCH
 	for version, want := range map[string]string{
-		"1.23.2": "antigravity/hub/2.42.0 (aidev_client" + platform + "; cl=1047352452)",
-		"2.42.0": "antigravity/hub/2.42.0 (aidev_client" + platform + "; cl=1047352452)",
+		"1.23.2": "antigravity/hub/2.43.1 (aidev_client" + platform + "; cl=1051944599)",
+		"2.43.1": "antigravity/hub/2.43.1 (aidev_client" + platform + "; cl=1051944599)",
 		"2.23.0": "antigravity/hub/2.23.0 (aidev_client" + platform + ")",
 		"2.99.0": "antigravity/hub/2.99.0 (aidev_client" + platform + ")",
 	} {
@@ -365,7 +365,7 @@ func TestBuildUserAgent_VersionFloorAndChangelist(t *testing.T) {
 			t.Errorf("BuildUserAgent(%q) = %q, want %q", version, got, want)
 		}
 	}
-	if got := BuildOnboardUserAgent("2.42.0"); !strings.HasSuffix(got, " google-api-nodejs-client/10.3.0") {
+	if got := BuildOnboardUserAgent("2.43.1"); !strings.HasSuffix(got, " google-api-nodejs-client/10.3.0") {
 		t.Fatalf("onboard User-Agent missing google-api-nodejs-client suffix: %q", got)
 	}
 }

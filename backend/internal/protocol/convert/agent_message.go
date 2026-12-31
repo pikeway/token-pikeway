@@ -12,20 +12,20 @@ import (
 // upstreams without such an item. A sub-agent receives its task only as an
 // agent_message input item, so dropping the item as opaque left it with no task.
 
-// lowerAgentMessages turns agent_message items into user messages in place,
-// splitting the assistant turn that held the opaque item. Text is taken from
-// input_text and encrypted_content parts; for custom providers Codex puts the
-// plain task text in the latter.
-func lowerAgentMessages(req *ir.Request) {
-	isAgentMessage := func(p ir.Part) bool {
-		return p.Kind == ir.PartOpaque && p.Opaque != nil &&
-			p.Opaque.Origin == protocol.ProtocolOpenAIResponses && p.Opaque.Type == "agent_message"
-	}
+// lowerResponsesItems turns the Responses-only input items that carry
+// conversation content into user messages in place, splitting the assistant turn
+// that held the opaque item. read returns the text of an item and whether it is
+// replaced; an item replaced by empty text is removed.
+func lowerResponsesItems(req *ir.Request, read func(item *ir.OpaqueItem) (text string, replace bool)) {
 	var out []ir.Message
 	for i, msg := range req.Messages {
 		start := 0
 		for j, part := range msg.Parts {
-			if !isAgentMessage(part) {
+			if part.Kind != ir.PartOpaque || part.Opaque == nil || part.Opaque.Origin != protocol.ProtocolOpenAIResponses {
+				continue
+			}
+			text, replace := read(part.Opaque)
+			if !replace {
 				continue
 			}
 			if out == nil {
@@ -37,8 +37,8 @@ func lowerAgentMessages(req *ir.Request) {
 				out = append(out, before)
 			}
 			start = j + 1
-			if text := agentMessageText(part.Opaque.Raw); text != "" {
-				out = append(out, ir.Message{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: text}}})
+			if text != "" {
+				out = append(out, userTextMessage(text))
 			}
 		}
 		if out != nil && (start < len(msg.Parts) || start == 0) {
@@ -52,6 +52,14 @@ func lowerAgentMessages(req *ir.Request) {
 	}
 }
 
+// userTextMessage returns a user message with one text part.
+func userTextMessage(text string) ir.Message {
+	return ir.Message{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: text}}}
+}
+
+// agentMessageText joins the text of an agent_message item. It is taken from
+// input_text and encrypted_content parts; for custom providers Codex puts the
+// plain task text in the latter.
 func agentMessageText(raw []byte) string {
 	var item struct {
 		Content json.RawMessage `json:"content"` // string or content parts

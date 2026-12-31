@@ -78,6 +78,7 @@ type Exchange struct {
 	mapUpstreamToolName func(string) string // optional pre-raise upstream tool-name reverse mapper
 	origReq             *ir.Request         // immutable decoded client request for ClientView echoing
 	info                RequestInfo         // pre-stripping client request metadata
+	compaction          bool                // whether the request is a summary turn for a compaction item
 
 	// reqOnce initializes upstreamBytes, upstreamErr, and toolMap at most once
 	// during ensureUpstreamPrepared, while mu guards requestLosses and
@@ -296,8 +297,12 @@ func newDecodedExchange(decoded *ir.Request, opts Options, cCodec clientCodec, u
 	if !carriesVideo(effRoute) && hasVideoInput(decoded) {
 		return nil, fmt.Errorf("video input is not supported when converting to %s", effRoute.Upstream)
 	}
+	compaction := false
 	if effRoute.Upstream != protocol.ProtocolOpenAIResponses {
-		lowerAgentMessages(decoded)
+		var err error
+		if compaction, err = lowerConversationItems(decoded, opts.Route.Client); err != nil {
+			return nil, err
+		}
 	}
 
 	clientModel := opts.ClientModel
@@ -316,6 +321,7 @@ func newDecodedExchange(decoded *ir.Request, opts Options, cCodec clientCodec, u
 		mapUpstreamToolName: opts.MapUpstreamToolName,
 		origReq:             decoded,
 		info:                info,
+		compaction:          compaction,
 	}, nil
 }
 
@@ -563,6 +569,13 @@ func (x *Exchange) Response(upstreamBody []byte) ([]byte, error) {
 	filterServerSearchCalls(resp, x.route)
 	tagUpstreamResponseTokens(resp, x.route.Dialect)
 	newReasoningJoiner(x.route).response(resp)
+	if x.compaction {
+		part, err := compactionPart(resp.Parts, resp.Finish, x.runtime)
+		if err != nil {
+			return nil, err
+		}
+		resp.Parts = []ir.Part{part}
+	}
 	mapUpstreamResponseToolNames(resp, x.mapUpstreamToolName)
 	raiseResponseTools(resp, x.toolMap)
 	for _, part := range resp.Parts {
