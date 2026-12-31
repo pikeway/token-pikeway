@@ -257,8 +257,10 @@ func (s *Recorder) applyProviderStatsCost(ctx context.Context, row *usage.UsageL
 		}
 	}
 	var catalogFactor float64
+	var longContextExempt bool
 	if result != nil {
 		catalogFactor = result.UpstreamPriceFactor
+		longContextExempt = result.CatalogLongContextExempt
 	}
 	source := s.stats
 	// The shared resolver combines current provider rules and catalogue pricing;
@@ -270,6 +272,6 @@ func (s *Recorder) applyProviderStatsCost(ctx context.Context, row *usage.UsageL
 		return
 	}
 	row.ProviderStatsCost = source.ResolveProviderStats(ctx, billing.ProviderStatsCostInput{
-		ImageUsage: row.ImageUsage, PricingAt: at, PreferRequestedModel: row.Platform == "qoder", ProviderID: providerID, GroupID: groupID, UpstreamModel: upstream, RequestedModel: requested, MappedModel: mapped, Tokens: tokens, RequestCount: count, UsageUnits: usageUnits, SizeTier: sizeTier, DefaultCacheWriteFamily: defaultFamily, CatalogPriceFactor: catalogFactor, ServiceTier: stringValueOrEmpty(row.ServiceTier), ReasoningEffort: stringValueOrEmpty(row.ReasoningEffort),
+		ImageUsage: row.ImageUsage, PricingAt: at, PreferRequestedModel: row.Platform == "qoder", ProviderID: providerID, GroupID: groupID, UpstreamModel: upstream, RequestedModel: requested, MappedModel: mapped, Tokens: tokens, RequestCount: count, UsageUnits: usageUnits, SizeTier: sizeTier, DefaultCacheWriteFamily: defaultFamily, CatalogPriceFactor: catalogFactor, DisableCatalogLongContext: longContextExempt, ServiceTier: stringValueOrEmpty(row.ServiceTier), ReasoningEffort: stringValueOrEmpty(row.ReasoningEffort),
 	})
 }

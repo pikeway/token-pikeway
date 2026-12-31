@@ -427,6 +427,7 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 				tokens,
 				serviceTier,
 				ForwardResultReasoningEffort(result),
+				result != nil && result.CatalogLongContextExempt,
 			)
 			if err == nil {
 				tokenCost = cost
@@ -561,6 +562,7 @@ func chargesNoImage(resolved *pricing.ResolvedPricing, result *Result) bool {
 // CalculateOpenAIRecordUsageTokenCostAt delegates one candidate's measured buckets
 // to unified pricing with service tier and final effort. Both group-resolved
 // and catalogue-only requests retain pricingAt for dated rules.
+// longContextExempt skips the catalogue long-context surcharge.
 // Callers provide a calculator and handle the returned pricing error. A bound
 // resolver also requires a nonnil key before checking its group.
 func (s *Recorder) CalculateOpenAIRecordUsageTokenCostAt(
@@ -572,6 +574,7 @@ func (s *Recorder) CalculateOpenAIRecordUsageTokenCostAt(
 	tokens pricing.UsageTokens,
 	serviceTier string,
 	reasoningEffort string,
+	longContextExempt bool,
 ) (*pricing.CostBreakdown, error) {
 	if s.resolver != nil && apiKey.Group != nil {
 		gid := apiKey.Group.ID
@@ -588,12 +591,14 @@ func (s *Recorder) CalculateOpenAIRecordUsageTokenCostAt(
 			ReasoningEffort:         reasoningEffort,
 			DefaultCacheWriteFamily: pricing.CacheWriteFamilyOpenAI,
 			Resolver:                s.resolver,
+
+			DisableCatalogLongContext: longContextExempt,
 		})
 	}
 	return s.billingService.CalculateCostUnified(billing.CostInput{
 		Ctx: ctx, Model: billingModel, Tokens: tokens, RateMultiplier: multiplier,
 		PricingAt: pricingAt, ServiceTier: serviceTier, ReasoningEffort: reasoningEffort,
-		DefaultCacheWriteFamily: pricing.CacheWriteFamilyOpenAI,
+		DefaultCacheWriteFamily: pricing.CacheWriteFamilyOpenAI, DisableCatalogLongContext: longContextExempt,
 	})
 }
 

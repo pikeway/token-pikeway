@@ -170,6 +170,27 @@ func (r *Record) IsOpenAIResponsesFlattenNamespacesEnabled() bool {
 	return ok && enabled
 }
 
+// IgnoresOpenAIDefaultTierEcho reports whether a "default" service tier in this
+// provider's response says nothing about the tier that was served. Codex OAuth
+// always answers that way. An API key opts in for one relay host, so changing
+// the base URL also ends the opt-in. The official API reports the real tier and
+// cannot opt in.
+func (r *Record) IgnoresOpenAIDefaultTierEcho() bool {
+	if r.IsOpenAIOAuthLike() {
+		return true
+	}
+	if !r.IsOpenAIApiKey() {
+		return false
+	}
+	relay, _ := r.Extra[OpenAIDefaultTierRelayHostExtraKey].(string)
+	endpoint, err := url.Parse(r.OpenAIBaseURL(false))
+	if err != nil || relay == "" || endpoint.Scheme != "https" && endpoint.Scheme != "http" {
+		return false
+	}
+	host := strings.TrimSuffix(endpoint.Hostname(), ".")
+	return strings.EqualFold(host, relay) && !strings.EqualFold(host, "api.openai.com")
+}
+
 // IsOpenAIWSAllowStoreRecoveryEnabled reads the OpenAI WebSocket store-recovery
 // opt-in from Extra. Nil records, other platforms, missing configuration, and
 // nonboolean values return false before the consumer applies its recovery

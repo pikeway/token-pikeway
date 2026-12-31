@@ -34,6 +34,9 @@ const (
 	ExtraKeyTextRouteMode = "openai_text_route_mode"
 	// ExtraKeyResponsesContinuationSupported stores the administrator's HTTP continuation switch.
 	ExtraKeyResponsesContinuationSupported = "openai_responses_continuation_supported"
+	// OpenAIDefaultTierRelayHostExtraKey names the relay host whose "default"
+	// service tier responses do not lower the charge.
+	OpenAIDefaultTierRelayHostExtraKey = "openai_default_tier_relay_host"
 )
 
 // TextRouteMode selects the upstream protocol for ordinary text requests.

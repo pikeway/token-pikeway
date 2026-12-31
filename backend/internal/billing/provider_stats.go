@@ -90,6 +90,9 @@ type ProviderStatsCostInput struct {
 	// CatalogPriceFactor scales catalogue token costs for an upstream endpoint
 	// that charges more. Zero means one; custom statistics prices ignore it.
 	CatalogPriceFactor float64
+	// DisableCatalogLongContext omits the catalog long-context surcharge from
+	// expense when the upstream does not charge it to this credential.
+	DisableCatalogLongContext bool
 }
 
 // scaleCatalogCost applies CatalogPriceFactor to a catalogue cost.
@@ -158,6 +161,7 @@ func (r *PriceResolver) ResolveProviderStatsWithMode(ctx context.Context, input 
 					input.DefaultCacheWriteFamily,
 					input.PricingAt,
 					false,
+					!input.DisableCatalogLongContext,
 				))
 				resolvedCatalog = true
 			}
@@ -204,6 +208,7 @@ func (r *PriceResolver) ResolveProviderStatsWithMode(ctx context.Context, input 
 		input.DefaultCacheWriteFamily,
 		input.PricingAt,
 		true,
+		!input.DisableCatalogLongContext,
 	)
 	if cost == nil {
 		return nil, ""
@@ -212,7 +217,8 @@ func (r *PriceResolver) ResolveProviderStatsWithMode(ctx context.Context, input 
 }
 
 // modelFileStatsCostAtWithCatalogTime computes catalog token provider cost at
-// the supplied instant, optionally applying catalog built-in time pricing. A
+// the supplied instant, optionally applying catalog built-in time pricing and
+// the long-context surcharge. A
 // zero instant delegates to the calculator clock for catalog calendar and
 // schedule checks. Missing prices, empty token usage, and negative or nonfinite
 // totals return nil; an explicitly priced free catalog model with positive
@@ -224,7 +230,7 @@ func (s *Calculator) modelFileStatsCostAtWithCatalogTime(
 	serviceTier, effort string,
 	defaultFamily purepricing.CacheWriteFamily,
 	at time.Time,
-	applyCatalogTime bool,
+	applyCatalogTime, applyLongContext bool,
 ) *float64 {
 	if s == nil || !purepricing.HasAnyStatsTokenUsage(tokens) {
 		return nil
@@ -246,7 +252,7 @@ func (s *Calculator) modelFileStatsCostAtWithCatalogTime(
 		tokens,
 		1,
 		purepricing.NormalizeBillingServiceTier(serviceTier),
-		true,
+		applyLongContext,
 		catalogAt,
 		defaultFamily,
 	)

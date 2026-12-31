@@ -81,6 +81,9 @@ type Result struct {
 	// UpstreamPriceFactor is what the used upstream endpoint charges relative to
 	// the catalogue price. Zero means one. Configured prices ignore it.
 	UpstreamPriceFactor float64
+	// CatalogLongContextExempt marks a subscription request whose upstream does
+	// not charge the catalog long-context surcharge. normalizeResult sets it.
+	CatalogLongContextExempt bool
 	// DeepSeekSearchCalls, DeepSeekFetchCalls, DeepSeekOCRPages,
 	// DeepSeekTTSChars, and DeepSeekASRHours record billable DeepSeek tool
 	// quantities. DeepSeekToolStandalone identifies standalone tool and DeepSeek
@@ -153,6 +156,9 @@ type ProviderSnapshot struct {
 	// OpenAI identifies the platform; OAuthLike identifies its credential lifecycle.
 	// QuotaEligible identifies provider types with spending limits; HasQuotaLimit records configured limits.
 	OpenAI, OAuthLike, QuotaEligible, HasQuotaLimit bool
+	// IgnoresDefaultTierEcho keeps the requested charge tier when the response
+	// declares "default".
+	IgnoresDefaultTierEcho bool
 	// RequiresExplicitClaudePricing prevents compatible aliases from inheriting
 	// ordinary Claude catalogue prices unless the price configuration permits them.
 	RequiresExplicitClaudePricing bool

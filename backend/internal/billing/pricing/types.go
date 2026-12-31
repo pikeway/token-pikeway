@@ -334,6 +334,9 @@ type CostInput struct {
 	// reported usage nor configured TTL rates identify one; empty defaults to
 	// CacheWriteFamilyClaude.
 	DefaultCacheWriteFamily CacheWriteFamily // protocol fallback cache-write family
+	// DisableCatalogLongContext skips the catalog long-context surcharge while
+	// configured card intervals still apply.
+	DisableCatalogLongContext bool
 }
 
 // ServiceTierSupport identifies which non-standard token service tiers a route
