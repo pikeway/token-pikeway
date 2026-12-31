@@ -20,6 +20,8 @@ type ImageIntent struct {
 	Remote     bool // requires native file or URL support
 	Count      int  // requested final images
 	References int  // number of selected input images
+
+	Size string // requested size text; empty when unspecified
 }
 
 // ImageEditField identifies source and mask controls shared by Images and

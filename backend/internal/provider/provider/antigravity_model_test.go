@@ -324,10 +324,10 @@ func TestMapAntigravityModel_WildcardTargetEqualsRequest(t *testing.T) {
 	}
 }
 
-// TestAntigravityBareGeminiNameSelectsTier checks that a Gemini name without a tier
+// TestAntigravityBareNameSelectsTier checks that a name without a tier
 // becomes the tier for the requested effort, since Antigravity serves only tiered
 // names. A configured mapping, a tiered name, and models without tiers stay as is.
-func TestAntigravityBareGeminiNameSelectsTier(t *testing.T) {
+func TestAntigravityBareNameSelectsTier(t *testing.T) {
 	open := &providercore.Record{Platform: capability.PlatformAntigravity, Type: capability.ProviderTypeOAuth}
 	for _, tc := range []struct{ model, effort, want string }{
 		{"gemini-3.8-flash", "", "gemini-3.8-flash-tiered"},
@@ -343,6 +343,8 @@ func TestAntigravityBareGeminiNameSelectsTier(t *testing.T) {
 		{"gemini-3.7-flash-low", "high", "gemini-3.7-flash-low"},
 		{"gemini-3.1-pro-preview", "low", "gemini-3.1-pro-preview"},
 		{"claude-sonnet-4-5", "low", "claude-sonnet-4-5"},
+		{"claude-opus-5-5", "", "claude-opus-5-5-high"},
+		{"claude-sonnet-5-5", "medium", "claude-sonnet-5-5-medium"},
 	} {
 		require.Equal(t, tc.want, FinalAntigravityModelForEffort(open, tc.model, tc.effort, nil), tc.model+" "+tc.effort)
 	}

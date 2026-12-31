@@ -377,6 +377,35 @@ func WrapV1InternalRequest(projectID, model string, originalBody []byte) ([]byte
 	return json.Marshal(wrapped)
 }
 
+// PrepareConvertedRequest completes a request converted from another client
+// protocol. It injects the identity prompt, normalizes schemas, and returns the
+// Gemini body with its v1internal envelope. A blank identityPrompt selects the
+// built-in prompt, and failed schema cleanup keeps the codec's own schemas.
+//
+// v1internal answers 400 when toolConfig is absent, even for requests without
+// tools, so a request that expresses no tool choice carries the official
+// client's VALIDATED mode.
+func PrepareConvertedRequest(projectID, model, identityPrompt string, body []byte) ([]byte, []byte, error) {
+	body, err := InjectIdentityPatchToGeminiRequestWithPrompt(body, identityPrompt)
+	if err != nil {
+		return nil, nil, fmt.Errorf("inject antigravity identity patch: %w", err)
+	}
+	if cleaned, cleanErr := CleanGeminiRequest(body); cleanErr == nil {
+		body = cleaned
+	}
+	if !gjson.GetBytes(body, "toolConfig").Exists() {
+		body, err = sjson.SetBytes(body, "toolConfig.functionCallingConfig.mode", "VALIDATED")
+		if err != nil {
+			return nil, nil, fmt.Errorf("set antigravity tool config: %w", err)
+		}
+	}
+	wrapped, err := WrapV1InternalRequest(projectID, model, body)
+	if err != nil {
+		return nil, nil, err
+	}
+	return body, wrapped, nil
+}
+
 // IsSignatureRelatedError searches extracted platform text or the raw body for
 // signature and expected-thinking wording. Matching is case-insensitive and
 // broad; callers use HTTP status and policy to decide whether it permits

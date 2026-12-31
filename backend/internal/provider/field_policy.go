@@ -235,6 +235,7 @@ func buildExtraFieldPolicyEntries() []extraFieldPolicyEntry {
 		{key: ClaudeCodeAllowedClientsExtraKey, policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
 		{key: "allow_overages", policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
 		{key: "images_gif_enabled", policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
+		{key: ImageSizeTiersKey, policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
 		{key: GeminiMixedToolsEnabledExtraKey, policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
 		{key: DeepSeekUserIDEnabledExtraKey, policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
 		{key: ResponsesWSConnectionModeKey, policy: ExtraFieldPolicy{IncludeInSchedulerMeta: true, SchedulerSync: SchedulerSyncBucket}},
