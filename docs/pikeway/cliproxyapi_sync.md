@@ -44,15 +44,26 @@
 | 范围内的非合并提交 | 1982 |
 | 其中 `fix` 与 `perf` | 1340，1339 个有行，另 1 个只删 README 赞助信息 |
 | 标题不是修复、但含行为修复或与修复相关而有行 | 86 |
-| 有行的提交 | 1425：不移植 825，已有等效实现 461，暂缓 78，待移植 61 |
+| 有行的提交 | 1425：不移植 825，已有等效实现 461，暂缓 78，已移植 7，待移植 54 |
 | 读过 diff 摘录（`check` 为 `static`） | 982 |
 | 只按标题和路径判断（`check` 为 `-`） | 443 |
 
-- “diff 摘录”指提交说明和去掉测试后的主要改动，长提交没有逐行读完。所有结论只对照代码，没有运行 CLIProxyAPI，也没有用真实账号复现。
+- “diff 摘录”指提交说明和去掉测试后的主要改动，长提交没有逐行读完。结论只对照代码，没有运行 CLIProxyAPI，也没有用真实账号复现。已移植的先用失败测试在本库复现。
 - 只按标题和路径判断的，限于本库没有的组件（插件宿主、Home、Devin、Meta、凭据文件、管理接口等）、Interactions 协议，以及由用户决定的客户端身份。
 - 涉及 Gemini Interactions 的提交没有逐个对照本库，由 `cap-16` 的接入参照最新代码处理。
 
 **没有审查的部分**：2026-09-01 之前的提交；范围内其余 557 个提交，其中 370 个是功能提交，其他是文档、测试、重构和杂项，只看过标题。因此不能据此认为更早的修复或全部功能都已对照。
+
+<a id="pre_baseline_ports"></a>
+### 已修复的问题
+
+| 问题 | 现在的行为 | 回归测试 |
+| --- | --- | --- |
+| Claude 短时限流或超额计费的 429 使账号停用数小时甚至到月底 | 短时限流按 `Retry-After` 冷却，只有真正耗尽的窗口才等到重置 | `TestObserve429_AnthropicCooldownFollowsRejectedQuota` |
+| 共享订阅用量耗尽时，WebSocket 返回 400 且不换号 | 各传输方式都按 429 处理，读取重置时间并换号 | `TestSharedSubscriptionLimitReset`、`TestSharedSubscriptionLimitSwitchesProvider` |
+| 上下文超长的错误跨协议后无法识别 | 按客户端协议给出 Claude Code 与 Codex 能识别的错误 | `TestProtocolLabGatewayContextOverflow`、`TestContextOverflowErrorIsRecognizable` |
+
+规则见 [Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
 
 <a id="pre_baseline_gaps"></a>
 ### 仍存在的问题
@@ -61,9 +72,6 @@
 
 | 级别 | 问题 | CLIProxyAPI 提交 |
 | --- | --- | --- |
-| 高 | Claude 短时限流或超额计费的 429 使账号停用数小时甚至到月底，且不读 `Retry-After` | `db1bab011d`、`8080967991`、`1cce932573`、`44eaef0009` |
-| 高 | 共享订阅用量耗尽时，WebSocket 返回 400 且不换号，重置时间也没有读取 | `4b6f627dd4` |
-| 高 | 上下文超长的错误在跨协议时无法识别，Claude Code 与 Codex 不会自动压缩 | `ff9339feaa`、`43f27e3ae3` |
 | 中 | 429 的恢复时间没有读全：Antigravity 的“Resets in”文字、通用上游的 `Retry-After`、错误对象内嵌的响应头 | `60be7d9eaf`、`6f16121554`、`deacbf2199`、`7dd360d9a2` |
 | 中 | 带 `$ref` 的工具结果使 Gemini 会话的后续每一轮都返回 400 | `5af6cd7582` |
 | 中 | 工具 schema 中的合法写法被上游拒绝：值为 `true` 的子 schema、超出 int64 的边界、字符串形式的数字、特殊参数名、`\0` 转义 | `c93978c4ea`、`57d005fe6c`、`ec06c3cb8b`、`f0c9c2d018`、`320100ecf7` |
