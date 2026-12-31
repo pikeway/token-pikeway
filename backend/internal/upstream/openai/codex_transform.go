@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
@@ -51,6 +52,10 @@ const (
 	// consumers.
 	CodexImageGenerationBridgeMarker = "<tokenrouter-codex-image-generation>"
 	CodexImageGenerationBridgeText   = CodexImageGenerationBridgeMarker + "\nWhen the user asks for raster image generation or editing, use the OpenAI Responses native `image_generation` tool attached to this request. The local Codex client may not expose an `image_gen` namespace, but that does not mean image generation is unavailable. Do not ask the user to switch to CLI fallback solely because `image_gen` is absent.\n</tokenrouter-codex-image-generation>"
+
+	// maxResponsesItemIDBytes is the longest input item ID the Responses API
+	// accepts; longer ones fail the whole request.
+	maxResponsesItemIDBytes = 64
 )
 
 // Endpoint field lists are shared transformation policy; request writers read
@@ -372,7 +377,7 @@ func ApplyCodexOAuthTransformWithOptions(reqBody map[string]any, opts CodexOAuth
 	// developer input and permitting the bridge to omit text-only eligible items.
 	// Extra part metadata is outside that eligibility check and can be discarded.
 	// Models that bill instructions uncached keep it in the cacheable input.
-	if usesCacheableDeveloperPrefix(normalizedModel) {
+	if UsesCacheableDeveloperPrefix(normalizedModel) {
 		if renameSystemMessagesToDeveloper(reqBody) {
 			result.Modified = true
 		}
@@ -1333,11 +1338,47 @@ func ExtractTextFromContent(content any) string {
 	}
 }
 
-// usesCacheableDeveloperPrefix reports GPT-6.2 and GPT-6.3 models. Their
+// UsesCacheableDeveloperPrefix reports GPT-6.2 and GPT-6.3 models. Their
 // top-level instructions follow the input and are billed uncached.
-func usesCacheableDeveloperPrefix(model string) bool {
+func UsesCacheableDeveloperPrefix(model string) bool {
 	model = strings.ToLower(model[strings.LastIndex(model, "/")+1:])
 	return strings.HasPrefix(model, "gpt-6.2") || strings.HasPrefix(model, "gpt-6.3")
+}
+
+// ApplyCacheableDefaultInstructions supplies the default prompt as a developer
+// message for models selected by UsesCacheableDeveloperPrefix. The top-level
+// field stays empty, because the endpoint requires it. A continuation already
+// has its prefix upstream, and a conversation that opens with anything other
+// than user input carries its own. Leading tool and configuration items keep
+// their place.
+func ApplyCacheableDefaultInstructions(reqBody map[string]any, model string) {
+	reqBody["instructions"] = ""
+	if previous, _ := reqBody["previous_response_id"].(string); strings.TrimSpace(previous) != "" {
+		return
+	}
+	var input []any
+	switch value := reqBody["input"].(type) {
+	case string:
+		if strings.TrimSpace(value) == "" {
+			return
+		}
+		input = []any{map[string]any{"type": "message", "role": "user", "content": value}}
+	case []any:
+		input = value
+	}
+	for i, raw := range input {
+		item, _ := raw.(map[string]any)
+		if item["type"] == "additional_tools" || item["type"] == "configuration_update" {
+			continue
+		}
+		if item["role"] == "user" {
+			reqBody["input"] = slices.Insert(slices.Clone(input), i, any(map[string]any{
+				"type": "message", "role": "developer",
+				"content": []any{map[string]any{"type": "input_text", "text": DefaultCodexSynthInstructions(model)}},
+			}))
+		}
+		return
+	}
 }
 
 // renameSystemMessagesToDeveloper changes the role in place, since the Codex
@@ -2047,10 +2088,6 @@ func ShouldStripOpenAIResponsesInputItemID(itemType, id string) bool {
 	}
 	return id == "" || len(id) > maxResponsesItemIDBytes || !strings.HasPrefix(id, prefix)
 }
-
-// maxResponsesItemIDBytes is the longest input item ID the Responses API
-// accepts; longer ones fail the whole request.
-const maxResponsesItemIDBytes = 64
 
 // IsOpenAIImageGenNamespaceName recognizes the trimmed exact Codex image_gen
 // namespace name.

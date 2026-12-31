@@ -33,8 +33,10 @@ func ResolveModelAttributes(ctx context.Context, value *ExecutionProvider, model
 	}
 
 	var groupID int64
+	var ceiling string
 	if group, ok := requeststate.GroupFromContext(ctx); ok && group != nil {
 		groupID = group.ID
+		ceiling = group.MaxReasoningEffort
 	}
 	session := routing.ModelAttributesFromContext(ctx)
 	// An entry can reach this adapter without an existing request session. Create
@@ -42,7 +44,9 @@ func ResolveModelAttributes(ctx context.Context, value *ExecutionProvider, model
 	if session == nil {
 		session = service.NewSession()
 	}
-	return session.Resolve(ctx, groupID, target)
+	result, err := session.Resolve(ctx, groupID, target)
+	result.EffortCeiling = ceiling
+	return result, err
 }
 
 // ExecutionModelAttributes returns the attached attribute resolution when its

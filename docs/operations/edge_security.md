@@ -28,6 +28,8 @@ TokenRouter 支持长时间运行的 SSE 和 WebSocket 请求，因此不能用�
 | H2C 连接限制 | 50 并发流 / 2 MiB 连接窗口 / 512 KiB 单流窗口 | 通过 `x/net/http2.ConfigureServer` 单独应用 `server.h2c.idle_timeout_seconds`（HTTP/1 用 `server.idle_timeout_seconds`） |
 | 无效凭据滥用限制 | 60 秒 120 次失败后封禁 60 秒 | 进程内按可信客户端 IP（IPv6 聚合 `/64`）生效 |
 
+反向代理的请求体超时要大于 `server.request_body_idle_timeout_seconds`。Nginx 的 `client_body_timeout` 同样限制两次读取的间隔，默认也是 60 秒，建议设为 `90s`。代理先超时会直接断开，客户端收不到网关的 408 说明。
+
 安全原则：不要加全应用共享的请求信号量，因为单个 SSE 请求可正常占用数分钟。连接与未认证流量限制放在网络边缘，已认证用户与 API Key 并发由应用层管理。
 
 <a id="fixed_window_rate_limits"></a>

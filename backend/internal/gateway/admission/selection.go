@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
@@ -33,9 +34,23 @@ const (
 	SelectionRateLimited                               // exhausted provider rate capacity
 )
 
-// selectionModelRateLimitedPattern extracts scheduler diagnostic counts used to
-// refine a temporary selection failure into a client-facing rate-limit response.
-var selectionModelRateLimitedPattern = regexp.MustCompile(`(?:model_rate_limited|rate_limited)=(\d+)`)
+var (
+	// Scheduler diagnostics used to refine a temporary selection failure into a
+	// client-facing rate-limit response.
+	selectionProviderRateLimitedPattern = regexp.MustCompile(`\brate_limited=(\d+)`)                        // provider-wide limits
+	selectionModelRateLimitedPattern    = regexp.MustCompile(`\bmodel_rate_limited=(\d+)`)                  // model cooldowns of any reason
+	selectionModelCooldownReasons       = regexp.MustCompile(`\bmodel_rate_limited_reasons=([a-z0-9_:,]+)`) // cooldown count by reason
+
+	// nonRateLimitModelCooldowns lists stored model cooldown reasons that waiting
+	// for upstream quota cannot explain. The scheduler counts them together with
+	// rate limits, so refinement subtracts them.
+	nonRateLimitModelCooldowns = map[string]struct{}{
+		provider.ModelNotFoundReason:             {},
+		provider.CodexPlanGatedModelReason:       {},
+		provider.OpenAIImageCapabilityLossReason: {},
+		"temp_unschedulable":                     {},
+	}
+)
 
 // SelectionProblemKind distinguishes missing model configuration from temporary capacity failures.
 type SelectionProblemKind uint8
@@ -83,25 +98,59 @@ func DiagnoseSelection(ctx context.Context, diag routing.ModelAvailabilityDiagno
 // missing-model problem returns the supplied problem unchanged, including its
 // display-model message.
 //
-// The scheduler's rate_limited and model_rate_limited labels share the same
-// count parser. A recognized positive count produces SelectionRateLimited;
-// absent labels, invalid numbers, and zero counts retain the supplied diagnosis.
-// This precedence keeps unsupported-model information from being replaced by
-// a capacity hint that does not establish model support.
+// Only the final parenthesized diagnostics are read, so a client model name
+// cannot supply a count. A provider-wide limit or a model cooldown caused by
+// rate limiting produces SelectionRateLimited. Cooldowns for a missing model, a
+// plan restriction, a lost capability or an administrator's temporary rule keep
+// the supplied diagnosis, as do absent labels, invalid numbers and zero counts.
 func RefineSelectionFailure(err error, fallback SelectionProblem) SelectionProblem {
 	if err == nil || fallback.Kind == SelectionModelNotFound {
 		return fallback
 	}
-	// Scheduler counts refine capacity failures while unrelated error wording
-	// retains the routing diagnosis. Accept a recognized label with a positive,
-	// representable count before changing the client-facing result.
-	match := selectionModelRateLimitedPattern.FindStringSubmatch(strings.ToLower(err.Error()))
-	if len(match) != 2 {
-		return fallback
-	}
-	count, parseErr := strconv.Atoi(match[1])
-	if parseErr != nil || count <= 0 {
+	if !hasEffectiveRateLimit(err.Error()) {
 		return fallback
 	}
 	return SelectionProblem{Kind: SelectionRateLimited, Message: "All available providers are currently rate-limited. Please retry later.", RetryAfter: fallback.RetryAfter}
+}
+
+// hasEffectiveRateLimit reports whether scheduler diagnostics contain at least
+// one provider that is unavailable because of rate limiting.
+func hasEffectiveRateLimit(message string) bool {
+	details := strings.ToLower(message)
+	if start := strings.LastIndexByte(details, '('); start >= 0 {
+		details = details[start:]
+	} else if strings.Contains(details, "supporting model:") {
+		return false
+	}
+	if lastSelectionCount(selectionProviderRateLimitedPattern, details) > 0 {
+		return true
+	}
+	limited := lastSelectionCount(selectionModelRateLimitedPattern, details)
+	if reasons := selectionModelCooldownReasons.FindStringSubmatch(details); reasons != nil {
+		for entry := range strings.SplitSeq(reasons[1], ",") {
+			reason, value, _ := strings.Cut(entry, ":")
+			if _, excluded := nonRateLimitModelCooldowns[reason]; !excluded {
+				continue
+			}
+			if count, err := strconv.Atoi(value); err == nil {
+				limited -= count
+			}
+		}
+	}
+	return limited > 0
+}
+
+// lastSelectionCount returns the last count matched by pattern, or zero when no
+// representable count exists. The compatible scheduler appends its deduplicated
+// total after earlier filter counts, so the last value matches the reasons.
+func lastSelectionCount(pattern *regexp.Regexp, details string) int {
+	matches := pattern.FindAllStringSubmatch(details, -1)
+	if len(matches) == 0 {
+		return 0
+	}
+	count, err := strconv.Atoi(matches[len(matches)-1][1])
+	if err != nil {
+		return 0
+	}
+	return count
 }

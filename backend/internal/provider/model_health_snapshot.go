@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"maps"
 	"strings"
 	"time"
 
@@ -60,28 +61,17 @@ func (r *Record) modelRateLimitReason(scope string) string {
 // SetModelRateLimitSnapshot replaces one scope's local cooldown payload on a
 // mutable record. Nil records and blank scopes are ignored; nonempty scope
 // spelling is retained as supplied, and a trimmed nonempty reason is added.
-// Callers use a private record or synchronize its map mutation. A stored
-// model_rate_limits value typed as map[string]any must be nonnil before mutation.
+// The Extra map and the limits map are replaced rather than edited, so a shallow
+// copy of the record taken earlier keeps its own view. Callers still own the
+// record itself.
 //
 // Existing compatible scope entries remain in the model_rate_limits map, while
-// an incompatible container is replaced before the new payload is stored. The
-// UTC timestamps use RFC3339 second precision for subsequent reset lookup and
-// clock comparison. This mutation does not persist the record or publish its
-// new state.
+// an incompatible container is replaced by the new payload. The UTC timestamps
+// use RFC3339 second precision for subsequent reset lookup and clock comparison.
+// This change does not persist the record or publish its new state.
 func SetModelRateLimitSnapshot(provider *Record, scope string, resetAt time.Time, reason string, now time.Time) {
 	if provider == nil || strings.TrimSpace(scope) == "" {
 		return
-	}
-	if provider.Extra == nil {
-		provider.Extra = make(map[string]any)
-	}
-	limits, ok := provider.Extra["model_rate_limits"].(map[string]any)
-	if !ok {
-		// An incompatible container cannot accept a per-scope payload. Install a
-		// writable dictionary so this observation replaces unusable window data
-		// before the scope is stored.
-		limits = make(map[string]any)
-		provider.Extra["model_rate_limits"] = limits
 	}
 	// Store whole-second UTC timestamps to match the persisted Extra format.
 	payload := map[string]any{
@@ -91,7 +81,14 @@ func SetModelRateLimitSnapshot(provider *Record, scope string, resetAt time.Time
 	if reason = strings.TrimSpace(reason); reason != "" {
 		payload["reason"] = reason
 	}
+	stored, _ := provider.Extra["model_rate_limits"].(map[string]any)
+	limits := make(map[string]any, len(stored)+1)
+	maps.Copy(limits, stored)
 	limits[scope] = payload
+	extra := make(map[string]any, len(provider.Extra)+1)
+	maps.Copy(extra, provider.Extra)
+	extra["model_rate_limits"] = limits
+	provider.Extra = extra
 }
 
 // ModelRateLimitActive reports whether the exact scope resets after the

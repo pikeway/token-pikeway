@@ -46,10 +46,10 @@ type compatDeveloperGuardItem struct {
 }
 
 // InsertResponsesLeadingDeveloperGuardBytes inserts a developer message carrying
-// guardText immediately after leading developer message items in body's input
-// array. Malformed JSON, empty guardText, absent or empty array input, or an
-// existing item whose content contains any non-blank marker return body
-// unchanged with false.
+// guardText immediately after the leading setup items in body's input array.
+// IsResponsesSetupItem defines those items. Malformed JSON, empty guardText,
+// absent or empty array input, or an existing item whose content contains any
+// non-blank marker return body unchanged with false.
 //
 // Leading item detection trims string type and role fields so whitespace-padded
 // developer messages stay ahead of the injected guard while subsequent user,
@@ -98,12 +98,10 @@ func InsertResponsesLeadingDeveloperGuardBytes(body []byte, guardText string, ma
 		return body, false
 	}
 
-	// Place the injected guard after initial developer instructions so task
-	// guidance stays grouped with the leading instruction prefix.
+	// Place the injected guard after the setup items so task guidance stays
+	// grouped with the leading instruction prefix.
 	insertAt := 0
-	for insertAt < len(headers) &&
-		strings.TrimSpace(headers[insertAt].itemType) == "message" &&
-		strings.TrimSpace(headers[insertAt].role) == "developer" {
+	for insertAt < len(headers) && IsResponsesSetupItem(headers[insertAt].itemType, headers[insertAt].role) {
 		insertAt++
 	}
 
@@ -126,6 +124,21 @@ func InsertResponsesLeadingDeveloperGuardBytes(body []byte, guardText string, ma
 		return body, false
 	}
 	return updated, true
+}
+
+// IsResponsesSetupItem reports whether an input item configures the request
+// ahead of the conversation: a developer message, a tool declaration, or a
+// configuration update. Moving other items in front of a configuration update
+// would change which items it applies to.
+func IsResponsesSetupItem(itemType, role string) bool {
+	switch strings.TrimSpace(itemType) {
+	case "message":
+		return strings.TrimSpace(role) == "developer"
+	case "additional_tools", "configuration_update":
+		return true
+	default:
+		return false
+	}
 }
 
 // inspectResponsesGuardItem reads top-level type, role, and cloned raw content

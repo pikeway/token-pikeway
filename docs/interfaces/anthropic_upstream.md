@@ -136,6 +136,8 @@ Bedrock 先执行提供商模型映射，再解析区域。已登记的 Claude �
 - 共享解析结果：调度、可请求模型列表、正式 Bedrock 转发与管理端提供商测试共用同一解析结果；无有效路由的提供商在模型筛选阶段排除，不影响同组其他有效提供商。
 - 测试与二次校验：管理员测试展示具体模型与来源区域诊断，仅在该区域已支持全局时提示开启强制全局；请求路径二次校验失败时不调上游、不标凭据失效、不重试，返回脱敏标准错误（静态校验不替代 AWS IAM、SCP 与模型权限检查）。
 
+思考强度：InvokeModel 只接收 `output_config` 中的 `effort`，其他字段在出站前移除。自适应思考型号保留 `low`、`medium`、`high`、`max`，Claude 4.6 不支持 `xhigh`，其余自适应型号可用。预算型思考型号和 Opus 4.5 不发送 `effort`，后者需要网关未发送的 beta 标记。
+
 <a id="pikeway_apikey_chat_metadata"></a>
 ### API Key Chat 会话 metadata
 
