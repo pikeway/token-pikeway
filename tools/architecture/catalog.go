@@ -238,6 +238,10 @@ internal/protocol/google internal/protocol/ir internal/protocol/sse
 internal/protocol/wirejson internal/upstream internal/upstream/antigravity/... internal/upstream/internal/delivery internal/upstream/internal/responsebody`, Tests: "internal/protocol/testkit"},
 		"internal/upstream/bedrock": {Production: `internal/provider/modelrules internal/modelcatalog internal/infra/telemetry/... internal/protocol internal/protocol/anthropic internal/upstream
 internal/upstream/bedrock/...`},
+		"internal/upstream/cline": {Production: `internal/upstream internal/upstream/cline/... internal/upstream/internal/usageclient
+internal/upstream/usagecontract internal/upstream/usageview`},
+		"internal/upstream/commandcode": {Production: `internal/upstream internal/upstream/commandcode/... internal/upstream/internal/usageclient
+internal/upstream/usagecontract internal/upstream/usageview`},
 		"internal/upstream/deepseek": {Production: `internal/infra/httpclient/... internal/protocol internal/protocol/wirejson internal/upstream
 internal/upstream/deepseek/... internal/upstream/internal/usageclient
 internal/upstream/usagecontract internal/upstream/usageview`},

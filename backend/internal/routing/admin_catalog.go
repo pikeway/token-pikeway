@@ -103,7 +103,10 @@ func (s *AdminCatalog) Available(input AdminCatalogInput, configured func() []st
 		capability.PlatformDeepseek,
 		capability.PlatformMinimax,
 		capability.PlatformJev,
-		capability.PlatformOpenCode:
+		capability.PlatformOpenCode,
+		capability.PlatformOllamaCloud,
+		capability.PlatformCommandCode,
+		capability.PlatformCline:
 		kind = CatalogClaude
 	}
 	requested := configured()

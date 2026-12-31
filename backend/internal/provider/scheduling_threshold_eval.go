@@ -105,12 +105,10 @@ func EvaluateProviderSchedulingThreshold(provider *Record, thresholds map[string
 		winner = pickLatestResetSchedulingCandidate(anthropicThresholdCandidates(provider), threshold, now)
 	case capability.PlatformGrok:
 		winner = pickLatestResetSchedulingCandidate(grokThresholdCandidates(provider), threshold, now)
-	case capability.PlatformKimi:
-		winner = pickLatestResetSchedulingCandidate(CodingPlanThresholdCandidates(provider, capability.PlatformKimi), threshold, now)
-	case capability.PlatformZhipu:
-		winner = pickLatestResetSchedulingCandidate(CodingPlanThresholdCandidates(provider, capability.PlatformZhipu), threshold, now)
-	case capability.PlatformMinimax:
-		winner = pickLatestResetSchedulingCandidate(CodingPlanThresholdCandidates(provider, capability.PlatformMinimax), threshold, now)
+	case capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformMinimax, capability.PlatformCommandCode:
+		winner = pickLatestResetSchedulingCandidate(CodingPlanThresholdCandidates(provider, decision.Platform), threshold, now)
+	case capability.PlatformOllamaCloud:
+		winner = pickLatestResetSchedulingCandidate(OllamaCloudThresholdCandidates(provider), threshold, now)
 	default:
 		return decision
 	}
