@@ -10,6 +10,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/config"
 	"github.com/TokenFlux/TokenRouter/internal/gateway"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/contextcache"
 	conversationhttp "github.com/TokenFlux/TokenRouter/internal/gateway/conversation/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
@@ -151,14 +152,14 @@ func textBindings(source *gatewayexchange.OpenAIResponsesExecutor, funding *admi
 	return bindings
 }
 
-// provideGeminiServices binds the sticky-session store.
-func provideGeminiServices(choices *selection.Generic, resources *gatewayhttp.OpenAIHTTPResources) conversationhttp.GeminiServices {
+// provideGeminiServices binds the sticky-session store and explicit caches.
+func provideGeminiServices(choices *selection.Generic, resources *gatewayhttp.OpenAIHTTPResources, caches *contextcache.Caches) conversationhttp.GeminiServices {
 	var concurrency *gatewayhttp.ConcurrencyHelper
 	if resources != nil {
 		concurrency = resources.Concurrency
 	}
 	return conversationhttp.GeminiServices{
-		Images: resources, Concurrency: concurrency,
+		Images: resources, Concurrency: concurrency, Caches: caches,
 
 		ValidateModel: gemini.IsSafeGeminiModelPathSegment, Lookup: choices.GetCachedSessionProviderID,
 	}

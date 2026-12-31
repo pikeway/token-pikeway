@@ -372,6 +372,7 @@ export default {
       keywordBlock: 'Keyword Blocked',
       hashBlock: 'Hash Blocked',
       imageSafety: 'Image safety rejection',
+      upstreamSafety: 'Upstream safety rejection',
       error: 'Error',
     },
   },

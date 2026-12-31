@@ -26,6 +26,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/testkit/mockupstream"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -311,6 +312,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 					"machine_id":   "lab-qoder-machine",
 				},
 			}},
+			AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol),
 		})
 		gwSrv := httptest.NewServer(lab)
 		defer gwSrv.Close()
@@ -321,7 +323,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 		require.Contains(t, string(respBytes), "stage7-qoder-ok")
 		frames, fErr := readAllSSEFrames(respBytes)
 		require.NoError(t, fErr)
-		require.Empty(t, testkit.ValidateStreamGrammar(row.ClientProtocol, frames, testkit.GrammarOptions{}))
+		assertStage7ClientStream(t, row.ClientProtocol, frames)
 		require.Len(t, qoderUp.Bodies(), 1)
 		require.Len(t, lab.UsageLogs(), 1)
 		require.Equal(t, 14, lab.UsageLogs()[0].InputTokens)
@@ -345,6 +347,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 
 		lab := newProtocolLabRouter(t, labOptions{
 			LocalTarget: upSrv.URL, Providers: []labProvider{withMatrixAuth(t, makeLabProviderSpec(701, 0, upSrv.URL, provSpec), mode)},
+			AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol),
 		})
 		gwSrv := httptest.NewServer(lab)
 		defer gwSrv.Close()
@@ -355,7 +358,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 		require.Contains(t, string(respBytes), "stage7-route-ok")
 		frames, fErr := readAllSSEFrames(respBytes)
 		require.NoError(t, fErr)
-		require.Empty(t, testkit.ValidateStreamGrammar(row.ClientProtocol, frames, testkit.GrammarOptions{}))
+		assertStage7ClientStream(t, row.ClientProtocol, frames)
 		require.Len(t, lab.UsageLogs(), 1)
 		assertMatrixTextExchange(t, lab, mockH, row, mode)
 		return
@@ -372,6 +375,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 
 	lab := newProtocolLabRouter(t, labOptions{
 		LocalTarget: upSrv.URL, Providers: []labProvider{withMatrixAuth(t, makeLabProviderSpec(701, 0, upSrv.URL, provSpec), mode)},
+		AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol),
 	})
 	gwSrv := httptest.NewServer(lab)
 	defer gwSrv.Close()
@@ -386,7 +390,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 	require.Contains(t, string(respBytes), "stage7-route-ok")
 	frames, fErr := readAllSSEFrames(respBytes)
 	require.NoError(t, fErr)
-	require.Empty(t, testkit.ValidateStreamGrammar(row.ClientProtocol, frames, testkit.GrammarOptions{}))
+	assertStage7ClientStream(t, row.ClientProtocol, frames)
 	require.Len(t, lab.UsageLogs(), 1)
 	assertMatrixTextExchange(t, lab, mockH, row, mode)
 }
@@ -822,12 +826,36 @@ func expandStage7PlatformTypeScopes(tb testing.TB, scope string) []stage7Platfor
 // Passing an unregistered client protocol identifier panics immediately so
 // unsupported ingress protocols never fall back to silent zero values.
 func stage7ClientSpecForProtocol(clientProto protocol.ProtocolID) labClientSpec {
+	if clientProto == protocol.ProtocolOpenAICompletions {
+		// Legacy Completions stay out of the shared list, whose scenarios need
+		// messages, tools and history that the entry cannot express.
+		return labClientSpec{slug: "completions", protocol: clientProto, path: "/v1/completions", defaultModel: "gpt-4o", nativeKind: "openai_chat"}
+	}
 	for _, c := range protocolLabClients {
 		if c.protocol == clientProto {
 			return c
 		}
 	}
 	panic("unsupported Stage 7 client protocol: " + string(clientProto))
+}
+
+// stage7AllowedProtocols grants Completions, which the lab group does not admit
+// by default. Other entries keep the lab default.
+func stage7AllowedProtocols(clientProto protocol.ProtocolID) []protocol.ProtocolID {
+	if clientProto == protocol.ProtocolOpenAICompletions {
+		return []protocol.ProtocolID{clientProto}
+	}
+	return nil
+}
+
+// assertStage7ClientStream checks the client stream against its protocol.
+func assertStage7ClientStream(t *testing.T, clientProto protocol.ProtocolID, frames []sse.Frame) {
+	t.Helper()
+	if clientProto == protocol.ProtocolOpenAICompletions {
+		assertCompletionsStream(t, frames)
+		return
+	}
+	require.Empty(t, testkit.ValidateStreamGrammar(clientProto, frames, testkit.GrammarOptions{}))
 }
 
 // stage7SampleClientStreamRequest builds a minimal valid streaming client
@@ -860,6 +888,9 @@ func stage7SampleClientStreamRequest(clientProto protocol.ProtocolID, model, tex
 				{"role": "user", "content": text},
 			},
 		})
+		return raw
+	case protocol.ProtocolOpenAICompletions:
+		raw, _ := json.Marshal(map[string]any{"model": model, "stream": true, "prompt": text})
 		return raw
 	case protocol.ProtocolGeminiGenerateContent:
 		raw, _ := json.Marshal(map[string]any{

@@ -25,7 +25,7 @@
 | 入口族 | 主要用途 | 处理器分派 |
 | --- | --- | --- |
 | `/v1`，以及裸 `/models`、`/responses` 等兼容别名 | Anthropic Messages、OpenAI Responses/Chat/Embeddings、图片、视频、模型列表和用量 | 分别绑定对话、计数、推理、生成、模型目录和用量。模型目录与用量走本地查询 |
-| `/v1beta` | Gemini 原生模型、生成、流式生成和 token 统计 | Google 认证后，生成与计数由 `conversation/httpapi` 分派，目录和详情由 `modeldisplay/httpapi` 读取 |
+| `/v1beta` | Gemini 原生模型、生成、流式生成、token 统计和显式缓存 | Google 认证后，生成与计数由 `conversation/httpapi` 分派，显式缓存由 `contextcache/httpapi` 处理，目录和详情由 `modeldisplay/httpapi` 读取 |
 | `/antigravity/v1`、`/antigravity/v1beta` | 限定 Antigravity 平台的 Claude 和 Gemini 专用入口 | 在上下文写入强制平台，再走通用 handler 和调度 |
 | `/backend-api/codex` | Codex/ChatGPT 风格的 Responses 与 Alpha Search | POST Responses 进入对话，GET 升级进入 `ws/httpapi`，Alpha 搜索进入 `inference/httpapi` |
 
