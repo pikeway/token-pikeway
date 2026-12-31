@@ -15,10 +15,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
-// systemKeptInPlace details a LossSystemRelocated for a system message that stays
-// at its position as user text.
-const systemKeptInPlace = "kept_in_place"
-
 // legalize.go normalizes IR system instructions and multi-turn conversations into
 // strictly valid Google Gemini GenerateContent contents arrays while recording
 // original-coordinate ir.Loss entries for every relocated, repaired, lowered,
