@@ -196,9 +196,7 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	if ctEnableFP {
 		billingFingerprint = ctFingerprint
 	}
-	if billingUA := EffectiveBillingUserAgent(tokenType, mimicClaudeCode, billingFingerprint); billingUA != "" {
-		body = SyncBillingHeaderVersion(body, billingUA)
-	}
+	body = syncOAuthBillingHeader(body, tokenType, mimicClaudeCode, billingFingerprint, clientHeaders.Get("User-Agent"))
 
 	// Counting adds its own beta requirements to the selected authentication
 	// path. Resolve that header before optional field removal and
@@ -269,7 +267,7 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 		SetHeaderRaw(req.Header, "anthropic-version", "2023-06-01")
 	}
 	if tokenType == "oauth" {
-		ApplyClaudeOAuthHeaderDefaults(req)
+		ApplyClaudeOAuthHeaderDefaults(req, pikewayDefaultHeaders()["User-Agent"])
 	}
 
 	// Counting mimic installs CLI values after a cached fingerprint is applied,

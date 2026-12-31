@@ -4,18 +4,26 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+
+	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 )
 
-// pikeway_request_version.go aligns existing attribution fields with the final outbound UA.
+// pikeway_request_version.go aligns attribution fields with the final outbound UA.
 // Header overrides run after defaults and provider fingerprints. Synchronize only
 // OAuth requests after those overrides so Messages and counting never capture or
-// replay a body containing a different version from its actual request header.
+// replay a body containing a different version or third-party entrypoint from its
+// actual request header.
 
 func pikewayFinalizeRequestVersion(req *http.Request, body []byte, tokenType string) []byte {
 	if req == nil || tokenType != "oauth" {
 		return body
 	}
-	updated := SyncBillingHeaderVersion(body, GetHeaderRaw(req.Header, "User-Agent"))
+	userAgent := GetHeaderRaw(req.Header, "User-Agent")
+	if hasClaudeCLIThirdPartyMarker(userAgent) {
+		userAgent = sanitizeClaudeOAuthUserAgent(userAgent)
+		SetHeaderRaw(req.Header, "User-Agent", userAgent)
+	}
+	updated := rewriteBillingHeaderBlocks(body, clientmeta.ExtractClaudeCLIVersion(userAgent), true)
 	if bytes.Equal(updated, body) {
 		return body
 	}

@@ -37,6 +37,9 @@ func (b *textSession) Success() {
 
 // rememberSessionFamily lets sessions spawned by this one find its provider.
 func (b *textSession) rememberSessionFamily() {
+	if b.filteredSource != "" {
+		return
+	}
 	remember := b.bindings.Sessions.RememberFamily
 	if remember == nil || b.apiKey == nil {
 		return
@@ -104,7 +107,7 @@ func (b *textSession) rebindEscapedStickySession() {
 // that produced it. The next request replaces its history with that item, and
 // no other account can read it.
 func (b *textSession) bindCompaction() {
-	if b.provider == nil {
+	if b.provider == nil || b.filteredSource != "" {
 		return
 	}
 	if hash := gatewayhttp.OpenAICompactionSessionHash(b.c, b.body, b.grokAffinity); hash != "" {

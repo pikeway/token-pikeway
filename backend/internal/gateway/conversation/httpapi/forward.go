@@ -100,6 +100,11 @@ func (b *textSession) forwardConversation(ctx context.Context) conversation.Outc
 	case protocol.ProtocolOpenAIResponses:
 		in.Body = deriveOpenAIForwardAttemptBody(b.reqLog, b.forwardBody, b.provider, &b.passthroughFailoverState)
 	}
+	if b.source == protocol.ProtocolOpenAIResponses && len(b.filteredHosts) > 0 {
+		ctx = failover.WithOpenAIRequestFiltered(ctx, failover.OpenAIRequestFilteredContext{
+			Hosts: b.filteredHosts, SourceHost: b.filteredSource, Alternate: b.filteredSource != "",
+		})
+	}
 	result, err := f.Exchange(ctx, b.c, b.provider, in)
 	if b.source == protocol.ProtocolAnthropicMessages && gatewayexchange.NativeMessageIntercepted(b.c) {
 		return conversation.Outcome{Stop: true}

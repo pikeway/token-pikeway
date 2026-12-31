@@ -46,6 +46,17 @@ func (b *textSession) RetryReady(failure *failover.AttemptFailure) bool {
 		)
 		return false
 	}
+	if failoverErr.Reason == failover.OpenAIRequestFilteredReason {
+		// Channel-filtered rejections never penalize provider health or cyber state,
+		// and only switch when no bytes at all reached the downstream writer.
+		if !failoverErr.ShouldRetryNextProvider() || b.c == nil || b.c.Writer == nil || b.c.Writer.Written() ||
+			gatewayhttp.IsResponseCommitted(b.c) || gatewayhttp.TerminalSSEDelivered(b.c) ||
+			gatewayhttp.HeartbeatAdjustedWrittenSize(b.c) != b.writerSizeBeforeForward {
+			b.Exhausted(failure)
+			return false
+		}
+		return true
+	}
 	b.bindings.Support.RecordOpenAICyberWarning(b.c, b.reqLog, b.apiKey, b.provider, b.reqModel, failoverErr.StatusCode, failoverErr.ResponseBody, err.Error())
 	if failoverErr.ShouldReportProviderScheduleFailure() {
 		b.reportAttemptScheduleResult(gatewayhttp.OpenAIProviderScheduleModel(b.c, b.provider, b.forwardModel, b.requireCompact, nil), false, nil, failoverErr.StatusCode, err)

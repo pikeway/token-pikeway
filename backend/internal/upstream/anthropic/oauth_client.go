@@ -335,8 +335,8 @@ func (s *OAuthClient) RefreshToken(ctx context.Context, refreshToken, proxyURL s
 // pooled connections without accumulating cookies across sessions.
 func createReqClient(proxyURL string) (*req.Client, error) {
 	return httpclient.GetSharedReqClient(httpclient.ReqClientOptions{
-		ProxyURL:    proxyURL,
-		Timeout:     60 * time.Second,
-		Impersonate: true,
+		ProxyURL:      proxyURL,
+		Timeout:       60 * time.Second,
+		Impersonation: httpclient.ImpersonationChrome,
 	})
 }

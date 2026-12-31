@@ -42,9 +42,12 @@ Claude Code 将 base URL 设为部署地址的 `/antigravity` 并填写 TokenRou
 
 通用入口与 `/antigravity/*` 均按最终分组执行协议门禁，Gemini GET 模型列表不受生成协议开关影响（见[统一协议能力](protocol_capabilities.md#group_protocol_routes)）。
 
+<a id="antigravity_system_identity"></a>
 ### 协议转换与控制参数
 
 - 统一单跳转换：Messages、Responses 与 Chat（含带顶层 `input` 的 Cursor 请求）选中 Antigravity OAuth 时，经 `protocol/convert`（Antigravity schema 方言与调用关联记忆）单跳编码为 `v1internal` 请求并由合并读取器转回原协议。
+- 系统归因与旧身份清理：Antigravity 出站身份补丁在判定与前置身份提示词前遍历全部 `systemInstruction.parts` 文本块，去掉前导 `x-anthropic-billing-header:` 首行（允许前导空白、冒号后可无空格），并把块首 Claude SDK/CLI、Codex GPT 系及无版本 Codex 身份句替换为 `You are an AI agent.`，保留后续任务正文。
+- 身份清理作用域与幂等：身份中性化仅作用于 Antigravity 出站身份补丁路径，不改用户消息、工具描述、part 其他成员或正文中的模型名提及；已有 Antigravity 标记时不重复注入身份（有清理则重编码）；官方 Antigravity 客户端原生请求仍按既有规则跳过补丁，原生 Anthropic 转发不受影响。
 - 工具与搜索映射：按客户端显式 `tool_choice` 与 `stop_sequences` 映射，OpenAI 兼容入口保持原工具名直发，`web_search` 提升为标准 `googleSearch` 且保持已选模型；每次 failover 重建交换状态，真实语义输出提交后停止换号。
 - Gemini 原生链路：`/antigravity/v1beta/*` 保持 Google 错误与流格式，不经过 OpenAI envelope。
 - 请求压缩：官方生产/日常端点的 `streamGenerateContent` 使用可重放的 BestSpeed gzip，保留 `alt=sse`；最多两个压缩任务、正文上限 64 MiB，无收益、取消或繁忙时保留 JSON。自定义端点和非流式操作不由该规则压缩。

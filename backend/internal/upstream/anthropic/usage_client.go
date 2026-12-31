@@ -50,7 +50,8 @@ type UsageFetchOptions struct {
 	// TLSProfile reaches DoTLS as the supplied pointer when that callback exists;
 	// a missing profile or callback selects the ordinary transport.
 	TLSProfile *tlsfingerprint.Profile // optional transport profile
-	// Fingerprint supplies UserAgent when that string is nonempty; a nil
+	// Fingerprint supplies UserAgent when that string is nonempty; third-party
+	// claude-*-3p markers are removed without mutating the supplied value. A nil
 	// fingerprint or empty string uses the query's built-in default.
 	Fingerprint *Fingerprint // optional Header identity
 }
@@ -64,7 +65,8 @@ func NewUsageClient(doTLS func(*http.Request, string, int64, int, *tlsfingerprin
 
 // FetchUsageWithOptions queries OAuth usage with ctx and the supplied transport
 // identity. Nil options return an error; a nonempty fingerprint UA overrides
-// the default, and TLS transport requires both profile and DoTLS.
+// the default after third-party marker sanitization, and TLS transport requires
+// both profile and DoTLS.
 //
 // The ordinary path uses a thirty-second timeout and checks resolved IPs when
 // AllowPrivateHosts is false. Responses returned without a transport error are
@@ -93,7 +95,7 @@ func (s *UsageClient) FetchUsageWithOptions(ctx context.Context, opts *UsageFetc
 	// value.
 	userAgent := "claude-code/" + CLIVersion()
 	if opts.Fingerprint != nil && opts.Fingerprint.UserAgent != "" {
-		userAgent = opts.Fingerprint.UserAgent
+		userAgent = sanitizeClaudeOAuthUserAgent(opts.Fingerprint.UserAgent)
 	}
 	req.Header.Set("User-Agent", userAgent)
 

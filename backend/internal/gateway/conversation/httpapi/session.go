@@ -73,6 +73,13 @@ type textSession struct {
 	passthroughFailoverState  openAIPassthroughFailoverState
 	reportedFailureProviderID int64
 
+	// filteredHosts is the startup trusted-host allowlist; filteredSource becomes
+	// nonempty only while running the single alternate-host leg.
+	filteredHosts      []string
+	filteredSource     string
+	filteredExcluded   map[int64]struct{}
+	filteredSelections int
+
 	// stickyProviderID is the session binding found when the request began, and
 	// tentativeProviderIDs are the providers selection bound it to since then.
 	stickyProviderID     int64

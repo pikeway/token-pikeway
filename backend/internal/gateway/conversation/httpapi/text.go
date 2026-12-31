@@ -41,6 +41,9 @@ type TextOptions struct {
 	// ForceCodexCLI records startup forced-client policy in Compact diagnostics;
 	// the upstream request builders receive their execution policy separately.
 	ForceCodexCLI bool
+	// OpenAIRequestFilteredHosts lists trusted HTTPS hostnames for opt-in single
+	// cross-host recovery of filtered native Responses HTTP 400 responses.
+	OpenAIRequestFilteredHosts []string
 }
 
 // TextHandler admits one request before entering the shared conversation loop.
@@ -81,6 +84,7 @@ func (h *TextHandler) executeText(c *gin.Context, in *textIngress, key *apikey.A
 	s.requestPlatform = gatewayhttp.EffectiveAPIKeyPlatform(c, key)
 	s.streamStarted = &in.started
 	s.acquireImage = in.acquireImage
+	s.filteredHosts = h.options.OpenAIRequestFilteredHosts
 	if s.forwardBody == nil {
 		s.forwardBody = s.body
 	}
