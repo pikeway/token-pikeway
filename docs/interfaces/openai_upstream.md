@@ -254,6 +254,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 | 模型处理 | 走常规模型映射，不应用 `compact_model_mapping`，不加 `-openai-compact` | 额外应用提供商 `credentials.compact_model_mapping`（优先于默认模型） |
 | 提供商开关 | `extra.openai_native_compaction_v2_mode`（`force_on` / `force_off`） | `extra.openai_compact_mode`（`force_on` / `force_off`） |
 
+- 转换目标：Gemini、Antigravity、Anthropic、Chat 等没有压缩条目的上游，由[协议转换层](../architecture/protocol_conversion.md#converted_compaction)生成摘要并返回一个 `compaction` 条目。独立的 `/responses/compact` 仍只由 OpenAI 与 Grok 处理。
 - 开关与恢复边界：调度仅看管理员显式开关，不读取历史探测状态；原生 V2 仍要求提供商启用 Responses 上游路由。Compact 单次恢复在当前提供商内执行，不额外嵌套换号循环。
 - 手动测试：管理端手动测试（`compact` / `legacy_compact` 或指定 `protocol=responses|chat_completions`）只返回本次结果，不修改提供商配置。
 

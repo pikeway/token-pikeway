@@ -479,6 +479,35 @@ func TestForwardGrokResponsesRemoteCompactionV2(t *testing.T) {
 	require.Contains(t, recorder.Body.String(), `"encrypted_content":"state"`)
 }
 
+// TestForwardGrokResponsesCompactReadsGatewaySummary compacts a conversation
+// that already holds a summary written for a converted upstream. xAI cannot read
+// that envelope as ciphertext, so it must receive the summary as text.
+func TestForwardGrokResponsesCompactReadsGatewaySummary(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	envelope, err := ir.FormatCarrier(ir.Carrier{Scheme: ir.SchemePlain, Text: "earlier decisions"})
+	require.NoError(t, err)
+	body := []byte(`{"model":"grok-4.5","input":[{"type":"compaction","encrypted_content":"` + envelope + `"},{"type":"message","role":"user","content":"next"},{"type":"compaction_trigger"}],"stream":true}`)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+	gatewayhttp.MarkOpenAINativeCompactionV2(c)
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+		LoadLocation: time.LoadLocation, ID: 71033, Platform: capability.PlatformGrok, Type: capability.ProviderTypeAPIKey, Concurrency: 2,
+		Credentials: map[string]any{"api_key": "xai-test-key", "base_url": "https://api.x.ai/v1"},
+	}}
+	upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"id":"r","object":"response","status":"completed","output":[{"type":"reasoning","summary":[],"encrypted_content":"state"}],"usage":{"input_tokens":12,"output_tokens":5}}`)),
+	}}
+
+	_, err = newResponsesFixture(responsesFixtureInputs{transport: upstream}).Grok.ForwardResponses(context.Background(), c, provider, body, "grok-4.5", true, time.Now())
+
+	require.NoError(t, err)
+	require.NotContains(t, string(upstream.lastBody), envelope)
+	require.Contains(t, string(upstream.lastBody), "earlier decisions")
+	require.Contains(t, recorder.Body.String(), `"encrypted_content":"state"`)
+}
+
 // TestForwardGrokResponsesStreamingDefaultsEmptyModelTo45AndSnapshots streams
 // a request with no model through the default fixture settings. It checks
 // outbound model/header/cache controls, returned usage and reasoning, and the

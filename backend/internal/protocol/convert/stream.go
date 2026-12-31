@@ -61,6 +61,7 @@ type Stream struct {
 	encoder  StreamEncoder        // client protocol IR event encoder
 	searches serverSearchFilter   // upstream-run search calls of the attempt
 	joiner   *reasoningJoiner     // blank lines between reasoning summary parts
+	compact  *compactionStage     // compaction item in place of a summary turn
 	raiser   *toolStreamRaiser    // stateful lowered tool identity restorer
 	sealer   *streamCarrierSealer // stateful trc1 continuity envelope sealer
 	tracker  summaryTracker       // accumulated metadata, usage, usage state, and content flags
@@ -74,6 +75,7 @@ func newStream(ex *Exchange) *Stream {
 		exchange: ex,
 		decoder:  ex.upCodec.NewStreamDecoder(),
 		joiner:   newReasoningJoiner(ex.route),
+		compact:  newCompactionStage(ex),
 		encoder:  ex.clientCodec.NewStreamEncoder(ex.clientView()),
 		raiser:   newToolStreamRaiser(ex.toolMap),
 		sealer:   newStreamCarrierSealer(ex.route, ex.calls, ex.runtime),
@@ -179,7 +181,7 @@ func (s *Stream) processEvents(events []ir.Event) ([]sse.Frame, error) {
 	}
 	s.searches.filter(events, s.exchange.route)
 	tagUpstreamEventTokens(events, s.exchange.route.Dialect)
-	events = s.joiner.events(events)
+	events = s.compact.events(s.joiner.events(events))
 	mapped := mapUpstreamEventToolNames(events, s.exchange.mapUpstreamToolName)
 	raised := restoreSearchEvents(s.raiser.Raise(mapped), s.exchange.nativeSearch)
 	sealed, err := s.sealer.sealEvents(raised, &s.losses)

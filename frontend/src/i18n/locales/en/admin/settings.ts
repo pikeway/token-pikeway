@@ -871,9 +871,9 @@ export default {
       clientDatelineNormalizationHint:
         'Default on. Rewrites the "Today\'s date is …" sentence in Anthropic OAuth/Setup Token requests back to a canonical ASCII apostrophe and hyphen date format, erasing steganographic fingerprint bits some clients inject when they detect a non-official base URL. Applies to system prompts and <system-reminder> blocks only; API-Key providers are unaffected.',
       antigravityUserAgentVersion: 'Antigravity UA Version',
-      antigravityUserAgentVersionPlaceholder: '2.42.0',
+      antigravityUserAgentVersionPlaceholder: '2.43.1',
       antigravityUserAgentVersionHint:
-        'Leave empty to use ANTIGRAVITY_USER_AGENT_VERSION or the built-in default 2.42.0; when set, the admin setting takes precedence.',
+        'Leave empty to use ANTIGRAVITY_USER_AGENT_VERSION or the built-in default 2.43.1; when set, the admin setting takes precedence.',
       openaiCodexUserAgent: 'OpenAI Codex UA',
       openaiCodexUserAgentPlaceholder: 'Leave blank to inherit the built-in Codex identity',
       openaiCodexUserAgentHint:
