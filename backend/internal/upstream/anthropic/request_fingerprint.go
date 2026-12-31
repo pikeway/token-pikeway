@@ -109,8 +109,8 @@ type Fingerprint struct {
 type FingerprintCache interface {
 	// GetFingerprint returns the cached fingerprint or a missing/error result.
 	// RequestFingerprint creates identity when the read fails or returns nil,
-	// and mutates returned values during repair or renewal. Implementations
-	// permit that mutation and coordinate any shared storage.
+	// and copies returned values before repair or renewal. Implementations
+	// coordinate publication and keep borrowed values stable while copied.
 	GetFingerprint(ctx context.Context, providerID int64) (*Fingerprint, error)
 	// SetFingerprint stores the selected provider fingerprint and reports
 	// persistence failure. RequestFingerprint can still use the selected value
@@ -142,6 +142,9 @@ type RequestFingerprint struct {
 // stay within the current major-version window; other products use the shape
 // and length checks.
 func IsAcceptableFingerprintUserAgent(userAgent string) bool {
+	if !pikewayFingerprintHeaderValid(userAgent) { // Pikeway: validate before whitespace removal.
+		return false
+	}
 	userAgent = strings.TrimSpace(userAgent)
 	// Bound the trimmed UA bytes admitted to provider caching.
 	if userAgent == "" || len(userAgent) > MaxFingerprintUserAgentLength {
@@ -188,18 +191,19 @@ func NewRequestFingerprint(cache FingerprintCache) *RequestFingerprint {
 //
 // An invalid cached User-Agent is repaired before renewal; an acceptable newer
 // version of the same product merges supplied SDK headers. Otherwise the cached
-// fields remain until a lazy write is due. The method mutates the returned
-// cache value during repair or renewal and logs persistence failures. Cache
+// fields remain until a lazy write is due. The method copies the borrowed
+// cache value before repair or renewal and logs persistence failures. Cache
 // operations remain separate, so callers cannot infer atomic selection across
 // concurrent requests from this method.
 func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, providerID int64, headers http.Header) (*Fingerprint, error) {
 	// Use the same UA validation for creation, upgrades, and cached-value
 	// repair.
-	clientUA := strings.TrimSpace(headers.Get("User-Agent"))
+	clientUA := headers.Get("User-Agent") // Pikeway: retain raw bytes for admission.
 	uaAcceptable := IsAcceptableFingerprintUserAgent(clientUA)
 
 	cached, err := s.cache.GetFingerprint(ctx, providerID)
 	if err == nil && cached != nil {
+		cached = pikewayCloneFingerprint(cached) // Pikeway: repairs cannot mutate cache-owned values.
 		needWrite := false
 
 		// Log invalid client versions only when they would otherwise upgrade
@@ -285,8 +289,8 @@ func (s *RequestFingerprint) createFingerprintFromHeaders(headers http.Header) *
 	// An unacceptable client UA selects the package default during creation.
 	// Only admitted version text can become the client's contribution to this
 	// provider fingerprint.
-	if ua := strings.TrimSpace(headers.Get("User-Agent")); IsAcceptableFingerprintUserAgent(ua) {
-		fp.UserAgent = ua
+	if ua := headers.Get("User-Agent"); IsAcceptableFingerprintUserAgent(ua) { // Pikeway: check raw input first.
+		fp.UserAgent = strings.TrimSpace(ua)
 	} else {
 		fp.UserAgent = DefaultFingerprint.UserAgent
 	}

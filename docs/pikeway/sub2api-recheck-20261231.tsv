@@ -70,7 +70,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-07	335fcdc1d6	#6775	skip	-	retained-decision-see-recheck	sub2api_skip_recheck.md	D 已核实已有等效处理/原样迁移冲突; Windows-only file rename problem, we run Linux containers
 2026-09-07	35e69af41b	#6760	ported	22bd4989a4	previously-covered	22bd4989a4	The window display estimates the cost of a full window.
 2026-09-07	3cb2381bdc	#6481	refused	-	not-adopted-source-declaration-rewrite	backend/internal/upstream/anthropic/constants.go;backend/internal/upstream/anthropic/request_fingerprint.go	默认兼容版本已更新；抬高真实调用方或缓存的版本声明没有升级实际客户端，未迁该改写。普通缓存合法性与来源保留继续核实。
-2026-09-07	3efeba33a4	#6481	refused	-	equivalent-test-static	backend/internal/upstream/anthropic/cli_version_test.go	仅调整旧版本测试字面量，当前cli_version_test.go已有更新的合法覆盖值；未复刻陈旧常量，静态核查不代替测试运行。
+2026-09-07	3efeba33a4	#6481	refused	-	equivalent-test-verified-local	backend/internal/upstream/anthropic/cli_version_test.go	源只改旧版本测试字面量，当前更新覆盖值已通过TestIsSupportedCLIVersion/TestResolveCLIVersion/TestConfigureCLIVersion；不恢复陈旧常量。
 2026-09-07	415a0dc9d0	#6738	have	-	previously-covered	-	Our marketplace panel shows resolved interval prices from the server quote instead of raw interval fields.
 2026-09-07	57387445f3	#6767	ported	5774e64752	previously-covered	5774e64752	Ollama Cloud Messages requests use a bearer key.
 2026-09-07	6aabbdf547	#6736	have	-	previously-covered	-	Failed streams already record upstream diagnostics
@@ -86,7 +86,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-07	b939fa9d4a	#6743	have	-	previously-covered	-	GPT-6 Astra has its own model entry
 2026-09-07	be4ab92b2b	#6754	not-needed	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	The upstream pool already cancels the attempt before it closes any response body.
 2026-09-07	cc91155fe4	#6767	ported	5774e64752	previously-covered	5774e64752	The Ollama Cloud output cap applies to all protocols.
-2026-09-07	ce157b32ed	#6481	refused	-	pending-cache-contract-verification	backend/internal/upstream/anthropic/request_fingerprint_test.go	源修复版本floor自愈首轮不一致；当前自愈保留合法旧UA与ClientID，需确认缓存来源语义，不直接加入版本抬升。
+2026-09-07	ce157b32ed	#6481	refused	-	contract-difference-verified-local	backend/internal/upstream/anthropic/request_fingerprint_test.go;backend/internal/upstream/anthropic/pikeway_fingerprint_validation_test.go	已核实并运行自愈首次返回/单次写入/ClientID保留测试；本站保留合法调用方旧UA，源版本floor没有同一后置条件，未加入仅抬高声明以改变供应商版本拒绝的行为。格式校验和缓存副本修复已独立采用。
 2026-09-07	d03c42d798	#6738	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	The model plaza pricing table does not exist here; the marketplace uses cards.
 2026-09-07	dfb3978b9d	#6762	have	-	previously-covered	-	Payment help text is already rendered as sanitized Markdown.
 2026-09-07	e094a3f40b	#6772	have	-	previously-covered	-	The admin model picker builds every entry with Type and DisplayName filled
@@ -293,7 +293,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-19	1a9d49e16f	-	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 版本/赞助/文档/CI 资产，不对应应用功能; Sub2API version bump only.
 2026-09-19	1bfe0d3728	#7387	skip	-	implemented-verified-local	backend/internal/moderation/pikeway_engines.go;backend/internal/moderation/pikeway_typesafe.go;backend/migrations/9050_pikeway_moderation_engine_meta.sql	Independent OpenAI/TypeSafe moderation profiles and draft credential status are implemented. TypeSafe is text-only with explicit image coverage limits, independent thresholds and metadata; real PostgreSQL and Redis tests pass.
 2026-09-19	26c09b7de6	#7366	ported	f45bece401	previously-covered	f45bece401	Reimplemented: fix(users): persist cleared custom attribute hints
-2026-09-19	2d37088bd9	#7349	refused	-	partly-implemented-verified-local	backend/internal/gateway/pikeway_client_settings.go;backend/internal/gateway/pikeway_client_settings_test.go;backend/internal/gateway/admin_settings.go	已补原始UA控制字节的保存前校验，非法值不生成更新；正常空白、清空和字段省略回归通过。本站只有完整UA设置，没有源端独立版本值，未引入该双设置同步机制。
+2026-09-19	2d37088bd9	#7349	refused	-	partly-implemented-verified-local	backend/internal/gateway/pikeway_client_settings.go;backend/internal/gateway/pikeway_client_settings_test.go;backend/internal/upstream/openai/pikeway_header_validation_test.go	保存、历史存储、发布和resolver/候选UA均在trim前拒绝控制字节，空白/清空/省略及出站配对回归通过。本站只有完整UA设置，没有源端独立版本值，未引入双设置同步机制。
 2026-09-19	3b0bb60ea3	#7367	ported	88f7e6e683	previously-covered	88f7e6e683	Reimplemented: fix(groups): require integer RPM overrides before adding
 2026-09-19	4ccdead2a2	#7342	ported	8074986cb3	previously-covered	8074986cb3	A disabled proxy is no longer accepted as backup.
 2026-09-19	4d5a4ab0e5	#7365	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	Channel monitor templates do not exist here.
@@ -1483,7 +1483,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-12-19	ffdfdcc80e	#9562	skip	-	needs-policy-contract-and-migration	本地 git show --stat 及补丁 ffdfdcc80e:backend/internal/handler/composite_pool_attempt_policy.go,backend/internal/handler/gateway_handler_responses.go,backend/internal/handler/openai_chat_completions.go；当前/最终源证据：git show ffd3e42a2b; backend/internal/moderation/service.go:59; backend/internal/gateway/httpapi/attempt_moderation.go:96; backend/internal/gateway/httpapi/cyber.go; backend/internal/gateway/completion；静态读取，未运行用例/benchmark	源隔离普通 OAI safety 与 Claude Safeguard、跨入口会话封禁、已有用量不重复计费/保留。当前有 session block 和正常幂等完成器，但未证明源 safety 分类/usage-on-failure 组合已覆盖。需在明确留存与封禁契约后迁治理项，并独立优先核实无新增惩罚的去重、失败用量和错误归属；源被替代不是已有证明。
 2026-12-20	13cf8bfc41	#9575	have	-	previously-covered	-	System One uses the normal provider model mapping and checks pricing for the final model; the ollama_cloud part does not apply.
 2026-12-20	13e7b79e4c	#9583	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Tests only.
-2026-12-20	4d04236e13	#9573	refused	-	preserve-actual-source-markers	backend/internal/upstream/anthropic/request_fingerprint.go;backend/internal/upstream/anthropic/billing_header.go	源删除真实第三方来源标记，当前保留。查询不修改缓存对象、非法格式校验、头体一致性可独立核查，不能因来源功能整组排除。
+2026-12-20	4d04236e13	#9573	refused	-	partly-implemented-verified-local	backend/internal/upstream/anthropic/pikeway_fingerprint_validation.go;backend/internal/upstream/anthropic/pikeway_fingerprint_validation_test.go	独立迁入原始UA格式校验与缓存副本隔离：非法边缘字节不经trim变合法，修复/续期写失败不改缓存持有对象，ClientID保留。真实第三方来源标记不删除；头体版本矩阵沿现有契约，未声称源整条采用。
 2026-12-20	5849542b00	#9583	ported	e77611ee0b	previously-covered	e77611ee0b	Refresh backoff ends as soon as the context is cancelled.
 2026-12-20	6fb36b2b41	#9580	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Tests only
 2026-12-20	72f0d0a8f5	#9582	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Tests only.

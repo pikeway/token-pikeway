@@ -1,6 +1,9 @@
 package gateway
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // pikeway_client_settings.go rejects header control bytes before settings normalization.
 // Validation runs before persistence so trimming cannot turn an invalid header
@@ -13,4 +16,14 @@ func pikewayValidateCodexUserAgent(raw string) error {
 		}
 	}
 	return nil
+}
+
+func pikewayCodexUserAgentOrDefault(raw, fallback string) string {
+	if pikewayValidateCodexUserAgent(raw) != nil {
+		return fallback
+	}
+	if value := strings.TrimSpace(raw); value != "" {
+		return value
+	}
+	return fallback
 }

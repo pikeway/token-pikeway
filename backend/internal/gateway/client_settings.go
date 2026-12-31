@@ -170,10 +170,7 @@ func (s *RuntimeSettings) GetOpenAICodexUserAgent(ctx context.Context) string {
 				expiresAt: time.Now().Add(openAICodexUserAgentErrorTTL).UnixNano(),
 			}).value, nil // Pikeway: discard stale refresh results.
 		}
-		ua := strings.TrimSpace(value)
-		if ua == "" {
-			ua = fallback
-		}
+		ua := pikewayCodexUserAgentOrDefault(value, fallback) // Pikeway: validate legacy storage before trimming.
 		// Publish the chosen header and deadline together. A cache hit then reads
 		// one complete identity snapshot even when administration publication overlaps this refresh.
 		return pikewayPublishClientRefresh(&s.openAICodexUACache, observed, &cachedOpenAICodexUserAgent{
@@ -260,10 +257,7 @@ func (s *RuntimeSettings) PublishClientUserAgents(version, codex string) {
 		expiresAt: time.Now().Add(antigravityUserAgentVersionCacheTTL).UnixNano(),
 	})
 	s.openAICodexUASF.Forget("openai_codex_user_agent")
-	codexUA := strings.TrimSpace(codex)
-	if codexUA == "" {
-		codexUA = clientmeta.CodexBrowserUserAgent
-	}
+	codexUA := pikewayCodexUserAgentOrDefault(codex, clientmeta.CodexBrowserUserAgent) // Pikeway: publication also validates raw bytes.
 	s.openAICodexUACache.Store(&cachedOpenAICodexUserAgent{
 		value:     codexUA,
 		expiresAt: time.Now().Add(openAICodexUserAgentCacheTTL).UnixNano(),

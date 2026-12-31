@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	settingscore "github.com/TokenFlux/TokenRouter/internal/settings"
 )
 
@@ -40,4 +41,14 @@ func TestPikewayCodexSettingsRejectControlBytes(t *testing.T) {
 	change, err := participant.Prepare(context.Background(), settingscore.Fields{SettingKeyOpenAIAllowClaudeCodeCodexPlugin: json.RawMessage(`false`)}, stored)
 	require.NoError(t, err)
 	require.NotContains(t, change.Values, SettingKeyOpenAICodexUserAgent)
+}
+
+func TestPikewayCodexLegacySettingsRejectRawControlBytes(t *testing.T) {
+	for _, raw := range []string{"\ncodex_vscode/0.200.1", "codex_vscode/0.200.1\r", "codex_vscode/0.200.1\x00"} {
+		repo := &allowClaudeCodeSettingRepoStub{values: map[string]string{SettingKeyOpenAICodexUserAgent: raw}}
+		runtime := NewRuntimeSettings(repo, settingscore.ErrSettingNotFound, ClientSettingsOptions{NormalizeUserAgentVersion: strings.TrimSpace, DefaultUserAgentVersion: func() string { return "default" }})
+		require.Equal(t, clientmeta.CodexBrowserUserAgent, runtime.GetOpenAICodexUserAgent(t.Context()))
+		runtime.PublishClientUserAgents("default", raw)
+		require.Equal(t, clientmeta.CodexBrowserUserAgent, runtime.GetOpenAICodexUserAgent(t.Context()))
+	}
 }
