@@ -68,14 +68,14 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		Title:  "Delete Backup",
 		Description: "DeleteBackup removes the selected record through service-managed object cleanup. A nonempty " +
 			"ID is required here and canonical validation belongs to registered routes; service errors " +
-			"are returned before the deleted=true success response is written. Browser confirmation by " +
-			"the token owner is required.",
+			"are returned before the deleted=true success response is written. Monthly archives " +
+			"are refused unless delete_archived is true. Browser confirmation by the token owner is required.",
 		Method:      "DELETE",
 		Path:        "/api/v1/admin/backups/:id",
 		Sensitive:   true,
 		Response:    "json",
 		BrowserPath: "/admin/settings",
-		Input:       adminapi.Arguments("/api/v1/admin/backups/:id", []string{}, nil),
+		Input:       adminapi.Arguments("/api/v1/admin/backups/:id", []string{"delete_archived"}, nil),
 	}),
 	"backups.download.list": adminapi.Define(adminapi.Operation{
 		ID:     "backups.download.list",

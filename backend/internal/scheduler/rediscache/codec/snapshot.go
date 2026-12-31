@@ -106,7 +106,7 @@ func decodeCachedProvider(val any) (*providercore.Record, error) {
 // group settings from the request, and repeating them for every provider makes
 // large groups expensive to store. The caller's record stays unchanged.
 func marshalSchedulerCacheProvider(provider providercore.Record) ([]byte, []byte, error) {
-	provider.Groups = nil
+	provider.Groups = provider.Groups[:0] // an empty list keeps its stored shape
 	provider.ProviderGroups = filterSchedulerProviderGroups(provider.ProviderGroups)
 	fullPayload, err := MarshalProviderRecord(&provider)
 	if err != nil {

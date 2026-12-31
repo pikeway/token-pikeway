@@ -3,6 +3,7 @@ package ops
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,7 +73,7 @@ func ParseOpsErrorResponse(body []byte) ParsedOpsError {
 		t, _ := errObj["type"].(string)
 		msg, _ := errObj["message"].(string)
 		if t == "" {
-			t = "api_error"
+			t = googleErrorType(errObj)
 		}
 		code := opsJSONScalarString(errObj["code"])
 		return ParsedOpsError{ErrorType: t, Message: msg, Code: code}
@@ -100,6 +101,28 @@ func ParseOpsErrorResponse(body []byte) ParsedOpsError {
 	}
 
 	return ParsedOpsError{Message: logredact.TruncateUTF8(string(body), 1024)}
+}
+
+// googleErrorType names the category of an error object without a type field.
+// Google errors carry an HTTP status in code and an enum in status, so client
+// mistakes would otherwise count as internal failures. Rate limits and server
+// errors keep api_error because the status alone does not name their owner.
+func googleErrorType(errObj map[string]any) string {
+	if status, _ := errObj["status"].(string); status == "" {
+		return "api_error"
+	}
+	switch opsJSONInt(errObj["code"]) {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		return "invalid_request_error"
+	case http.StatusUnauthorized:
+		return "authentication_error"
+	case http.StatusForbidden:
+		return "permission_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	default:
+		return "api_error"
+	}
 }
 
 // ParseOpsSSEFailure extracts logical failure metadata from LF, CRLF, or CR SSE

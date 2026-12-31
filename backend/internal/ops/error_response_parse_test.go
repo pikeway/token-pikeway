@@ -85,3 +85,23 @@ func TestRecoveredAttemptDoesNotSuppressLocalFailure(t *testing.T) {
 	require.False(t, ShouldSkipMonitoringFromUpstreamEvents(false, events))
 	require.False(t, ShouldSkipSLAFromUpstreamEvents(false, events))
 }
+
+// TestParseOpsErrorResponseNamesGoogleClientErrors checks that Google errors,
+// which have no type field, are not stored as internal failures when the client
+// caused them.
+func TestParseOpsErrorResponseNamesGoogleClientErrors(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"error":{"code":400,"message":"bad","status":"INVALID_ARGUMENT"}}`:        "invalid_request_error",
+		`{"error":{"code":413,"message":"big","status":"RESOURCE_EXHAUSTED"}}`:      "invalid_request_error",
+		`{"error":{"code":401,"message":"key","status":"UNAUTHENTICATED"}}`:         "authentication_error",
+		`{"error":{"code":403,"message":"no","status":"PERMISSION_DENIED"}}`:        "permission_error",
+		`{"error":{"code":404,"message":"gone","status":"NOT_FOUND"}}`:              "not_found_error",
+		`{"error":{"code":429,"message":"slow","status":"RESOURCE_EXHAUSTED"}}`:     "api_error",
+		`{"error":{"code":503,"message":"no provider","status":"INTERNAL"}}`:        "api_error",
+		`{"error":{"code":400,"message":"no Google status, so not a Google body"}}`: "api_error",
+	} {
+		if got := ParseOpsErrorResponse([]byte(body)).ErrorType; got != want {
+			t.Errorf("%s: type = %q, want %q", body, got, want)
+		}
+	}
+}
