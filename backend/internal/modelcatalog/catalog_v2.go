@@ -3,6 +3,7 @@ package modelcatalog
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -20,16 +21,18 @@ import (
 // the same v2 quotes and preserve established qualified lookups after provider
 // consolidation. Remote and offline candidates use the same validation path.
 
-// ServicePrice describes a service-tier quote or a dated token price change.
+// ServicePrice describes a service-tier quote or a token price change limited to
+// certain dates or recurring hours.
 type ServicePrice struct {
-	Tier       string   `json:"tier"`                  // normalized service tier
-	After      string   `json:"after,omitempty"`       // first applicable local date
-	Before     string   `json:"before,omitempty"`      // first excluded local date
-	Zone       string   `json:"zone,omitempty"`        // timezone for rule dates
-	Factor     *float64 `json:"factor,omitempty"`      // factor for all token buckets
-	TextFactor *float64 `json:"text_factor,omitempty"` // text token price factor
-	Cost       *Cost    `json:"-"`                     // explicit overriding token rates
-	Factors    *Cost    `json:"-"`                     // per-bucket token factors
+	Tier       string         `json:"tier"`                  // normalized service tier
+	After      string         `json:"after,omitempty"`       // first applicable local date
+	Before     string         `json:"before,omitempty"`      // first excluded local date
+	Zone       string         `json:"zone,omitempty"`        // timezone for rule dates
+	Recurring  *TimeCondition `json:"recurring,omitempty"`   // peak or off-peak hours
+	Factor     *float64       `json:"factor,omitempty"`      // factor for all token buckets
+	TextFactor *float64       `json:"text_factor,omitempty"` // text token price factor
+	Cost       *Cost          `json:"-"`                     // explicit overriding token rates
+	Factors    *Cost          `json:"-"`                     // per-bucket token factors
 }
 
 // catalogProviderV2 contains the model offerings served under one provider ID.
@@ -664,14 +667,16 @@ func projectV2ServicePrices(raw catalogModelV2, service string) ([]ServicePrice,
 	return rows, nil
 }
 
-// projectV2PriceCondition compiles price rules needing only service tier,
-// date, or both. Date-only rows have an empty tier and apply independently
-// after the tier is selected. Other conditions require request evidence the
-// directory pricing path does not carry, so those rows remain inapplicable.
+// projectV2PriceCondition compiles price rules needing only the service tier and
+// the pricing instant. Rows without a tier apply independently after the tier is
+// selected. Other conditions require request evidence the directory pricing path
+// does not carry, so those rows remain inapplicable.
 func projectV2PriceCondition(when map[string]json.RawMessage, service string) (ServicePrice, bool) {
 	var row ServicePrice
 	tierCondition, dateCondition := when["service_tier"], when["date"]
-	supported := 0
+	if len(when) == 0 {
+		return ServicePrice{}, false
+	}
 	if tierCondition != nil {
 		var equality struct {
 			Equals string `json:"equals"` // required service tier
@@ -683,7 +688,6 @@ func projectV2PriceCondition(when map[string]json.RawMessage, service string) (S
 		if row.Tier == "" {
 			return ServicePrice{}, false
 		}
-		supported++
 	}
 	if dateCondition != nil {
 		var date map[string]string
@@ -699,9 +703,18 @@ func projectV2PriceCondition(when map[string]json.RawMessage, service string) (S
 		if service == "openai" {
 			row.Zone = "America/Los_Angeles"
 		}
-		supported++
 	}
-	return row, supported > 0 && len(when) == supported
+	recurring := maps.Clone(when)
+	delete(recurring, "service_tier")
+	delete(recurring, "date")
+	if len(recurring) > 0 {
+		condition, err := compileTimeCondition(recurring)
+		if err != nil {
+			return ServicePrice{}, false
+		}
+		row.Recurring = condition
+	}
+	return row, true
 }
 
 // readV2Factors decodes the supported token prices a multiplier adjusts.

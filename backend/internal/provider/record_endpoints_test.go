@@ -571,3 +571,31 @@ func TestProvider_ClaudeCodeClientRestrictionAndSchedulerSnapshot(t *testing.T) 
 	require.NoError(t, NormalizeClaudeCodeClientRestrictionExtra(bulkDisablePatch))
 	require.Equal(t, false, bulkDisablePatch[ClaudeCodeOnlyExtraKey])
 }
+
+// TestIgnoresOpenAIDefaultTierEcho binds an API-key opt-in to its relay host.
+// The official API and other credentials must not gain it from stored settings.
+func TestIgnoresOpenAIDefaultTierEcho(t *testing.T) {
+	for _, tc := range []struct {
+		name, platform, kind, baseURL string // provider identity and address
+		relay                         any    // stored opt-in
+		want                          bool   // default echo ignored
+	}{
+		{"Codex OAuth", "openai", "oauth", "", nil, true},
+		{"matching relay", "openai", "apikey", "https://Relay.example.com:8443/v1", "relay.example.com", true},
+		{"changed address", "openai", "apikey", "https://other.example.com", "relay.example.com", false},
+		{"no opt-in", "openai", "apikey", "https://relay.example.com", nil, false},
+		{"official API", "openai", "apikey", "https://api.openai.com./v1", "api.openai.com", false},
+		{"default address", "openai", "apikey", "", "api.openai.com", false},
+		{"wrong type", "openai", "apikey", "https://relay.example.com", true, false},
+		{"other platform", "grok", "apikey", "https://relay.example.com", "relay.example.com", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := &Record{
+				Platform: tc.platform, Type: tc.kind,
+				Credentials: map[string]any{"base_url": tc.baseURL},
+				Extra:       map[string]any{OpenAIDefaultTierRelayHostExtraKey: tc.relay},
+			}
+			require.Equal(t, tc.want, record.IgnoresOpenAIDefaultTierEcho())
+		})
+	}
+}

@@ -667,6 +667,32 @@ func TestModelsCatalogEmbeddingDefaultPricing(t *testing.T) {
 	}
 }
 
+// TestModelsCatalogDeepSeekPeakPricing bills one million tokens of each kind
+// from the embedded DeepSeek records. The official API doubles every rate in
+// peak hours, and the legacy Flash names share the current Flash price.
+func TestModelsCatalogDeepSeekPeakPricing(t *testing.T) {
+	service := NewService(Options{DataDir: t.TempDir()}, nil)
+	require.NoError(t, service.Initialize())
+	offPeak := time.Date(2026, 12, 30, 5, 0, 0, 0, time.UTC)
+	peak := time.Date(2026, 12, 30, 6, 0, 0, 0, time.UTC)
+	holiday := time.Date(2027, 1, 1, 6, 0, 0, 0, time.UTC)
+	for model, total := range map[string]float64{
+		"deepseek-flash":               0.15 + 0.6 + 0.003,
+		"deepseek-v4-flash":            0.15 + 0.6 + 0.003,
+		"deepseek-v4-flash-vision-exp": 0.15 + 0.6 + 0.003,
+		"deepseek-v4-pro":              0.66 + 1.98 + 0.022,
+	} {
+		value := catalogPriceForTest(t, service, model)
+		tokens := billingpricing.UsageTokens{InputTokens: 1000000, OutputTokens: 1000000, CacheReadTokens: 1000000}
+		cost := func(at time.Time) float64 {
+			return billingpricing.ComputeTokenBreakdownAt(value, tokens, 1, "", true, at).TotalCost
+		}
+		require.InDelta(t, total, cost(offPeak), 1e-9, model)
+		require.InDelta(t, total*2, cost(peak), 1e-9, model)
+		require.InDelta(t, total, cost(holiday), 1e-9, model)
+	}
+}
+
 // TestModelsCatalogMediaSupplementAliases supplies an image token rate to one
 // first-party model. Bare and matching qualified records must receive the rate
 // and source label, while hosted service and snapshot identities retain

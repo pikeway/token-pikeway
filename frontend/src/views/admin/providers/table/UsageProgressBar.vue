@@ -10,14 +10,14 @@
 
     <!-- Progress rows follow right-aligned mobile value columns and left-aligned desktop table cells. -->
     <div class="flex items-center justify-end gap-1 lg:justify-start">
-      <!-- Fixed label width aligns multiple progress bars within one provider cell; automatic width follows the caller-selected label layout. -->
+      <!-- A minimum label width aligns short labels within one provider cell while longer labels reserve their own space; automatic width follows the caller-selected label layout. -->
       <span
         :class="[
           props.labelWidth === 'auto'
             ? 'max-w-[72px] truncate text-left'
             : wideLabel
-              ? 'w-[48px] whitespace-nowrap'
-              : 'w-[32px] whitespace-nowrap',
+              ? 'min-w-[48px] whitespace-nowrap'
+              : 'min-w-[32px] whitespace-nowrap',
           'shrink-0 rounded-compact px-1 text-xs font-medium',
           props.labelWidth === 'auto' ? '' : 'text-center',
           labelClass,

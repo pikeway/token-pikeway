@@ -396,6 +396,25 @@ describe('provider form model representations', () => {
     expect(openAICreds.provider_scheduling_threshold).toBe(80)
   })
 
+  // A relay opt-in names one host. Saving keeps it for that relay and drops it
+  // once the base URL points elsewhere.
+  it.each([
+    ['https://relay.example.com/v2', 'relay.example.com'],
+    ['https://other.example.com', undefined],
+    ['', undefined],
+  ])('binds the default tier opt-in to the relay for %s', (baseUrl, saved) => {
+    const source = provider({
+      credentials: { base_url: 'https://relay.example.com/v1' },
+      extra: { openai_default_tier_relay_host: 'relay.example.com' },
+    })
+    const draft = createProviderEditDraft()
+    hydrateProviderEditDraft(draft, source, { loadFromExtra: vi.fn(), reset: vi.fn() })
+    draft.editBaseUrl.value = baseUrl
+    const patch = buildProviderBasePatch(draft)
+    applyProviderExtraPatch(draft, source, patch, vi.fn())
+    expect(patch.extra?.openai_default_tier_relay_host).toBe(saved)
+  })
+
   // Provider-level Claude Code client restriction applies to all Anthropic providers and
   // to non-Anthropic API Key providers whose upstream_protocols include anthropic_messages,
   // hydrating, serializing, and clearing Extra keys when disabled or ineligible.
