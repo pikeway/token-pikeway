@@ -56,3 +56,38 @@ func TestParseOpenAIRateLimitResetTime_DoesNotParseUnknownErrorMessage(t *testin
 
 	require.Nil(t, ParseUsageLimitResetTime(body, time.Now))
 }
+
+// TestSharedSubscriptionLimitReset covers the places where OpenAI reports the
+// limit and the reset that each one yields. A stale reset yields none.
+func TestSharedSubscriptionLimitReset(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	later := now.Add(time.Hour).Unix()
+	fields := `"type":"invalid_request_error","code":"subscription_sharing_usage_limit_exceeded"`
+	for _, tc := range []struct {
+		name  string
+		body  string
+		limit bool
+		want  *int64
+	}{
+		{"absolute", `{"error":{` + fields + `,"resets_at":1800003600}}`, true, &later},
+		{"relative", `{"error":{` + fields + `,"resets_in_seconds":3600}}`, true, &later},
+		{"stale absolute with relative", `{"error":{` + fields + `,"resets_at":1700000000,"resets_in_seconds":3600}}`, true, &later},
+		{"failed response", `{"type":"response.failed","response":{"error":{` + fields + `,"resets_at":1800003600}}}`, true, &later},
+		{"flat event", `{"type":"error","code":" Subscription_Sharing_Usage_Limit_Exceeded ","resets_in_seconds":3600}`, true, &later},
+		{"stale", `{"error":{` + fields + `,"resets_at":1700000000}}`, true, nil},
+		{"no reset", `{"error":{` + fields + `}}`, true, nil},
+		{"message only", `{"error":{"type":"invalid_request_error","message":"subscription_sharing_usage_limit_exceeded","resets_at":1800003600}}`, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(tc.body)
+			require.Equal(t, tc.want, ParseUsageLimitResetTime(body, func() time.Time { return now }))
+			require.Equal(t, tc.limit, IsUsageLimitReachedError(body))
+			status := ClassifyStreamFailure([]byte(`{"status":400,`+tc.body[1:]), "").Status
+			if tc.limit {
+				require.Equal(t, 429, status)
+			} else {
+				require.Equal(t, 400, status)
+			}
+		})
+	}
+}

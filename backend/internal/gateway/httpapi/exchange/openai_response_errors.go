@@ -25,6 +25,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
@@ -624,12 +625,7 @@ func writeOpenAIResponseJSONOrSSE(c *gin.Context, status int, errType, message s
 		gatewayhttp.DefaultOpenAIErrorOutput().StreamError(c, status, errType, message, true)
 		return
 	}
-	c.JSON(status, gin.H{
-		"error": gin.H{
-			"type":    errType,
-			"message": message,
-		},
-	})
+	c.JSON(status, gatewayhttp.OpenAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(status, errType, "", message), message))
 }
 
 // writePassthroughBody copies filtered passthrough response headers and writes

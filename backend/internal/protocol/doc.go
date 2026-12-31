@@ -12,6 +12,7 @@
 //   - reasoning.go, reasoning_replay.go, and server_search.go normalize request
 //     controls.
 //   - usage.go and usage_evidence.go describe token usage.
+//   - context_limit.go recognizes prompts that do not fit the context window.
 //   - image_*.go and multipart.go inspect media and form headers.
 //   - claude_code_client.go recognizes Claude Code requests.
 package protocol

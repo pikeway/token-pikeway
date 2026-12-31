@@ -101,8 +101,10 @@ func ExecutionErrorPolicy(value *gatewayprovider.ExecutionProvider) *provider.Re
 // ApplyOpenAIResponseHealth combines request hints, model inputs, and
 // content/transient classification for OpenAI response health handling. It
 // passes the target's borrowed record to health.Apply, with
-// suppressDefaultRateLimit controlling the caller's ordinary limit policy.
+// suppressDefaultRateLimit controlling the caller's ordinary limit policy. An
+// account limit that arrived with another status is observed as 429.
 func ApplyOpenAIResponseHealth(ctx context.Context, health *provideradapter.OpenAIResponseHealth, target *gatewayprovider.ExecutionProvider, status int, headers http.Header, body []byte, suppressDefaultRateLimit bool, models ...string) provider.UpstreamErrorDecision {
+	status = openai.AccountLimitStatus(status, body)
 	return health.Apply(ctx, target.View(), provideradapter.OpenAIResponseHealthInput{
 		Observation:              FromContext(ctx, status, headers, body, models),
 		Models:                   models,
@@ -121,7 +123,7 @@ func HTTPFailure(target *gatewayprovider.ExecutionProvider, resp *http.Response,
 		return grokProviderFailure(target, resp.StatusCode, resp.Header, body, d, grok.ClassifyGrokUpstreamFailure(resp.StatusCode, body, ""))
 	}
 	return PoolFailure(target, failover.UpstreamFailoverError{
-		StatusCode: resp.StatusCode, ResponseBody: body, ResponseHeaders: resp.Header,
+		StatusCode: openai.AccountLimitStatus(resp.StatusCode, body), ResponseBody: body, ResponseHeaders: resp.Header,
 		ProviderBlocked: d.BlocksReuse(),
 	})
 }
