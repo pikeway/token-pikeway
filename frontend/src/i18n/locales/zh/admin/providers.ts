@@ -461,6 +461,7 @@ export default {
         UPSTREAM_USAGE_DISABLED: '已关闭查询',
         UPSTREAM_USAGE_ADAPTER_UNSUPPORTED: '协议不支持',
         UPSTREAM_USAGE_AUTH_FAILED: '认证失败',
+        UPSTREAM_USAGE_FORBIDDEN: '查询被拒绝（403），请检查订阅、防火墙和访问策略',
         UPSTREAM_USAGE_WALLET_UNAVAILABLE:
           '钱包余额不可用（上游未提供钱包接口或未配置用户访问令牌）',
         UPSTREAM_USAGE_WALLET_AUTH_FAILED: '钱包访问令牌认证失败或用户身份不匹配',

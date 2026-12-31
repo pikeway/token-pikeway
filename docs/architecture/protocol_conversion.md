@@ -71,6 +71,7 @@ Gemini 的 `functionCall.id` 和 `functionResponse.id` 都可以省略。`gemini
 - 带 ID 的结果先匹配同 ID 的调用，其余按函数名和先后顺序匹配。
 - 只有一侧带 ID 时，另一侧采用该 ID。两侧都没有时，由位置和参数生成固定 ID。
 - 并行调用或结果分散在多个条目时仍属同一轮。未回答的调用不会带入下一轮，已出现过的 ID 不会分给第二个调用。
+- 发给 Gemini 时，同一轮里被用户文字隔开的并行工具结果会移到一起、排在文字之前；Gemini 把其他内容当作这批结果的结尾，隔开会报错。
 
 Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesOutputTokens` 显式传入非负值（`0` 禁止抬升）；同协议及未传上限不受影响。网关配置见 [Pikeway 兼容配置](../interfaces/configuration.md#pikeway_gateway_compatibility)。
 

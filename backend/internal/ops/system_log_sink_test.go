@@ -353,6 +353,31 @@ func TestOpsSystemLogSink_ShouldIndex(t *testing.T) {
 	}
 }
 
+// TestOpsSystemLogSinkSkipsAccessLogs applies the runtime choice through the
+// service. Only informational access events may disappear, and a later
+// configuration without the choice restores them.
+func TestOpsSystemLogSinkSkipsAccessLogs(t *testing.T) {
+	sink := &OpsSystemLogSink{}
+	service := &OpsService{systemLogSink: sink}
+	access := &logevent.LogEvent{Level: "info", Component: "http.access"}
+	for _, skip := range []bool{true, false} {
+		if err := service.applyRuntimeLogConfig(&OpsRuntimeLogConfig{SkipAccessLogs: skip}); err != nil {
+			t.Fatal(err)
+		}
+		if got := sink.shouldIndex(access); got == skip {
+			t.Fatalf("skip=%v: access log indexed=%v", skip, got)
+		}
+		for _, event := range []*logevent.LogEvent{
+			{Level: "error", Component: "http.access"},
+			{Level: "info", Component: "audit.log_config_change"},
+		} {
+			if !sink.shouldIndex(event) {
+				t.Fatalf("skip=%v: %s %s must stay indexed", skip, event.Level, event.Component)
+			}
+		}
+	}
+}
+
 // TestOpsSystemLogSink_WriteLogEvent_ShouldDropWhenQueueFull submits two
 // warning pointers to an unstarted one-slot queue. It protects one buffered
 // event and one counted capacity rejection for direct admission.

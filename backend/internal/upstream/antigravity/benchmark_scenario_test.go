@@ -237,7 +237,7 @@ func BenchmarkAntigravityStreamConversion5000Frames(b *testing.B) {
 // runNewAgBenchRequest executes the IR request pipeline across
 // convert.NewExchange, ex.UpstreamRequest, lossless identity injection,
 // CleanGeminiRequest, and WrapV1InternalRequest. CleanGeminiRequest errors fall
-// back to the identity-patched bytes matching prepareAntigravityWireBody, while
+// back to the identity-patched bytes matching PrepareConvertedRequest, while
 // any exchange, identity-patch, or envelope failure returns an error.
 func runNewAgBenchRequest(spec agBenchRouteSpec, body []byte) ([]byte, error) {
 	ex, err := convert.NewExchange(body, convert.Options{
@@ -257,7 +257,7 @@ func runNewAgBenchRequest(spec agBenchRouteSpec, body []byte) ([]byte, error) {
 		return nil, err
 	}
 	// Retain patched bytes if CleanGeminiRequest reports an error, matching
-	// prepareAntigravityWireBody fallback behavior after CleanAntigravitySchema has already sanitized schemas.
+	// PrepareConvertedRequest fallback behavior after CleanAntigravitySchema has already sanitized schemas.
 	if cleaned, cleanErr := CleanGeminiRequest(patched); cleanErr == nil {
 		patched = cleaned
 	}

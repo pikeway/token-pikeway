@@ -88,7 +88,8 @@ func requestBodyReadErrorKind(err error) string {
 	}
 	// Timeouts come first: on HTTP/1 an expired read deadline also cancels the
 	// request, which would otherwise look like a disconnect.
-	if errors.Is(err, os.ErrDeadlineExceeded) {
+	netErr, isNetErr := errors.AsType[net.Error](err)
+	if errors.Is(err, os.ErrDeadlineExceeded) || (isNetErr && netErr.Timeout()) {
 		return "read_timeout"
 	}
 	if strings.Contains(lower, "client disconnected") || errors.Is(err, context.Canceled) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
@@ -97,7 +98,7 @@ func requestBodyReadErrorKind(err error) string {
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return "truncated_body"
 	}
-	if _, ok := errors.AsType[net.Error](err); ok {
+	if isNetErr {
 		return "transport"
 	}
 	// Use a stable catch-all category after known failure checks; read error

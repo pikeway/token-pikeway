@@ -338,15 +338,20 @@ func (s *OpsService) ApplyRuntimeLogConfigOnStartup(ctx context.Context) {
 	_ = s.applyRuntimeLogConfig(cfg)
 }
 
-// applyRuntimeLogConfig delegates live settings to the bound LogControl and
-// returns its result. An absent control reports success without changing the
-// logging core, allowing settings-only service instances to use the same update
+// applyRuntimeLogConfig delegates live settings to the bound LogControl, then
+// updates the access-log choice of the database sink. An absent control or sink
+// is skipped, allowing settings-only service instances to use the same update
 // path.
 func (s *OpsService) applyRuntimeLogConfig(c *OpsRuntimeLogConfig) error {
-	if s.logging == nil {
-		return nil
+	if s.logging != nil {
+		if err := s.logging.Apply(c); err != nil {
+			return err
+		}
 	}
-	return s.logging.Apply(c)
+	if s.systemLogSink != nil {
+		s.systemLogSink.SetSkipAccessLogs(c.SkipAccessLogs)
+	}
+	return nil
 }
 
 // auditRuntimeLogConfigChange invokes the bound configuration-change callback
