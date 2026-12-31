@@ -47,7 +47,7 @@ Claude Code 将 base URL 设为部署地址的 `/antigravity` 并填写 TokenRou
 - 统一单跳转换：Messages、Responses 与 Chat（含带顶层 `input` 的 Cursor 请求）选中 Antigravity OAuth 时，经 `protocol/convert`（Antigravity schema 方言与调用关联记忆）单跳编码为 `v1internal` 请求并由合并读取器转回原协议。
 - 工具与搜索映射：按客户端显式 `tool_choice` 与 `stop_sequences` 映射，OpenAI 兼容入口保持原工具名直发，`web_search` 提升为标准 `googleSearch` 且保持已选模型；每次 failover 重建交换状态，真实语义输出提交后停止换号。
 - Gemini 原生链路：`/antigravity/v1beta/*` 保持 Google 错误与流格式，不经过 OpenAI envelope。
-- 原生请求兼容：`v1internal` 拒绝函数与内置工具同时出现，因此含函数的请求去掉 Google Search 和代码执行。缺少 `id` 的 `functionCall` 按位置补固定 ID，并按名称和顺序写入对应的 `functionResponse`。官方 Antigravity 客户端的请求保持原样。
+- 原生请求兼容：`v1internal` 拒绝函数与内置工具同时出现，因此含函数的请求去掉 Google Search 和代码执行。调用和结果任一侧缺少 `id` 时，按[工具配对规则](../architecture/protocol_conversion.md#gemini_tool_pairing)补成相同的值，两侧都缺少时用位置生成。官方 Antigravity 客户端的请求保持原样。
 - 输出上限：省略上限时不注入默认 `maxOutputTokens`；显式上限不高于正数思考预算时先抬升至 `thinkingBudget + 1000`，再与目录值及路线封顶取较小值（覆盖规则见[统一解析器](model_catalog_and_marketplace.md#model_attributes)）。
 - 路线封顶值：`claude-*` 模型或 Chat 转换路线受 `64000` 封顶；非 `claude-*` 的 Messages 与 Responses 路线受 `65000` 封顶。
 - Claude 模型族思考连续性：Opus 4.6/4.7/4.8 adaptive 用 `24576` 预算；`claude-*` 使用独立 `trc1:antigravity_claude` 信封（无令牌思考降级为文本并清空当轮 `thinkingConfig`，可恢复失败依次剥离思考、降级工具文本或修正预算）。

@@ -413,6 +413,40 @@ func TestForwardGrokResponsesCompactRoundTrip(t *testing.T) {
 	require.Equal(t, "compact summary", gjson.Get(recorder.Body.String(), "output.0.summary.0.text").String())
 }
 
+// TestForwardGrokResponsesUnusableCompactionEndsRequest answers a compact
+// request with finished replies that cannot become a compaction item. The model
+// has already done the work, so the error must not send the request to another
+// provider.
+func TestForwardGrokResponsesUnusableCompactionEndsRequest(t *testing.T) {
+	for name, reply := range map[string]string{
+		"no encrypted state": `{"id":"resp_1","object":"response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"summary"}]}],"usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17}}`,
+		"cut short":          `{"id":"resp_1","object":"response","status":"incomplete","output":[{"type":"reasoning","summary":[],"encrypted_content":"state"}],"usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			body := []byte(`{"model":"grok-4.5","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"compact this"}]}],"stream":false}`)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses/compact", bytes.NewReader(body))
+			provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+				LoadLocation: time.LoadLocation, ID: 71032, Name: "grok-compact-api-key",
+				Platform: capability.PlatformGrok, Type: capability.ProviderTypeAPIKey, Concurrency: 2,
+				Credentials: map[string]any{"api_key": "xai-test-key", "base_url": "https://api.x.ai/v1"},
+			}}
+			upstream := &auxiliaryHTTPRecorder{resp: &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(reply)),
+			}}
+
+			_, err := newResponsesFixture(responsesFixtureInputs{transport: upstream}).Grok.ForwardResponses(context.Background(), c, provider, body, "grok-4.5", false, time.Now())
+
+			require.ErrorContains(t, err, "convert Grok compact response")
+			_, retry := errors.AsType[*failover.UpstreamFailoverError](err)
+			require.False(t, retry)
+			require.Len(t, upstream.requests, 1)
+		})
+	}
+}
+
 // TestForwardGrokResponsesRemoteCompactionV2 sends Codex's streaming compaction
 // trigger to Grok. xAI gets a unary summary turn without the unknown trigger
 // item, and the client gets a compaction item over SSE.

@@ -343,8 +343,10 @@ func mustSlice(t *testing.T, v any) []any {
 // built-in tools changes, and that functions and their configuration survive.
 func TestDropMixedBuiltinTools(t *testing.T) {
 	for _, tc := range []struct{ name, in, want string }{
-		{"mixed", `{"tools":[{"googleSearch":{}},{"functionDeclarations":[{"name":"ls"}],"codeExecution":{}}],"toolConfig":{"includeServerSideToolInvocations":true,"functionCallingConfig":{"mode":"ANY"}}}`,
-			`{"tools":[{"functionDeclarations":[{"name":"ls"}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY"}}}`},
+		{
+			"mixed", `{"tools":[{"googleSearch":{}},{"functionDeclarations":[{"name":"ls"}],"codeExecution":{}}],"toolConfig":{"includeServerSideToolInvocations":true,"functionCallingConfig":{"mode":"ANY"}}}`,
+			`{"tools":[{"functionDeclarations":[{"name":"ls"}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY"}}}`,
+		},
 		{"search only", `{"tools":[{"googleSearch":{}}]}`, `{"tools":[{"googleSearch":{}}]}`},
 		{"functions only", `{"tools":[{"functionDeclarations":[{"name":"ls"}]}]}`, `{"tools":[{"functionDeclarations":[{"name":"ls"}]}]}`},
 	} {
@@ -367,5 +369,31 @@ func TestFillFunctionCallIDs(t *testing.T) {
 	got, err := FillFunctionCallIDs([]byte(in))
 	if err != nil || string(got) != want {
 		t.Fatalf("got %s, %v; want %s", got, err, want)
+	}
+}
+
+// TestFillFunctionCallIDsMixed covers histories where only one side of a pair
+// carries an id and parallel calls spread over several contents entries.
+func TestFillFunctionCallIDsMixed(t *testing.T) {
+	for name, tt := range map[string]struct{ in, want string }{
+		"call takes the id of its response": {
+			`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"ls"}}]},{"role":"user","parts":[{"functionResponse":{"name":"ls","id":"r1"}}]}]}`,
+			`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"ls","id":"r1"}}]},{"role":"user","parts":[{"functionResponse":{"name":"ls","id":"r1"}}]}]}`,
+		},
+		"response takes the id of its call": {
+			`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"ls","id":"c1"}}]},{"role":"user","parts":[{"functionResponse":{"name":"ls"}}]}]}`,
+			`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"ls","id":"c1"}}]},{"role":"user","parts":[{"functionResponse":{"name":"ls","id":"c1"}}]}]}`,
+		},
+		"parallel calls in separate entries": {
+			`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"ls"}}]},{"role":"model","parts":[{"functionCall":{"name":"cat"}}]},{"role":"user","parts":[{"functionResponse":{"name":"ls"}}]},{"role":"user","parts":[{"functionResponse":{"name":"cat"}}]}]}`,
+			`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"ls","id":"call_0_0"}}]},{"role":"model","parts":[{"functionCall":{"name":"cat","id":"call_1_0"}}]},{"role":"user","parts":[{"functionResponse":{"name":"ls","id":"call_0_0"}}]},{"role":"user","parts":[{"functionResponse":{"name":"cat","id":"call_1_0"}}]}]}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := FillFunctionCallIDs([]byte(tt.in))
+			if err != nil || string(got) != tt.want {
+				t.Fatalf("got %s, %v; want %s", got, err, tt.want)
+			}
+		})
 	}
 }

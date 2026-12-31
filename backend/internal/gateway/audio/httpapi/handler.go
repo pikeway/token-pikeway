@@ -32,7 +32,13 @@ type Handler struct {
 	Voice func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, string, []byte, string) (*gatewayexecution.Observation, error)
 }
 
+// GrokVoice serves one Voice operation. An OpenAI speech request is converted
+// to a TTS body after validation, before moderation, selection and billing.
 func (h *Handler) GrokVoice(c *gin.Context, endpoint string) {
+	openAISpeech := endpoint == gatewayaudio.OpenAISpeechEndpoint
+	if openAISpeech {
+		endpoint = "tts"
+	}
 	done, accepted := h.BeginRequest(c, "openai")
 	if !accepted {
 		return
@@ -70,6 +76,13 @@ func (h *Handler) GrokVoice(c *gin.Context, endpoint string) {
 			gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 400, "invalid_request_error", gatewayhttp.RequestBodyParseErrorMessage(err))
 			return
 		}
+	}
+	if openAISpeech {
+		if body, err = gatewayaudio.ConvertOpenAISpeech(body); err != nil {
+			gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+			return
+		}
+		contentType = "application/json"
 	}
 	if endpoint == "tts" {
 		subject, _ := authctx.GetAuthSubjectFromContext(c)
