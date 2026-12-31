@@ -35,7 +35,7 @@ var (
 		"ops/maintenance":    "idempotency",
 		"payment":            "billing",
 		"promotion":          "idempotency", // Pikeway
-		"pikeway":            "idempotency provider routing scheduler usage",
+		"pikeway":            "idempotency provider routing scheduler settings usage",
 		"provider":           "billing egress usage",
 		"requestlog":         "usage",
 		"routing":            "modelcatalog provider",

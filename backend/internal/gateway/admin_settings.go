@@ -102,6 +102,9 @@ type AdminSettingsRules struct {
 // update callers therefore filter the resulting map by fields actually present
 // in their input before handing it to the settings transaction.
 func PrepareAdminSettings(settings *AdminSettings, rules AdminSettingsRules) (map[string]string, error) {
+	if err := pikewayValidateCodexUserAgent(settings.OpenAICodexUserAgent); err != nil { // Pikeway: validate before trimming or persistence.
+		return nil, err
+	}
 	updates := map[string]string{}
 	if model := strings.TrimSpace(settings.GrokDefaultTextModel); model != "" {
 		updates[SettingKeyGrokDefaultTextModel] = model

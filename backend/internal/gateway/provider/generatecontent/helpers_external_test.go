@@ -2,6 +2,7 @@ package generatecontent_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -228,8 +229,8 @@ func (s *httpUpstreamStub) DoWithTLS(_ *http.Request, _ string, _ int64, _ int, 
 }
 
 // Do records request bytes and returns the response/error pair at the saved
-// dispatch index. It restores the request reader before incrementing callCount
-// and invoking onCall.
+// dispatch index. Captured semantic bodies decode declared gzip; the request
+// reader retains wire bytes for onCall assertions and replay verification.
 //
 // The callback can change response or error fixtures before lookup, while the
 // saved index keeps both result slices associated with the same dispatch.
@@ -242,7 +243,22 @@ func (s *queuedHTTPUpstreamStub) Do(req *http.Request, _ string, _ int64, _ int)
 		// invoking observations so both the fixture callback and later
 		// assertions can inspect the same sent body.
 		body, _ := io.ReadAll(req.Body)
-		s.requestBodies = append(s.requestBodies, body)
+		decoded := body
+		if strings.EqualFold(req.Header.Get("Content-Encoding"), "gzip") {
+			reader, err := gzip.NewReader(bytes.NewReader(body))
+			if err != nil {
+				return nil, fmt.Errorf("decode fixture gzip request: %w", err)
+			}
+			decoded, err = io.ReadAll(reader)
+			closeErr := reader.Close()
+			if err != nil {
+				return nil, err
+			}
+			if closeErr != nil {
+				return nil, closeErr
+			}
+		}
+		s.requestBodies = append(s.requestBodies, decoded)
 		req.Body = io.NopCloser(bytes.NewReader(body))
 	} else {
 		s.requestBodies = append(s.requestBodies, nil)

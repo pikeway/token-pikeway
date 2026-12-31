@@ -104,7 +104,7 @@ func ConfiguredCodexUserAgent() string {
 	// Invoke settings outside the resolver lock so a slow read does not prevent
 	// another caller from installing or clearing the canonical identity callback.
 	if resolver != nil {
-		if value := strings.TrimSpace(resolver()); value != "" {
+		if value := pikewayCodexHeaderValue(resolver()); value != "" { // Pikeway: reject control bytes before normalization.
 			return value
 		}
 	}
@@ -135,7 +135,7 @@ func NormalizeCodexClientVersion(version string) string {
 // affects later resolutions.
 func ResolveCodexOutboundIdentity(candidateUA string) CodexOutboundIdentity {
 	canonical := ConfiguredCodexUserAgent()
-	ua := strings.TrimSpace(candidateUA)
+	ua := pikewayCodexHeaderValue(candidateUA) // Pikeway: invalid edge bytes must not disappear before pairing.
 	if ua == "" {
 		ua = canonical
 	}
@@ -254,7 +254,7 @@ func EnforceCodexIdentityHeadersWithUA(h http.Header, overrideUA string) {
 	if h == nil || h.Get("originator") == "" {
 		return
 	}
-	candidateUA := strings.TrimSpace(overrideUA)
+	candidateUA := overrideUA // Pikeway: pairing validates raw override bytes before trimming.
 	if candidateUA == "" {
 		candidateUA = h.Get("user-agent")
 	}

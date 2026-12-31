@@ -113,7 +113,7 @@ Grok 平台名固定为 `grok`，正式支持两类提供商（其余通用类�
 - 客户端配置生成：API Key 页「使用密钥」支持生成 Grok Build CLI、Codex CLI 与 OpenCode 配置（合并前备份 `config.toml`）；Codex 用环境变量存 Key、设 `requires_openai_auth=false` 并用 HTTP/SSE Responses 关闭 WS（免登录 ChatGPT）。
 - Grok Build CLI 地址：配置指向 TokenRouter 对外 `/v1` 地址（非 `api.x.ai` 或内部 OAuth 代理），OAuth 流量默认走 Grok CLI 订阅代理。
 - 进程配置 `provider.grok`：涵盖 OAuth（`oauth.authorize_url`、`token_url`、`client_id`、`scope`、`redirect_uri`）、API 地址（`base_url`）与验证码密钥（`yescaptcha_client_key`）。
-- 版本与放宽开关：`cli_version` 须为无 `v` 前缀且无 build metadata 的规范 SemVer（代理传输继续校验最低版本）；`allow_unsafe_url_overrides` 与 `unsafe_allow_concurrency_above_one` 为独立显式放宽开关。
+- 版本与放宽开关：`cli_version` 须为无 `v` 前缀且无 build metadata 的规范 SemVer。转发、模型探测和代理传输共用最低版本校验，避免构造时接受而发送时替换版本；`allow_unsafe_url_overrides` 与 `unsafe_allow_concurrency_above_one` 为独立显式放宽开关。
 - 环境变量与密钥保护：上述参数在启动前发布为进程配置，不读取隐式 `XAI_*` 或 `YESCAPTCHA_*` 变量（v1 升级自动导入旧值）。配置中的 secret、token 与上游 URL 永不进入前端配置或错误响应。
 - Free 软配额门禁：`scheduling.grok_free_quota` 控制明确标为 Free 的 OAuth 提供商本地滚动窗口软门禁（默认 24 小时、500000 token、95% 停调、统计缓存 60 秒）。
 - 软门禁放行与绕过：未知/付费档位及统计失败放行（fail-open），首次未命中放行并后台刷新（普通链按链共享缓存，高级调度器按实例独立）；管理端查额度与导入探测绕过门禁。

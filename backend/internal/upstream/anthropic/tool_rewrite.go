@@ -208,8 +208,8 @@ func BuildToolNameRewriteFromBody(body []byte) *ToolNameRewrite {
 // ApplyToolNameRewriteToBody applies request-local aliases to eligible
 // declarations, named tool_choice, historical tool_use names, and nested
 // tool_reference.tool_name entries. A nil or empty mapping still applies the
-// last eligible tool cache breakpoint. JSON update failures retain the most
-// recently prepared body and later edits continue.
+// last eligible tool cache breakpoint. Name spans are collected before the body
+// changes, then applied in one copy; invalid spans are ignored.
 //
 // Declaration and history names need the same mapping so prior calls and
 // discovered deferred-tool references remain recognizable after outbound
@@ -219,91 +219,7 @@ func BuildToolNameRewriteFromBody(body []byte) *ToolNameRewrite {
 // RestoreToolNamesInMessagesPayload for structured field restoration, while
 // non-Messages callers may use RestoreToolNamesInBytes.
 func ApplyToolNameRewriteToBody(body []byte, rw *ToolNameRewrite) []byte {
-	// Cache-breakpoint eligibility is independent of tool aliasing. Even a
-	// request with no changed names runs cache preparation so literal deferred
-	// flags and the final eligible tool receive their rules.
-	if rw == nil || len(rw.Forward) == 0 {
-		body = ApplyToolsLastCacheBreakpoint(body)
-		return body
-	}
-
-	tools := gjson.GetBytes(body, "tools")
-	if tools.IsArray() {
-		idx := -1
-		tools.ForEach(func(_, t gjson.Result) bool {
-			idx++
-			// Request declarations reuse the mapper's tool-type selection.
-			// Leave excluded server-defined names intact while path edits apply
-			// the request-local aliases to eligible declarations.
-			if !ShouldMimicToolName(t.Get("type").String()) {
-				return true
-			}
-			name := t.Get("name").String()
-			if name == "" {
-				return true
-			}
-			fake, ok := rw.Forward[name]
-			if !ok {
-				return true
-			}
-			// Declaration edits are best effort for each mapped name. Keep the
-			// current body after a failed path update so other declaration and
-			// history edits can still proceed.
-			if next, err := sjson.SetBytes(body, fmt.Sprintf("tools.%d.name", idx), fake); err == nil {
-				body = next
-			}
-			return true
-		})
-	}
-
-	// A named tool_choice refers to the selected declaration, so use its alias
-	// as well. Failed editing retains the current body while history
-	// preparation continues.
-	if tc := gjson.GetBytes(body, "tool_choice"); tc.Exists() && tc.Get("type").String() == "tool" {
-		name := tc.Get("name").String()
-		if fake, ok := rw.Forward[name]; ok {
-			if next, err := sjson.SetBytes(body, "tool_choice.name", fake); err == nil {
-				body = next
-			}
-		}
-	}
-
-	// Historical tool_use names refer to the same declarations sent upstream.
-	// Apply the request-local aliases at those paths while leaving tool-result
-	// IDs and neighboring content fields available.
-	messages := gjson.GetBytes(body, "messages")
-	if messages.IsArray() {
-		messages.ForEach(func(msgKey, msg gjson.Result) bool {
-			msgIdx := int(msgKey.Num)
-			content := msg.Get("content")
-			if !content.IsArray() {
-				return true
-			}
-			content.ForEach(func(blkKey, blk gjson.Result) bool {
-				blkIdx := int(blkKey.Num)
-				switch blk.Get("type").String() {
-				case "tool_use":
-					name := blk.Get("name").String()
-					if fake, ok := rw.Forward[name]; name != "" && ok {
-						path := fmt.Sprintf("messages.%d.content.%d.name", msgIdx, blkIdx)
-						// A failed historical name edit retains the body selected
-						// by earlier edits. Continue other history paths and cache
-						// preparation using those available bytes.
-						if next, err := sjson.SetBytes(body, path, fake); err == nil {
-							body = next
-						}
-					}
-				case "tool_result", "tool_search_tool_result":
-					body = rewriteNestedToolReferences(body, fmt.Sprintf("messages.%d.content.%d", msgIdx, blkIdx), blk, rw.Forward)
-				}
-				return true
-			})
-			return true
-		})
-	}
-
-	body = ApplyToolsLastCacheBreakpoint(body)
-	return body
+	return pikewayRewriteToolNames(body, rw) // Pikeway: retain structured references with one name-edit copy.
 }
 
 // ApplyToolsLastCacheBreakpoint removes deferred-tool cache markers and returns

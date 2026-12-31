@@ -301,6 +301,7 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 		}
 	}
 
+	body = pikewayFinalizeRequestVersion(req, body, tokenType) // Pikeway: final header overrides and captured body must agree.
 	if options.Debug != nil {
 		options.Debug(req, body, map[string]string{"url": req.URL.String(), "token_type": tokenType, "mimic_claude_code": strconv.FormatBool(mimicClaudeCode), "fingerprint_applied": strconv.FormatBool(fingerprint != nil), "enable_fp": strconv.FormatBool(enableFP), "enable_mpt": strconv.FormatBool(enableMPT)})
 	}

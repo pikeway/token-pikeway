@@ -48,6 +48,8 @@ var pikewayAssemblyProviders = wire.NewSet(
 	pikeway.NewPlatformQuotaService,
 	pikewayhttp.NewPlatformQuotaHandler,
 	providePikewayCodexAutoReset,
+	providePikewayClientVersion,
+	pikewayhttp.NewClientVersionHandler,
 	wire.Struct(new(pikewayGatewayHooks), "*"),
 )
 

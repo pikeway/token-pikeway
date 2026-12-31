@@ -312,6 +312,7 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 		}
 	}
 
+	body = pikewayFinalizeRequestVersion(req, body, tokenType) // Pikeway: counting uses the final outgoing header version.
 	if options.Capture != nil {
 		options.Capture(req, body)
 	}

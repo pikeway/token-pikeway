@@ -18,10 +18,9 @@ import (
 // constructed User-Agent and billing values use one process-wide version.
 var resolvedCLIVersion = CLICurrentVersion
 
-// CLIVersion returns the process-wide version resolved during package
-// configuration.
+// CLIVersion returns the validated runtime snapshot or startup-configured fallback.
 func CLIVersion() string {
-	return resolvedCLIVersion
+	return pikewayEffectiveCLIVersion() // Pikeway: immutable runtime selection, startup fallback.
 }
 
 // IsSupportedCLIVersion delegates strict release-version validation against
@@ -59,4 +58,5 @@ func ConfigureCLIVersion(raw string) {
 	// Header defaults and billing templates must use the same configured identity
 	// before request preparation starts reading the shared fingerprint map.
 	DefaultHeaders["User-Agent"] = "claude-cli/" + resolvedCLIVersion + " (external, cli)"
+	pikewayConfigureFingerprintDefaults() // Pikeway: align cache creation with the startup header snapshot.
 }

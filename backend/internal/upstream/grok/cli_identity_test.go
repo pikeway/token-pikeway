@@ -24,8 +24,8 @@ func TestResolveCLIVersionDefaultsToPinnedClientVersion(t *testing.T) {
 // version above the configured minimum. It asserts ResolveCLIVersion returns
 // that override unchanged rather than selecting the bundled client version.
 func TestResolveCLIVersionAcceptsValidOverride(t *testing.T) {
-	setGrokTestOverride(t, "CLIVersion", "0.2.95-alpha.1")
-	require.Equal(t, "0.2.95-alpha.1", ResolveCLIVersion())
+	setGrokTestOverride(t, "CLIVersion", "9.0.0-alpha.1")
+	require.Equal(t, "9.0.0-alpha.1", ResolveCLIVersion())
 }
 
 // TestResolveCLIVersionRejectsUnsafeOrTooOld supplies old, noncanonical,
@@ -71,7 +71,7 @@ func TestApplyCLIProxyHeaders(t *testing.T) {
 // a valid version override is present. It asserts no CLI-specific headers are
 // added and the request's existing User-Agent is retained.
 func TestApplyCLIProxyHeadersLeavesAPIHostUnchanged(t *testing.T) {
-	setGrokTestOverride(t, "CLIVersion", "0.2.95")
+	setGrokTestOverride(t, "CLIVersion", "9.0.0")
 
 	req, err := http.NewRequest(http.MethodPost, "https://api.x.ai/v1/responses", nil)
 	require.NoError(t, err)

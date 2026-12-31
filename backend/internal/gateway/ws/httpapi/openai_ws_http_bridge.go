@@ -652,6 +652,9 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 	if err != nil {
 		return nil, fmt.Errorf("prepare http bridge body: %w", err)
 	}
+	if body, err = pikewayPrepareBridgeIdentity(c, provider, body); err != nil { // Pikeway: prepare fresh per-turn metadata and staged headers together.
+		return nil, fmt.Errorf("prepare http bridge identity: %w", err)
+	}
 	if in.NativeParent != "" {
 		if body, err = sjson.SetBytes(body, "previous_response_id", in.NativeParent); err != nil {
 			return nil, fmt.Errorf("prepare http bridge body: %w", err)

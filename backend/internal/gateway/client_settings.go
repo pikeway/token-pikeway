@@ -21,8 +21,8 @@ import (
 // detach request cancellation while retaining context values and use bounded
 // database timeouts. Read errors store defaults for a short retry interval;
 // successful or missing settings use the normal interval. Administrative
-// publication forgets shared work for future reads and replaces the cache, but
-// an already-running refresh can still finish and store its result afterward.
+// publication replaces the snapshot; compare-and-swap prevents an older
+// shared refresh from replacing a newer snapshot after storage I/O.
 
 // Client-setting cache durations govern successful reuse, failure retry timing,
 // and independent database-read budgets for outbound identity and plugin settings.
@@ -87,7 +87,8 @@ func (s *RuntimeSettings) GetAntigravityUserAgentVersion(ctx context.Context) st
 	}
 
 	result, _, _ := s.antigravityUAVersionSF.Do("antigravity_user_agent_version", func() (any, error) {
-		if cached, ok := s.antigravityUAVersionCache.Load().(*cachedAntigravityUserAgentVersion); ok && cached != nil {
+		observed := s.antigravityUAVersionCache.Load() // Pikeway: capture the publication generation before storage I/O.
+		if cached, ok := observed.(*cachedAntigravityUserAgentVersion); ok && cached != nil {
 			if time.Now().UnixNano() < cached.expiresAt {
 				return cached.version, nil
 			}
@@ -104,11 +105,10 @@ func (s *RuntimeSettings) GetAntigravityUserAgentVersion(ctx context.Context) st
 			// A failed override read uses the dynamic default so identity resolution
 			// can continue, with a short expiration that permits an early storage retry.
 			slog.Warn("failed to get antigravity user agent version setting", "error", err)
-			s.antigravityUAVersionCache.Store(&cachedAntigravityUserAgentVersion{
+			return pikewayPublishClientRefresh(&s.antigravityUAVersionCache, observed, &cachedAntigravityUserAgentVersion{
 				version:   fallback,
 				expiresAt: time.Now().Add(antigravityUserAgentVersionErrorTTL).UnixNano(),
-			})
-			return fallback, nil
+			}).version, nil // Pikeway: discard stale refresh results.
 		}
 		version := s.clientOptions.NormalizeUserAgentVersion(value)
 		if version == "" {
@@ -116,11 +116,10 @@ func (s *RuntimeSettings) GetAntigravityUserAgentVersion(ctx context.Context) st
 		}
 		// Store the version with this lookup's normal deadline in one replacement,
 		// so cache hits cannot pair the selected identity with another refresh's expiry.
-		s.antigravityUAVersionCache.Store(&cachedAntigravityUserAgentVersion{
+		return pikewayPublishClientRefresh(&s.antigravityUAVersionCache, observed, &cachedAntigravityUserAgentVersion{
 			version:   version,
 			expiresAt: time.Now().Add(antigravityUserAgentVersionCacheTTL).UnixNano(),
-		})
-		return version, nil
+		}).version, nil // Pikeway: discard stale refresh results.
 	})
 	if version, ok := result.(string); ok && version != "" {
 		return version
@@ -147,7 +146,8 @@ func (s *RuntimeSettings) GetOpenAICodexUserAgent(ctx context.Context) string {
 	}
 
 	result, _, _ := s.openAICodexUASF.Do("openai_codex_user_agent", func() (any, error) {
-		if cached, ok := s.openAICodexUACache.Load().(*cachedOpenAICodexUserAgent); ok && cached != nil {
+		observed := s.openAICodexUACache.Load() // Pikeway: capture the publication generation before storage I/O.
+		if cached, ok := observed.(*cachedOpenAICodexUserAgent); ok && cached != nil {
 			if time.Now().UnixNano() < cached.expiresAt {
 				return cached.value, nil
 			}
@@ -165,23 +165,18 @@ func (s *RuntimeSettings) GetOpenAICodexUserAgent(ctx context.Context) string {
 			// Use the fixed outbound identity after an override read fails. Its
 			// shorter cache lifetime lets restored settings storage be checked sooner.
 			slog.Warn("failed to get openai codex user agent setting", "error", err)
-			s.openAICodexUACache.Store(&cachedOpenAICodexUserAgent{
+			return pikewayPublishClientRefresh(&s.openAICodexUACache, observed, &cachedOpenAICodexUserAgent{
 				value:     fallback,
 				expiresAt: time.Now().Add(openAICodexUserAgentErrorTTL).UnixNano(),
-			})
-			return fallback, nil
+			}).value, nil // Pikeway: discard stale refresh results.
 		}
-		ua := strings.TrimSpace(value)
-		if ua == "" {
-			ua = fallback
-		}
+		ua := pikewayCodexUserAgentOrDefault(value, fallback) // Pikeway: validate legacy storage before trimming.
 		// Publish the chosen header and deadline together. A cache hit then reads
 		// one complete identity snapshot even when administration publication overlaps this refresh.
-		s.openAICodexUACache.Store(&cachedOpenAICodexUserAgent{
+		return pikewayPublishClientRefresh(&s.openAICodexUACache, observed, &cachedOpenAICodexUserAgent{
 			value:     ua,
 			expiresAt: time.Now().Add(openAICodexUserAgentCacheTTL).UnixNano(),
-		})
-		return ua, nil
+		}).value, nil // Pikeway: discard stale refresh results.
 	})
 	if ua, ok := result.(string); ok && ua != "" {
 		return ua
@@ -201,7 +196,8 @@ func (s *RuntimeSettings) IsOpenAIAllowClaudeCodeCodexPluginEnabled(ctx context.
 		}
 	}
 	result, _, _ := s.openAIAllowCodexPluginSF.Do("openai_allow_codex_plugin_enabled", func() (any, error) {
-		if cached, ok := s.openAIAllowCodexPluginCache.Load().(*cachedOpenAIAllowCodexPlugin); ok && cached != nil {
+		observed := s.openAIAllowCodexPluginCache.Load() // Pikeway: capture the publication generation before storage I/O.
+		if cached, ok := observed.(*cachedOpenAIAllowCodexPlugin); ok && cached != nil {
 			if time.Now().UnixNano() < cached.expiresAt {
 				return cached.value, nil
 			}
@@ -216,29 +212,26 @@ func (s *RuntimeSettings) IsOpenAIAllowClaudeCodeCodexPluginEnabled(ctx context.
 			if errors.Is(err, s.notFound) {
 				// An absent opt-in leaves plugin access disabled. Cache that configured
 				// default for the normal interval because storage returned a known missing key.
-				s.openAIAllowCodexPluginCache.Store(&cachedOpenAIAllowCodexPlugin{
+				return pikewayPublishClientRefresh(&s.openAIAllowCodexPluginCache, observed, &cachedOpenAIAllowCodexPlugin{
 					value:     false,
 					expiresAt: time.Now().Add(openAIAllowCodexPluginCacheTTL).UnixNano(),
-				})
-				return false, nil
+				}).value, nil // Pikeway: discard stale refresh results.
 			}
 			slog.Warn("failed to get openai_allow_claude_code_codex_plugin setting", "error", err)
 			// Storage failure cannot establish plugin opt-in, so return disabled.
 			// A short lifetime lets a later request recheck storage after recovery.
-			s.openAIAllowCodexPluginCache.Store(&cachedOpenAIAllowCodexPlugin{
+			return pikewayPublishClientRefresh(&s.openAIAllowCodexPluginCache, observed, &cachedOpenAIAllowCodexPlugin{
 				value:     false,
 				expiresAt: time.Now().Add(openAIAllowCodexPluginErrorTTL).UnixNano(),
-			})
-			return false, nil
+			}).value, nil // Pikeway: discard stale refresh results.
 		}
 		enabled := value == "true"
 		// A successful lookup uses the normal lifetime even when permission is
 		// disabled. Replace value and expiry together so readers use that lookup's deadline.
-		s.openAIAllowCodexPluginCache.Store(&cachedOpenAIAllowCodexPlugin{
+		return pikewayPublishClientRefresh(&s.openAIAllowCodexPluginCache, observed, &cachedOpenAIAllowCodexPlugin{
 			value:     enabled,
 			expiresAt: time.Now().Add(openAIAllowCodexPluginCacheTTL).UnixNano(),
-		})
-		return enabled, nil
+		}).value, nil // Pikeway: discard stale refresh results.
 	})
 	if val, ok := result.(bool); ok {
 		return val
@@ -249,12 +242,11 @@ func (s *RuntimeSettings) IsOpenAIAllowClaudeCodeCodexPluginEnabled(ctx context.
 // PublishClientUserAgents installs normalized Antigravity and trimmed Codex
 // identities after settings persistence. Unusable values select their respective
 // defaults and both entries receive sixty-second deadlines. Forgetting shared
-// refresh keys affects future reads; already-running callbacks can still store
-// their results after this publication.
+// refresh keys affects future reads; older callbacks cannot replace the
+// newly published snapshot.
 func (s *RuntimeSettings) PublishClientUserAgents(version, codex string) {
 	// Forgetting the key permits a future read to start independently of older
-	// shared work. Cache replacement publishes the prepared identity for readers
-	// that encounter this snapshot before another refresh stores its result.
+	// shared work. Cache replacement also invalidates older refresh generation tokens.
 	s.antigravityUAVersionSF.Forget("antigravity_user_agent_version")
 	antigravityUserAgentVersion := s.clientOptions.NormalizeUserAgentVersion(version)
 	if antigravityUserAgentVersion == "" {
@@ -265,10 +257,7 @@ func (s *RuntimeSettings) PublishClientUserAgents(version, codex string) {
 		expiresAt: time.Now().Add(antigravityUserAgentVersionCacheTTL).UnixNano(),
 	})
 	s.openAICodexUASF.Forget("openai_codex_user_agent")
-	codexUA := strings.TrimSpace(codex)
-	if codexUA == "" {
-		codexUA = clientmeta.CodexBrowserUserAgent
-	}
+	codexUA := pikewayCodexUserAgentOrDefault(codex, clientmeta.CodexBrowserUserAgent) // Pikeway: publication also validates raw bytes.
 	s.openAICodexUACache.Store(&cachedOpenAICodexUserAgent{
 		value:     codexUA,
 		expiresAt: time.Now().Add(openAICodexUserAgentCacheTTL).UnixNano(),
@@ -276,9 +265,8 @@ func (s *RuntimeSettings) PublishClientUserAgents(version, codex string) {
 }
 
 // PublishCodexPlugin installs the merged plugin permission after persistence
-// succeeds and starts a sixty-second cache lifetime. It forgets the shared-read
-// key for future callers while an already-running read can still complete and
-// replace the stored value.
+// succeeds and starts a sixty-second cache lifetime. Older reads cannot
+// replace the published value after shared work is forgotten.
 func (s *RuntimeSettings) PublishCodexPlugin(enabled bool) {
 	// Forget the refresh key before publishing the merged permission so a later
 	// cache miss can start a new read independently of callbacks already in progress.

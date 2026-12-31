@@ -110,7 +110,7 @@ func ApplyClaudeOAuthHeaderDefaults(req *http.Request) {
 	if GetHeaderRaw(req.Header, "Accept") == "" {
 		SetHeaderRaw(req.Header, "Accept", "application/json")
 	}
-	for key, value := range DefaultHeaders {
+	for key, value := range pikewayDefaultHeaders() { // Pikeway: one immutable version snapshot per header pass.
 		if value == "" {
 			continue
 		}
@@ -405,7 +405,7 @@ func ApplyClaudeCodeMimicHeaders(req *http.Request, isStream bool) {
 	ApplyClaudeOAuthHeaderDefaults(req)
 	// Replace forwarded fingerprint values under their selected wire spelling so
 	// the request uses one set of runtime CLI values after default filling.
-	for key, value := range DefaultHeaders {
+	for key, value := range pikewayDefaultHeaders() { // Pikeway: one immutable version snapshot per header pass.
 		if value == "" {
 			continue
 		}

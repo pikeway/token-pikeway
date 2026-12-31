@@ -40,7 +40,7 @@ var (
 // @project-doc docs/interfaces/anthropic_upstream.md#claude_billing_fingerprint
 func EffectiveBillingUserAgent(tokenType string, mimicClaudeCode bool, fingerprint *Fingerprint) string {
 	if tokenType == "oauth" && mimicClaudeCode {
-		return DefaultHeaders["User-Agent"]
+		return pikewayDefaultHeaders()["User-Agent"] // Pikeway: read runtime version without shared-map mutation.
 	}
 	if fingerprint == nil {
 		return ""

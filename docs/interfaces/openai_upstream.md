@@ -39,6 +39,7 @@ OpenAI 正式支持 `oauth` 和 `apikey` 两类提供商：
 ### 客户端身份与 Codex 设备指纹
 
 - 版本管理：Codex CLI 身份与浏览器回退 UA 共用生产版本，管理员覆盖优先。各平台生产身份独立于协议实验室的客户端锁文件，运行时不查询最新发布版本。
+- UA 设置校验：保存前检查原始值，拒绝换行、回车及其他非 HTAB 控制字节；失败时不产生配置更新。合法值才去除首尾空白，显式空值清除覆盖，省略字段保留原设置。旧存储值、发布值及 resolver/候选 UA 同样在 trim 前检查，非法值回退。
 - 默认身份：OAuth 出站 `originator` 须与最终 User-Agent 首段配对。客户端未提供可识别的官方身份或修复失败时，统一回退为 `codex-tui`（PAT、探测、Alpha Search、HTTP 与 WS 一致）。历史 `codex_cli_rs` 仅作兼容识别。
 - 安全边界：Header override、代理、base URL 和 TLS 配置受[上游传输安全](../operations/upstream_transport_security.md)约束，无法覆盖受保护认证头或绕过目标校验。
 - 指纹模式：OAuth 提供商的 `extra.codex_fingerprint_mode` 缺省或无效时按 `off` 处理，手动选项如下：
@@ -50,6 +51,7 @@ OpenAI 正式支持 `oauth` 和 `apikey` 两类提供商：
 | `full` | 将所有客户端统一到同一 thread |
 
 - 回合 ID 与透传改写：`session` 和 `full` 模式下每请求生成新 turn ID，同次请求的 HTTP 头、`client_metadata` 与内嵌 turn metadata 共用该 ID（内部重试不重算）；透传大请求体仅局部改写 `client_metadata`，旧版 `/responses/compact` 不受影响。
+- WS 转 HTTP 桥：每轮先清理旧暂存值，再按当前提供商准备与 HTTP 路径相同的会话隔离和指纹状态；Header 与正文共用同一份状态，切到 API Key 或关闭模式不沿用旧值。
 - 设备 ID 优先级：管理员手动配置的 device ID 优先于派生值。
 
 <a id="openai_session_identity"></a>
