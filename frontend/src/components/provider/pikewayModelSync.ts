@@ -17,7 +17,17 @@ export function pikewayCanSyncModels(
   if (platform === 'grok' || platform === 'openai')
     return !type || ['oauth', 'apikey'].includes(type)
   return (
-    ['kimi', 'zhipu', 'deepseek', 'minimax', 'jev', 'opencode'].includes(platform) &&
+    [
+      'kimi',
+      'zhipu',
+      'deepseek',
+      'minimax',
+      'jev',
+      'opencode',
+      'ollama_cloud',
+      'command_code',
+      'cline',
+    ].includes(platform) &&
     (!type || type === 'apikey')
   )
 }

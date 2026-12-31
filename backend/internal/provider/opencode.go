@@ -66,11 +66,9 @@ func (r *Record) OpenCodeMode() string {
 	return mode
 }
 
-// ModelProtocols returns the exact final-model protocol table for platforms
-// whose models each declare one protocol. Other platforms return nil, so their
-// routing keeps accepting every enabled protocol for every model. OpenCode
-// builds a fresh table from manual overrides, accepted catalog suggestions,
-// then bundled defaults.
+// openCodeModelProtocols returns the exact final-model protocol table, in which
+// each model declares one protocol. It builds a fresh map from manual overrides,
+// accepted catalog suggestions, then bundled defaults.
 //
 // Only the selected mode's overrides participate: a model's payg encoding can
 // differ from its Go encoding. Defaults use the bundled publication, while an
@@ -78,10 +76,7 @@ func (r *Record) OpenCodeMode() string {
 // model IDs stay absent and therefore cannot acquire a route merely because the
 // provider has enabled a compatible protocol family.
 // @project-doc docs/interfaces/opencode_upstream.md#opencode_routing
-func (r *Record) ModelProtocols() map[string]protocol.ProtocolID {
-	if !r.IsOpenCode() {
-		return nil
-	}
+func (r *Record) openCodeModelProtocols() map[string]protocol.ProtocolID {
 	mode := r.OpenCodeMode()
 	result := make(map[string]protocol.ProtocolID)
 	for id, value := range modelrules.OpenCodeProtocols(mode) {

@@ -230,6 +230,19 @@ func (t Target) ServiceID() string {
 			service += "-coding-plan"
 		}
 		return service
+	case "ollama_cloud":
+		if host == "" || host == "ollama.com" {
+			return "ollama-cloud"
+		}
+	case "command_code":
+		if host == "" || host == "api.commandcode.ai" {
+			return "commandcode"
+		}
+	case "cline":
+		// Only the subscription's models have their own catalog service.
+		if (host == "" || host == "api.cline.bot") && strings.HasPrefix(strings.ToLower(t.Model), "cline-pass/") {
+			return "cline-pass"
+		}
 	case "jev":
 		if host == "" || host == "api.typesafe.ai" {
 			return "typesafe"
@@ -332,11 +345,16 @@ func compatibleService(host, path, mode string) string {
 }
 
 // usesCanonicalIdentity reports whether the target's model rules come only from
-// a canonical author reference. OpenCode offerings rename models from many
-// authors, so an unknown reference leaves their author-specific rules unapplied
+// a canonical author reference. Aggregators offer models from many
+// authors under their own names, so an unknown reference leaves their author-specific rules unapplied
 // instead of guessing an author from the outbound name.
 func (t Target) usesCanonicalIdentity() bool {
-	return t.Platform == "opencode"
+	switch t.Platform {
+	case "opencode", "ollama_cloud", "command_code", "cline":
+		return true
+	default:
+		return false
+	}
 }
 
 // servicePlatform selects the encoding platform for recognized compatible

@@ -3,11 +3,12 @@ package openai
 import (
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
 // usage_limit_error.go extracts quota reset times and plan metadata from
@@ -17,13 +18,10 @@ import (
 // gate those interpretations, and absolute reset evidence takes precedence
 // before relative parsing consults the supplied clock.
 //
-// Readable duration parsing applies only to GoUsageLimitError and can sum
-// several positive unit components after resets in. It rejects overflowing
-// duration arithmetic and retains a successfully parsed prefix when later text
-// has no duration component. Structured numeric fields are converted as
-// supplied, so callers decide whether a returned reset is future and applicable
-// to their quota window. Plan metadata is read only from the supported OpenAI
-// structured limit types.
+// Readable duration parsing applies only to GoUsageLimitError. Structured
+// numeric fields are converted as supplied, so callers decide whether a returned
+// reset is future and applicable to their quota window. Plan metadata is read
+// only from the supported OpenAI structured limit types.
 //
 // A ChatGPT account that used up its shared subscription reports the limit as
 // invalid_request_error, often with status 400. Its code identifies an account
@@ -32,13 +30,6 @@ import (
 // sharedSubscriptionLimitCode marks a ChatGPT account that used up the limit of
 // its shared subscription.
 const sharedSubscriptionLimitCode = "subscription_sharing_usage_limit_exceeded"
-
-// These patterns locate the OpenCode Go reset marker and contiguous positive
-// duration components used when structured limit responses omit reset timestamp fields.
-var (
-	openCodeGoUsageLimitResetPattern        = regexp.MustCompile(`(?i)\bresets\s+in\s+`)
-	openCodeGoUsageLimitDurationPartPattern = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks)\b`)
-)
 
 // IsSharedSubscriptionLimitError reports whether the error code names an
 // exhausted shared subscription. Text in messages or output never qualifies.
@@ -151,86 +142,13 @@ func usageLimitReset(errObj map[string]any, errType string, now func() time.Time
 	// evidence. Limit this fallback to its typed error so unrelated messages cannot create a reset.
 	if errType == "GoUsageLimitError" {
 		message, _ := errObj["message"].(string)
-		if resetAfter := parseOpenCodeGoUsageLimitResetDuration(message); resetAfter > 0 {
+		if resetAfter := upstream.StatedResetAfter(message, "resets in"); resetAfter > 0 {
 			ts := now().Add(resetAfter).Unix()
 			return &ts
 		}
 	}
 
 	return nil
-}
-
-// parseOpenCodeGoUsageLimitResetDuration sums positive duration components
-// after the first resets-in marker. Missing markers, unusable positive
-// components, overflow, or values rounding below duration precision return
-// zero. Unit aliases are recognized case-insensitively.
-//
-// Parsing proceeds from the start of each remaining component and stops when
-// later text no longer matches. A previously accumulated duration is retained
-// at that point, so punctuation or unrelated suffix text can follow the usable
-// prefix. Each part and the running total are checked before addition,
-// preventing arithmetic overflow from producing an apparently valid reset
-// delay.
-func parseOpenCodeGoUsageLimitResetDuration(message string) time.Duration {
-	resetPrefix := openCodeGoUsageLimitResetPattern.FindStringIndex(message)
-	if resetPrefix == nil {
-		return 0
-	}
-
-	remainder := message[resetPrefix[1]:]
-	var total time.Duration
-	for {
-		remainder = strings.TrimSpace(remainder)
-		matches := openCodeGoUsageLimitDurationPartPattern.FindStringSubmatchIndex(remainder)
-		if matches == nil {
-			break
-		}
-
-		value, err := strconv.ParseFloat(remainder[matches[2]:matches[3]], 64)
-		if err != nil || value <= 0 {
-			return 0
-		}
-
-		unit := openCodeGoUsageLimitDurationUnit(remainder[matches[4]:matches[5]])
-		if unit <= 0 {
-			return 0
-		}
-
-		// Reject overflowing converted parts and totals before duration addition.
-		const maxDuration = time.Duration(1<<63 - 1)
-		if value >= float64(maxDuration)/float64(unit) {
-			return 0
-		}
-		part := time.Duration(value * float64(unit))
-		if part <= 0 || total > maxDuration-part {
-			return 0
-		}
-		total += part
-		remainder = remainder[matches[1]:]
-	}
-
-	return total
-}
-
-// openCodeGoUsageLimitDurationUnit maps recognized unit spellings to fixed
-// durations. Days use twenty-four hours and weeks use seven such days;
-// unsupported values return zero and no calendar or timezone arithmetic is
-// applied.
-func openCodeGoUsageLimitDurationUnit(raw string) time.Duration {
-	switch strings.ToLower(raw) {
-	case "s", "sec", "secs", "second", "seconds":
-		return time.Second
-	case "m", "min", "mins", "minute", "minutes":
-		return time.Minute
-	case "h", "hr", "hrs", "hour", "hours":
-		return time.Hour
-	case "d", "day", "days":
-		return 24 * time.Hour
-	case "w", "week", "weeks":
-		return 7 * 24 * time.Hour
-	default:
-		return 0
-	}
 }
 
 // ParseUsageLimitPlanType reads the normalized plan_type from supported OpenAI

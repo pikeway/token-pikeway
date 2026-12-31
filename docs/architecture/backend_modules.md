@@ -206,6 +206,8 @@ backend/
 │   │   │   └── oauth/                                   Anthropic OAuth 参数和纯辅助规则
 │   │   ├── antigravity/                                 Antigravity 专用封装、转换、恢复和配额
 │   │   ├── bedrock/                                     AWS 签名、模型区域路由及事件流
+│   │   ├── cline/                                       Cline 限额识别及用量查询
+│   │   ├── commandcode/                                 Command Code 限额识别及用量查询
 │   │   ├── deepseek/                                    DeepSeek 模型与用量查询
 │   │   ├── gemini/                                      Gemini 请求、响应与凭据交换
 │   │   │   └── codeassist/                              Code Assist OAuth、项目激活、模型和资源访问

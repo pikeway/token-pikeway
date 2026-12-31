@@ -1,3 +1,4 @@
+import { readMonthlyCredit } from '@/components/provider/form/ollamaCredit'
 import { readImageSizeTiers } from '@/components/provider/form/imageSizeTiers'
 import { hydratePikewayVertexDraft, resetPikewayVertexDraft } from './pikewayVertex' // Pikeway
 import { readResponsesZstd } from '@/components/provider/form/responsesZstd'
@@ -183,6 +184,7 @@ export function hydrateProviderFormDraft(
     editProviderMode,
     editZhipuOrganization,
     editZhipuProject,
+    ollamaMonthlyCredit,
     editAdaptiveBaseUrls,
     editBedrockAccessKeyId,
     editBedrockSecretAccessKey,
@@ -459,6 +461,7 @@ export function hydrateProviderFormDraft(
   const credentials = newProvider.credentials as Record<string, unknown> | undefined
   editZhipuOrganization.value = ''
   editZhipuProject.value = ''
+  ollamaMonthlyCredit.value = readMonthlyCredit(credentials)
   geminiProviderType.value = 'official'
   geminiAIStudioTier.value = 'aistudio_free'
   if (newProvider.platform === 'gemini' && newProvider.type === 'apikey') {

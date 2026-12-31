@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/cline"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/commandcode"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/deepseek"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/kimi"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/minimax"
@@ -69,6 +71,8 @@ func NewUpstreamUsageExecution(options UpstreamUsageExecutionOptions) *UpstreamU
 		usageview.UpstreamUsageAdapterZhipuCoding:     func() usagecontract.Adapter { return &zhipu.ZhipuCodingUsageAdapter{} },
 		usageview.UpstreamUsageAdapterMinimaxCoding:   func() usagecontract.Adapter { return &minimax.MinimaxCodingUsageAdapter{} },
 		usageview.UpstreamUsageAdapterDeepseekBalance: func() usagecontract.Adapter { return &deepseek.DeepseekBalanceUsageAdapter{} },
+		usageview.UpstreamUsageAdapterCline:           func() usagecontract.Adapter { return &cline.UsageAdapter{} },
+		usageview.UpstreamUsageAdapterCommandCode:     func() usagecontract.Adapter { return &commandcode.UsageAdapter{} },
 	}
 	for _, spec := range provider.UpstreamUsageAdapterCatalog() {
 		source.RegisterAdapter(factories[spec.Name]())

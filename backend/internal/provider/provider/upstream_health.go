@@ -314,11 +314,13 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 	}
 
 	if provider.IsBedrock() {
-		modelKey := ""
-		if observation.ModelProvided && s.Models != nil {
-			modelKey = s.Models.LimitKeyForEffort(provider, observation.Model, observation.Effort, observation.Thinking)
+		if handled, stop := s.Core.ApplyBedrockFailure(ctx, provider, statusCode, upstreamMsg, s.observedModelKey(provider, observation)); handled {
+			return stop
 		}
-		if handled, stop := s.Core.ApplyBedrockFailure(ctx, provider, statusCode, upstreamMsg, modelKey); handled {
+	}
+
+	if statusCode == http.StatusPaymentRequired || statusCode == http.StatusForbidden || statusCode == http.StatusTooManyRequests {
+		if handled, stop := s.observeAggregatorLimit(ctx, provider, observation, upstreamMsg); handled {
 			return stop
 		}
 	}

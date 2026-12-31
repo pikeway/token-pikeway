@@ -465,11 +465,12 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 		maxOutputTokens := gjson.GetBytes(body, "max_output_tokens")
 		hasOutputLimit := maxOutputTokens.Exists() && maxOutputTokens.Type != gjson.Null
 		// Translate the Responses output cap for Anthropic, retain it for OpenAI,
-		// DeepSeek, MiniMax, and OpenCode, and remove it on other platform routes
+		// DeepSeek, MiniMax, OpenCode, Ollama Cloud, and Command Code, and remove it
+		// on other platform routes
 		// before final serialization.
 		if maxOutputTokens.Exists() {
 			switch profile.Platform {
-			case "openai", "deepseek", "minimax", "opencode":
+			case "openai", "deepseek", "minimax", "opencode", "ollama_cloud", "command_code":
 				// Send the Responses output limit first; bounded HTTP retries remove it if the upstream rejects it.
 			case "anthropic":
 				decoded, decodeErr := ensureReqBody()

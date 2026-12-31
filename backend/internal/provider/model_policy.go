@@ -69,10 +69,8 @@ func (r *Record) IsModelSupportedForEffort(requestedModel, effort string, defaul
 // requires the model to be declared; Qoder account and OpenAI OAuth checks use
 // their supplied callbacks. Missing callbacks leave those checks to callers.
 func (r *Record) modelPlatformAllows(model string, rules ModelPlatformRules) bool {
-	if protocols := r.ModelProtocols(); protocols != nil {
-		if _, declared := protocols[model]; !declared {
-			return false
-		}
+	if protocols := r.ModelProtocols(); protocols != nil && len(protocols.For(model)) == 0 {
+		return false
 	}
 	if r.Platform == capability.PlatformQoder && rules.QoderCompatible != nil && !rules.QoderCompatible(model) {
 		return false

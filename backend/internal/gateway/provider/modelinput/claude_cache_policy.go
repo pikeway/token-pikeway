@@ -91,7 +91,7 @@ func IsClaudeCachePolicyEligibleWithResolution(
 		return false
 	}
 	switch target.Record.Platform {
-	case capability.PlatformAnthropic, capability.PlatformOpenAI, capability.PlatformOpenCode:
+	case capability.PlatformAnthropic, capability.PlatformOpenAI, capability.PlatformOpenCode, capability.PlatformCommandCode:
 	default:
 		return false
 	}

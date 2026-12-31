@@ -70,6 +70,12 @@ func (s *RateLimitObserver) Observe429(ctx context.Context, provider *providerco
 			return
 		}
 	}
+	// Ollama Cloud's 429 names no window. A usage reading with a full window gives
+	// the real end of the limit; otherwise the ordinary handling below applies.
+	if until := providercore.OllamaCloudExhaustedUntil(provider, time.Now()); until != nil && s.Health.ApplyObservedRateLimit(ctx, provider, *until) {
+		slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", *until)
+		return
+	}
 	// Persist plan and quota observations before selecting the cooldown. Those
 	// independent observations remain available even when the headers supply no
 	// reset and body or fallback handling follows.

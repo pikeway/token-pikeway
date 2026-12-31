@@ -145,7 +145,7 @@ var (
 		"provider/provider": {
 			Production: `billing egress egress/provider modelcatalog protocol protocol/anthropic protocol/convert protocol/gemini protocol/google protocol/grok protocol/ir protocol/openai
 			protocol/qoder protocol/sse protocol/systemone routing scheduler upstream upstream/anthropic upstream/anthropic/oauth upstream/antigravity
-			upstream/bedrock upstream/deepseek upstream/gemini upstream/gemini/codeassist upstream/grok upstream/jev upstream/kimi upstream/minimax
+			upstream/bedrock upstream/cline upstream/commandcode upstream/deepseek upstream/gemini upstream/gemini/codeassist upstream/grok upstream/jev upstream/kimi upstream/minimax
 			upstream/ollama upstream/openai upstream/opencode upstream/qoder upstream/usagecontract upstream/usageprovider upstream/vertex upstream/zhipu usage`,
 			Tests: "gateway gateway/failover gateway/requeststate gateway/session infra/lease modelcatalog/testkit server/httpx settings",
 		},

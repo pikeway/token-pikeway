@@ -69,8 +69,10 @@ func PikewayQuotaWindows(r *Record, now time.Time) []*SchedulingThresholdCandida
 			return nil
 		}
 		return grokThresholdCandidates(r)
-	case capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformMinimax:
+	case capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformMinimax, capability.PlatformCommandCode:
 		return CodingPlanThresholdCandidates(r, r.Platform)
+	case capability.PlatformOllamaCloud:
+		return OllamaCloudThresholdCandidates(r)
 	}
 	return nil
 }

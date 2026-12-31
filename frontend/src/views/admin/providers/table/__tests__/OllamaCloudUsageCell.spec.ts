@@ -156,6 +156,31 @@ describe('OllamaCloudUsageCell', () => {
     expect(wrapper.emitted<OllamaCloudUsageState[]>('updated')?.[0]?.[0]).toEqual(next)
   })
 
+  // A credit account reports only its remaining balance. The used share needs the monthly
+  // amount entered by the administrator, and unreadable balance text shows no bar.
+  it.each([
+    { monthly: 60, balance: '$45.00', percent: 25, text: '$45.00 / $60' },
+    { monthly: 1200, balance: 'USD 1,500', percent: 0, text: 'USD 1,500 / $1200' },
+    { monthly: undefined, balance: '$45.00', percent: null, text: '$45.00' },
+    { monthly: 60, balance: 'n/a', percent: null, text: 'n/a / $60' },
+  ])('shows credit balance $balance of $monthly', ({ monthly, balance, percent, text }) => {
+    const state = usageState()
+    state.snapshot!.data = { plan: 'pro', balance, models: [] }
+    const wrapper = mount(OllamaCloudUsageCell, {
+      props: {
+        provider: {
+          ...provider(state),
+          platform: 'ollama_cloud',
+          credentials: { provider_mode: 'payg', monthly_credit_usd: monthly },
+        },
+      },
+    })
+
+    const bars = wrapper.findAllComponents(UsageProgressBar)
+    expect(bars.map((bar) => bar.props('utilization'))).toEqual(percent === null ? [] : [percent])
+    expect(wrapper.get('[data-testid="ollama-cloud-balance"]').text()).toContain(text)
+  })
+
   // An eligible Ollama Cloud provider has no configured browser session. The
   // cell hides its query action so no manual refresh control is offered for
   // that state.

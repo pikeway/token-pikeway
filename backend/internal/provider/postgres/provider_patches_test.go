@@ -71,7 +71,7 @@ func TestUsageMonitorPlatformsSQLPredicateCoversRegisteredPlatforms(t *testing.T
 	t.Parallel()
 
 	predicate := usageMonitorPlatformsSQLPredicate()
-	require.Equal(t, "platform IN ('kimi', 'zhipu', 'deepseek', 'minimax')", predicate)
+	require.Equal(t, "platform IN ('kimi', 'zhipu', 'deepseek', 'minimax', 'command_code', 'cline')", predicate)
 	for _, platform := range acctcore.UsageMonitorPlatforms() {
 		require.Contains(t, predicate, "'"+platform+"'")
 	}

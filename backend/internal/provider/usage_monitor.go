@@ -534,10 +534,11 @@ func (s *UsageMonitor) applyBalanceDecision(
 		}
 		return
 	}
-	// Clear this identity's exact monitor reason so a healthy balance
-	// cannot
-	// undo a pause recorded for a different cause.
-	if provider.TempUnschedulableUntil != nil && provider.TempUnschedulableReason == reason {
+	// Clear only this identity's balance or window reason so a healthy balance
+	// cannot undo a pause recorded for a different cause. A result in balance mode
+	// also means that no usage window binds the provider.
+	if stored := provider.TempUnschedulableReason; provider.TempUnschedulableUntil != nil && (stored == reason || stored == UsageWindowReason(identityHash)) {
+		reason = stored
 		if _, err := s.providerRepo.SetUsageMonitorDecisionCAS(ctx, provider.ID, provider.UpdatedAt, time.Time{}, reason, true); err != nil {
 			s.options.Warn("cn_usage_monitor_resume_failed", "provider_id", provider.ID, "error", err)
 		}
@@ -578,6 +579,12 @@ func UsageBalanceBelowThreshold(result *UpstreamUsageQueryResult, threshold floa
 // reason.
 func UsageMonitorReason(identityHash string) string {
 	return usageMonitorReasonPrefix + identityHash + ": balance is below the monitoring threshold"
+}
+
+// UsageWindowReason embeds the query fingerprint in the persisted reason of a
+// pause for a full usage window, which spendable credits make obsolete.
+func UsageWindowReason(identityHash string) string {
+	return usageMonitorReasonPrefix + identityHash + ": usage window is exhausted"
 }
 
 // UsageMonitorSnapshotFromExtra decodes the stored monitor value through a JSON

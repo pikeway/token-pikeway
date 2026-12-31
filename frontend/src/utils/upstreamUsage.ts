@@ -76,6 +76,8 @@ export const UPSTREAM_USAGE_ADAPTERS: Record<UpstreamUsageAdapter, UpstreamUsage
   zhipu_coding: FIXED_VENDOR_ADAPTER,
   minimax_coding: FIXED_VENDOR_ADAPTER,
   deepseek_balance: FIXED_VENDOR_ADAPTER,
+  command_code: FIXED_VENDOR_ADAPTER,
+  cline: FIXED_VENDOR_ADAPTER,
 }
 
 /** MANUAL_USAGE_ADAPTERS keeps the selector, draft hydration and cache identity in sync. */
@@ -128,6 +130,11 @@ export function resolveUpstreamUsageConfig(
     adapter = provider.credentials?.provider_mode === 'coding' ? 'minimax_coding' : null
   } else if (provider.platform === 'deepseek') {
     adapter = 'deepseek_balance'
+  } else if (provider.platform === 'command_code' || provider.platform === 'cline') {
+    adapter = provider.platform
+  } else if (provider.platform === 'ollama_cloud') {
+    // Ollama Cloud usage comes from the saved browser session, not from the API key.
+    adapter = null
   } else {
     // Unrecognized saved relay values use the server's default query format;
     // fixed vendor adapters above ignore those manual preferences entirely.

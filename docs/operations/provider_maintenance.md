@@ -190,11 +190,13 @@ Grok 探针可以更新配额快照和延长限流。OAuth 探针在派发前记
 - Qoder、OpenAI、Anthropic 条件写：Qoder 与 OpenAI 比对平台、类型、状态、凭据和代理（Qoder 清限流另比对原限流与 overload 窗口）。Anthropic 回写被动 Extra 比对身份、窗口列另比对旧结束时间，两步独立提交并分别同步单提供商快照与 outbox。
 - 缓存与持久化身份隔离：Qoder、Antigravity、Anthropic 内存缓存与共享返回带进程内来源标识，身份变更不复用旧缓存并隔离负缓存。Qoder 持久化额度快照携带站点、账号和组织身份摘要，上游失败时仅展示身份匹配的上次快照。
 
+<a id="ollama_cloud_usage"></a>
 ### Ollama Cloud 用量维护
 
 Ollama Cloud 共享浏览器会话、按 API Key 身份分组、手动刷新、周期资格、singleflight、成败快照及重试调度归 `provider` 维护；Cookie 校验与白名单归 `egress`；固定 URL 请求、重定向阻断与 HTML 解析归 `upstream/ollama`。
 
 - 生命周期：同时跟踪启动后立即执行的首轮、每分钟扫描和管理员手动查询。停止时取消排队、周期锁等待与在途操作并在应用剩余预算内等待，超时报告未完成，重复停止保留首次结果；调用方或停机取消后迟到响应不写快照。
+- 适用范围：`ollama_cloud` 平台的全部 API Key 提供商，以及地址指向 Ollama Cloud 的 OpenAI 与 Anthropic 提供商。`ollama_cloud` 的停调规则读取用量快照，因此写入快照时同时更新调度缓存。
 - 租约策略：Redis 租约竞争时跳过，Redis 故障时回退数据库，无后端时直接执行。
 
 原生查询适配器不决定健康与调度，边界见[原生查询与提供商编排](../interfaces/upstream_usage.md#native_usage_adapters)。

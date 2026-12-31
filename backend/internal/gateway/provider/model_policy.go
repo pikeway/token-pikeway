@@ -470,9 +470,9 @@ func (p ModelPolicy) UpstreamModel(ctx context.Context, requested string) string
 // OpenAI and Grok use canonical scheduling names, while Antigravity includes
 // its effort and thinking-specific route. Gemini Antigravity traffic also
 // receives the shared Gemini key, declared OpenAI image output or request
-// intent receive the shared image key, and Anthropic Fable names receive the
-// shared Fable key. These scopes supplement the model window, so either active
-// window can restrict that request.
+// intent receive the shared image key, Anthropic Fable names receive the shared
+// Fable key, and Cline models receive their wallet's key. These scopes
+// supplement the model window, so either active window can restrict that request.
 func (p ModelPolicy) LimitKeys(ctx context.Context, requested string) []string {
 	p = p.WithContext(ctx)
 	value := p.Record
@@ -511,6 +511,11 @@ func (p ModelPolicy) LimitKeys(ctx context.Context, requested string) []string {
 		}
 		if images && key != provider.OpenAIImageGenerationRateLimitKey {
 			keys = append(keys, provider.OpenAIImageGenerationRateLimitKey)
+		}
+	case capability.PlatformCline:
+		// A used-up wallet stops every model that it pays for.
+		if wallet := provider.ClineWalletRateLimitKey(key); wallet != "" {
+			keys = append(keys, wallet)
 		}
 	case capability.PlatformAnthropic:
 		// Fable failures can cool the family as well as one model; checking both
