@@ -373,6 +373,15 @@ gateway:
     # Floor for positive cross-protocol Responses output limits; 0 preserves them.
     min_output_tokens: 128
     antigravity_gemini_omit_include_thoughts: false
+    # Disabled by default. Exact HTTPS hostnames (no scheme, port, path, or
+    # wildcards) ONLY for gateways that confirm HTTP 400 request_filtered means
+    # channel availability, never content moderation or safety enforcement.
+    # Only pool_mode OpenAI API-key providers in the same group participate;
+    # stateless text-only /v1/responses requests before any client output may
+    # switch at most once, within failover.max_provider_switches. Redirects are disabled
+    # on both legs and session affinity is not rewritten for the alternate host.
+    # Independent of gateway.failover.messages_on_400.
+    openai_request_filtered_hosts: []
   # The local Grok free-tier soft gate filters scheduling only. Admin quota
   # queries and import probes bypass it.
   # Enabled by default; a provider is classified as free only when

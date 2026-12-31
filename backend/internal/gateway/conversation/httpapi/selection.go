@@ -16,6 +16,8 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
@@ -36,10 +38,25 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 			ctx = requeststate.WithOpenAIImageGenerationIntent(ctx)
 		}
 	}
+	sessionHash, previousResponseID, forcedPlatform := b.sessionHash, b.previousResponseID, b.requestPlatform
+	requiredCapability, selectExcluded := b.requiredCapability, excluded
+	if b.filteredSource != "" {
+		// Alternate selection never reads or binds sticky affinity and only
+		// considers native Responses providers on trusted alternate hosts.
+		if b.filteredSelections >= maxFilteredRetrySelections {
+			return failover.Selection{}, scheduler.ErrNoAvailableProviders
+		}
+		b.filteredSelections++
+		ctx = requeststate.WithPrefetchedStickySession(ctx, 0, 0)
+		sessionHash, previousResponseID = "", ""
+		forcedPlatform = capability.PlatformOpenAI
+		requiredCapability = providercore.OpenAIEndpointCapabilityResponses
+		selectExcluded = b.mergedFilteredExcluded(excluded)
+	}
 	selectionResult, scheduleDecision, err := b.bindings.Selection.SelectText(ctx, selection.TextRequest{
 		RetryProviderID: pin, GroupID: b.apiKey.GroupID, RequestedModel: b.reqModel, RoutingModel: b.forwardModel,
-		SessionHash: b.sessionHash, PreviousResponseID: b.previousResponseID, ForcedPlatform: b.requestPlatform,
-		RequiredCapability: b.requiredCapability, RequireCompact: b.requireCompact, Excluded: excluded,
+		SessionHash: sessionHash, PreviousResponseID: previousResponseID, ForcedPlatform: forcedPlatform,
+		RequiredCapability: requiredCapability, RequireCompact: b.requireCompact, Excluded: selectExcluded,
 	})
 	if b.c != nil && b.c.Request != nil {
 		timing.ObserveSubstage(b.c.Request.Context(), "scheduler_select_ms", time.Since(selectStart))
@@ -56,6 +73,25 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 		}
 		return failover.Selection{}, scheduler.ErrNoAvailableProviders
 	}
+	if b.filteredSource != "" {
+		_, alreadyExcluded := selectExcluded[selectionResult.Provider.Record.ID]
+		host := gatewaycapture.OpenAIRequestFilteredHost(selectionResult.Provider, b.filteredHosts)
+		if host == "" || host == b.filteredSource || alreadyExcluded {
+			// Release capacity before returning a pre-forward skip so the loop
+			// excludes this candidate without acquiring or forwarding it.
+			if selectionResult.ReleaseFunc != nil {
+				selectionResult.ReleaseFunc()
+				selectionResult.ReleaseFunc = nil
+			}
+			skipped := failover.NewOpenAIRequestFilteredFailure(failover.NextProviderStop)
+			sel := gatewaycapture.CaptureTextSelection(selectionResult.Provider)
+			sel.Available = true
+			sel.Skip = &failover.AttemptFailure{Cause: skipped, Policy: skipped.RetryFailure()}
+			return sel, nil
+		}
+		selectionResult.PreserveStickyBinding = true
+		selectionResult.StickyRebindOnSuccess = false
+	}
 	if selectionResult.SessionReason == "" && b.selection != nil {
 		// A retry on the same provider keeps the reason of the first attempt.
 		selectionResult.SessionReason = b.selection.SessionReason
@@ -64,7 +100,7 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 	if id := selectionResult.Provider.Record.ID; id != b.stickyProviderID && !selectionResult.PreserveStickyBinding && !b.isCountTokens() {
 		b.tentativeProviderIDs = append(b.tentativeProviderIDs, id)
 	}
-	if b.sessionAttempts != nil && b.bindings.Sessions.Track != nil {
+	if b.sessionAttempts != nil && b.bindings.Sessions.Track != nil && b.filteredSource == "" {
 		b.bindings.Sessions.Track(b.sessionAttempts, b.selection.Provider, b.sessionHash)
 	}
 	if b.previousResponseID != "" {
@@ -110,7 +146,9 @@ func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.S
 		picked.Skip = &failover.AttemptFailure{Cause: skipped, Policy: skipped.RetryFailure()}
 		return picked, nil
 	}
-	b.sessionHash = gatewayhttp.EnsureOpenAIPoolModeSessionHash(b.sessionHash, b.provider)
+	if b.filteredSource == "" {
+		b.sessionHash = gatewayhttp.EnsureOpenAIPoolModeSessionHash(b.sessionHash, b.provider)
+	}
 	b.reqLog.Debug("openai.provider_selected", zap.Int64("provider_id", b.provider.Record.ID), zap.String("provider_name", b.provider.Record.Name))
 	gatewayhttp.SetOpsSelectedProvider(b.c, b.provider.Record.RoutingSnapshot())
 
