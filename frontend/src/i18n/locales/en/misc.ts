@@ -110,6 +110,7 @@ export default {
       openai_responses: 'Responses',
       openai_chat_completions: 'Chat Completions',
       gemini_generate_content: 'GenerateContent',
+      gemini_interactions: 'Interactions',
       systemone: 'SystemOne',
       openai_embeddings: 'Embeddings',
       openai_images_generations: 'Image generation',

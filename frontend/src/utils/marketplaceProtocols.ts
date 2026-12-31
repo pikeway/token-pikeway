@@ -33,6 +33,7 @@ export const MARKETPLACE_PROTOCOLS: readonly MarketplaceProtocol[] = [
     brand: 'google',
     endpoint: 'POST /v1beta/models/{model}:generateContent / :streamGenerateContent',
   },
+  { id: 'gemini_interactions', brand: 'google', endpoint: 'POST /v1beta/interactions' },
   { id: 'systemone', brand: 'typesafe', endpoint: 'POST /v1/systemone' },
   { id: 'openai_embeddings', brand: 'openai', endpoint: 'POST /v1/embeddings' },
   { id: 'openai_images_generations', brand: 'openai', endpoint: 'POST /v1/images/generations' },

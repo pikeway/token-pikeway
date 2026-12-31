@@ -31,6 +31,8 @@ export default {
 
     geminiImageFallbackHint:
       'Only image generation requests and image-only models can use Images or the OpenAI OAuth image tool. References select image editing. Questions about images still use text routes.',
+    interactionsHint:
+      'Accepts stateless text and function tool requests only, and always sends store=false. Only Gemini API key providers with this protocol enabled are used.',
     responsesWebSocketHTTPHint:
       'When conversion is allowed, the client keeps its WebSocket connection while the upstream receives regular HTTP Responses requests.',
     responsesWebSocket: 'Long conversations (WebSocket)',

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/testkit/mockupstream"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -28,14 +29,20 @@ func (r executionRoute) name() string {
 }
 
 func (r executionRoute) execute(t *testing.T) {
-	switch r.Operation {
-	case capability.Conversation:
+	switch {
+	case r.inConversionTable():
 		runStage7RouteTableGatewayCell(t, conversionRouteEntry{ClientProtocol: r.ClientProtocol, Platform: r.platform, ProviderType: r.kind, UpstreamProtocol: r.UpstreamProtocol}, r.mode)
-	case capability.ResponsesSession, capability.RealtimeVoice:
+	case r.Operation == capability.ResponsesSession, r.Operation == capability.RealtimeVoice:
 		r.executeSocket(t)
 	default:
 		r.executeHTTP(t)
 	}
+}
+
+// inConversionTable reports whether the shared text conversion scenarios cover
+// r. Interactions only connect to themselves, so they have no row there.
+func (r executionRoute) inConversionTable() bool {
+	return r.Operation == capability.Conversation && r.ClientProtocol != protocol.ProtocolGeminiInteractions
 }
 
 // withMatrixAuth installs synthetic mode-specific credentials. Agent tasks

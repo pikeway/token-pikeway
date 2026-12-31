@@ -10,6 +10,7 @@ export type ProtocolID =
   | 'openai_responses'
   | 'openai_chat_completions'
   | 'gemini_generate_content'
+  | 'gemini_interactions'
   | 'systemone'
   | 'openai_embeddings'
   | 'openai_images_generations'

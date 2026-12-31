@@ -74,6 +74,12 @@
         >
           {{ t('admin.protocols.geminiImageFallbackHint') }}
         </p>
+        <p
+          v-if="protocol.id === 'gemini_interactions' && isEnabled(protocol.id)"
+          class="mt-2 input-hint"
+        >
+          {{ t('admin.protocols.interactionsHint') }}
+        </p>
         <!-- Conversion targets can exchange positions, so rows use index keys and disable movement animation to keep the edited slot stable. -->
         <RuleListEditor
           v-if="

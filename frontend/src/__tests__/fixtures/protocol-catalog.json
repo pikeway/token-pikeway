@@ -77,6 +77,13 @@
       ]
     },
     {
+      "id": "gemini_interactions",
+      "name": "Gemini Interactions",
+      "endpoint": "POST /v1beta/interactions",
+      "upstream_only": false,
+      "platforms": ["gemini"]
+    },
+    {
       "id": "systemone",
       "name": "SystemOne",
       "endpoint": "POST /v1/systemone",
@@ -363,7 +370,7 @@
       "platform": "gemini",
       "type": "apikey",
       "auth_mode": "",
-      "protocols": ["gemini_generate_content"]
+      "protocols": ["gemini_generate_content", "gemini_interactions"]
     },
     {
       "platform": "gemini",
@@ -788,6 +795,7 @@
         "openai_responses",
         "openai_chat_completions",
         "gemini_generate_content",
+        "gemini_interactions",
         "systemone",
         "openai_embeddings",
         "openai_images_generations",
@@ -831,6 +839,7 @@
           "anthropic_messages",
           "qoder_chat"
         ],
+        "gemini_interactions": [],
         "grok_custom_voices": [],
         "grok_stt": [],
         "grok_tts": [],

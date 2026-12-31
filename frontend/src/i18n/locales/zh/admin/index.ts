@@ -32,6 +32,8 @@ export default {
 
     geminiImageFallbackHint:
       '仅明确请求生图或使用纯图片模型时，才会转换到 Images 或 OpenAI OAuth 的图片工具。有参考图时使用编辑接口，普通看图问答仍走文本路线。',
+    interactionsHint:
+      '只接受无状态的文本和函数工具请求，始终以 store=false 发送。只使用已勾选该协议的 Gemini API Key 提供商。',
     responsesWebSocketHTTPHint:
       '允许转换时，客户端继续使用长连接，上游通过普通 HTTP Responses 接收请求。',
     responsesWebSocket: '长连接对话（WebSocket）',

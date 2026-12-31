@@ -77,6 +77,11 @@ func (r executionRoute) executeHTTP(t *testing.T) {
 func (r executionRoute) httpSpec(t *testing.T) matrixHTTP {
 	spec := matrixHTTP{method: http.MethodPost, contentType: "application/json", replyType: "application/json", marker: "matrix-proof"}
 	switch r.Operation {
+	case capability.Conversation:
+		spec.model = "gemini-2.5-pro"
+		spec.path, spec.target = interactionsPath, interactionsPath
+		spec.body = `{"model":"gemini-2.5-pro","input":"hello"}`
+		spec.reply = strings.ReplaceAll(interactionsReply, "v1_a", spec.marker)
 	case capability.GenerateImage, capability.EditImage:
 		r.imageSpec(&spec)
 	case capability.GenerateVideo, capability.EditVideo, capability.ExtendVideo:

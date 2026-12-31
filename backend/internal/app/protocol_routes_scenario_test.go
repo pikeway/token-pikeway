@@ -833,10 +833,11 @@ func inScopeTextClientProtocols() []protocol.ProtocolID {
 	return ordered
 }
 
-// outOfScopeClientProtocols returns public client protocols that Section 2.2
-// excludes from IR text protocol conversion.
+// outOfScopeClientProtocols returns public client protocols that have no route
+// to another protocol in the IR text protocol conversion.
 func outOfScopeClientProtocols() []protocol.ProtocolID {
 	return []protocol.ProtocolID{
+		protocol.ProtocolGeminiInteractions, // native only
 		protocol.ProtocolSystemOne,
 		protocol.ProtocolEmbeddings,
 		protocol.ProtocolImagesGenerations,
