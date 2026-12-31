@@ -166,7 +166,7 @@ func compactionPart(parts []ir.Part, finish ir.Finish, runtime ir.Runtime) (ir.P
 	for _, part := range parts {
 		switch part.Kind {
 		case ir.PartText:
-			summary.WriteString(part.Text)
+			_, _ = summary.WriteString(part.Text)
 		case ir.PartToolCall, ir.PartRefusal:
 			return ir.Part{}, compactionFailure("the model did not answer with a conversation summary")
 		}
