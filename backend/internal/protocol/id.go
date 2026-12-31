@@ -19,6 +19,7 @@ const (
 	ProtocolAnthropicMessages     ProtocolID = "anthropic_messages"         // Anthropic Messages requests
 	ProtocolOpenAIResponses       ProtocolID = "openai_responses"           // OpenAI Responses requests
 	ProtocolOpenAIChatCompletions ProtocolID = "openai_chat_completions"    // OpenAI Chat Completions
+	ProtocolOpenAICompletions     ProtocolID = "openai_completions"         // legacy OpenAI Completions
 	ProtocolGeminiGenerateContent ProtocolID = "gemini_generate_content"    // Gemini content generation
 	ProtocolSystemOne             ProtocolID = "systemone"                  // SystemOne decision requests
 	ProtocolEmbeddings            ProtocolID = "openai_embeddings"          // OpenAI embedding requests
