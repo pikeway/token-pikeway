@@ -55,13 +55,15 @@ OpenAI 正式支持 `oauth` 和 `apikey` 两类提供商：
 <a id="openai_session_identity"></a>
 ### 会话头优先级与提示缓存键
 
-手动粘性会话头按以下顺序读取，均缺失时回退到 `prompt_cache_key`（WS 会话日志沿用相同顺序）：
+选号按以下顺序读取会话头，均缺失时回退到 `prompt_cache_key`，再回退到内容哈希。仍没有哈希时，使用客户端在其他字段声明的会话：
 
 1. `session-id`（Codex 客户端连字符写法）
 2. `session_id`
 3. `conversation_id`
 4. OpenCode 会话头
 5. CodeBuddy 会话头
+
+用量记录的会话标识按[统一解析](../architecture/gateway_request_lifecycle.md#session_resolution)取得，只含客户端声明的会话。多个会话头的值不同时，`X-Session-Id` 优先于 `session-id`。
 
 Chat 转 Responses 时，只有缺少显式会话标识和 `prompt_cache_key` 的标准 Chat 请求才可自动派生缓存键。派生保留映射后的模型、推理强度、工具选择、工具和旧版函数声明。API Key 提供商按调用方 API Key 隔离自动派生的键。
 

@@ -47,6 +47,7 @@
 - 性能数据来源：`usage_logs.timings` 是使用记录性能的唯一持久化来源，完成任务冻结对应尝试观测并与 usage 一次写入，供列表、导出、TTFT/TPS 和聚合读取（不受 Ops 开关或访问日志采样影响），字段见 [HTTP 接口](../interfaces/http_api.md#response_errors)。
 - 请求摘要：`request_records` 保存请求起止时间、状态、上游尝试、完成结果及无 usage 请求的失败阶段计时（鉴权失败、准入拒绝、排队超时、连接失败）。A 失败后 B 产生 usage 时，A 留失败记录、B 经 usage 关联性能，摘要不复制完整成功快照。
 - 协议转换诊断：跨协议转换、工具降级或 `trc1:` 重放在 `usage_logs.protocol_conversion` 与尝试摘要记有界模式与 `LossKind`（无原文，透传 `NULL`，管理员可见，见[丢失上报](../architecture/protocol_conversion.md#loss_accounting)）。
+- 会话诊断：`usage_logs.session_id` 只保存客户端在请求头或请求体中声明的会话标识，不保存推断的标识。`usage_logs.session_resolution` 保存来源字段名、是否声明和[选择原因](../architecture/gateway_request_lifecycle.md#selection_reason)，仅管理员可见，随用量行清理。
 - 访问日志：`http.access` 保留状态、访问耗时、路由、大小、身份和错误上下文，不附加完整阶段快照；`ops_system_logs.extra` 不参与计时查询。
 - 写入语义：入队仅代表待处理，数据库回执才算确认写入。批写超时未返回时记为结果未知，详情查询后续通过 usage 关联确认。队列拒绝、任务异常和最终写失败仅保留诊断，不补建 usage 也不重做结算；进程崩溃或数据库持续不可用可能丢失尚未落库的内存观测。
 - 脱敏规则：凭据、Authorization、Cookie、refresh token、支付密钥、对象存储 secret、完整上游 body 与用户提示词均不直接落日志。上游错误仅透传安全字段，系统日志 sink 落库前再整理限长；审计脱敏覆盖提供商与支付敏感字段清单。

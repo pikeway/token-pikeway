@@ -7,7 +7,7 @@ import (
 	schedulercore "github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
-// selection_reason.go explains a finished selection in terms of the session that
+// session_reason.go explains a finished selection in terms of the session that
 // asked for it. The scheduling layer alone cannot: weighted affinity and the
 // pool of a basic group both report load balancing for a sticky choice.
 

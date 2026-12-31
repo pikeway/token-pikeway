@@ -214,7 +214,7 @@ func CaptureMessages(ctx context.Context, in *MessagesCapture) *completion.Input
 		UserAgent:          in.UserAgent,
 		IPAddress:          in.IPAddress,
 		ClientSessionID:    in.ClientSessionID,
-		SessionResolution: in.SessionResolution,
+		SessionResolution:  in.SessionResolution,
 		RequestPayloadHash: CompletionPayloadFingerprint(ctx, in.RequestPayloadHash),
 
 		QuotaUpdates:       in.APIKeyService != nil,
@@ -259,7 +259,7 @@ func CaptureOpenAI(ctx context.Context, in *OpenAICapture) *completion.Input {
 		UserAgent:          in.UserAgent,
 		IPAddress:          in.IPAddress,
 		ClientSessionID:    in.ClientSessionID,
-		SessionResolution: in.SessionResolution,
+		SessionResolution:  in.SessionResolution,
 		RequestPayloadHash: CompletionPayloadFingerprint(ctx, in.RequestPayloadHash),
 
 		QuotaUpdates:             in.APIKeyService != nil,
@@ -331,7 +331,7 @@ func CaptureCyber(ctx context.Context, in CyberCapture) *completion.Input {
 		UserAgent:          in.UserAgent,
 		IPAddress:          in.IPAddress,
 		ClientSessionID:    in.ClientSessionID,
-		SessionResolution: in.SessionResolution,
+		SessionResolution:  in.SessionResolution,
 		RequestPayloadHash: in.RequestPayloadHash,
 		// APIKeyService is checked for interface presence and is never invoked during
 		// capture; an interface containing a typed nil still records QuotaUpdates=true.

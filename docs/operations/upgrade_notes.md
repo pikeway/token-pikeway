@@ -18,6 +18,13 @@
 
 ## 未发布与近期升级
 
+### Pikeway 迁移 9052：会话来源与选择原因
+
+- 9052 为 `usage_logs` 增加可空的 `session_resolution`，没有默认值，不重写表。取锁最多等待 5 秒，超时则启动失败且不留改动，结束长事务后重新启动即可。历史记录为 NULL，无需回填。
+- `usage_logs.session_id` 从本版本起还会保存请求体中声明的会话标识，例如 Claude 的 `metadata` 和 `conversation_id`。校验、保留期和可见范围不变。
+- 只带 `prompt_cache_key` 的 WS 连接不再共享回合状态，也不再互相抢占。需要共享时，客户端应声明会话标识。
+- 旧程序可以忽略新列。回退前无需关闭 `session_parent_affinity_enabled`，旧程序不读取它。
+
 ### Pikeway 迁移 9051：本站用户策略例外
 
 - 9051 为 Cyber 警告新增 `risk_log_only`，历史记录默认 false；普通审核复用日志 mode，无需回填。新名单默认空，经管理员风控配置管理，语义见[本站用户策略例外](../domains/content_moderation.md#pikeway_user_exceptions)。
