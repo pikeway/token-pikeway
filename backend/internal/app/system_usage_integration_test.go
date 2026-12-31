@@ -112,7 +112,7 @@ func TestProviderTestAssemblyRecordsSystemUsage(t *testing.T) {
 	f := newDatabaseFixture(t)
 	calendar := timezone.NewCalendar(time.UTC)
 	store := providerpostgres.NewProviderStore(f.client, f.db, providerpostgres.ProviderStoreOptions{})
-	base := &nativeProviderTestTransport{body: "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":8,\"output_tokens\":3}}}\n\n"}
+	base := &nativeProviderTestTransport{body: "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":8,\"output_tokens\":3}}}\n\n"}
 	tasks := lifecycle.NewTasks()
 	transport := provideSystemUsageTransport(base, store, billing.NewCalculator(nil, billing.CalculatorOptions{}), nil, provideSettlementStore(f.db, calendar), f.client, calendar, nil, tasks)
 	manager := lifecycle.New()

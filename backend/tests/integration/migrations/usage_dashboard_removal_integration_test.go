@@ -16,6 +16,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/backup"
 	backupstore "github.com/TokenFlux/TokenRouter/internal/backup/provider"
 	"github.com/TokenFlux/TokenRouter/internal/infra/postgres"
+	"github.com/TokenFlux/TokenRouter/internal/testutil/postgrescontainer"
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 	usagepg "github.com/TokenFlux/TokenRouter/internal/usage/postgres"
 	"github.com/TokenFlux/TokenRouter/migrations"
@@ -26,11 +27,12 @@ type defaultBackupSettings struct{ backup.SettingRepository }
 
 func (defaultBackupSettings) GetValue(context.Context, string) (string, error) { return "", nil }
 
-// TestUsageDashboardRemoval runs the real migration runner and PostgreSQL
-// clients against a disposable pre-upgrade database. A dependent view must
+// TestUsageDashboardRemoval runs the real migration runner, the server's
+// pg_dump and psql against a disposable pre-upgrade database. A dependent view must
 // block removal rather than being dropped by a cascading migration.
 func TestUsageDashboardRemoval(t *testing.T) {
 	ctx := t.Context()
+	postgrescontainer.UseServerDump(t, integrationContainerID)
 	db, dsn := historicalDB(t, "360_")
 	port, err := strconv.Atoi(dsn.Port())
 	require.NoError(t, err)

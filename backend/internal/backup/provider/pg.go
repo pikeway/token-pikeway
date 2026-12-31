@@ -20,7 +20,7 @@ import (
 // Closing stdin then presents EOF, so the restore path requests process cancellation
 // before closing that pipe and joins copy, close, and exit failures. The psql
 // command enables single-transaction execution and ON_ERROR_STOP while sending
-// the derived-table prefix and dump SQL through the same input pipe.
+// the table removal prefix and dump SQL through the same input pipe.
 //
 // Process exit remains separate from stream completion. Dump callers close the
 // returned stdout reader to wait for pg_dump and observe its exit error; restore
@@ -32,6 +32,16 @@ import (
 const (
 	// pgDumpStderrMaxBytes bounds stderr retained from pg_dump for exit-error diagnostics.
 	pgDumpStderrMaxBytes = 16 * 1024
+	// restorePrefix removes tables that an archive older than their migration does
+	// not drop itself. Such a table either references a table the archive
+	// replaces, which stops the restore, or is created without IF NOT EXISTS,
+	// which stops the migration replay at the next startup. An archive that
+	// contains them recreates them with their rows.
+	restorePrefix = `DROP TABLE IF EXISTS public.usage_user_activity;
+DROP TABLE IF EXISTS public.pikeway_user_platform_quotas;
+DROP TABLE IF EXISTS public.pikeway_subscription_command_items;
+DROP TABLE IF EXISTS public.pikeway_subscription_commands;
+`
 )
 
 // DatabaseOptions is the database connection configuration supplied at construction.
@@ -140,8 +150,7 @@ func (d *PgDumper) Dump(ctx context.Context, opts backup.BackupDumpOptions) (io.
 	return &cmdReadCloser{ReadCloser: stdout, cmd: cmd, stderr: stderr, release: release}, nil
 }
 
-// Restore prefixes archive SQL with removal of usage_user_activity and supplies
-// it to psql with single-transaction and stop-on-error options. Empty input is
+// Restore prefixes archive SQL with restorePrefix and supplies it to psql with single-transaction and stop-on-error options. Empty input is
 // rejected before starting the client; callers supply SQL suitable for that
 // transaction because embedded transaction control can override psql's grouping.
 //
@@ -153,7 +162,7 @@ func (d *PgDumper) Dump(ctx context.Context, opts backup.BackupDumpOptions) (io.
 // @project-doc docs/operations/deployment_and_migrations.md#maintenance_execution
 func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 	// Peek without consuming the first byte, rejecting empty or unreadable archives
-	// before a psql process can execute the derived-table removal prefix against the database.
+	// before a psql process can execute the table removal prefix against the database.
 	archive := bufio.NewReader(data)
 	if _, err := archive.Peek(1); err != nil {
 		return fmt.Errorf("read backup archive: %w", err)
@@ -192,9 +201,8 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		_ = stdin.Close()
 		return err
 	}
-	// Older dumps can omit usage_user_activity's DROP while it references users.
-	// Send that derived-table removal ahead of the archive under the same psql transaction options.
-	input := io.MultiReader(strings.NewReader("DROP TABLE IF EXISTS public.usage_user_activity;\n"), archive)
+	// The prefix shares the archive's transaction, so a failed restore keeps the tables.
+	input := io.MultiReader(strings.NewReader(restorePrefix), archive)
 	_, copyErr := io.Copy(stdin, input)
 	if copyErr != nil {
 		// Closing stdin can let psql commit the consumed SQL. Request cancellation
