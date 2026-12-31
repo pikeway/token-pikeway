@@ -15,9 +15,13 @@ import (
 
 // clineModelsFixture answers the public list and the recommended models.
 type clineModelsFixture struct {
-	modelCatalogueTransportFixture
 	recommendedStatus int      // status of the recommended models
 	urls              []string // requested addresses in order
+}
+
+// Do handles requests without a TLS profile the same way.
+func (f *clineModelsFixture) Do(req *http.Request, proxyURL string, id int64, concurrency int) (*http.Response, error) {
+	return f.DoWithTLS(req, proxyURL, id, concurrency, nil)
 }
 
 // DoWithTLS records the address and selects the matching response.
