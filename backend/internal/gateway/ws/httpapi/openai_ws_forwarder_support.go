@@ -237,6 +237,19 @@ func (s *OpenAIWebSocketExecutor) handleOpenAIWSDialTransientFailure(ctx context
 	return s.applyOpenAIWSEventErrorPolicy(ctx, provider, canonicalModel, dialErr.StatusCode, dialErr.ResponseHeaders, dialErr.ResponseBody)
 }
 
+// openAIWSDialNetworkFailure returns a provider-switch failure for a dial that
+// never received an HTTP answer, such as a refused connection, a DNS error or a
+// handshake timeout. It returns nil when the client left or the failure carries
+// a status, which the health policy judges instead. No request was sent yet, so
+// another provider can serve it.
+func openAIWSDialNetworkFailure(ctx context.Context, provider *gatewayprovider.ExecutionProvider, err error) error {
+	dialErr, ok := errors.AsType[*upstreamopenai.WSDialError](err)
+	if !ok || dialErr.StatusCode != 0 || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return health.NewOpenAIUpstreamFailure(provider, http.StatusBadGateway, nil, nil, "", false)
+}
+
 // applyOpenAIWSEventErrorPolicy returns provider health policy for a
 // classified handshake or event failure. A zero status or
 // OpenAIWSHTTPBridgeRequestScopedError match returns ErrorPolicyNone;

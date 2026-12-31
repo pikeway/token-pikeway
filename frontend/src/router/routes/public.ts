@@ -46,7 +46,7 @@ export const publicRoutes: RouteRecordRaw[] = [
       requiresAuth: false,
       allowedInBackendMode: true,
       title: 'Login',
-      titleKey: 'common.login',
+      titleKey: 'auth.signIn',
     },
   },
   {

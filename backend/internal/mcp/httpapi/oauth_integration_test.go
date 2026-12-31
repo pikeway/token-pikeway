@@ -566,6 +566,29 @@ func TestOAuthConsentSessionIsolationAndExpiry(t *testing.T) {
 	require.Zero(t, count)
 }
 
+// TestOAuthCleanupRemovesUnusedRegistrations ages registrations beyond the unused
+// lifetime. Only a client without any grant or open consent request is removed.
+func TestOAuthCleanupRemovesUnusedRegistrations(t *testing.T) {
+	f := newOAuthFixture(t)
+	unused, granted, pending, recent := f.register(t), f.register(t), f.register(t), f.register(t)
+	f.code(t, granted)
+	client, err := f.repo.GetClient(t.Context(), pending)
+	require.NoError(t, err)
+	require.NoError(t, f.repo.PutPending(t.Context(), &identity.MCPOAuthPending{
+		ID: "open-consent", RedirectURI: client.RedirectURIs[0], Client: *client, ExpiresAt: time.Now().Add(time.Minute), Form: url.Values{},
+	}))
+	_, err = f.db.ExecContext(t.Context(), `UPDATE mcp_oauth_clients SET created_at=NOW()-INTERVAL '8 days' WHERE id<>$1`, recent)
+	require.NoError(t, err)
+
+	require.NoError(t, f.repo.Cleanup(t.Context()))
+	_, err = f.repo.GetClient(t.Context(), unused)
+	require.ErrorIs(t, err, identity.ErrMCPTokenNotFound)
+	for _, id := range []string{granted, pending, recent} {
+		_, err = f.repo.GetClient(t.Context(), id)
+		require.NoError(t, err)
+	}
+}
+
 // TestOAuthConfidentialClientAuthentication covers both advertised secret authentication
 // methods. A missing secret cannot exchange the code, and successful retries
 // use the registered method while persistence contains a verifier rather than plaintext.

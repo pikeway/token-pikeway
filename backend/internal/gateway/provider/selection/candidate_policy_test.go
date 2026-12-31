@@ -3,6 +3,7 @@ package selection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -340,6 +341,27 @@ func TestGIFCandidateUsesProviderSwitch(t *testing.T) {
 	require.Equal(t, "IMAGE_GIF_UNSUPPORTED", candidateOutputEligibility(ctx, &value, "gpt-image-2.6-flare"))
 	value.Record.Type = capability.ProviderTypeOAuth
 	require.Empty(t, candidateOutputEligibility(ctx, &value, "gpt-image-2.6-flare"))
+}
+
+// TestImageSizeCandidateUsesProviderTiers sends sizes through the Images entry and
+// a Responses image tool. A restricted provider must reject only sizes known to
+// lie outside its tiers.
+func TestImageSizeCandidateUsesProviderTiers(t *testing.T) {
+	value := mixedGroupProvider(1, capability.PlatformOpenAI, "*", 91)
+	value.Record.Type = capability.ProviderTypeOAuth
+	value.Record.Extra = map[string]any{"image_size_tiers": []any{"1K", "2K"}}
+	group := &routing.Group{ID: 91, AllowedProtocols: []protocol.ProtocolID{protocol.ProtocolImagesGenerations, protocol.ProtocolOpenAIResponses}}
+	base := routing.WithModelAttributes(requeststate.WithGroup(t.Context(), group), &routing.ModelAttributeService{Catalog: routing.ModelAttributeCatalog{View: testkit.OfflineView}})
+	for size, want := range map[string]string{"1024x1024": "", "auto": "", "": "", "3840x2160": "IMAGE_SIZE_UNSUPPORTED"} {
+		images := requeststate.WithImageIntent(requeststate.WithClientProtocol(base, protocol.ProtocolImagesGenerations), protocol.ImageIntent{Explicit: true, Size: size})
+		require.Equal(t, want, candidateOutputEligibility(images, &value, "gpt-image-2.6-flare"), "images %q", size)
+		tool := gatewayimage.WithResponsesImageSelection(requeststate.WithClientProtocol(base, protocol.ProtocolOpenAIResponses),
+			fmt.Appendf(nil, `{"tools":[{"type":"image_generation","model":"gpt-image-2.6-flare","size":%q}]}`, size), false)
+		require.Equal(t, want, candidateOutputEligibility(tool, &value, "gpt-5.4"), "tool %q", size)
+	}
+	delete(value.Record.Extra, "image_size_tiers")
+	images := requeststate.WithImageIntent(requeststate.WithClientProtocol(base, protocol.ProtocolImagesGenerations), protocol.ImageIntent{Explicit: true, Size: "3840x2160"})
+	require.Empty(t, candidateOutputEligibility(images, &value, "gpt-image-2.6-flare"))
 }
 
 // TestNativeResponsesSelection verifies both schedulers skip Chat and a native

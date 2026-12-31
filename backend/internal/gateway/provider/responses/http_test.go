@@ -97,6 +97,45 @@ func TestRunHTTPRecoveryBoundaries(t *testing.T) {
 	}
 }
 
+// TestRunHTTPLineageEvidenceFollowsHistoryRepair rejects account-bound history first
+// and ciphertext second. The evidence must hold the repaired history only, because
+// the removed items had no part in the second rejection.
+func TestRunHTTPLineageEvidenceFollowsHistoryRepair(t *testing.T) {
+	rejections := []string{
+		`{"error":{"message":"This request contains account-bound history or file references"}}`,
+		`{"error":{"code":"invalid_encrypted_content","message":"rejected"}}`,
+		`{"error":{"message":"final"}}`,
+	}
+	terminal := errors.New("terminal")
+	body := `{"model":"gpt-5","input":[{"type":"reasoning","id":"rs_1","encrypted_content":"old"},{"type":"message","role":"user","content":"hi"}]}`
+	var sent []string
+	var evidence string
+	_, err := RunHTTP(context.Background(), HTTPInput{Body: []byte(body), LineageEntryBody: []byte(body)}, HTTPOptions{
+		Exchange: openai.HTTPExchangeOptions{
+			RequestContext: func(ctx context.Context) (context.Context, context.CancelFunc) { return ctx, func() {} },
+			Build: func(ctx context.Context, body []byte) (*http.Request, error) {
+				sent = append(sent, string(body))
+				return http.NewRequestWithContext(ctx, http.MethodPost, "http://fixture.invalid/responses", strings.NewReader(string(body)))
+			},
+			ApplyHeaders: func(http.Header) {}, Latency: func(time.Duration) {}, TransportError: func(err error) error { return err },
+			Do: func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(rejections[len(sent)-1]))}, nil
+			},
+		},
+		ReadErrorBody: func(resp *http.Response) []byte { b, _ := io.ReadAll(resp.Body); return b },
+		RetryEncrypted: func([]byte) ([]byte, bool, error) {
+			return []byte(`{"model":"gpt-5","input":[]}`), true, nil
+		},
+		MarkInvalidLineage: func(body []byte, _ string) { evidence = string(body) },
+		ShouldFailover:     func(int, string, []byte) bool { return false },
+		ErrorResponse:      func(*http.Response, []byte, string) error { return terminal },
+	})
+	require.ErrorIs(t, err, terminal)
+	require.Len(t, sent, 3)
+	require.Equal(t, sent[1], evidence)
+	require.NotContains(t, evidence, "old")
+}
+
 // TestRunHTTPTransportFailureDoesNotRecover makes request construction fail
 // before a response exists. The runner must return that same failure and a nil
 // result before HTTP recovery callbacks are needed.

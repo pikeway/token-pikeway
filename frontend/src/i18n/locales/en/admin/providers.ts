@@ -592,6 +592,8 @@ export default {
         UPSTREAM_USAGE_DISABLED: 'Query disabled',
         UPSTREAM_USAGE_ADAPTER_UNSUPPORTED: 'Unsupported protocol',
         UPSTREAM_USAGE_AUTH_FAILED: 'Authentication failed',
+        UPSTREAM_USAGE_FORBIDDEN:
+          'Query refused (403); check the subscription, firewall and access policy',
         UPSTREAM_USAGE_WALLET_UNAVAILABLE:
           'Wallet balance unavailable (the upstream has no wallet endpoint or no user token is configured)',
         UPSTREAM_USAGE_WALLET_AUTH_FAILED:
@@ -1002,6 +1004,9 @@ export default {
       textRouteForceChatCompletions: 'Force Chat Completions',
       textRouteTextDisabledHint:
         'Text protocol routing is not applicable when text generation is disabled.',
+      imageSizeTiers: 'Image sizes',
+      imageSizeTiersDesc:
+        'Select the sizes this upstream supports. Leave all clear for no limit. Requests for other sizes use another provider.',
       imagesGIFEnabled: 'GIF generation',
       imagesGIFEnabledDesc:
         'Enabled by default. Disable this for upstreams that do not support animated GIF output.',

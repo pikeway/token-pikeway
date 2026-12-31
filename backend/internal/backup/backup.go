@@ -45,6 +45,8 @@ const (
 	settingKeyBackupContentConfig = "backup_content_config"
 	settingKeyBackupSchedule      = "backup_schedule"
 	settingKeyBackupRecords       = "backup_records"
+	// The archive checkpoint is the last calendar date processed by monthly archiving.
+	settingKeyBackupArchiveCheckpoint = "backup_monthly_archive_checkpoint"
 
 	// Storage labels select an injected local store or the configured remote store
 	// and remain in records so later operations can choose that destination kind.
@@ -58,7 +60,7 @@ const (
 
 	// Record retention caps the persisted metadata list, while object compensation
 	// gets a separate time budget that can also observe application shutdown.
-	maxBackupRecords     = 100             // metadata entries retained on save
+	maxBackupRecords     = 100             // ordinary metadata entries retained on save
 	ObjectCleanupTimeout = 2 * time.Minute // stale object cleanup budget
 )
 
@@ -74,6 +76,7 @@ var (
 	ErrBackupS3ConfigCorrupt      = infraerrors.InternalServer("BACKUP_S3_CONFIG_CORRUPT", "backup S3 config data is corrupted")
 	ErrBackupStorageConfigCorrupt = infraerrors.InternalServer("BACKUP_STORAGE_CONFIG_CORRUPT", "backup storage config data is corrupted")
 	ErrBackupContentConfigCorrupt = infraerrors.InternalServer("BACKUP_CONTENT_CONFIG_CORRUPT", "backup content config data is corrupted")
+	ErrBackupArchiveProtected     = infraerrors.Conflict("BACKUP_ARCHIVE_PROTECTED", "explicit confirmation is required to delete an archived backup")
 	ErrDatabaseMaintenanceBusy    = infraerrors.Conflict("MAINTENANCE_BUSY", "another database maintenance task is running")
 	// errSettingNotFound matches the missing-key application error returned by
 	// persistent settings storage when backup_records has not been created yet.
@@ -277,6 +280,9 @@ type BackupScheduleConfig struct {
 	// RetainCount limits retention by position in descending StartedAt text order.
 	// Nonpositive values disable that rule; only completed records selected beyond the count are deleted.
 	RetainCount int `json:"retain_count"`
+	// MonthlyArchive keeps selected scheduled backups outside the ordinary limits.
+	// Absent settings disable archiving.
+	MonthlyArchive *BackupMonthlyArchiveConfig `json:"monthly_archive,omitempty"`
 }
 
 // BackupRecord stores archive identity, locations, and backup and restore outcomes.
@@ -317,6 +323,8 @@ type BackupRecord struct {
 	RestoreStatus string `json:"restore_status,omitempty"` // empty, running, completed, failed
 	RestoreError  string `json:"restore_error,omitempty"`  // restoration failure diagnostic text
 	RestoredAt    string `json:"restored_at,omitempty"`    // RFC3339
+	// MonthlyArchive marks a protected archive and is absent on ordinary backups.
+	MonthlyArchive *BackupMonthlyArchive `json:"monthly_archive,omitempty"`
 }
 
 // BackupDownloadPart identifies a signed archive segment and its compressed size.
@@ -721,6 +729,10 @@ func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleCo
 		}
 	}
 
+	if err := normalizeMonthlyArchive(cfg.MonthlyArchive); err != nil {
+		return nil, err
+	}
+
 	data, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("marshal schedule config: %w", err)
@@ -837,6 +849,12 @@ func (s *BackupService) runScheduledBackup() {
 	// Run retention only after the backup returned success, using the policy
 	// already read for this callback rather than mixing in a later settings update.
 	if schedule == nil {
+		return
+	}
+	// Skip cleanup when archiving failed, because the count limit could otherwise
+	// remove a backup that the next successful run should still be able to replace.
+	if err := s.assignMonthlyArchive(ctx, record.ID, schedule); err != nil {
+		s.log("service.backup", "[INFO] [Backup] Failed to assign monthly archive: %v", err)
 		return
 	}
 	// Cleanup failure is reported separately because this run has already
@@ -1313,8 +1331,9 @@ func (s *BackupService) GetBackupRecord(ctx context.Context, backupID string) (*
 // available for retry even if other objects were removed. If all object deletions
 // succeed but the final settings write fails, the old metadata can remain after
 // its artifacts are gone. An active restoration (RestoreStatus == "running") is
-// likewise rejected with ErrRestoreInProgress before object deletion.
-func (s *BackupService) DeleteBackup(ctx context.Context, backupID string) error {
+// likewise rejected with ErrRestoreInProgress before object deletion. A monthly
+// archive is rejected unless allowArchived confirms that it may be removed.
+func (s *BackupService) DeleteBackup(ctx context.Context, backupID string, allowArchived bool) error {
 	s.recordsMu.Lock()
 	defer s.recordsMu.Unlock()
 
@@ -1344,6 +1363,9 @@ func (s *BackupService) DeleteBackup(ctx context.Context, backupID string) error
 		// An active restoration is reading this archive; rejecting deletion keeps
 		// its objects intact until restoration ends.
 		return ErrRestoreInProgress
+	}
+	if found.MonthlyArchive != nil && !allowArchived {
+		return ErrBackupArchiveProtected
 	}
 
 	// Delete objects before persisting the filtered list. If any deletion fails,
@@ -1876,8 +1898,8 @@ func (s *BackupService) saveRecordsLocked(ctx context.Context, records []BackupR
 // writing so transient failures cannot overwrite existing backup history, while
 // malformed stored JSON is rebuilt from just this record.
 //
-// The list retains at most its last hundred entries in stored order after the
-// update. Trimming removes metadata without deleting corresponding archive objects;
+// The list retains at most the hundred newest ordinary entries and every monthly
+// archive after the update. Trimming removes metadata without deleting corresponding archive objects;
 // object retention is handled separately by explicit deletion and schedule cleanup.
 // The final settings write is returned to callers, which decide whether its
 // failure is mandatory or best effort for their operation phase.
@@ -1904,13 +1926,9 @@ func (s *BackupService) saveRecord(ctx context.Context, record *BackupRecord) er
 		records = append(records, *record)
 	}
 
-	// Keep the latest appended metadata entries without deleting their artifacts;
-	// explicit deletion and scheduled retention separately remove objects known by retained records.
-	if len(records) > maxBackupRecords {
-		records = records[len(records)-maxBackupRecords:]
-	}
-
-	return s.saveRecordsLocked(ctx, records)
+	// Trimmed entries keep their artifacts; explicit deletion and scheduled retention
+	// separately remove objects known by retained records.
+	return s.saveRecordsLocked(ctx, trimBackupRecords(records))
 }
 
 // cleanupOldBackups removes completed archives selected by count or age and
@@ -1918,8 +1936,11 @@ func (s *BackupService) saveRecord(ctx context.Context, record *BackupRecord) er
 // record loading and the full cleanup hold recordsMu to serialize the eventual
 // read-modify-write with other record updates.
 //
+// Monthly archives are ranked separately and only by their own count limit;
+// permanent archives are never selected. A record being restored is kept.
+//
 // Count selection uses positions in descending StartedAt text order, including
-// incomplete records in that ranking. Age selection uses successfully parsed
+// incomplete ordinary records in that ranking. Age selection uses successfully parsed
 // RFC3339 timestamps and elapsed twenty-four-hour days from the wall clock;
 // invalid timestamps skip age selection. Either rule can select a completed
 // record. Object failures retain its metadata and join diagnostics; successful
@@ -1947,23 +1968,33 @@ func (s *BackupService) cleanupOldBackups(ctx context.Context, schedule *BackupS
 	deletedCount := 0
 	var cleanupErrs []error
 
-	for i, r := range records {
+	ordinaryRank, archiveRank := 0, 0 // newest positions in each retention pool
+	changed := false                  // updated archive limits require a list write
+	for _, r := range records {
 		shouldDelete := false
-
-		if schedule.RetainCount > 0 && i >= schedule.RetainCount {
-			shouldDelete = true
-		}
-
-		// Age uses elapsed twenty-four-hour days from StartedAt; invalid timestamps
-		// skip age selection while count selection still applies to the same record.
-		if schedule.RetainDays > 0 && r.StartedAt != "" {
-			startedAt, err := time.Parse(time.RFC3339, r.StartedAt)
-			if err == nil && time.Since(startedAt) > time.Duration(schedule.RetainDays)*24*time.Hour {
-				shouldDelete = true
+		if r.MonthlyArchive != nil {
+			if limit := archiveLimit(r.MonthlyArchive, schedule.MonthlyArchive); limit > 0 {
+				shouldDelete = archiveRank >= limit
+				archiveRank++
+				if limit != r.MonthlyArchive.RetainCount {
+					r.MonthlyArchive.RetainCount = limit
+					changed = true
+				}
+			}
+		} else {
+			shouldDelete = schedule.RetainCount > 0 && ordinaryRank >= schedule.RetainCount
+			ordinaryRank++
+			// Age uses elapsed twenty-four-hour days from StartedAt; invalid timestamps
+			// skip age selection while count selection still applies to the same record.
+			if schedule.RetainDays > 0 && r.StartedAt != "" {
+				startedAt, err := time.Parse(time.RFC3339, r.StartedAt)
+				if err == nil && time.Since(startedAt) > time.Duration(schedule.RetainDays)*24*time.Hour {
+					shouldDelete = true
+				}
 			}
 		}
 
-		if !shouldDelete || r.Status != "completed" {
+		if !shouldDelete || r.Status != "completed" || r.RestoreStatus == "running" {
 			toKeep = append(toKeep, r)
 			continue
 		}
@@ -1979,11 +2010,13 @@ func (s *BackupService) cleanupOldBackups(ctx context.Context, schedule *BackupS
 
 	// Persist the kept list after all successful object deletions. A write error
 	// can leave old references to removed artifacts and joins any earlier cleanup failures.
-	if deletedCount > 0 {
+	if deletedCount > 0 || changed {
 		if err := s.saveRecordsLocked(ctx, toKeep); err != nil {
 			return errors.Join(append(cleanupErrs, err)...)
 		}
-		s.log("service.backup", "[Backup] Automatically cleaned up %d expired backups", deletedCount)
+		if deletedCount > 0 {
+			s.log("service.backup", "[Backup] Automatically cleaned up %d expired backups", deletedCount)
+		}
 	}
 	return errors.Join(cleanupErrs...)
 }

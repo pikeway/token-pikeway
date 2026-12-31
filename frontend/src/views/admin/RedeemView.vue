@@ -1240,7 +1240,7 @@ const buildBatchUpdateFields = (): BatchUpdateRedeemCodeFields | null => {
     } else {
       const expiresAt = parseDateTimeLocalInput(batchUpdateForm.expires_at_str)
       if (!expiresAt) {
-        appStore.showError(t('admin.redeem.expiryDaysRequired'))
+        appStore.showError(t('admin.redeem.expiryDateRequired'))
         return null
       }
       // The parser returns seconds; convert back to milliseconds to encode the batch

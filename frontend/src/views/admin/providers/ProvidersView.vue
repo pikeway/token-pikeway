@@ -759,6 +759,7 @@ import ProviderTestModal from '@/views/admin/providers/testing/ProviderTestModal
 import ProviderStatsModal from '@/views/admin/providers/operations/ProviderStatsModal.vue'
 import AdvancedSchedulerScoreModal from '@/views/admin/providers/operations/AdvancedSchedulerScoreModal.vue'
 import CodexInviteResetModal from '@/views/admin/providers/operations/CodexInviteResetModal.vue'
+import { loadProviderTestModels } from './testing/providerTestModels'
 import { hasNonToolTestProtocol, providerTestProtocolPlan } from './testing/providerTestProtocols'
 import ScheduledTestsPanel from '@/views/admin/providers/testing/ScheduledTestsPanel.vue'
 import type { SelectOption } from '@/types/ui'
@@ -2198,7 +2199,7 @@ const handleSchedule = async (a: Provider) => {
   scheduleModelOptions.value = []
   activeModal.value = { kind: 'schedule', provider: a }
   try {
-    const models = await adminAPI.providers.getAvailableModels(a.id)
+    const models = await loadProviderTestModels(a)
     scheduleModelOptions.value = models.map((m: ClaudeModel) => ({ value: m.id, label: m.id }))
   } catch {
     // Model discovery is optional for opening the schedule panel, so retain the

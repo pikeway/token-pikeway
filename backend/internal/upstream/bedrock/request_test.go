@@ -87,6 +87,27 @@ func TestPrepareBedrockRequestBody_RemoveOutputConfig(t *testing.T) {
 	assert.False(t, gjson.GetBytes(result, "output_config").Exists())
 }
 
+// TestPrepareBedrockRequestBody_KeepsSupportedEffort sends an effort level next
+// to a format object. Models with adaptive thinking keep only a level they
+// accept, while budget models lose the whole object.
+func TestPrepareBedrockRequestBody_KeepsSupportedEffort(t *testing.T) {
+	for _, tc := range []struct{ model, effort, want string }{
+		{"global.anthropic.claude-opus-5-6", "xhigh", `{"effort":"xhigh"}`},
+		{"global.anthropic.claude-sonnet-5-5", "max", `{"effort":"max"}`},
+		{"us.anthropic.claude-haiku-5-5", "low", `{"effort":"low"}`},
+		{"us.anthropic.claude-opus-4-6-v1", "high", `{"effort":"high"}`},
+		{"us.anthropic.claude-opus-4-6-v1", "xhigh", ""},
+		{"global.anthropic.claude-opus-5-6", "none", ""},
+		{"us.anthropic.claude-opus-4-5-20251101-v1:0", "high", ""},
+		{"us.anthropic.claude-haiku-4-5-20251001-v1:0", "high", ""},
+	} {
+		input := `{"output_config":{"effort":"` + tc.effort + `","format":{"type":"json_schema"}},"messages":[]}`
+		result, err := prepareBedrockRequestBody([]byte(input), tc.model, "")
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, gjson.GetBytes(result, "output_config").Raw, "%s %s", tc.model, tc.effort)
+	}
+}
+
 // TestRemoveCustomFieldFromTools mixes extended and ordinary tool definitions.
 // It checks every custom extension is removed while tool names, descriptions,
 // and the number of definitions remain available.

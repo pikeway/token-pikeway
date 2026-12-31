@@ -82,3 +82,33 @@ func TestThinkingPolicyGLMVariants(t *testing.T) {
 	require.True(t, changed)
 	require.Equal(t, "adaptive", gjson.GetBytes(out, "thinking.type").String())
 }
+
+// TestGLMEffortStaysWithinGroupCeiling checks that rounding an admitted effort
+// to a GLM level never raises it above the group's limit, and that a model
+// without a lower level falls back to its lowest one.
+func TestGLMEffortStaysWithinGroupCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		effort  string
+		options ThinkingRequestOptions
+		want    string
+	}{
+		{"three levels", "medium", ThinkingRequestOptions{GLM: true, GLM53: true, Ceiling: "medium"}, "low"},
+		{"within ceiling", "medium", ThinkingRequestOptions{GLM: true, GLM53: true, Ceiling: "high"}, "high"},
+		{"xhigh rounds to max", "xhigh", ThinkingRequestOptions{GLM: true, Ceiling: "xhigh"}, "high"},
+		{"no lower level", "low", ThinkingRequestOptions{GLM: true, Ceiling: "low"}, "high"},
+		{"configured levels", "medium", ThinkingRequestOptions{GLM: true, Ceiling: "medium", Efforts: []string{"low", "max"}}, "low"},
+		{"no ceiling", "medium", ThinkingRequestOptions{GLM: true, GLM53: true}, "high"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := NormalizeGLMOpenAIReasoningEffort([]byte(`{"reasoning_effort":"`+tc.effort+`"}`), tc.options)
+			require.Equal(t, tc.want, gjson.GetBytes(out, "reasoning_effort").String())
+		})
+	}
+
+	options := ThinkingRequestOptions{GLM53: true, Ceiling: "medium"}
+	out, _ := NormalizeGLM53AnthropicThinking([]byte(`{"output_config":{"effort":"medium"}}`), options)
+	require.Equal(t, "low", gjson.GetBytes(out, "output_config.effort").String())
+	out, _ = NormalizeGLM53AnthropicThinking([]byte(`{"thinking":{"type":"enabled"}}`), options)
+	require.Equal(t, "high", gjson.GetBytes(out, "output_config.effort").String())
+}

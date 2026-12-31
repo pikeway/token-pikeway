@@ -63,6 +63,27 @@ export interface BackupScheduleConfig {
   cron_expr: string // Configured cron expr.
   retain_days: number // Configured retain days.
   retain_count: number // Configured retain count.
+  monthly_archive?: BackupMonthlyArchiveConfig // Separate monthly archive settings.
+}
+
+/**
+ * BackupMonthlyArchiveConfig selects the dates whose scheduled backups are
+ * archived. A retain count of zero keeps new archives permanently.
+ */
+export interface BackupMonthlyArchiveConfig {
+  enabled: boolean // Archive new scheduled backups.
+  days: number[] // Selected days from 1 through 31.
+  include_month_end: boolean // Also select the last day.
+  retain_count: number // Archive count limit, zero for permanent.
+}
+
+/**
+ * BackupMonthlyArchive lists the selected dates covered by one archived backup
+ * and its archive count limit.
+ */
+export interface BackupMonthlyArchive {
+  dates: string[] // Covered calendar dates.
+  retain_count: number // Archive count limit, zero for permanent.
 }
 
 /**
@@ -88,6 +109,7 @@ export interface BackupRecord {
   restore_status?: string // Recorded restore status.
   restore_error?: string // Recorded restore error.
   restored_at?: string // Recorded restored at.
+  monthly_archive?: BackupMonthlyArchive // Present on protected monthly archives.
 }
 
 /**
@@ -235,10 +257,14 @@ export async function getBackup(id: string): Promise<BackupRecord> {
 }
 
 /**
- * deleteBackup removes backup and returns after the request completes.
+ * deleteBackup removes a backup and returns after the request completes. The
+ * server refuses monthly archives unless deleteArchived confirms their removal.
  */
-export async function deleteBackup(id: string): Promise<void> {
-  await apiClient.delete(`/admin/backups/${id}`)
+export async function deleteBackup(id: string, deleteArchived = false): Promise<void> {
+  await apiClient.delete(
+    `/admin/backups/${id}`,
+    deleteArchived ? { params: { delete_archived: true } } : undefined,
+  )
 }
 
 /**

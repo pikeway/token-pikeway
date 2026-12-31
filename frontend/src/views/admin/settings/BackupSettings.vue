@@ -222,6 +222,66 @@
                 class="input"
               />
             </SettingRow>
+            <SettingToggleRow
+              id="backup-archive-enabled"
+              v-model="scheduleForm.monthly_archive.enabled"
+              :label="t('admin.backup.archive.enabled')"
+              :hint="t('admin.backup.archive.enabledHint')"
+            />
+            <template v-if="scheduleForm.monthly_archive.enabled">
+              <SettingRow
+                id="backup-archive-dates"
+                field
+                :label="t('admin.backup.archive.dates')"
+                :hint="t('admin.backup.archive.datesHint')"
+              >
+                <div
+                  class="grid grid-cols-7 gap-1"
+                  role="group"
+                  :aria-label="t('admin.backup.archive.dates')"
+                >
+                  <button
+                    v-for="day in 31"
+                    :key="day"
+                    type="button"
+                    class="h-7 rounded-compact text-xs"
+                    :class="archiveDateClass(scheduleForm.monthly_archive.days.includes(day))"
+                    :aria-pressed="scheduleForm.monthly_archive.days.includes(day)"
+                    @click="toggleArchiveDay(day)"
+                  >
+                    {{ day }}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="archive-month-end"
+                    class="col-span-4 h-7 rounded-compact text-xs"
+                    :class="archiveDateClass(scheduleForm.monthly_archive.include_month_end)"
+                    :aria-pressed="scheduleForm.monthly_archive.include_month_end"
+                    @click="
+                      scheduleForm.monthly_archive.include_month_end =
+                        !scheduleForm.monthly_archive.include_month_end
+                    "
+                  >
+                    {{ t('admin.backup.archive.monthEnd') }}
+                  </button>
+                </div>
+              </SettingRow>
+              <SettingRow
+                id="backup-archive-retain-count"
+                field
+                label-for="backup-archive-retain-count"
+                :label="t('admin.backup.archive.retainCount')"
+                :hint="t('admin.backup.archive.retainCountHint')"
+              >
+                <input
+                  id="backup-archive-retain-count"
+                  v-model.number="scheduleForm.monthly_archive.retain_count"
+                  type="number"
+                  min="0"
+                  class="input"
+                />
+              </SettingRow>
+            </template>
           </SettingsSubpanel>
         </Collapse>
       </SettingsSection>
@@ -284,11 +344,16 @@
             </span>
           </td>
           <td class="py-3 pr-4 text-xs">{{ storageLabel(record) }}</td>
-          <td class="py-3 pr-4 text-xs">{{ record.file_name }}</td>
+          <td class="py-3 pr-4 text-xs">
+            {{ record.file_name }}
+            <div v-if="record.monthly_archive" class="mt-1 text-gray-500 dark:text-gray-400">
+              {{ t('admin.backup.archive.badge') }} {{ record.monthly_archive.dates.join(', ') }}
+            </div>
+          </td>
           <td class="py-3 pr-4 text-xs">{{ formatSize(record.size_bytes) }}</td>
           <td class="py-3 pr-4 text-xs">{{ record.parts?.length || 1 }}</td>
           <td class="py-3 pr-4 text-xs">
-            {{ record.expires_at ? formatDate(record.expires_at) : t('admin.backup.neverExpire') }}
+            {{ expirationLabel(record) }}
           </td>
           <td class="py-3 pr-4 text-xs">
             {{
@@ -321,7 +386,7 @@
                     : t('admin.backup.actions.restore')
                 }}
               </button>
-              <button type="button" class="btn btn-danger btn-xs" @click="removeBackup(record.id)">
+              <button type="button" class="btn btn-danger btn-xs" @click="removeBackup(record)">
                 {{ t('common.delete') }}
               </button>
             </div>
@@ -531,6 +596,7 @@ import { useAppStore } from '@/stores/app'
 import type {
   BackupContentConfig,
   BackupDownloadPart,
+  BackupMonthlyArchiveConfig,
   BackupS3Config,
   BackupScheduleConfig,
   BackupRecord,
@@ -711,11 +777,12 @@ const contentExcludedCount = computed(() =>
 
 // Schedule fields form an independently saved draft, with retention values
 // measured in days and completed backup count.
-const scheduleForm = ref<BackupScheduleConfig>({
+const scheduleForm = ref<Required<BackupScheduleConfig>>({
   enabled: false,
   cron_expr: '0 2 * * *',
   retain_days: 14,
   retain_count: 10,
+  monthly_archive: defaultMonthlyArchive(),
 })
 
 // Record state drives table actions, creation progress, restoration identity,
@@ -1127,19 +1194,48 @@ async function saveContentConfig(): Promise<boolean> {
 }
 
 /**
- * loadSchedule loads the schedule with defaults for empty cron and falsy
- * retention values. It reports errors, retains the prior draft on failure, and
+ * defaultMonthlyArchive returns the disabled archive draft, which selects the
+ * first day of each month and keeps archives permanently when enabled.
+ */
+function defaultMonthlyArchive(): BackupMonthlyArchiveConfig {
+  return { enabled: false, days: [1], include_month_end: false, retain_count: 0 }
+}
+
+/**
+ * toggleArchiveDay adds or removes one calendar day in ascending order.
+ */
+function toggleArchiveDay(day: number) {
+  const archive = scheduleForm.value.monthly_archive
+  archive.days = archive.days.includes(day)
+    ? archive.days.filter((value) => value !== day)
+    : [...archive.days, day].sort((a, b) => a - b)
+}
+
+/**
+ * archiveDateClass returns the selected or neutral colors of an archive date.
+ */
+function archiveDateClass(selected: boolean): string {
+  return selected
+    ? 'bg-primary-600 text-white'
+    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600'
+}
+
+/**
+ * loadSchedule loads the schedule, using defaults until a cron expression has
+ * been saved. Stored zero retention values stay zero because they mean no limit. It reports errors, retains the prior draft on failure, and
  * marks the resulting schedule clean after the render tick.
  */
 async function loadSchedule() {
   if (configStatus.schedule !== 'ready') configStatus.schedule = 'pending'
   try {
     const cfg = await adminAPI.backup.getSchedule()
+    const configured = cfg.cron_expr !== ''
     scheduleForm.value = {
       enabled: cfg.enabled,
       cron_expr: cfg.cron_expr || '0 2 * * *',
-      retain_days: cfg.retain_days || 14,
-      retain_count: cfg.retain_count || 10,
+      retain_days: configured ? cfg.retain_days : 14,
+      retain_count: configured ? cfg.retain_count : 10,
+      monthly_archive: { ...defaultMonthlyArchive(), ...cfg.monthly_archive },
     }
     configStatus.schedule = 'ready'
   } catch (error) {
@@ -1331,14 +1427,33 @@ async function restoreBackup(id: string) {
 }
 
 /**
+ * expirationLabel describes when a record is removed. Archives show their own
+ * retention instead of an expiration date.
+ */
+function expirationLabel(record: BackupRecord): string {
+  if (record.monthly_archive) {
+    const count = record.monthly_archive.retain_count
+    return count > 0
+      ? t('admin.backup.archive.retainLatest', { count })
+      : t('admin.backup.neverExpire')
+  }
+  return record.expires_at ? formatDate(record.expires_at) : t('admin.backup.neverExpire')
+}
+
+/**
  * removeBackup deletes the selected backup after browser confirmation and
- * reloads the records. Cancellation returns immediately, while a failed delete
+ * reloads the records. Monthly archives use a separate warning and tell the
+ * server that removing the archive is intended. Cancellation returns immediately, while a failed delete
  * or refresh displays the API error through the application store.
  */
-async function removeBackup(id: string) {
-  if (!window.confirm(t('admin.backup.actions.deleteConfirm'))) return
+async function removeBackup(record: BackupRecord) {
+  const archived = record.monthly_archive !== undefined
+  const message = archived
+    ? 'admin.backup.archive.deleteConfirm'
+    : 'admin.backup.actions.deleteConfirm'
+  if (!window.confirm(t(message))) return
   try {
-    await adminAPI.backup.deleteBackup(id)
+    await adminAPI.backup.deleteBackup(record.id, archived)
     appStore.showSuccess(t('admin.backup.actions.deleted'))
     await loadBackups()
   } catch (error) {

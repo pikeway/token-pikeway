@@ -461,6 +461,7 @@ export default {
         UPSTREAM_USAGE_DISABLED: '已关闭查询',
         UPSTREAM_USAGE_ADAPTER_UNSUPPORTED: '协议不支持',
         UPSTREAM_USAGE_AUTH_FAILED: '认证失败',
+        UPSTREAM_USAGE_FORBIDDEN: '查询被拒绝（403），请检查订阅、防火墙和访问策略',
         UPSTREAM_USAGE_WALLET_UNAVAILABLE:
           '钱包余额不可用（上游未提供钱包接口或未配置用户访问令牌）',
         UPSTREAM_USAGE_WALLET_AUTH_FAILED: '钱包访问令牌认证失败或用户身份不匹配',
@@ -1053,6 +1054,8 @@ export default {
       textRouteForceResponses: '强制 Responses',
       textRouteForceChatCompletions: '强制 Chat Completions',
       textRouteTextDisabledHint: '关闭文本生成能力后，文本协议路由设置不适用。',
+      imageSizeTiers: '可生成的图片尺寸',
+      imageSizeTiersDesc: '勾选上游支持的尺寸，不勾选表示不限制。请求其他尺寸时会换用别的提供商。',
       imagesGIFEnabled: 'GIF 生成',
       imagesGIFEnabledDesc: '默认开启。上游不支持 GIF 动画输出时，请关闭此开关。',
       imagesURLToB64JSON: '自动补全图片 Base64',
