@@ -843,6 +843,8 @@ func runStage6QoderCanonicalCell(
 		return baseStream, baseUsage
 	}
 
+	reqMatches[0].Data = withoutForeignContextCache(t, reqMatches[0].Data)
+
 	qUp := &protocolLabQoderUpstream{
 		replySSE: stage6QoderSSEForScenario(scenario),
 	}

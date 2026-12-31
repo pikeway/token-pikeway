@@ -9,12 +9,15 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/config"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
 	audiohttp "github.com/TokenFlux/TokenRouter/internal/gateway/audio/httpapi"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/contextcache"
+	contextcachehttp "github.com/TokenFlux/TokenRouter/internal/gateway/contextcache/httpapi"
 	deepseekhttp "github.com/TokenFlux/TokenRouter/internal/gateway/deepseektools/httpapi"
 	generationhttp "github.com/TokenFlux/TokenRouter/internal/gateway/generation/httpapi"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewayexchange "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi/exchange"
 	inferencehttp "github.com/TokenFlux/TokenRouter/internal/gateway/inference/httpapi"
 	gatewayadapter "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/generatecontent"
 	realtimehttp "github.com/TokenFlux/TokenRouter/internal/gateway/realtime/httpapi"
 	searchhttp "github.com/TokenFlux/TokenRouter/internal/gateway/searchtools/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
@@ -83,11 +86,21 @@ func provideGenerationHTTP(
 	return h
 }
 
+// provideContextCacheHTTP serves explicit Gemini caches through the native runtime.
+func provideContextCacheHTTP(op gatewayhttp.Operation, common transportBindings, caches *contextcache.Caches, gemini *generatecontent.Gemini, guard *admission.APICostGuard) *contextcachehttp.Handler {
+	h := &contextcachehttp.Handler{Operation: op, Caches: caches, Upstream: gemini, Guard: guard}
+	if common.Choices != nil {
+		h.Bound = common.Choices.Bound
+	}
+	return h
+}
+
 func provideOperationHTTP(
 	op gatewayhttp.Operation, common transportBindings, generation *generationhttp.Handler,
 	systemOne *systemonehttp.Executor, deepSeekTools *deepseekhttp.Executor,
 	executor *gatewayexchange.InferenceExecutor, grok *gatewayexchange.GrokExecutor,
 	credentials *gatewayhttp.RequestCredentialExecutor, search *searchhttp.Handler,
+	caches *contextcachehttp.Handler,
 ) gatewayhttp.OperationRoutes {
 	inference := &inferencehttp.Handler{Operation: op, Policy: common.Policy, Diagnoser: common.Diagnoser, ReplaceModelInBody: openaiwire.ReplaceModelInBody, ForwardEmbeddings: executor.ForwardEmbeddings, ForwardAlphaSearch: executor.ForwardAlphaSearch}
 	if common.Choices != nil {
@@ -107,6 +120,7 @@ func provideOperationHTTP(
 		Images: generation.Images, GrokVideoGeneration: generation.GrokVideoGeneration, GrokVideoStatus: generation.GrokVideoStatus,
 		GrokVideoContent: generation.GrokVideoContent, GrokVideoEdit: generation.GrokVideoEdit, GrokVideoExtension: generation.GrokVideoExtension,
 		Embeddings: inference.Embeddings, AlphaSearch: inference.AlphaSearch, SystemOne: decisions.SystemOne,
+		GeminiCacheCreate: caches.Create, GeminiCacheList: caches.List, GeminiCacheGet: caches.Get, GeminiCacheUpdate: caches.Update, GeminiCacheDelete: caches.Delete,
 		DeepSeekSearch: tools.DeepSeekSearch, DeepSeekFetch: tools.DeepSeekFetch, DeepSeekASR: tools.DeepSeekASR, DeepSeekTTS: tools.DeepSeekTTS, DeepSeekOCR: tools.DeepSeekOCR,
 		GrokVoice: voice.GrokVoice, GrokRealtime: realtime.GrokRealtime, WebSearch: search.WebSearch, XSearch: search.XSearch,
 	}

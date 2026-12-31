@@ -808,6 +808,7 @@ func TestEmbeddedFrontendNoRoutePreservesUnprefixedGatewayRoutes(t *testing.T) {
 	}{
 		{http.MethodPost, "/messages/count_tokens", "/messages/count_tokens"},
 		{http.MethodPost, "/chat/completions", "/chat/completions"},
+		{http.MethodPost, "/completions", "/completions"},
 		{http.MethodPost, "/embeddings", "/embeddings"},
 		{http.MethodPost, "/videos", "/videos"},
 		{http.MethodPost, "/tts", "/tts"},

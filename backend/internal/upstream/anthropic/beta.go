@@ -8,6 +8,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // beta.go selects Anthropic beta headers and applies authentication-specific
@@ -91,7 +92,7 @@ func GetBetaHeader(modelID string, clientBetaHeader string) string {
 // RequestNeedsBetaFeatures reports a nonempty tools array or enabled/adaptive
 // thinking in the request.
 func RequestNeedsBetaFeatures(body []byte) bool {
-	tools := gjson.GetBytes(body, "tools")
+	tools := wirejson.ParseView(body).Get("tools")
 	if tools.Exists() && tools.IsArray() && len(tools.Array()) > 0 {
 		return true
 	}

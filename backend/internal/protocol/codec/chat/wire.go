@@ -12,6 +12,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // wire.go defines private OpenAI Chat Completions JSON wire structures,
@@ -371,6 +372,7 @@ type wireDelta struct {
 	Content          *string           `json:"content,omitzero"`           // visible text fragment
 	ReasoningContent *string           `json:"reasoning_content,omitzero"` // primary reasoning fragment
 	Reasoning        *string           `json:"reasoning,omitzero"`         // fallback reasoning fragment
+	Thinking         jsontext.Value    `json:"thinking,omitzero"`          // Ollama reasoning fragment when it is a string
 	Refusal          *string           `json:"refusal,omitzero"`           // refusal text fragment
 	ToolCalls        []wireToolCall    `json:"tool_calls,omitzero"`        // indexed tool call fragments
 	FunctionCall     *wireFunctionCall `json:"function_call,omitzero"`     // legacy function_call fragment
@@ -421,7 +423,7 @@ func isValidSingleJSON(raw []byte) bool {
 	if len(trimmed) == 0 {
 		return false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if _, err := dec.ReadValue(); err != nil {
 		return false
 	}

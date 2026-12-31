@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"errors"
+	"io"
+	"slices"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
@@ -52,39 +55,23 @@ type compatDeveloperGuardItem struct {
 // non-blank marker return body unchanged with false.
 //
 // Leading item detection trims string type and role fields so whitespace-padded
-// developer messages stay ahead of the injected guard while subsequent user,
-// reasoning, and tool history keeps its exact order and raw JSON bytes.
+// developer messages stay ahead of the injected guard. Every other byte of body
+// is kept, including order, spacing, and number spelling.
 func InsertResponsesLeadingDeveloperGuardBytes(body []byte, guardText string, markers ...string) ([]byte, bool) {
 	if len(body) == 0 || guardText == "" {
 		return body, false
 	}
 
-	members, err := wirejson.ParseOrderedObject(body)
-	if err != nil {
+	input, inputStart, ok := responsesInputSpan(body)
+	if !ok {
 		return body, false
 	}
-	inputIdx := members.IndexLast("input")
-	if inputIdx < 0 {
-		return body, false
-	}
-
-	items, err := wirejson.ParseRawArray(members[inputIdx].Value)
-	if err != nil || len(items) == 0 {
+	insertAt, ok := responsesGuardOffset(input, markers)
+	if !ok {
 		return body, false
 	}
 
-	headers := make([]responsesGuardItemHeader, len(items))
-	for i, item := range items {
-		headers[i] = inspectResponsesGuardItem(item)
-		for _, marker := range markers {
-			trimmedMarker := strings.TrimSpace(marker)
-			if trimmedMarker != "" && rawContentContainsNeedle(headers[i].contentRaw, trimmedMarker) {
-				return body, false
-			}
-		}
-	}
-
-	guardRaw, err := jsonv2.Marshal(compatDeveloperGuardItem{
+	guard, err := jsonv2.Marshal(compatDeveloperGuardItem{
 		Type: "message",
 		Role: "developer",
 		Content: []compatDeveloperGuardPart{{
@@ -93,37 +80,82 @@ func InsertResponsesLeadingDeveloperGuardBytes(body []byte, guardText string, ma
 		}},
 	}, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
-		// Leave the caller's request untouched when guard marshaling fails rather
-		// than mutating the input list with an empty element.
 		return body, false
 	}
-
-	// Place the injected guard after the setup items so task guidance stays
-	// grouped with the leading instruction prefix.
-	insertAt := 0
-	for insertAt < len(headers) && IsResponsesSetupItem(headers[insertAt].itemType, headers[insertAt].role) {
-		insertAt++
+	// The input is not empty, so the guard needs exactly one comma: after it at
+	// the start of the array, before it anywhere else.
+	if insertAt == 1 {
+		guard = append(guard, ',')
+	} else {
+		guard = append([]byte{','}, guard...)
 	}
+	return slices.Concat(body[:inputStart+insertAt], guard, body[inputStart+insertAt:]), true
+}
 
-	nextItems := make([]jsontext.Value, 0, len(items)+1)
-	nextItems = append(nextItems, items[:insertAt]...)
-	nextItems = append(nextItems, jsontext.Value(guardRaw))
-	nextItems = append(nextItems, items[insertAt:]...)
+// responsesInputSpan returns the raw "input" array of a request object and its
+// offset in body. It reads the whole document, so a malformed body returns false.
+func responsesInputSpan(body []byte) (jsontext.Value, int, bool) {
+	dec := wirejson.NewDecoder(body)
+	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
+		return nil, 0, false
+	}
+	var input jsontext.Value
+	start := 0
+	for dec.PeekKind() != '}' {
+		key, err := dec.ReadToken()
+		if err != nil {
+			return nil, 0, false
+		}
+		isInput := key.String() == "input"
+		value, err := dec.ReadValue()
+		if err != nil {
+			return nil, 0, false
+		}
+		if isInput {
+			input, start = value, int(dec.InputOffset())-len(value)
+		}
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return nil, 0, false
+	}
+	if _, err := dec.ReadToken(); !errors.Is(err, io.EOF) {
+		return nil, 0, false
+	}
+	return input, start, input.Kind() == '['
+}
 
-	encodedInput, err := wirejson.EncodeRawArray(nextItems)
-	if err != nil {
-		// Preserve the untouched input document if array assembly fails so the
-		// caller can still forward the unguarded request safely.
-		return body, false
+// responsesGuardOffset returns the offset in input right after the leading setup
+// items. It returns false for an empty array and when an item already carries a
+// marker.
+func responsesGuardOffset(input jsontext.Value, markers []string) (int, bool) {
+	dec := wirejson.NewDecoder(input)
+	if _, err := dec.ReadToken(); err != nil || dec.PeekKind() == ']' {
+		return 0, false
 	}
-	members[inputIdx].Value = encodedInput
-	updated, err := members.Encode()
-	if err != nil {
-		// Return the original byte slice if top-level object re-encoding fails so
-		// downstream stages never observe a half-written payload.
-		return body, false
+	needles := make([][]byte, 0, len(markers))
+	for _, marker := range markers {
+		if marker = strings.TrimSpace(marker); marker != "" {
+			needles = append(needles, []byte(marker))
+		}
 	}
-	return updated, true
+	var unquoted []byte
+	offset := int(dec.InputOffset())
+	leading := true
+	for dec.PeekKind() != ']' {
+		item, err := dec.ReadValue()
+		if err != nil {
+			return 0, false
+		}
+		header := inspectResponsesGuardItem(item)
+		var found bool
+		if found, unquoted = rawContentContainsAny(header.contentRaw, needles, unquoted); found {
+			return 0, false
+		}
+		if leading = leading && IsResponsesSetupItem(header.itemType, header.role); leading {
+			offset = int(dec.InputOffset())
+		}
+	}
+	return offset, true
 }
 
 // IsResponsesSetupItem reports whether an input item configures the request
@@ -141,11 +173,11 @@ func IsResponsesSetupItem(itemType, role string) bool {
 	}
 }
 
-// inspectResponsesGuardItem reads top-level type, role, and cloned raw content
+// inspectResponsesGuardItem reads top-level type, role, and raw content
 // members from one raw Responses input item object. Non-object items or
 // malformed JSON tokens return a zero-valued header without failing.
 func inspectResponsesGuardItem(rawItem jsontext.Value) responsesGuardItemHeader {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawItem), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawItem)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return responsesGuardItemHeader{}
@@ -168,30 +200,44 @@ func inspectResponsesGuardItem(rawItem jsontext.Value) responsesGuardItemHeader 
 		case "role":
 			_ = jsonv2.Unmarshal(val, &hdr.role, jsontext.AllowInvalidUTF8(true))
 		case "content":
-			hdr.contentRaw = bytes.Clone(val)
+			hdr.contentRaw = val
 		}
 	}
 	return hdr
 }
 
-// rawContentContainsNeedle reports whether rawContent contains needle either in
-// raw UTF-8 bytes or inside any decoded JSON string token within rawContent.
-// Empty rawContent slices or blank needle strings return false immediately.
-func rawContentContainsNeedle(rawContent jsontext.Value, needle string) bool {
-	if len(rawContent) == 0 || needle == "" {
-		return false
+// rawContentContainsAny reports whether one of needles occurs in rawContent,
+// either in its raw bytes or in a decoded string. Empty content has no match.
+// The returned buffer replaces unquoted, so that one buffer serves every item.
+func rawContentContainsAny(rawContent jsontext.Value, needles [][]byte, unquoted []byte) (bool, []byte) {
+	if len(rawContent) == 0 || len(needles) == 0 {
+		return false, unquoted
 	}
-	if bytes.Contains(rawContent, []byte(needle)) {
-		return true
+	containsAny := func(text []byte) bool {
+		return slices.ContainsFunc(needles, func(needle []byte) bool { return bytes.Contains(text, needle) })
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(rawContent), jsontext.AllowInvalidUTF8(true))
+	if containsAny(rawContent) {
+		return true, unquoted
+	}
+	dec := wirejson.NewDecoder(rawContent)
 	for {
-		tok, err := dec.ReadToken()
-		if err != nil {
-			return false
+		if dec.PeekKind() != '"' {
+			if _, err := dec.ReadToken(); err != nil {
+				return false, unquoted
+			}
+			continue
 		}
-		if tok.Kind() == '"' && strings.Contains(tok.String(), needle) {
-			return true
+		literal, err := dec.ReadValue()
+		if err != nil {
+			return false, unquoted
+		}
+		// A string without escapes was already covered by the raw comparison.
+		if bytes.IndexByte(literal, '\\') < 0 {
+			continue
+		}
+		unquoted, _ = jsontext.AppendUnquote(unquoted[:0], literal)
+		if containsAny(unquoted) {
+			return true, unquoted
 		}
 	}
 }

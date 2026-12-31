@@ -10,9 +10,12 @@ const row = (value: Partial<ContentModerationLog>) => value as ContentModeration
 const t = (key: string) => key
 
 describe('risk-control results', () => {
-  it('shows an upstream image refusal as a hit, not as a failed review', () => {
-    const refusal = row({ action: 'image_safety', flagged: true, error: 'upstream_status=400' })
-    expect(resultLabel(refusal, t)).toBe('admin.riskControl.action.imageSafety')
+  it.each([
+    ['image_safety', 'imageSafety'],
+    ['upstream_safety', 'upstreamSafety'],
+  ])('shows an upstream %s refusal as a hit, not as a failed review', (action, label) => {
+    const refusal = row({ action, flagged: true, error: 'upstream_status=400' })
+    expect(resultLabel(refusal, t)).toBe(`admin.riskControl.action.${label}`)
     expect(resultBadgeClass(refusal)).toContain('bg-pink-100')
 
     const failed = row({ action: 'allow', flagged: true, error: 'timeout' })

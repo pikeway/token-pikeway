@@ -247,3 +247,10 @@ func BenchmarkCompositeAndRedirectMultiVersionBody1MB(b *testing.B) {
 		}
 	}
 }
+
+func TestCompositeKeysCannotUseContextCaches(t *testing.T) {
+	for _, path := range []string{"/v1beta/cachedContents", "/v1beta/cachedContents/", "/v1beta/cachedContents/abc"} {
+		require.True(t, IsCompositeKeyUnsupportedEndpoint(http.MethodPost, path), path)
+	}
+	require.False(t, IsCompositeKeyUnsupportedEndpoint(http.MethodPost, "/v1beta/models/a:generateContent"))
+}

@@ -27,6 +27,7 @@ func TestNormalizeInboundEndpoint(t *testing.T) {
 		// Direct canonical paths.
 		{"/v1/messages", EndpointMessages},
 		{"/v1/chat/completions", EndpointChatCompletions},
+		{"/v1/completions", EndpointCompletions},
 		{"/v1/embeddings", EndpointEmbeddings},
 		{"/v1/alpha/search", EndpointAlphaSearch},
 		{"/v1/responses", EndpointResponses},
@@ -40,6 +41,7 @@ func TestNormalizeInboundEndpoint(t *testing.T) {
 		{"/v1/videos/extensions", EndpointVideosExtensions},
 		{"/v1/videos/req_123", EndpointVideos},
 		{"/v1beta/models", EndpointGeminiModels},
+		{"/v1beta/cachedContents/abc", EndpointGeminiCachedContents},
 
 		// Platform-prefixed paths; retired /openai/v1 prefix stays unchanged.
 		{"/antigravity/v1/messages", EndpointMessages},
@@ -57,6 +59,7 @@ func TestNormalizeInboundEndpoint(t *testing.T) {
 		{"/messages/count_tokens", EndpointMessages},
 		{"/v1/messages/count_tokens", EndpointMessages},
 		{"/chat/completions", EndpointChatCompletions},
+		{"/completions", EndpointCompletions},
 		{"/embeddings", EndpointEmbeddings},
 		{"/systemone", EndpointSystemOne},
 		{"/videos", EndpointVideos},

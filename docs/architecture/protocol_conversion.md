@@ -118,6 +118,10 @@ Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesO
 
 请求解码显式开启 `jsontext.AllowInvalidUTF8(true)` 兼容非 UTF-8 历史字节，同时保持默认重名键拒绝，与网关入口 `wirejson` 校验一致。
 
+整份请求可达数十 MB，读写都要避免反复复制。扫描已有字节用 `wirejson.NewDecoder`，它直接读原字节；`jsontext.NewDecoder(bytes.NewReader(...))` 会复制并成倍扩容。返回的值与原字节共用存储，两者都不得原地修改。
+
+写出整份请求用 `wirejson.MarshalRequest`，重组对象用 `wirejson.NewDocumentBuffer` 预留空间。`protocol`、`protocol/ir` 与 `upstream/qoder` 不依赖 `wirejson`，只处理小片段或自带等价函数。
+
 为防止无类型扩展退化为隐式耦合通道，仓库通过测试执行三条约束：
 
 1. 源码扫描测试禁止 `protocol/codec`、`protocol/qoder` 与 `protocol/convert` 的生产代码出现 `.Members[` 按键读写，任何需按名读取的字段必须先提升为建模字段。

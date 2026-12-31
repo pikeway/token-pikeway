@@ -621,7 +621,7 @@ func TestMediaAssemblyKeepsReadAndStopBoundaries(t *testing.T) {
 	common := provideTransportBindings(nil, nil, nil, nil, nil, nil, GatewayCompletionRecorders{}, nil, nil, nil, nil)
 	op := provideOperationAdmission(common, nil, nil, nil, nil, nil, nil, activity)
 	generation := provideGenerationHTTP(op, common, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	routes := provideOperationHTTP(op, common, generation, nil, nil, nil, nil, nil, nil)
+	routes := provideOperationHTTP(op, common, generation, nil, nil, nil, nil, nil, nil, nil)
 	for _, stopped := range []bool{false, true} {
 		if stopped {
 			// Both handlers retain this shared barrier. Seal it before the stopped

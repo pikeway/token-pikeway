@@ -12,6 +12,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // wire.go defines private Anthropic Messages JSON wire structures, deterministic
@@ -433,7 +434,7 @@ func isValidSingleJSON(raw []byte) bool {
 	if len(trimmed) == 0 {
 		return false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if _, err := dec.ReadValue(); err != nil {
 		return false
 	}
@@ -476,7 +477,7 @@ func compactRawJSON(raw jsontext.Value) jsontext.Value {
 // frames. Rewriting the object token-by-token through jsontext patches input
 // without converting sibling 64-bit numbers into float64 or disturbing member order.
 func replaceJSONObjectMember(rawObj jsontext.Value, key string, newVal jsontext.Value) (jsontext.Value, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(bytes.TrimSpace(rawObj)), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(bytes.TrimSpace(rawObj))
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return nil, errors.New("target JSON value is not an object")

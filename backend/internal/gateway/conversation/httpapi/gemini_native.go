@@ -14,12 +14,15 @@ import (
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 
+	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/contextcache"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/tokenestimate"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/generatecontent"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/server/clientip"
@@ -48,6 +51,7 @@ var GeminiCLITmpDirRegex = regexp.MustCompile(`/\.gemini/tmp/([A-Fa-f0-9]{64})`)
 type GeminiServices struct {
 	Images        *gatewayhttp.OpenAIHTTPResources
 	Concurrency   *gatewayhttp.ConcurrencyHelper
+	Caches        *contextcache.Caches
 	ValidateModel func(string) bool
 	Lookup        func(context.Context, *int64, string) (int64, error)
 }
@@ -65,6 +69,39 @@ func geminiNativeIsolationError(c *gin.Context, err error) bool {
 		gatewayhttp.WriteGoogleError(c, 503, "Service temporarily unavailable")
 	}
 	return true
+}
+
+// bindContextCache replaces a cache name issued by the gateway with the name at
+// Google and returns the provider holding it. Names of any other origin are
+// refused, because Google would resolve them for whichever tenant shares the
+// provider. It returns false after writing an error.
+func (h *TextHandler) bindContextCache(c *gin.Context, key *apikey.APIKey, model string, body []byte, log *zap.Logger) ([]byte, int64, bool) {
+	reference, err := gemini.FindCachedContent(body)
+	if err != nil {
+		gatewayhttp.WriteGoogleError(c, http.StatusBadRequest, err.Error())
+		return nil, 0, false
+	}
+	if reference == nil {
+		return body, 0, true
+	}
+	entry, err := h.Gemini.Caches.Resolve(c.Request.Context(), key.ID, key.GroupID, reference.Name)
+	if errors.Is(err, contextcache.ErrNotFound) {
+		gatewayhttp.WriteGoogleError(c, http.StatusForbidden, "CachedContent not found (or permission denied)")
+		return nil, 0, false
+	}
+	if err == nil && entry.Model != model {
+		gatewayhttp.WriteGoogleError(c, http.StatusBadRequest, "Model "+model+" does not match the model of the cached content: "+entry.Model)
+		return nil, 0, false
+	}
+	if err == nil {
+		body, err = reference.Rewrite(body, entry.UpstreamName)
+	}
+	if err != nil {
+		log.Error("gemini.context_cache_binding_failed", zap.Error(err))
+		gatewayhttp.WriteGoogleError(c, http.StatusServiceUnavailable, "Service temporarily unavailable")
+		return nil, 0, false
+	}
+	return body, entry.ProviderID, true
 }
 
 // GeminiV1BetaModels prepares the URL model action and invokes native Gemini
@@ -119,6 +156,11 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 			gatewayhttp.WriteGoogleError(c, http.StatusBadRequest, gatewayhttp.RequestBodyParseErrorMessage(err))
 			return
 		}
+	}
+
+	body, cacheProviderID, ok := h.bindContextCache(c, apiKey, modelName, body, reqLog)
+	if !ok {
+		return
 	}
 
 	// Unwrap optional generateContentRequest countTokens wrappers on a read-only
@@ -225,6 +267,7 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 		reqStream: stream, sessionHash: sessionKey,
 		forwardModel:      modelName,
 		action:            action,
+		cacheProviderID:   cacheProviderID,
 		signatureState:    requeststate.GeminiSignatureState{BoundProviderID: sessionBoundProviderID},
 		geminiConcurrency: geminiConcurrency,
 	}

@@ -15,6 +15,7 @@ import (
 	logger "github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // claude_oauth_body.go normalizes OAuth request bodies, system instructions,
@@ -211,7 +212,7 @@ func DeleteJSONPathBytes(body []byte, path string) ([]byte, bool) {
 // stay: they are either the client's own breakpoints or part of the injected
 // prompt, and EnforceCacheControlLimit bounds their number afterwards.
 func NormalizeClaudeOAuthSystemBody(body []byte) ([]byte, bool) {
-	sys := gjson.GetBytes(body, "system")
+	sys := wirejson.ParseView(body).Get("system")
 	if !sys.Exists() {
 		return body, false
 	}
@@ -319,7 +320,7 @@ func NormalizeClaudeOAuthRequestBody(body []byte, opts ClaudeOAuthNormalizeOptio
 		modified = true
 	}
 
-	if !gjson.GetBytes(out, "tools").Exists() {
+	if !wirejson.ParseView(out).Get("tools").Exists() {
 		if next, ok := SetJSONRawBytes(out, "tools", []byte("[]")); ok {
 			out = next
 			modified = true
@@ -365,7 +366,7 @@ func NormalizeClaudeOAuthRequestBody(body []byte, opts ClaudeOAuthNormalizeOptio
 	// An empty or nonarray tools value cannot supply a declared tool for
 	// tool_choice. Remove that selector here; nonempty declarations remain available
 	// for ApplyToolNameRewriteToBody to rewrite named choices with their tools.
-	if !gjson.GetBytes(out, "tools").IsArray() || len(gjson.GetBytes(out, "tools").Array()) == 0 {
+	if !wirejson.ParseView(out).Get("tools").IsArray() || len(wirejson.ParseView(out).Get("tools").Array()) == 0 {
 		if gjson.GetBytes(out, "tool_choice").Exists() {
 			if next, ok := DeleteJSONPathBytes(out, "tool_choice"); ok {
 				out = next
@@ -732,7 +733,7 @@ func RewriteSystemForNonClaudeCodeWithPromptBlocks(body []byte, system any, expa
 		}
 
 		items := [][]byte{instrMsg, ackMsg}
-		messagesResult := gjson.GetBytes(out, "messages")
+		messagesResult := wirejson.ParseView(out).Get("messages")
 		if messagesResult.IsArray() {
 			messagesResult.ForEach(func(_, msg gjson.Result) bool {
 				items = append(items, []byte(msg.Raw))

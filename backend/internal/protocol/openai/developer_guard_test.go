@@ -47,3 +47,32 @@ func TestInsertResponsesLeadingDeveloperGuardBytes_KeepsSetupItemsFirst(t *testi
 		require.JSONEq(t, `{"input":[`+setup+`,`+guard+`,`+user+`,`+update+`]}`, string(out))
 	}
 }
+
+// TestInsertResponsesLeadingDeveloperGuardBytes_LeavesRequestAlone supplies
+// requests that need no guard: one already carries the marker, spelled with JSON
+// escapes, and the others have no usable input array.
+func TestInsertResponsesLeadingDeveloperGuardBytes_LeavesRequestAlone(t *testing.T) {
+	for _, body := range []string{
+		`{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"a \u003cguard\u003e b"}]}]}`,
+		`{"input":[{"role":"user","content":"x"},{"role":"developer","content":"<guard>"}]}`,
+		`{"input":[ ]}`, `{"input":"text"}`, `{"model":"m"}`, `{"input":[{"role":"user"}]} {}`, `{"input":[{"role":"user"}]`,
+	} {
+		out, changed := InsertResponsesLeadingDeveloperGuardBytes([]byte(body), "text", " ", "<guard>")
+		require.False(t, changed, body)
+		require.Equal(t, body, string(out))
+	}
+}
+
+// TestInsertResponsesLeadingDeveloperGuardBytes_KeepsOtherBytes inserts into a
+// spaced document at each end of the array and compares every byte.
+func TestInsertResponsesLeadingDeveloperGuardBytes_KeepsOtherBytes(t *testing.T) {
+	const guard = `{"type":"message","role":"developer","content":[{"type":"input_text","text":"G"}]}`
+	for body, want := range map[string]string{
+		`{ "input": [ {"role":"user","n":1.0} ], "z": 1 }`:   `{ "input": [` + guard + `, {"role":"user","n":1.0} ], "z": 1 }`,
+		`{"input":[{"type":"message","role":"developer"} ]}`: `{"input":[{"type":"message","role":"developer"},` + guard + ` ]}`,
+	} {
+		out, changed := InsertResponsesLeadingDeveloperGuardBytes([]byte(body), "G", "<guard>")
+		require.True(t, changed)
+		require.Equal(t, want, string(out))
+	}
+}

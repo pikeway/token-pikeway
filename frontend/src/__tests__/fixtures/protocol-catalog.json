@@ -58,6 +58,25 @@
       ]
     },
     {
+      "id": "openai_completions",
+      "name": "Completions (legacy)",
+      "endpoint": "POST /v1/completions",
+      "upstream_only": false,
+      "platforms": [
+        "anthropic",
+        "openai",
+        "gemini",
+        "antigravity",
+        "grok",
+        "qoder",
+        "kimi",
+        "zhipu",
+        "deepseek",
+        "minimax",
+        "opencode"
+      ]
+    },
+    {
       "id": "gemini_generate_content",
       "name": "Gemini GenerateContent",
       "endpoint": "POST /v1beta/models/{model}:generateContent / :streamGenerateContent",
@@ -787,6 +806,7 @@
         "anthropic_messages",
         "openai_responses",
         "openai_chat_completions",
+        "openai_completions",
         "gemini_generate_content",
         "systemone",
         "openai_embeddings",
@@ -847,6 +867,7 @@
           "gemini_generate_content",
           "qoder_chat"
         ],
+        "openai_completions": [],
         "openai_embeddings": [],
         "openai_images_edits": ["openai_responses", "gemini_generate_content"],
         "openai_images_generations": ["openai_responses", "gemini_generate_content"],

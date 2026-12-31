@@ -414,7 +414,7 @@ func inspectFrameUsageState(proto protocol.ProtocolID, data []byte) protocol.Usa
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return protocol.UsageMissing
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return protocol.UsageInvalid
@@ -474,7 +474,7 @@ func findJSONObjectMember(raw jsontext.Value, targetKey string) (jsontext.Value,
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return nil, false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return nil, false
@@ -510,7 +510,7 @@ func inspectUsageValueState(raw jsontext.Value) protocol.UsageState {
 	if trimmed[0] != '{' {
 		return protocol.UsageInvalid
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return protocol.UsageInvalid
@@ -558,7 +558,7 @@ func inspectUsageDetailObjectState(raw jsontext.Value) protocol.UsageState {
 	if trimmed[0] != '{' {
 		return protocol.UsageInvalid
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return protocol.UsageInvalid

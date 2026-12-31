@@ -117,21 +117,6 @@ type wsHTTPBridgeTurnInput struct {
 	RouterMatch       []egress.TLSFingerprintRouterMatchResult // matched TLS router overrides
 }
 
-// openAIWSHTTPBridgeRawField returns copied bytes and presence for a top-level
-// JSON field. Invalid object decoding returns false; a present null field
-// remains present, which lets tool adaptation distinguish explicit declaration
-// input from omission.
-func openAIWSHTTPBridgeRawField(body []byte, name string) (json.RawMessage, bool) {
-	var fields map[string]json.RawMessage
-	// Presence cannot be trusted after object decoding fails; report no field so
-	// callers do not treat partial data as an explicit replacement declaration.
-	if err := json.Unmarshal(body, &fields); err != nil {
-		return nil, false
-	}
-	raw, present := fields[name]
-	return append(json.RawMessage(nil), raw...), present
-}
-
 // openAIWSHTTPBridgeToolUpstreamName returns the platform label used by
 // client-tool conversion diagnostics.
 func openAIWSHTTPBridgeToolUpstreamName(provider *gatewayprovider.ExecutionProvider) string {
@@ -661,7 +646,8 @@ func (s *OpenAIWebSocketExecutor) proxyOpenAIWSHTTPBridgeTurn(
 		}
 	}
 	grokIntentSourceBody := append([]byte(nil), body...)
-	_, grokExplicitToolsField := openAIWSHTTPBridgeRawField(grokIntentSourceBody, "tools")
+	// A null field counts as present: the client declared that it has no tools.
+	grokExplicitToolsField := gjson.GetBytes(grokIntentSourceBody, "tools").Exists()
 	grokExplicitToolIntent := provider.Record.Platform == capability.PlatformGrok && grok.HasGrokResponsesToolIntent(grokIntentSourceBody)
 	var (
 		clientToolMap           *convert.ToolMap
@@ -1608,7 +1594,7 @@ func extractWSHTTPBridgeToolElements(body []byte) []jsontext.Value {
 	// Convert malformed JSON or non-array tools values to nil because upstream
 	// request decoding already validated syntax and non-array tools carry no
 	// inheritable session declarations.
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return nil

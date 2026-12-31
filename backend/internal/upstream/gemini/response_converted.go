@@ -19,6 +19,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	geminiwire "github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/internal/delivery"
 )
@@ -534,7 +535,7 @@ func extractInlineGeminiStreamError(body []byte) *upstream.GeminiStreamError {
 	type inlineGoogleErrorCode struct {
 		Code int `json:"code"` // optional numeric status code
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
 		return nil
 	}

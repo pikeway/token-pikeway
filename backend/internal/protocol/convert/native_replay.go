@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -1261,15 +1260,6 @@ func marshalTextPlaceholderBlock(placeholder string) (jsontext.Value, error) {
 		{Name: "type", Value: wirejson.MarshalString("text")},
 		{Name: "text", Value: wirejson.MarshalString(placeholder)},
 	}.Encode()
-}
-
-// newZeroCopyDecoder constructs a jsontext.Decoder backed directly by a
-// capacity-clipped view of raw so streaming scans avoid intermediate io.Reader
-// buffer copies while tolerating invalid UTF-8 bytes. Capacity clipping prevents
-// internal buffer growth from appending into raw's spare capacity while callers
-// keep raw unchanged for the decoder's lifetime.
-func newZeroCopyDecoder(raw []byte) *jsontext.Decoder {
-	return jsontext.NewDecoder(bytes.NewBuffer(slices.Clip(raw)), jsontext.AllowInvalidUTF8(true))
 }
 
 // unmarshalPermissive decodes raw into dst with invalid UTF-8 tolerated and duplicate keys rejected.
