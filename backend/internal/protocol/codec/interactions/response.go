@@ -2,6 +2,7 @@ package interactions
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -122,6 +123,9 @@ func decodeOutputStep(raw []byte) ([]ir.Part, error) {
 	if err := unmarshal(raw, &step); err != nil {
 		return nil, err
 	}
+	if err := step.check(); err != nil {
+		return nil, err
+	}
 	switch step.Type {
 	case stepModelOutput:
 		parts := make([]ir.Part, 0, len(step.Content))
@@ -143,6 +147,17 @@ func decodeOutputStep(raw []byte) ([]ir.Part, error) {
 	default:
 		return []ir.Part{opaqueStep(step.Type, raw)}, nil
 	}
+}
+
+// check reports an upstream step that no client could use or send back.
+func (s wireStep) check() error {
+	if s.Type == "" {
+		return errors.New("interactions step has no type")
+	}
+	if s.Type == stepFunctionCall && strings.TrimSpace(s.Name) == "" {
+		return errors.New("interactions function call has no name")
+	}
+	return nil
 }
 
 func opaqueStep(kind string, raw []byte) ir.Part {

@@ -124,6 +124,12 @@ type geminiStreamState struct {
 	result   GeminiStreamResult         // retained stream outcome
 }
 
+// NewGeminiInvalidOutputError reports a finished response without usable output.
+// It shares the empty-stream kind so the same retry and failover rules apply.
+func NewGeminiInvalidOutputError(reason string) *GeminiStreamError {
+	return newGeminiStreamError("stream_empty", "Upstream returned no usable output (finish reason "+reason+")", nil)
+}
+
 // Error identifies the stream failure while preserving its selected diagnostic message.
 func (e *GeminiStreamError) Error() string {
 	return fmt.Sprintf("gemini %s: %s", e.Kind, e.Message)
@@ -400,12 +406,6 @@ func GeminiResponseError(data []byte) *GeminiStreamError {
 		message = "Upstream stream failed"
 	}
 	return &GeminiStreamError{Status: status, Kind: "upstream_error", Message: message, Body: bytes.Clone(data)}
-}
-
-// NewGeminiInvalidOutputError reports a finished response without usable output.
-// It shares the empty-stream kind so the same retry and failover rules apply.
-func NewGeminiInvalidOutputError(reason string) *GeminiStreamError {
-	return newGeminiStreamError("stream_empty", "Upstream returned no usable output (finish reason "+reason+")", nil)
 }
 
 // newGeminiStreamError classifies local read and protocol failures as HTTP 502.

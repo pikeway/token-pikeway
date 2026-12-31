@@ -108,6 +108,9 @@ func (d *StreamDecoder) start(index int, raw []byte) ([]ir.Event, error) {
 	if err := unmarshal(raw, &step); err != nil {
 		return nil, err
 	}
+	if err := step.check(); err != nil {
+		return nil, err
+	}
 	open := &openStep{}
 	d.steps[index] = open
 	var initial []*wireDelta

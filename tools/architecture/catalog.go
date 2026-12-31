@@ -132,7 +132,7 @@ internal/infra/postgres/... internal/scheduler internal/testutil/... migrations`
 		"internal/web": {Production: "internal/pkg/locale internal/server/httpx internal/server/middleware internal/web/..."},
 		"migrations":   {Production: "migrations/...", Tests: "internal/pkg/locale"},
 		"internal/upstream": {Production: `internal/infra/httpclient/... internal/infra/telemetry/... internal/pkg/ internal/protocol
-internal/protocol/codec/images internal/protocol/convert internal/protocol/gemini internal/protocol/google internal/protocol/ir
+internal/protocol/codec/images internal/protocol/codec/interactions internal/protocol/convert internal/protocol/gemini internal/protocol/google internal/protocol/ir
 internal/protocol/openai internal/protocol/sse internal/protocol/wirejson internal/upstream/...`},
 	}
 
