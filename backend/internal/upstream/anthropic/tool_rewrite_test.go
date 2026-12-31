@@ -300,3 +300,45 @@ func TestRestoreToolNamesInMessagesPayload_PreservesThinkingAndSignatures(t *tes
 	require.Equal(t, bashFake, gjson.GetBytes(rewrittenReq, "messages.0.content.0.content.tool_references.0.tool_name").String())
 	require.Equal(t, sessFake, gjson.GetBytes(rewrittenReq, "messages.1.content.0.content.0.tool_name").String())
 }
+
+// TestRestoreToolNamesInMessagesPayloadString verifies string restoration
+// matches byte restoration on markers, signatures, and unmapped payloads.
+func TestRestoreToolNamesInMessagesPayloadString(t *testing.T) {
+	t.Parallel()
+	rw := &ToolNameRewrite{Reverse: map[string]string{"analyze_ali": "real_tool", "cc_ses_x": "keep"}}
+	cases := []string{
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"analyze_ali","input":{}}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"analyze_ali cc_ses_ tool_use"}}`,
+		`{"type":"content_block_start","content_block":{"type":"thinking","thinking":"analyze_ali","signature":"analyze_ali"}}`,
+		`event: content_block_start\ndata: {"type":"content_block_start","content_block":{"type":"tool_use","name":"analyze_ali"}}\r\n\r\n`,
+		"plain text without markers",
+		"",
+	}
+	for _, tc := range cases {
+		want := string(RestoreToolNamesInMessagesPayload([]byte(tc), rw))
+		got := RestoreToolNamesInMessagesPayloadString(tc, rw)
+		if tc == cases[2] || tc == cases[1] {
+			// Structured restoration never rewrites ordinary text or thinking signatures.
+			require.Equal(t, tc, got)
+		}
+		require.Equal(t, want, got)
+	}
+	require.Equal(t, "plain", RestoreToolNamesInMessagesPayloadString("plain", nil))
+}
+
+func BenchmarkRestoreToolNamesStreamChunk(b *testing.B) {
+	rw := &ToolNameRewrite{Reverse: map[string]string{"analyze_ali": "real_tool"}}
+	chunk := `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello world"}}`
+	b.Run("bytes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = RestoreToolNamesInMessagesPayload([]byte(chunk), rw)
+		}
+	})
+	b.Run("string", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			benchStringSink = RestoreToolNamesInMessagesPayloadString(chunk, rw)
+		}
+	})
+}

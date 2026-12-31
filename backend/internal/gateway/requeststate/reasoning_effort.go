@@ -10,6 +10,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // reasoning_effort.go extracts requested and recorded reasoning effort from
@@ -152,16 +153,70 @@ func ExtractOpenAIServiceTierFromBody(body []byte) *string {
 // effort paths. Other values pass this narrow check, requestedModel is unused,
 // and general JSON/type/capability validation belongs to callers.
 func ValidateOpenAIReasoningEffort(body []byte, requestedModel string) error {
+	if len(body) == 0 {
+		return nil
+	}
+	var (
+		reasoningEffort, flatEffort, outputEffort gjson.Result
+		geminiLevel, geminiSnakeLevel             gjson.Result
+		respEffort, respFlatEffort                gjson.Result
+		sessEffort, sessFlatEffort                gjson.Result
+		hasFlatEffort                             bool
+	)
+	// One root walk replaces nine independent path lookups that each rescan
+	// absent top-level keys across the whole body. Nested paths keep gjson
+	// retry semantics across duplicate parents; flat fields keep their first
+	// root member including null values.
+	wirejson.ParseView(body).ForEach(func(key, value gjson.Result) bool {
+		switch key.Str {
+		case "reasoning":
+			if !reasoningEffort.Exists() {
+				reasoningEffort = value.Get("effort")
+			}
+		case "reasoning_effort":
+			if !hasFlatEffort {
+				flatEffort = value
+				hasFlatEffort = true
+			}
+		case "output_config":
+			if !outputEffort.Exists() {
+				outputEffort = value.Get("effort")
+			}
+		case "generationConfig":
+			if !geminiLevel.Exists() {
+				geminiLevel = value.Get("thinkingConfig.thinkingLevel")
+			}
+		case "generation_config":
+			if !geminiSnakeLevel.Exists() {
+				geminiSnakeLevel = value.Get("thinking_config.thinking_level")
+			}
+		case "response":
+			if !respEffort.Exists() {
+				respEffort = value.Get("reasoning.effort")
+			}
+			if !respFlatEffort.Exists() {
+				respFlatEffort = value.Get("reasoning_effort")
+			}
+		case "session":
+			if !sessEffort.Exists() {
+				sessEffort = value.Get("reasoning.effort")
+			}
+			if !sessFlatEffort.Exists() {
+				sessFlatEffort = value.Get("reasoning_effort")
+			}
+		}
+		return true
+	})
 	efforts := []string{
-		gjson.GetBytes(body, "reasoning.effort").String(),
-		gjson.GetBytes(body, "reasoning_effort").String(),
-		gjson.GetBytes(body, "output_config.effort").String(),
-		gjson.GetBytes(body, "generationConfig.thinkingConfig.thinkingLevel").String(),
-		gjson.GetBytes(body, "generation_config.thinking_config.thinking_level").String(),
-		gjson.GetBytes(body, "response.reasoning.effort").String(),
-		gjson.GetBytes(body, "response.reasoning_effort").String(),
-		gjson.GetBytes(body, "session.reasoning.effort").String(),
-		gjson.GetBytes(body, "session.reasoning_effort").String(),
+		reasoningEffort.String(),
+		flatEffort.String(),
+		outputEffort.String(),
+		geminiLevel.String(),
+		geminiSnakeLevel.String(),
+		respEffort.String(),
+		respFlatEffort.String(),
+		sessEffort.String(),
+		sessFlatEffort.String(),
 	}
 	for _, effort := range efforts {
 		if strings.EqualFold(strings.TrimSpace(effort), "ultra") {

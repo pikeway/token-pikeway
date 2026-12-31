@@ -239,7 +239,7 @@ func StreamResponsePassthrough(
 				}
 				c.NextEvent(observation.Semantic, observation.Terminal)
 				trimmed := strings.TrimSpace(data)
-				if StreamEventIsTerminal("", trimmed) {
+				if trimmed == "[DONE]" || eventType == "message_stop" {
 					sawTerminalEvent = true
 				}
 				// Legacy arrival time can start at message metadata rather than
@@ -251,7 +251,12 @@ func StreamResponsePassthrough(
 				// cache aliases while passthrough forwards the original line.
 				// Keep that local accounting normalization independent of
 				// client JSON presentation.
-				wire.ParseSSEUsagePassthrough(data, usage)
+				// Payloads without a usage member cannot change token counters;
+				// skip the envelope validation and usage scan while still
+				// notifying state observers on every data line.
+				if strings.Contains(data, `"usage"`) {
+					wire.ParseSSEUsagePassthrough(data, usage)
+				}
 				if options.ObserveState != nil {
 					options.ObserveState(usage)
 				}

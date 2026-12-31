@@ -2,15 +2,21 @@ package requeststate
 
 import (
 	"context"
+	"errors"
+	"math/rand"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
+
+// reasoning_effort_test.go verifies reasoning effort extraction and ultra validation.
 
 // TestExtractGrokResponsesReasoningEffortSupportsOpenAICompatibleField supplies
 // a Grok body with the flat OpenAI effort spelling. Extraction must retain high
@@ -483,4 +489,100 @@ func TestStripActiveUpdate(t *testing.T) {
 	}
 	require.JSONEq(t, `{"input":[{"type":"configuration_update","reasoning":{"summary":"auto"}}]}`,
 		string(StripWireReasoningEffort([]byte(`{"input":[{"type":"configuration_update","reasoning":{"summary":"auto","effort":"high"}}]}`), protocol.ProtocolOpenAIResponses)))
+}
+
+// legacyValidateOpenAIReasoningEffort is a verbatim copy of the previous
+// nine-gjson.GetBytes implementation kept for differential verification.
+func legacyValidateOpenAIReasoningEffort(body []byte) error {
+	efforts := []string{
+		gjson.GetBytes(body, "reasoning.effort").String(),
+		gjson.GetBytes(body, "reasoning_effort").String(),
+		gjson.GetBytes(body, "output_config.effort").String(),
+		gjson.GetBytes(body, "generationConfig.thinkingConfig.thinkingLevel").String(),
+		gjson.GetBytes(body, "generation_config.thinking_config.thinking_level").String(),
+		gjson.GetBytes(body, "response.reasoning.effort").String(),
+		gjson.GetBytes(body, "response.reasoning_effort").String(),
+		gjson.GetBytes(body, "session.reasoning.effort").String(),
+		gjson.GetBytes(body, "session.reasoning_effort").String(),
+	}
+	for _, effort := range efforts {
+		if strings.EqualFold(strings.TrimSpace(effort), "ultra") {
+			return errors.New(`reasoning effort "ultra" is not supported; use "max"`)
+		}
+	}
+	return nil
+}
+
+func TestValidateOpenAIReasoningEffortSingleWalkMatchesLegacy(t *testing.T) {
+	t.Parallel()
+	pieces := []string{
+		`"reasoning":{"effort":"ultra"}`, `"reasoning":{"effort":"high"}`, `"reasoning":"x"`, `"reasoning":null`,
+		`"reasoning":{"effort":""}`, `"reasoning_effort":"ULTRA"`, `"reasoning_effort":""`, `"reasoning_effort":null`,
+		`"output_config":{"effort":" ultra "}`, `"output_config":1`,
+		`"generationConfig":{"thinkingConfig":{"thinkingLevel":"ultra"}}`, `"generationConfig":{"thinkingConfig":{}}`,
+		`"generation_config":{"thinking_config":{"thinking_level":"Ultra"}}`, `"generation_config":{"thinking_config":null}`,
+		`"response":{"reasoning":{"effort":"ultra"}}`, `"response":{"reasoning_effort":" ultra "}`, `"response":{"reasoning":{"effort":""}}`,
+		`"session":{"reasoning":{"effort":"ultra"}}`, `"session":{"reasoning_effort":"ultra"}`, `"session":"str"`,
+		`"model":"ultra-model"`, `"padding":"` + strings.Repeat("x", 512) + `"`,
+	}
+	rng := rand.New(rand.NewSource(42))
+	for i := range 6000 {
+		n := rng.Intn(6) + 1
+		parts := make([]string, 0, n)
+		for range n {
+			parts = append(parts, pieces[rng.Intn(len(pieces))])
+		}
+		body := []byte("{" + strings.Join(parts, ",") + "}")
+		wantErr := legacyValidateOpenAIReasoningEffort(body) != nil
+		gotErr := ValidateOpenAIReasoningEffort(body, "m") != nil
+		require.Equalf(t, wantErr, gotErr, "iteration=%d body=%s", i, body)
+	}
+}
+
+func FuzzValidateOpenAIReasoningEffortSingleWalk(f *testing.F) {
+	f.Add([]byte(`{"reasoning":{"effort":"max"},"response":{"reasoning_effort":"high"}}`))
+	f.Add([]byte(`{"reasoning":"x","reasoning":{"effort":"ultra"}}`))
+	f.Add([]byte(`{"session":{"reasoning_effort":"ULTRA"}}`))
+	f.Fuzz(func(t *testing.T, body []byte) {
+		want := legacyValidateOpenAIReasoningEffort(body) != nil
+		got := ValidateOpenAIReasoningEffort(body, "m") != nil
+		require.Equal(t, want, got)
+	})
+}
+
+func BenchmarkValidateOpenAIReasoningEffortLargeBody(b *testing.B) {
+	// Typical Responses body: none of the nine ultra-check paths exist at root
+	// except model/reasoning, forcing legacy lookups to prove absence by
+	// rescanning a 1 MiB document nine times.
+	var sb strings.Builder
+	sb.Grow(1 << 20)
+	_, _ = sb.WriteString(`{"model":"gpt-5.5","stream":true,"reasoning":{"effort":"high"},"input":[`)
+	item := `{"type":"message","role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("a", 4000) + `"}]}`
+	for i := 0; sb.Len() < 1<<20; i++ {
+		if i > 0 {
+			_ = sb.WriteByte(',')
+		}
+		_, _ = sb.WriteString(item)
+	}
+	_, _ = sb.WriteString(`]}`)
+	body := []byte(sb.String())
+
+	b.Run("legacy_9_lookups", func(b *testing.B) {
+		b.SetBytes(int64(len(body)))
+		b.ReportAllocs()
+		for b.Loop() {
+			if err := legacyValidateOpenAIReasoningEffort(body); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("single_root_walk", func(b *testing.B) {
+		b.SetBytes(int64(len(body)))
+		b.ReportAllocs()
+		for b.Loop() {
+			if err := ValidateOpenAIReasoningEffort(body, "gpt-5.5"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

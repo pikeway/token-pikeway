@@ -18,6 +18,8 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
+// body_test.go verifies request body parsing, validation caching, and benchmarks.
+
 // TestParseGatewayRequest parses a streaming Messages body with system,
 // metadata, and message fields. Captured scalars and raw ranges must agree with
 // the supplied payload while absent thinking stays false.
@@ -1024,4 +1026,161 @@ func TestBodyValidationMemoAdvancesCursorWhenReusingReclaimedNextSlot(t *testing
 	runtime.KeepAlive(keptSlots)
 	runtime.KeepAlive(reusedAtZero)
 	runtime.KeepAlive(evictsSlotOne)
+}
+
+// TestParseGatewayRequestSingleWalkAgainstGJSONPaths checks that the single
+// root traversal agrees with independent gjson.GetBytes lookups on accepted
+// duplicate-free bodies across protocols.
+func TestParseGatewayRequestSingleWalkAgainstGJSONPaths(t *testing.T) {
+	t.Parallel()
+	bodies := []string{
+		`{"model":"claude-sonnet-4-5","stream":true,"max_tokens":1024,"metadata":{"user_id":"u-1"},"thinking":{"type":"enabled"},"output_config":{"effort":" high "},"system":[{"type":"text","text":"sys"}],"messages":[{"role":"user","content":"hi"}]}`,
+		`{"model":"gpt-5.5","stream":false,"input":[{"type":"message","content":"hello"}],"metadata":{"user_id":"u2"},"output_config":{"effort":"low"}}`,
+		`{"model":"gemini-2.5-pro","systemInstruction":{"parts":[{"text":"s"}]},"contents":[{"role":"user","parts":[{"text":"p"}]}]}`,
+		`{"model":"m","stream":true,"metadata":{"user_id":42},"thinking":{"type":7},"output_config":{"effort":true}}`,
+		`{"metadata":{"user_id":null},"stream":false,"system":null}`,
+		`{"padding":"` + strings.Repeat("x", 65536) + `","model":"tail-model","stream":true}`,
+	}
+	protocols := []string{capability.PlatformAnthropic, "responses", capability.PlatformGemini, ""}
+	for _, raw := range bodies {
+		for _, proto := range protocols {
+			parsed, err := ParseGatewayRequest(NewRequestBodyRef([]byte(raw)), proto)
+			require.NoError(t, err)
+			require.Equal(t, gjson.Get(raw, "model").String(), parsed.Model)
+			if proto != capability.PlatformGemini {
+				if gjson.Get(raw, "system").Exists() {
+					require.True(t, parsed.HasSystem)
+					require.Equal(t, gjson.Get(raw, "system").Raw, string(parsed.SystemRaw()))
+				} else {
+					require.False(t, parsed.HasSystem)
+				}
+				if gjson.Get(raw, "messages").IsArray() {
+					require.Equal(t, gjson.Get(raw, "messages").Raw, string(parsed.MessagesRaw()))
+				}
+			}
+			if proto == "responses" && gjson.Get(raw, "input").Exists() {
+				require.Equal(t, gjson.Get(raw, "input").Raw, string(parsed.InputRaw()))
+			}
+			if gjson.Get(raw, "metadata.user_id").Type == gjson.String {
+				require.Equal(t, gjson.Get(raw, "metadata.user_id").String(), parsed.MetadataUserID)
+			}
+			require.Equal(t, gjson.Get(raw, "thinking.type").String() == "enabled" || gjson.Get(raw, "thinking.type").String() == "adaptive", parsed.ThinkingEnabled)
+			require.Equal(t, strings.TrimSpace(gjson.Get(raw, "output_config.effort").String()), parsed.OutputEffort)
+		}
+	}
+
+	// Model selector rewrite must keep raw ranges aligned with rewritten bytes.
+	rewritten := `{"model":"claude-sonnet-4-5[1m]","stream":true,"system":"sys","messages":[{"role":"user","content":"hi"}]}`
+	parsed, err := ParseGatewayRequest(NewRequestBodyRef([]byte(rewritten)), capability.PlatformAnthropic)
+	require.NoError(t, err)
+	require.Equal(t, "claude-sonnet-4-5", parsed.Model)
+	require.Equal(t, `"sys"`, string(parsed.SystemRaw()))
+	require.Equal(t, `[{"role":"user","content":"hi"}]`, string(parsed.MessagesRaw()))
+}
+
+// TestParseGatewayRequestStrictContractAndMemoRuns verifies duplicate-key
+// rejection (including nested and escaped keys) and memo validation counts on
+// repeated parses of one immutable body.
+func TestParseGatewayRequestStrictContractAndMemoRuns(t *testing.T) {
+	t.Parallel()
+	for _, dup := range []string{
+		`{"model":"a","model":"b","messages":[]}`,
+		`{"metadata":{"user_id":"u1","user_id":"u2"},"model":"m"}`,
+		`{"model":"m","mo\u0064el":"m2","messages":[]}`,
+		`{"model":"m","Messages":[],"messages":[]}`,
+	} {
+		_, err := ParseGatewayRequest(NewRequestBodyRef([]byte(dup)), capability.PlatformAnthropic)
+		require.Error(t, err, dup)
+	}
+
+	ctx := WithBodyValidationMemo(context.Background())
+	body := buildLargeAnthropicMessagesBody(1<<20, false)
+	for range 10 {
+		parsed, err := ParseGatewayRequest(NewRequestBodyRefWithContext(ctx, body), capability.PlatformAnthropic)
+		require.NoError(t, err)
+		require.NotEmpty(t, parsed.MessagesRaw())
+	}
+	require.Equal(t, 1, BodyValidationRuns(ctx), "strict wirejson validation must be memoized to one run per immutable body")
+}
+
+func BenchmarkParseGatewayRequestSingleWalk1MiB(b *testing.B) {
+	anthropicBody := buildLargeAnthropicMessagesBody(1<<20, false)
+	responsesBody := func() []byte {
+		var sb strings.Builder
+		sb.Grow(1 << 20)
+		_, _ = sb.WriteString(`{"model":"gpt-5.5","stream":true,"input":[`)
+		item := `{"type":"message","role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("a", 4000) + `"}]}`
+		for i := 0; sb.Len() < 1<<20; i++ {
+			if i > 0 {
+				_ = sb.WriteByte(',')
+			}
+			_, _ = sb.WriteString(item)
+		}
+		_, _ = sb.WriteString(`]}`)
+		return []byte(sb.String())
+	}()
+
+	// legacyEightLookups models the eight separate path queries on the same
+	// retained request bytes.
+	legacyLookups := func(body []byte) int {
+		n := len(gjson.GetBytes(body, "model").String())
+		if gjson.GetBytes(body, "stream").Exists() {
+			n++
+		}
+		n += len(gjson.GetBytes(body, "metadata.user_id").String())
+		n += len(gjson.GetBytes(body, "thinking.type").String())
+		n += len(gjson.GetBytes(body, "output_config.effort").String())
+		n += len(gjson.GetBytes(body, "max_tokens").Raw)
+		n += len(gjson.GetBytes(body, "system").Raw)
+		n += len(gjson.GetBytes(body, "messages").Raw)
+		n += len(gjson.GetBytes(body, "input").Raw)
+		return n
+	}
+
+	for _, tc := range []struct {
+		name     string
+		protocol string
+		body     []byte
+	}{
+		{"anthropic", capability.PlatformAnthropic, anthropicBody},
+		{"responses", "responses", responsesBody},
+	} {
+		b.Run(tc.name+"/legacy_9_lookups_no_validation", func(b *testing.B) {
+			b.SetBytes(int64(len(tc.body)))
+			b.ReportAllocs()
+			for b.Loop() {
+				benchmarkIntSink = legacyLookups(tc.body)
+			}
+		})
+		b.Run(tc.name+"/single_walk_with_strict_validation", func(b *testing.B) {
+			b.SetBytes(int64(len(tc.body)))
+			b.ReportAllocs()
+			for b.Loop() {
+				parsed, err := ParseGatewayRequest(NewRequestBodyRef(tc.body), tc.protocol)
+				if err != nil {
+					b.Fatal(err)
+				}
+				benchmarkIntSink = len(parsed.MessagesRaw()) + len(parsed.InputRaw())
+			}
+		})
+		b.Run(tc.name+"/single_walk_memo_cached", func(b *testing.B) {
+			ctx := WithBodyValidationMemo(b.Context())
+			ref := NewRequestBodyRefWithContext(ctx, tc.body)
+			// Warm the validation memo once; subsequent parses reuse it.
+			if _, err := ParseGatewayRequest(ref, tc.protocol); err != nil {
+				b.Fatal(err)
+			}
+			b.SetBytes(int64(len(tc.body)))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				parsed, err := ParseGatewayRequest(ref, tc.protocol)
+				if err != nil {
+					b.Fatal(err)
+				}
+				benchmarkIntSink = len(parsed.MessagesRaw()) + len(parsed.InputRaw())
+			}
+			require.Equal(b, 1, BodyValidationRuns(ctx))
+		})
+	}
 }

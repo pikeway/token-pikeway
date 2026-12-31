@@ -280,20 +280,25 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 	sawTerminalEvent := false
 	sawMessage := false // an event other than heartbeats and errors arrived
 
-	processSSEEvent := func(frame sse.Frame) ([]string, string, *wire.SseUsagePatch, error) {
+	processSSEEvent := func(frame sse.Frame) ([]string, string, *wire.SseUsagePatch, wire.Observation, error) {
 		eventName := strings.TrimSpace(frame.Event)
 		dataLine := strings.TrimSpace(string(frame.Data))
 
+		eventType, observation, needsMap := inspectAnthropicStreamEvent(dataLine)
 		if options.Observe != nil {
-			options.Observe(wire.ObserveEvent(dataLine))
+			options.Observe(observation)
 		}
-		if eventName == "error" || gjson.Get(dataLine, "type").String() == "error" {
-			return nil, dataLine, nil, &StreamErrorEventError{RawData: dataLine}
+		if eventName == "error" || eventType == "error" {
+			return nil, dataLine, nil, observation, &StreamErrorEventError{RawData: dataLine}
 		}
 		// Named errors retain their existing terminal handling even without data.
 		// Other empty or heartbeat frames belong only to the upstream connection.
-		if upstream.IsSSEHeartbeatEvent(eventName, dataLine) {
-			return nil, "", nil, nil
+		kind := eventType
+		if kind == "" {
+			kind = eventName
+		}
+		if dataLine == "" || kind == "ping" || kind == "heartbeat" || kind == "keepalive" {
+			return nil, "", nil, observation, nil
 		}
 		sawMessage = true
 
@@ -302,12 +307,20 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 		// closure survives the normalized block construction.
 		if dataLine == "[DONE]" {
 			sawTerminalEvent = true
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
+			block := formatAnthropicStreamBlock(eventName, dataLine)
+			return []string{block}, dataLine, nil, observation, nil
+		}
+
+		// Events named by their SSE header whose payload cannot touch usage,
+		// model replacement, or tool-edit state are forwarded byte-for-byte
+		// without decoding a generic map.
+		if eventName != "" && !needsMap && eventType != "message_start" && eventType != "message_delta" &&
+			(!needModelReplace || !anthropicStreamHasRootKey(dataLine, "message")) {
+			if strings.EqualFold(eventName, "message_stop") || eventType == "message_stop" {
+				sawTerminalEvent = true
 			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, nil, nil
+			block := formatAnthropicStreamBlock(eventName, dataLine)
+			return []string{block}, dataLine, nil, observation, nil
 		}
 
 		var event map[string]any
@@ -315,15 +328,15 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			// A malformed data payload still travels as its selected SSE block.
 			// Forward the original data instead of applying map-based
 			// presentation edits that require a decoded event.
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
-			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, nil, nil
+			block := formatAnthropicStreamBlock(eventName, dataLine)
+			return []string{block}, dataLine, nil, observation, nil
 		}
 
-		eventType, _ := event["type"].(string)
+		if v, ok := event["type"].(string); ok {
+			eventType = v
+		} else {
+			eventType = ""
+		}
 		// A payload can omit the SSE event line while naming its JSON type.
 		// Use that type for the output event name after explicit named-error
 		// detection, which is based on the received event header.
@@ -368,12 +381,8 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 		// presentation edit changed the map. Re-encoding would otherwise
 		// reorder fields despite those unchanged values.
 		if !eventChanged {
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
-			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, usagePatch, nil
+			block := formatAnthropicStreamBlock(eventName, dataLine)
+			return []string{block}, dataLine, usagePatch, wire.ObserveEvent(dataLine), nil
 		}
 
 		newData, err := json.Marshal(event)
@@ -381,20 +390,13 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			// Usage was already extracted from the decoded event. If
 			// re-encoding fails, forward the original payload while retaining
 			// that extracted local usage patch for accumulation.
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
-			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, usagePatch, nil
+			block := formatAnthropicStreamBlock(eventName, dataLine)
+			return []string{block}, dataLine, usagePatch, wire.ObserveEvent(dataLine), nil
 		}
 
-		block := ""
-		if eventName != "" {
-			block = "event: " + eventName + "\n"
-		}
-		block += "data: " + string(newData) + "\n\n"
-		return []string{block}, string(newData), usagePatch, nil
+		outData := string(newData)
+		block := formatAnthropicStreamBlock(eventName, outData)
+		return []string{block}, outData, usagePatch, wire.ObserveEvent(outData), nil
 	}
 
 	for {
@@ -461,7 +463,7 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 				sendErrorEvent("stream_read_error", disconnectMsg)
 				return &StreamResult{Usage: usage}, fmt.Errorf("stream read error: %w", ev.err)
 			}
-			outputBlocks, data, usagePatch, err := processSSEEvent(ev.frame)
+			outputBlocks, data, usagePatch, observation, err := processSSEEvent(ev.frame)
 			if err != nil {
 				// A named error frame ends a stream whose client already
 				// failed writing. Return the usage retained from earlier
@@ -477,10 +479,9 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			}
 			for _, block := range outputBlocks {
 				if !clientDisconnected {
-					observation := wire.ObserveEvent(data)
 					c.NextEvent(observation.Semantic, observation.Terminal)
-					restored := RestoreToolNamesInMessagesPayload([]byte(block), options.ToolNames)
-					if _, werr := fmt.Fprint(w, string(restored)); werr != nil {
+					restored := RestoreToolNamesInMessagesPayloadString(block, options.ToolNames)
+					if _, werr := io.WriteString(w, restored); werr != nil {
 						clientDisconnected = true
 						logger.LegacyPrintf("service.gateway", "Client disconnected during streaming, continuing to drain upstream for billing")
 						// Keep processing this event and later usage after
@@ -519,6 +520,81 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			return &StreamResult{Usage: usage}, fmt.Errorf("stream data interval timeout")
 		}
 	}
+}
+
+// inspectAnthropicStreamEvent reads the JSON type and stream observation of a
+// Messages data payload without materializing generic maps. needsMap reports
+// whether map decoding could differ from a single gjson read (non-object or
+// invalid JSON, duplicate or non-string type keys).
+func inspectAnthropicStreamEvent(data string) (eventType string, observation wire.Observation, needsMap bool) {
+	if strings.TrimSpace(data) == "[DONE]" {
+		return "", wire.Observation{Terminal: true}, false
+	}
+	root := gjson.Parse(data)
+	needsMap = !root.IsObject() || !gjson.Valid(data)
+	seenType := false
+	root.ForEach(func(key, value gjson.Result) bool {
+		if key.Str != "type" {
+			return true
+		}
+		if seenType || value.Type != gjson.String {
+			needsMap = true
+			if seenType {
+				return true
+			}
+		}
+		seenType = true
+		eventType = value.String()
+		return true
+	})
+
+	switch eventType {
+	case "content_block_delta":
+		delta := root.Get("delta")
+		for _, field := range []string{"text", "thinking", "partial_json", "signature"} {
+			if delta.Get(field).String() != "" {
+				return eventType, wire.Observation{Semantic: true}, needsMap
+			}
+		}
+		return eventType, wire.Observation{}, needsMap
+	case "message_start", "message_delta", "content_block_start":
+		return eventType, wire.ObserveEvent(data), needsMap
+	case "message_stop", "error":
+		return eventType, wire.Observation{Terminal: true}, needsMap
+	default:
+		return eventType, wire.Observation{}, needsMap
+	}
+}
+
+// anthropicStreamHasRootKey reports whether a valid JSON object's root carries
+// the given unescaped member name, matching map membership for model edits.
+func anthropicStreamHasRootKey(data, key string) bool {
+	found := false
+	gjson.Parse(data).ForEach(func(k, _ gjson.Result) bool {
+		if k.Str == key {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+// formatAnthropicStreamBlock builds one normalized SSE frame in a single
+// allocation, matching "event: <name>\ndata: <data>\n\n" with an omitted
+// event line when name is empty.
+func formatAnthropicStreamBlock(eventName, data string) string {
+	var b strings.Builder
+	b.Grow(len(eventName) + len(data) + 16)
+	if eventName != "" {
+		_, _ = b.WriteString("event: ")
+		_, _ = b.WriteString(eventName)
+		_ = b.WriteByte('\n')
+	}
+	_, _ = b.WriteString("data: ")
+	_, _ = b.WriteString(data)
+	_, _ = b.WriteString("\n\n")
+	return b.String()
 }
 
 // StreamEventIsTerminal recognizes a message_stop name, JSON type, or DONE

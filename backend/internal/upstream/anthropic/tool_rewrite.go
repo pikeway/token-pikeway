@@ -514,12 +514,28 @@ func RestoreToolNamesInBytes(data []byte, rw *ToolNameRewrite) []byte {
 }
 
 // ReplaceAllBytes replaces every matching occurrence of from with to. Empty
-// data, equal strings, or an absent match returns the supplied slice; a
-// replacement allocates bytes from the resulting string. Empty from follows
-// strings.ReplaceAll insertion behavior.
+// data, equal strings, or an absent match returns the supplied slice without
+// allocating. Empty from follows byte replacement insertion behavior.
 func ReplaceAllBytes(data []byte, from, to string) []byte {
-	if len(data) == 0 || from == to || !strings.Contains(string(data), from) {
+	if len(data) == 0 || from == to {
 		return data
 	}
-	return []byte(strings.ReplaceAll(string(data), from, to))
+	fromBytes := []byte(from)
+	if !bytes.Contains(data, fromBytes) {
+		return data
+	}
+	return bytes.ReplaceAll(data, fromBytes, []byte(to))
+}
+
+// RestoreToolNamesInMessagesPayloadString is the string-typed counterpart of
+// RestoreToolNamesInMessagesPayload for streaming writers that hold frame text
+// as strings. Frames without tool block markers return the input string without
+// a byte-slice or string copy; matching frames reuse the structured restorer so
+// thinking and signature fields stay byte-identical.
+func RestoreToolNamesInMessagesPayloadString(payload string, rw *ToolNameRewrite) string {
+	if rw == nil || len(rw.Reverse) == 0 || payload == "" ||
+		(!strings.Contains(payload, "tool_use") && !strings.Contains(payload, "tool_reference")) {
+		return payload
+	}
+	return string(RestoreToolNamesInMessagesPayload([]byte(payload), rw))
 }
