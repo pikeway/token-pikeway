@@ -86,6 +86,12 @@
 
 - 生图请求被上游安全系统以 HTTP 400 拒绝时，写入一条 `image_safety` 风控记录（提示词摘要与脱敏后的上游错误）。记录仅作留证：不计入自动封禁、不写 hash、不发邮件，给客户端的响应不变；受风控总开关与分组、模型范围约束。
 
+### 上游文本安全拒绝
+
+- 文本请求（HTTP、SSE、WS）被上游以内容安全为由报错时，写入一条 `upstream_safety` 风控记录，类别如 `upstream_safety:content_policy`、`upstream_safety:cyber`。覆盖 OpenAI 兼容、Claude、Bedrock、Gemini 等平台。
+- 记录仅作留证，与生图拒绝相同：不计入自动封禁，不屏蔽会话，不发邮件。模型在正常回答里婉拒（如 `stop_reason=refusal`）不算报错，不记录。
+- OpenAI 与 Grok 的 `cyber_policy` 仍走上面的 Cyber 流程，不重复记录。账号、地区和参数错误即使提到 policy 也不记录。同一请求只记第一次拒绝。
+
 ## 记录与数据保护
 
 - 普通 Ops 与系统日志只写元数据、摘要与错误，不写完整 prompt、图片、审核密钥与上游原始响应。
