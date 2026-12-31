@@ -187,7 +187,7 @@ cliproxyapi	fa04423079	2026-12-06	fix(auth): clone existing model states and quo
 cliproxyapi	bb6d38a844	2026-12-06	fix(antigravity): isolate per-ID hierarchy ownership, deterministic cold keepalive remaps, and progress counting	-	fix	skip	-	-	-	static	-	-	改的是 CPA 自己实现的 Antigravity 续传、保活和专用路线。本库没有续传多段请求，一次请求对应一次上游交换
 cliproxyapi	bb6c99c3dc	2026-12-06	fix(auth): preserve credential lockouts on reconcile and canonicalize provider keys	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据状态、模型登记表和冷却快照的合并。本库冷却和额度存数据库，由 provider/health_state.go 单一写入，没有这份内存副本
 cliproxyapi	0956c97c7c	2026-12-06	fix(auth): sync post-refresh stream auth and avoid empty_stream cooldown on canceled bootstrap	-	fix	have	-	-	-	static	-	-	gateway/conversation/httpapi/errors.go MarkClientDisconnect 先判断客户端取消，不计入提供商失败
-cliproxyapi	51bc9b0d2e	2026-12-06	fix(antigravity): handle numeric and whitespace forced tool modes in Claude 5.5 structured output	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对原生 Antigravity 报文别名字段的整理。本库对官方客户端请求原样转发，其他请求由 protocol/codec/generatecontent 重新编码，不会带入重复或冲突字段
+cliproxyapi	51bc9b0d2e	2026-12-06	fix(antigravity): handle numeric and whitespace forced tool modes in Claude 5.5 structured output	-	fix	skip	-	-	-	static	-	-	只补 CPA 该项改写对数字和空白工具模式的识别。根因见 1d45a5f332，本库编码器只写规范的模式名
 cliproxyapi	69a2989736	2026-12-06	fix(antigravity): preserve thinking_config flags before canonical cleanup	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对原生 Antigravity 报文别名字段的整理。本库对官方客户端请求原样转发，其他请求由 protocol/codec/generatecontent 重新编码，不会带入重复或冲突字段
 cliproxyapi	c444c59266	2026-12-06	fix(antigravity): require object checks and snake_case support in function response normalization	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对原生 Antigravity 报文别名字段的整理。本库对官方客户端请求原样转发，其他请求由 protocol/codec/generatecontent 重新编码，不会带入重复或冲突字段
 cliproxyapi	0d88003c74	2026-12-06	fix(antigravity): normalize CountTokens payload and guard request-only policy errors	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对原生 Antigravity 报文别名字段的整理。本库对官方客户端请求原样转发，其他请求由 protocol/codec/generatecontent 重新编码，不会带入重复或冲突字段
@@ -196,7 +196,7 @@ cliproxyapi	c8cc2abdba	2026-12-06	fix(antigravity): guard EOF shell flush, synth
 cliproxyapi	3ef605182d	2026-12-06	fix(antigravity): preserve terminal finishReason and model role during non-stream aggregation	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对原生 Antigravity 报文别名字段的整理。本库对官方客户端请求原样转发，其他请求由 protocol/codec/generatecontent 重新编码，不会带入重复或冲突字段
 cliproxyapi	3a2656d660	2026-12-06	fix(antigravity): reuse verified pre-binding credentials on management v8 re-login	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的管理接口、配置文件或命令行，本库管理端是另一套实现。按标题和路径判断，未读 diff
 cliproxyapi	a72e72b38c	2026-12-06	fix(copilot): preserve number tool schemas for OpenAI Responses models	-	fix	skip	-	-	-	static	-	-	只涉及 GitHub Copilot 上游，本库没有该平台。
-cliproxyapi	086f20f9f8	2026-12-06	fix(routing): prefer explicitly registered auto model aliases	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
+cliproxyapi	086f20f9f8	2026-12-06	fix(routing): prefer explicitly registered auto model aliases	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。
 cliproxyapi	c1e6bf4ee4	2026-12-06	fix(copilot): filter codex_app automation_update on grok responses route	-	fix	skip	-	-	-	-	-	-	只涉及 GitHub Copilot 上游，本库没有该平台。按标题和路径判断，未读 diff
 cliproxyapi	3390e40c6e	2026-12-06	fix(util): handle type-array nulls, numeric array types, and mixed required arrays in Gemini schema cleaner	-	fix	have	-	-	-	static	-	-	protocol/gemini/schema.go 与 convert/gemini_schema.go 处理类型数组、null 与 required 去重
 cliproxyapi	b6594dd174	2026-12-06	fix(antigravity): hoist compact continuation snake_case envelope fields and normalize max-tokens candidates	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对原生 Antigravity 报文别名字段的整理。本库对官方客户端请求原样转发，其他请求由 protocol/codec/generatecontent 重新编码，不会带入重复或冲突字段
@@ -296,7 +296,7 @@ cliproxyapi	0abfcc5fd5	2026-12-03	fix(antigravity): preserve valid non-paid cred
 cliproxyapi	e70e444212	2026-12-03	fix(translator): ensure Interactions functionResponse payloads are valid JSON objects	-	fix	skip	-	-	-	-	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码。按标题和路径判断，未读 diff
 cliproxyapi	8999634ac1	2026-12-03	fix(antigravity): support native continuation passthrough and replay handoff in executeClaudeNonStream	-	fix	skip	-	-	-	static	-	-	改的是 CPA 自己实现的 Antigravity 续传、保活和专用路线。本库没有续传多段请求，一次请求对应一次上游交换
 cliproxyapi	cefb5a6662	2026-12-03	fix(auth): admit non-forced 503 capacity cooldowns for switched Antigravity variants	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据状态、模型登记表和冷却快照的合并。本库冷却和额度存数据库，由 provider/health_state.go 单一写入，没有这份内存副本
-cliproxyapi	c016622a6b	2026-12-03	fix(antigravity): match claude-fable-* models for structured output conversion	-	fix	skip	-	-	-	static	-	-	CPA 对个别 Claude 型号把响应 schema 改写成系统指令。本库按模型目录属性选择输出方式，不按型号正则
+cliproxyapi	c016622a6b	2026-12-03	fix(antigravity): match claude-fable-* models for structured output conversion	-	fix	todo	-	-	-	static	Antigravity 的 Claude 5.5 与 Fable 收到 responseSchema 时，CPA 说上游会用强制工具调用实现，因而被拒绝。protocol/codec/generatecontent/request_encode.go 的 encodeOutputFormatIntoConfig 不分型号照发	-	与 1d45a5f332 同一根因，先用真实账号确认，再改为系统提示中的格式要求
 cliproxyapi	ecf210aea7	2026-12-03	fix(antigravity): skip cooled and tried accounts during lazy catalog discovery	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity AICode 企业路线、许可证探测或目录探测。本库只用 v1internal 路线。按标题和路径判断，未读 diff
 cliproxyapi	8a9138329a	2026-12-03	fix(antigravity): preserve zero-output EOF detection when early stream usage is enabled	-	fix	skip	-	-	-	static	-	-	改的是 CPA 自己实现的 Antigravity 续传、保活和专用路线。本库没有续传多段请求，一次请求对应一次上游交换
 cliproxyapi	90a1b2f77b	2026-12-03	fix(antigravity): update AICode caches on fetchQuotaStatus auth, scope, and location refusals	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity AICode 企业路线、许可证探测或目录探测。本库只用 v1internal 路线。按标题和路径判断，未读 diff
@@ -325,7 +325,7 @@ cliproxyapi	e9b7e9acfa	2026-12-02	fix(claude): preserve and expose OAuth plan ti
 cliproxyapi	95392e51f6	2026-12-02	fix(antigravity): update Hub fallback and changelist map to 2.37.0	-	fix	skip	-	-	-	-	-	-	更新 CPA 的 Antigravity Hub 版本号。本库版本单独维护，当前为 2.42.0（upstream/antigravity/oauth.go）
 cliproxyapi	44d8cf4fb4	2026-12-02	fix(antigravity): unify Anthropic alias detection across request translators	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 型号别名和思考档位映射。本库按目录中的上游型号判断，见 upstream/antigravity 与 modelcatalog。
 cliproxyapi	d149c75ee8	2026-12-02	fix(antigravity): route v1internal-only thinkingLevel requests via CCPA instead of v1alpha	-	fix	skip	-	-	-	static	-	-	改的是 CPA 在 v1alpha 与 v1internal 路线间改道。本库只用 v1internal
-cliproxyapi	a643ba2a6f	2026-12-02	fix(antigravity): map numeric thinkingLevel 100 to xhigh	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号别名和思考档位映射。本库按目录中的上游型号判断，见 upstream/antigravity 与 modelcatalog。按标题和路径判断，未读 diff
+cliproxyapi	a643ba2a6f	2026-12-02	fix(antigravity): map numeric thinkingLevel 100 to xhigh	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 型号别名和思考档位映射。本库按目录中的上游型号判断，见 upstream/antigravity 与 modelcatalog。
 cliproxyapi	6164b6c1b2	2026-12-02	fix(antigravity): scrub expired thought signatures after CountTokens reasoning replay	-	fix	skip	-	-	-	static	-	-	改的是 CPA 签名缓存和归属校验的边界情况。本库不维护签名缓存，签名放在 trc1 信封中随请求往返（protocol/convert/native_replay.go），无法使用时由 recovery_claude.go 或占位签名重试
 cliproxyapi	26f5bf0f7e	2026-12-01	fix(antigravity): scrub unverified thought signatures and add configurable thought-signature-ttl	-	fix	skip	-	-	-	static	-	-	改的是 CPA 签名缓存和归属校验的边界情况。本库不维护签名缓存，签名放在 trc1 信封中随请求往返（protocol/convert/native_replay.go），无法使用时由 recovery_claude.go 或占位签名重试
 cliproxyapi	4ddebdd4b9	2026-12-01	fix(antigravity): preserve tool parity and read-only reasoning replay on compaction turns	-	fix	skip	-	-	-	static	-	-	改的是 CPA 签名缓存和归属校验的边界情况。本库不维护签名缓存，签名放在 trc1 信封中随请求往返（protocol/convert/native_replay.go），无法使用时由 recovery_claude.go 或占位签名重试
@@ -401,7 +401,7 @@ cliproxyapi	ed885bdcd9	2026-11-26	fix(antigravity): attach Claude thought signat
 cliproxyapi	1745d0396a	2026-11-26	fix(antigravity): require non-empty web grounding before synthesizing Claude web search blocks	-	fix	have	-	-	-	static	-	-	protocol/codec/generatecontent/response.go groundingState 只在有查询或来源时输出引用
 cliproxyapi	79b61a054d	2026-11-26	fix(antigravity): skip thought and function call parts in web search text extraction	-	fix	have	-	-	-	static	-	-	思考部件与正文在 IR 中分开，不会混入引用文本
 cliproxyapi	7fa46e9d86	2026-11-26	fix(antigravity): commit reasoning replay cache on clean-EOF streams without finishReason	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的签名缓存提交时机与 Claude 思考预算裁剪。本库没有签名缓存，预算由 protocol/convert/dialect.go 统一裁剪
-cliproxyapi	641667c97f	2026-11-26	fix(auth): check late Antigravity target variants in session affinity quota checks	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 积分缓存、型号变体准入与账号伪装会话状态。本库积分状态存数据库（upstream/antigravity/retry_credits.go），没有这些缓存。按标题和路径判断，未读 diff
+cliproxyapi	641667c97f	2026-11-26	fix(auth): check late Antigravity target variants in session affinity quota checks	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 积分缓存、型号变体准入与账号伪装会话状态。本库积分状态存数据库（upstream/antigravity/retry_credits.go），没有这些缓存。
 cliproxyapi	b380182613	2026-11-26	fix(antigravity): evict and cancel superseded Home credits refresh tasks	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 积分缓存、型号变体准入与账号伪装会话状态。本库积分状态存数据库（upstream/antigravity/retry_credits.go），没有这些缓存。
 cliproxyapi	2dce19ed2f	2026-11-26	fix(antigravity): preserve signature cache grant scope across Home OAuth refreshes	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 积分缓存、型号变体准入与账号伪装会话状态。本库积分状态存数据库（upstream/antigravity/retry_credits.go），没有这些缓存。按标题和路径判断，未读 diff
 cliproxyapi	b11aacdd2b	2026-11-26	fix(antigravity): enforce claude min thinking budget and max_output_tokens cap	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的签名缓存提交时机与 Claude 思考预算裁剪。本库没有签名缓存，预算由 protocol/convert/dialect.go 统一裁剪
@@ -417,7 +417,7 @@ cliproxyapi	d02fc6828f	2026-11-26	fix(sdk): validate credentials before trusting
 cliproxyapi	f35943abc4	2026-11-26	fix(auth): fix pendingBuf corruption and split-line handling in StreamRewriter	-	fix	have	-	-	-	static	-	-	本库在 IR 编码时写入客户端型号，不对拆开的 SSE 字节做替换
 cliproxyapi	a07d358295	2026-11-26	fix(executor): sanitize nested input content parts and empty function_call id in Gemini Interactions	-	fix	skip	-	-	-	-	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码。按标题和路径判断，未读 diff
 cliproxyapi	389ded4330	2026-11-26	fix(executor): support snake_case tool parts and assistant role in Gemini content turn helpers	-	fix	skip	-	-	-	static	-	-	改的是显式 null、数字枚举、大小写或 snake_case 等少见 ProtoJSON 写法。本库 protocol/codec/generatecontent/request_decode.go 有类型解码并统一别名，非法类型返回 400，不会错位改写
-cliproxyapi	3d0f9e8ba7	2026-11-26	fix(thinking): normalize snake_case and camelCase thinking containers across Gemini, Antigravity, and Interactions	-	fix	skip	-	-	-	-	-	-	改的是 CPA 对 Gemini 字段两种拼写的合并。本库按类型解码 Gemini 请求后重新编码。按标题和路径判断，未读 diff
+cliproxyapi	3d0f9e8ba7	2026-11-26	fix(thinking): normalize snake_case and camelCase thinking containers across Gemini, Antigravity, and Interactions	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对 Gemini 字段两种拼写的合并。本库按类型解码 Gemini 请求后重新编码。
 cliproxyapi	b50b9b70e3	2026-11-26	fix(signature): recognize snake_case function_call and function_response in Gemini validation	-	fix	skip	-	-	-	static	-	-	改的是 CPA 签名缓存和归属校验的边界情况。本库不维护签名缓存，签名放在 trc1 信封中随请求往返（protocol/convert/native_replay.go），无法使用时由 recovery_claude.go 或占位签名重试
 cliproxyapi	189fd0d338	2026-11-26	fix(registry): deterministically aggregate SupportsWebSearch in GetAvailableModelsByProvider	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
 cliproxyapi	3e7faea98b	2026-11-26	fix(executor): treat audioTranscription parts as visible output in Gemini zero-output guard	-	fix	have	-	-	-	static	-	-	protocol/gemini/observation.go HasVisibleOutput 把思考以外的任何内容字段都算可见输出
@@ -435,7 +435,7 @@ cliproxyapi	6902810ac5	2026-11-26	fix(auth): clean homeRuntimeAuthOwners in Remo
 cliproxyapi	8cb15f2787	2026-11-26	fix(vertex): filter non-terminal SSE usageMetadata in streaming executors	-	fix	have	-	-	-	static	-	-	本库 Gemini 用量取最后一份有效值，结束原因与拦截信息在同一次解析中判断，空 choices 的 null 用量被忽略
 cliproxyapi	542dacc093	2026-11-26	fix(executor): evaluate filter blocks before recording finish signals in Gemini and Vertex streams	-	fix	have	-	-	-	static	-	-	本库 Gemini 用量取最后一份有效值，结束原因与拦截信息在同一次解析中判断，空 choices 的 null 用量被忽略
 cliproxyapi	c3570f755b	2026-11-26	fix(auth): normalize executor registration keys and scope model pool offsets by auth ID	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
-cliproxyapi	cd87f8c54d	2026-11-26	fix(auth): resolve executor via executorKeyFromAuth in Manager.VerifyInference	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
+cliproxyapi	cd87f8c54d	2026-11-26	fix(auth): resolve executor via executorKeyFromAuth in Manager.VerifyInference	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	355c1e2c33	2026-11-26	fix(auth): rewrite interaction.model in response model rewriter	-	fix	skip	-	-	-	-	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码。按标题和路径判断，未读 diff
 cliproxyapi	3122431f76	2026-11-26	fix(util): remove root-level placeholder properties in Gemini schema cleaner	-	fix	have	-	-	-	static	-	-	protocol/codec/generatecontent/schema.go 只输出 Gemini 支持的关键字，不加占位属性
 cliproxyapi	f4ff417eac	2026-11-25	fix(vertex): inspect only URL path for API version suffix	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Vertex 地址拼接与 Imagen predict 报文。本库 Vertex 地址由 upstream/vertex 固定生成，不接 Imagen predict
@@ -458,7 +458,7 @@ cliproxyapi	6db5e9418d	2026-11-25	fix(translator): handle Antigravity Interactio
 cliproxyapi	f5524379f2	2026-11-25	fix(translator): guard null finishReason and non-object tool args in Gemini OpenAI responses	-	fix	have	-	-	-	static	-	-	本库按类型解码，null 与缺省相同，两种字段拼写都认，不会把 null 当值写出
 cliproxyapi	c29742dfff	2026-11-25	fix(translator): preserve thought signatures, usage, and SSE frames in Interactions to Claude responses	-	fix	skip	-	-	-	-	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码。按标题和路径判断，未读 diff
 cliproxyapi	1b5196ae19	2026-11-25	fix(translator): flush signed thinking blocks before appending subsequent thought parts	-	fix	have	-	-	-	static	-	-	protocol/codec/generatecontent/stream_decode.go shouldSplitSignedStreamPart 按签名分段，换类型前先关闭当前块
-cliproxyapi	30a7c3bd68	2026-11-25	fix(config): support request-scoped-errors for vertex-api-key	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的管理接口、配置文件或命令行，本库管理端是另一套实现。按标题和路径判断，未读 diff
+cliproxyapi	30a7c3bd68	2026-11-25	fix(config): support request-scoped-errors for vertex-api-key	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的管理接口、配置文件或命令行，本库管理端是另一套实现。
 cliproxyapi	2dc57b5eb7	2026-11-25	fix(translator): ensure Interactions functionCall args are valid JSON objects	-	fix	skip	-	-	-	-	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码。按标题和路径判断，未读 diff
 cliproxyapi	aa1389a355	2026-11-25	fix(translator): resolve shortMap tool_choice, snake_case fields, args, and null thinkingBudget	-	fix	have	-	-	-	static	-	-	本库按类型解码，null 与缺省相同，两种字段拼写都认，不会把 null 当值写出
 cliproxyapi	e1c37c025b	2026-11-25	fix(translator): validate Antigravity Claude reasoning signatures per part	-	fix	have	-	-	-	static	-	-	思考签名按部件随 IR 传递并按目标校验，不影响同消息的其他部件
@@ -478,7 +478,7 @@ cliproxyapi	4c8df6d7f9	2026-11-25	fix(pluginhost): gate home executor dispatch o
 cliproxyapi	27e7618dc8	2026-11-25	fix(home): report antigravity project discovery failures	-	fix	skip	-	-	-	-	-	-	只涉及 CPA Home 多节点调度协议，本库没有该组件。按标题和路径判断，未读 diff
 cliproxyapi	ad2edae0b6	2026-11-25	feat(home): delegate Home dispatch to plugin executors	-	feature	skip	-	-	-	-	-	-	改的是 CPA 插件宿主或插件执行器。本库插件没有请求拦截、转换和执行接口（cap-18）。按标题和路径判断，未读 diff
 cliproxyapi	bc74887abb	2026-11-25	Fix cross-platform tests and Git worktree handling	-	other	skip	-	-	-	-	-	-	只涉及 CPA 的 Git、对象存储或本地 KV 存储，本库使用 PostgreSQL 和 Redis。按标题和路径判断，未读 diff
-cliproxyapi	8ba2b68306	2026-11-25	fix(thinking): detach extracted usage effort labels from JSON buffers	-	fix	skip	-	-	-	-	-	-	改的是 CPA 自有 JSON 缓冲区的引用问题。本库的字符串是独立拷贝。按标题和路径判断，未读 diff
+cliproxyapi	8ba2b68306	2026-11-25	fix(thinking): detach extracted usage effort labels from JSON buffers	-	fix	skip	-	-	-	static	-	-	改的是 CPA 自有 JSON 缓冲区的引用问题。本库的字符串是独立拷贝。
 cliproxyapi	2d50f315fd	2026-11-25	fix(antigravity): update Hub fallback and changelist map to 2.35.1	-	fix	skip	-	-	-	-	-	-	更新 CPA 的 Antigravity Hub 版本号。本库版本单独维护，当前为 2.42.0（upstream/antigravity/oauth.go）
 cliproxyapi	5b857eccbf	2026-11-25	fix(registry): remove obsolete GPT-6.1 Terra model entry	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
 cliproxyapi	8cd6817b83	2026-11-25	fix(translator): separate terminal finish_reason from delta payloads in OpenAI streams	-	fix	have	-	-	-	static	-	-	本库流编码器按事件输出，结束原因只在末尾写一次，首帧内容不会丢，正文按输出项记录是否已发
@@ -605,7 +605,7 @@ cliproxyapi	6960763455	2026-11-22	feat(management): persist server identity and 
 cliproxyapi	84b838e1c6	2026-11-22	fix(antigravity): honor HTTP Retry-After header fallback on 429 responses	-	fix	have	-	-	-	static	-	-	provider/provider/antigravity_error_observation.go 在正文没有恢复时间时读取 Retry-After（upstream.RetryAfterResetTime）
 cliproxyapi	d88d8dcb5c	2026-11-22	fix(antigravity): enforce tos-pause-window, Host, and custom auth headers in HttpRequest	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。
 cliproxyapi	4ea1527c94	2026-11-22	fix(antigravity): wire version updater into service lifecycle and honor proxy config	-	fix	skip	-	-	-	-	-	-	更新 CPA 的 Antigravity Hub 版本号。本库版本单独维护，当前为 2.42.0（upstream/antigravity/oauth.go）
-cliproxyapi	c813f779ec	2026-11-22	fix(antigravity): match claude 5.5 low, medium, and max effort variants for structured output	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。按标题和路径判断，未读 diff
+cliproxyapi	c813f779ec	2026-11-22	fix(antigravity): match claude 5.5 low, medium, and max effort variants for structured output	-	fix	todo	-	-	-	static	Antigravity 的 Claude 5.5 与 Fable 收到 responseSchema 时，CPA 说上游会用强制工具调用实现，因而被拒绝。protocol/codec/generatecontent/request_encode.go 的 encodeOutputFormatIntoConfig 不分型号照发	-	与 1d45a5f332 同一根因，先用真实账号确认，再改为系统提示中的格式要求
 cliproxyapi	d3e4db8b06	2026-11-21	fix(antigravity): scope 403 validation and 401 inference errors to credential	-	fix	have	-	-	-	static	-	-	401 与 403 按账号处理，由 gateway/errorpolicy 判断，不落到型号冷却
 cliproxyapi	f48975b4dd	2026-11-21	fix(antigravity): skip model capability probes for unauthenticated credentials	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。按标题和路径判断，未读 diff
 cliproxyapi	cec8a7f390	2026-11-21	fix(proxyutil): honor context cancellation on SOCKS5 HTTP transports	-	fix	todo	-	-	-	static	经 HTTP 代理建立 CONNECT 时没有截止时间，也不响应取消，代理不回应时请求一直挂住。涉及 infra/httpclient/tlsfingerprint/dialer.go HTTPProxyDialer.DialTLSContext	-	SOCKS5 路径已随请求取消
@@ -617,7 +617,7 @@ cliproxyapi	cb5f62f7f4	2026-11-21	fix(devin): preserve gpt reasoning across resp
 cliproxyapi	7a5dee5207	2026-11-21	fix(claude): preserve native haiku helpers on custom base URLs	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	a3e754213a	2026-11-21	fix(translator): correct antigravity gemini stream output	-	fix	have	-	-	-	static	-	-	本库 Antigravity 与 Gemini 共用一套流解码，去掉外层 response 后处理
 cliproxyapi	221d5e0818	2026-11-21	fix(auth): check active plugin scheduler in affinity lookup and normalize mixed legacy provider keys	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
-cliproxyapi	91ccf28400	2026-11-21	fix(antigravity): bound auth response reads, preserve error details, and make onboarding sleep ctx-aware	-	fix	have	-	-	-	static	-	-	provider/antigravity 的授权请求有响应大小上限与超时
+cliproxyapi	91ccf28400	2026-11-21	fix(antigravity): bound auth response reads, preserve error details, and make onboarding sleep ctx-aware	-	fix	have	-	-	-	static	-	-	upstream/antigravity 的授权请求有响应大小上限与超时
 cliproxyapi	18a03e40c1	2026-11-21	fix(antigravity): scan all user parts for session ID and match models case-insensitively	-	fix	deferred	-	-	-	static	由用户决定 Antigravity 会话标识的格式与归属	-	改的是发给上游的会话标识写法，属于客户端身份。本库标识由会话内容派生
 cliproxyapi	80fb55d8eb	2026-11-21	fix(antigravity): honor explicit lower and zero max-idle-conns-per-host pool limits	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态，封号由 errorpolicy 按 403 处理
 cliproxyapi	e0a1e93d2b	2026-11-21	fix(antigravity): filter ineligible credentials and resolve aliases in credits fallback	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。按标题和路径判断，未读 diff
@@ -637,7 +637,7 @@ cliproxyapi	b4247e1918	2026-11-21	fix(auth): use syncPreferredUpstreamError in s
 cliproxyapi	4aca8df3d3	2026-11-21	fix(auth): close canceled streams during upstream stalls	-	fix	have	-	-	-	static	-	-	客户端断开时请求上下文取消，读取协程随之结束
 cliproxyapi	cdd6ae6d9b	2026-11-21	fix(auth): clear stream rewriter before emitting flushed tail in wrapStreamResult	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	2c8b32fd3e	2026-11-21	fix(auth): inspect response.candidates and additional Gemini failure finishReasons in completion flags	-	fix	have	-	-	-	static	-	-	protocol/gemini/observation.go 同时看外层与 response 内的 candidates，并识别各种失败结束原因
-cliproxyapi	8906442bd4	2026-11-21	fix(auth): align VerifyInference with per-auth transport, auth prep, and cancellation	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
+cliproxyapi	8906442bd4	2026-11-21	fix(auth): align VerifyInference with per-auth transport, auth prep, and cancellation	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	8f11580852	2026-11-21	fix(auth): clone per-attempt opts.Metadata from immutable base metadata	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
 cliproxyapi	20211183c5	2026-11-21	fix(copilot): use execution mode for claude stream translation	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的 Copilot 或 Meta 上游，本库没有这两个平台。按标题和路径判断，未读 diff
 cliproxyapi	9792ac281e	2026-11-21	fix(copilot): translate copilot streaming responses	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的 Copilot 或 Meta 上游，本库没有这两个平台。按标题和路径判断，未读 diff
@@ -649,7 +649,7 @@ cliproxyapi	7ae771fcb4	2026-11-20	feat(copilot): add GitHub Copilot provider sup
 cliproxyapi	f5c5681a83	2026-11-20	fix(auth): capture per-attempt access token on streaming failure results	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	0399de3801	2026-11-20	fix(auth): publish selected auth metadata only after executable model check	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
 cliproxyapi	d4f6edb162	2026-11-20	fix(auth): scope stream bootstrap retry-after annotation to the same upstream attempt	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
-cliproxyapi	0a34244e32	2026-11-20	fix(auth): serialize request auth preparation with refresh locks and abort unregistered credentials	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
+cliproxyapi	0a34244e32	2026-11-20	fix(auth): serialize request auth preparation with refresh locks and abort unregistered credentials	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	2f57a5a67e	2026-11-20	fix(auth): honor request-scoped-errors, Retry-After, and credential scope on PrepareRequestAuth failure	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	2e940ba1e5	2026-11-20	test(meta): add regression coverage for incomplete synthesis and refusal fallbacks	-	misc	skip	-	-	-	-	-	-	只涉及 CPA 的 Copilot 或 Meta 上游，本库没有这两个平台。按标题和路径判断，未读 diff
 cliproxyapi	e442c32d4f	2026-11-20	fix(meta): tighten Responses output synthesis tracking and refusal fallbacks	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的 Copilot 或 Meta 上游，本库没有这两个平台。
@@ -664,7 +664,7 @@ cliproxyapi	dfdb3ba4ee	2026-11-20	fix(auth): stop credential loop on cancellatio
 cliproxyapi	6e7a1b294a	2026-11-20	fix(api): decode gzip request bodies and honor Content-Encoding on Claude routes	-	fix	have	-	-	-	static	-	-	gateway/httpapi/body.go 解开 gzip 等压缩请求体并限制解压后大小
 cliproxyapi	bba22ed9be	2026-11-20	fix(executor): ignore Claude Code attribution block in reasoning replay lane	-	fix	skip	-	-	-	static	-	-	改的是 CPA 推理重放缓存的键。本库没有这个缓存
 cliproxyapi	c1040cc0d9	2026-11-20	fix(gemini): cap Gemini 4 max completion tokens at 65536	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。
-cliproxyapi	3a24d03cdd	2026-11-20	feat(antigravity): scope synthesized request.sessionId per credential	-	feature	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。按标题和路径判断，未读 diff
+cliproxyapi	3a24d03cdd	2026-11-20	feat(antigravity): scope synthesized request.sessionId per credential	-	feature	skip	-	-	-	static	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。
 cliproxyapi	f8e297aabf	2026-11-20	fix(antigravity): separate 403 probe backoff from token rotation and skip disabled auths	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。按标题和路径判断，未读 diff
 cliproxyapi	99a1c1caad	2026-11-20	fix(antigravity): bound post-refresh credits warm to prevent goroutine leak and refresh deadlock	-	fix	skip	-	-	-	-	-	-	改的是 CPA 的 Antigravity 型号探测、积分缓存、连接池或 TOS 暂停窗口。本库没有这些进程内状态。按标题和路径判断，未读 diff
 cliproxyapi	0861f9e1d1	2026-11-20	fix(antigravity): align OAuth token refresh transport and User-Agent	-	fix	deferred	-	-	-	static	由用户决定是否跟进客户端标识	-	改的是 OAuth 刷新的客户端标识、beta 组合或原生客户端判断，属于客户端身份
@@ -855,7 +855,7 @@ cliproxyapi	fd02b720e6	2026-11-01	fix(proxy): stamp keepalive on uTLS dialers, r
 cliproxyapi	893958e401	2026-10-31	fix(proxy): decline pooling when http.DefaultTransport is not *http.Transport	-	fix	skip	-	-	-	-	-	-	改的是 CPA 按账号配置的上游连接池。本库连接池由 infra/httpclient 统一管理，没有这项配置。按标题和路径判断，未读 diff
 cliproxyapi	6c231c2332	2026-10-29	fix(proxy): lazily allocate uTLS pools and close fenced transports	-	fix	skip	-	-	-	static	-	-	改的是 CPA 按账号配置的上游连接池。本库连接池由 infra/httpclient 统一管理，没有这项配置。
 cliproxyapi	638f5f55e0	2026-10-29	fix(proxy): honour per-key pool opt-in and isolate pools per runtime	-	fix	skip	-	-	-	static	-	-	改的是 CPA 按账号配置的上游连接池。本库连接池由 infra/httpclient 统一管理，没有这项配置。
-cliproxyapi	b63322b9c3	2026-11-01	fix(registry): preserve explicit thinkingLevel on Antigravity Claude 5.5 models	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
+cliproxyapi	b63322b9c3	2026-11-01	fix(registry): preserve explicit thinkingLevel on Antigravity Claude 5.5 models	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。
 cliproxyapi	d00267c3fe	2026-11-01	fix(auth): treat Anthropic credit balance 400 errors as payment required	-	fix	have	-	-	-	static	-	-	provider/health_client_rejection.go 把 Anthropic 的 credit balance 400 当作账号错误，停用该账号
 cliproxyapi	c69cdd933d	2026-10-31	fix(xai): preserve Lite resolution and catalog fallback	-	fix	skip	-	-	-	static	-	-	增加 Grok Imagine Video 1.5 Lite 型号。本库型号由目录同步，不写死
 cliproxyapi	7b4c64b006	2026-11-01	fix(auth): preserve disabled credential refresh backoff	-	fix	skip	-	-	-	static	-	-	改的是 CPA 对停用或缺少刷新令牌的 Codex 凭据的刷新安排。本库在 provider/refresh_errors.go 停止刷新，不会反复尝试
@@ -1089,7 +1089,7 @@ cliproxyapi	0a23627d22	2026-10-08	fix(config): normalize collection styles and u
 cliproxyapi	249e9ef976	2026-10-08	fix(meta): preserve foreign reasoning encrypted content in responses requests	-	fix	skip	-	-	-	static	-	-	只涉及 Meta 或 Devin 上游，本库没有这两个平台
 cliproxyapi	34e73c75a3	2026-10-08	fix(xai): add proxy support and semver validation to Grok CLI updater	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的 xAI 语音或图片型号路由前缀。本库型号路由按提供商和映射决定，没有前缀机制
 cliproxyapi	f51624aa35	2026-10-08	fix(translator): report unsendable user turn attachments in openai responses to interactions	-	fix	skip	-	-	-	static	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码
-cliproxyapi	e7b22260dd	2026-10-07	fix(claude): support plain-text and structured response bodies for missing thread errors	-	fix	skip	-	-	-	static	-	-	改的是 Claude 服务端会话续接（thread）缺失时的错误。本库不使用该测试功能，请求总带完整历史
+cliproxyapi	e7b22260dd	2026-10-07	fix(claude): support plain-text and structured response bodies for missing thread errors	-	fix	have	-	-	-	static	-	-	gateway/provider/messages/thread_error.go 识别线程缺失，不停用账号，并把 thread_not_found 返回客户端
 cliproxyapi	cd9e5acec7	2026-10-07	fix(api): compact json error response bodies for SSE compatibility	-	fix	have	-	-	-	static	-	-	本库的错误正文由统一编码器输出单行 JSON
 cliproxyapi	14dc4e05a0	2026-10-07	fix(claude): relocate caller system prompt to messages for OAuth requests	-	fix	deferred	-	-	-	-	由用户决定是否采用	-	改的是 CPA 伪装 Claude Code 或 Codex 客户端时的版本、请求头、提示标识或 TLS 指纹。属于客户端身份或计费声明，由用户决定
 cliproxyapi	3b69068e6c	2026-10-07	fix(translator): stop dropping attachments and empty turns	-	fix	have	-	-	-	static	-	-	本库不静默丢附件：能转的转，不能转的记入 Loss 并按规则拒绝
@@ -1115,7 +1115,7 @@ cliproxyapi	a4acc9f752	2026-10-05	fix(antigravity): treat client disconnect afte
 cliproxyapi	97dd9eec62	2026-10-05	fix(openai): report error on truncated stream missing finish_reason	-	fix	have	-	-	-	static	-	-	流结束但缺少终止事件或带后端错误时，本库按截断或上游错误处理，首包前可以换号；有结束原因的正常 EOF 视为完成
 cliproxyapi	4e4dede481	2026-10-05	fix(antigravity): surface backend errors and support multi-line stream payloads	-	fix	have	-	-	-	static	-	-	流结束但缺少终止事件或带后端错误时，本库按截断或上游错误处理，首包前可以换号；有结束原因的正常 EOF 视为完成
 cliproxyapi	d31b61cb87	2026-10-05	fix(websockets): propagate upstream disconnect errors during session activation	-	fix	have	-	-	-	static	-	-	本库上游 WS 连接由请求租约持有，提供商变更不打断进行中的回合，断开会以错误帧送达客户端
-cliproxyapi	5c959cb032	2026-10-04	fix(claude): mark missing thread state error for client replay	-	fix	skip	-	-	-	static	-	-	改的是 Claude 服务端会话续接（thread）缺失时的错误。本库不使用该测试功能，请求总带完整历史
+cliproxyapi	5c959cb032	2026-10-04	fix(claude): mark missing thread state error for client replay	-	fix	have	-	-	-	static	-	-	gateway/provider/messages/thread_error.go 识别线程缺失，不停用账号，并把 thread_not_found 返回客户端
 cliproxyapi	26e5efbbdf	2026-10-04	fix(claude): reserve cache breakpoint for thread continuation	-	fix	deferred	-	-	-	static	由用户决定是否采用	-	改的是 CPA 伪装 Claude Code 或 Codex 客户端时的版本、请求头、提示标识或 TLS 指纹。属于客户端身份或计费声明，由用户决定
 cliproxyapi	5d890405b5	2026-10-04	fix(claude): keep system messages top level for terminal user turns	-	fix	deferred	-	-	-	-	由用户决定是否采用	-	改的是 CPA 伪装 Claude Code 或 Codex 客户端时的版本、请求头、提示标识或 TLS 指纹。属于客户端身份或计费声明，由用户决定
 cliproxyapi	8ef43e4df3	2026-10-04	fix(readme): remove AxisNow sponsorship details from README files	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的界面或示例。按标题和路径判断，未读 diff
@@ -1130,7 +1130,7 @@ cliproxyapi	2c1dcc7c8b	2026-10-03	fix(claude): include web search sources in cod
 cliproxyapi	a3b77566ad	2026-10-03	fix(codex): publish main usage before image tool usage in execute	-	fix	skip	-	-	-	static	-	-	只调整 CPA 用量上报的先后，数值不变
 cliproxyapi	ed4d972ef0	2026-10-03	fix(responses): complete reasoning summary stream lifecycle events	-	fix	skip	-	-	-	static	-	-	只涉及 Gemini Interactions 协议，本库的接入在 cap-16 中进行，应在那里对照最新代码
 cliproxyapi	ea8ffd5f92	2026-10-03	fix(devin): stream content early and defer thought stop for late signatures	-	fix	skip	-	-	-	-	-	-	只涉及 Devin 上游，本库没有该平台。按标题和路径判断，未读 diff
-cliproxyapi	d4692663be	2026-10-03	fix(auth): snapshot auth before unlocking during registration and update	-	fix	skip	-	-	-	-	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。按标题和路径判断，未读 diff
+cliproxyapi	d4692663be	2026-10-03	fix(auth): snapshot auth before unlocking during registration and update	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，状态存数据库，流程不同。
 cliproxyapi	42d484f9a2	2026-10-03	fix(claude): map request timeout status to timeout_error	-	fix	have	-	-	-	static	-	-	gateway/errorpolicy/response.go 与 gateway/provider/messages/conversion_ir.go 会输出 timeout_error
 cliproxyapi	6b037f614c	2026-10-03	fix(antigravity): use actual Claude 5.5 high model IDs	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
 cliproxyapi	c575291ad3	2026-10-03	fix(antigravity): align Claude 5.5 token limits with upstream catalog	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
@@ -1165,7 +1165,7 @@ cliproxyapi	f1697119f6	2026-09-30	fix(interactions): handle failure events in re
 cliproxyapi	81756a57e3	2026-09-30	fix(auth): track auto-refresh job epochs and bound credential acquisition	-	fix	skip	-	-	-	static	-	-	改的是 CPA 进程内凭据管理器的选择、重试、流引导或元数据流程。本库换号在 gateway/failover，每次尝试有独立上下文，没有对应代码
 cliproxyapi	02548d6727	2026-09-30	fix(auth): log warnings on auth persistence failures	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的请求日志文件或日志格式，本库日志是另一套实现。按标题和路径判断，未读 diff
 cliproxyapi	fbc8e443f0	2026-09-29	fix(claude): replay thinking block before tool use after web search result	-	fix	skip	-	-	-	static	-	-	改的是 Claude 上游网页搜索转成 Responses web_search_call 并在下一轮重放。本库这个方向不输出 web_search_call，也不重放搜索结果块（protocol/codec/messages/web_search.go 只处理反方向）
-cliproxyapi	a0cc065d4d	2026-09-29	fix(claude): distinguish claude-sonnet-5-5 from sonnet-5 in model checks	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
+cliproxyapi	a0cc065d4d	2026-09-29	fix(claude): distinguish claude-sonnet-5-5 from sonnet-5 in model checks	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。
 cliproxyapi	cb9a0b5ce8	2026-09-29	feat(thinking): support output_config.effort for enabled Claude thinking	-	feature	have	-	-	-	static	-	-	protocol/convert/dialect.go 分别处理 effort 与思考开关，没有 thinking 时也保留 effort
 cliproxyapi	ac42accc88	2026-09-28	fix(openai): use routed home model compatibility options	-	fix	skip	-	-	-	static	-	-	只涉及 CPA Home 多节点调度协议，本库没有该组件
 cliproxyapi	d3cd466ddb	2026-09-28	fix(codex): use resolved compat for multi-agent v2	-	fix	skip	-	-	-	static	-	-	改的是 CPA 的多智能体 v2 配置开关，本库没有该开关
@@ -1183,11 +1183,11 @@ cliproxyapi	6dea3dfa13	2026-09-27	fix(antigravity): extract and apply reasoning 
 cliproxyapi	3b2882b72e	2026-09-26	fix(codex): strip non-standard multi-agent metadata for compat models	-	fix	have	-	-	-	static	-	-	protocol/convert/agent_message.go 把 agent_message 转为普通消息并去掉多智能体字段
 cliproxyapi	3de5709db1	2026-09-26	fix(claude): preserve tool result adjacency for Antigravity requests	-	fix	have	-	-	-	static	-	-	messages legalize 合并相邻同角色内容，并保证工具结果紧跟调用
 cliproxyapi	b4e5cc019d	2026-09-26	fix(thinking): log effective effort and baseline for native Responses requests	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的请求日志文件或日志格式，本库日志是另一套实现。
-cliproxyapi	12245ad388	2026-09-26	fix(thinking): log baseline configuration for native Responses requests	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的请求日志文件或日志格式，本库日志是另一套实现。按标题和路径判断，未读 diff
+cliproxyapi	12245ad388	2026-09-26	fix(thinking): log baseline configuration for native Responses requests	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的请求日志文件或日志格式，本库日志是另一套实现。
 cliproxyapi	ed980be34b	2026-09-26	fix(auth): preserve resolved model capabilities and configuration update support	-	fix	skip	-	-	-	static	-	-	改的是 CPA 型号能力登记与 configuration_update 开关。本库能力来自型号目录
 cliproxyapi	4332048dda	2026-09-25	fix(claude): apply cloaking by default for direct Messages OAuth requests	-	fix	deferred	-	-	-	-	由用户决定是否采用	-	改的是 CPA 伪装 Claude Code 或 Codex 客户端时的版本、请求头、提示标识或 TLS 指纹。属于客户端身份或计费声明，由用户决定
 cliproxyapi	58461c8f47	2026-09-24	fix(auth): unschedule disabled invalid_grant credentials and apply exponential backoff for enabled invalid_grant	-	fix	have	-	-	-	static	-	-	provider/credential_version.go 按凭据版本写回，过期的刷新或执行结果不覆盖新凭据；invalid_grant 会停用账号
-cliproxyapi	5530cbd2a5	2026-09-25	fix(auth): preserve attributes and path across plugin refreshes	-	fix	skip	-	-	-	-	-	-	改的是 CPA 插件宿主或插件执行器。本库插件没有请求拦截、转换和执行接口（cap-18）。按标题和路径判断，未读 diff
+cliproxyapi	5530cbd2a5	2026-09-25	fix(auth): preserve attributes and path across plugin refreshes	-	fix	skip	-	-	-	static	-	-	改的是 CPA 插件宿主或插件执行器。本库插件没有请求拦截、转换和执行接口（cap-18）。
 cliproxyapi	60325f472a	2026-09-25	fix(devin): ensure swe-1-6-slow is preserved as a builtin model	-	fix	skip	-	-	-	-	-	-	只涉及 Devin 上游，本库没有该平台。按标题和路径判断，未读 diff
 cliproxyapi	9bdde54b59	2026-09-25	fix(meta): fix client id header and preserve subscription metadata	-	fix	skip	-	-	-	-	-	-	只涉及 Meta 上游，本库没有该平台（cap-20）。按标题和路径判断，未读 diff
 cliproxyapi	1dffddf4ac	2026-09-25	fix(session): avoid rescanning large payloads during session extraction	-	fix	skip	-	-	-	static	-	-	减少的是 CPA 自有 JSON 文档、日志捕获或请求转换中的拷贝，结果不变。本库用另一套解码流程，没有对应代码
@@ -1220,7 +1220,7 @@ cliproxyapi	a26cf2a8c2	2026-09-22	perf(executor): avoid discarded copies of Gemi
 cliproxyapi	639b7f1126	2026-09-22	perf(executor): reuse identical Claude and Gemini request translations	-	perf	skip	-	-	-	static	-	-	减少的是 CPA 自有 JSON 文档、日志捕获或请求转换中的拷贝，结果不变。本库用另一套解码流程，没有对应代码
 cliproxyapi	b9b50a83cb	2026-09-22	fix(models): set grok-4.7 max completion to the context window	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的内置模型目录、型号别名或目录更新。本库使用自己的模型目录并可同步上游型号。按标题和路径判断，未读 diff
 cliproxyapi	ffe6ad3c5f	2026-09-21	fix(gemini): enforce array type for schema nodes declaring items	-	fix	have	-	-	-	static	-	-	generatecontent 的 schema 清洗保留多分支联合，并按 properties、items 补 object、array 类型，大小写都认
-cliproxyapi	dd013f9e29	2026-09-21	fix(responses): filter upstream private and telemetry events in SSE streams	-	fix	todo	-	-	-	static	codex.* 与 responsesapi.* 私有事件会发给非 Codex 客户端，严格解析的客户端会报错。涉及 gateway/provider/openai 的 Responses 流转发	-	与 86d951cd50 同一问题，一起处理
+cliproxyapi	dd013f9e29	2026-09-21	fix(responses): filter upstream private and telemetry events in SSE streams	-	fix	todo	-	-	-	static	codex.* 与 responsesapi.* 私有事件会发给非 Codex 客户端，严格解析的客户端会报错。涉及 upstream/openai/response_stream.go	-	与 86d951cd50 同一问题，一起处理
 cliproxyapi	7b6fafce1b	2026-09-21	fix(responses): support mid-connection prewarm in websocket handler	-	fix	have	-	-	-	static	-	-	WS 桥接对每个回合都检查 generate=false，并在本地应答（openai_ws_http_bridge.go 的 IsWSWarmupPayload），不限于首个回合
 cliproxyapi	bcd13ca91c	2026-09-21	fix(translator): hoist tool-result content part cache_control to the block (#5432)	#5432	fix	have	-	-	-	static	-	-	工具结果内部的缓存标记由 messages legalize 提到外层块
 cliproxyapi	ed751ea08a	2026-09-21	fix(claude): gate fallback-credit beta on fallback tokens or explicit fallbacks	-	fix	deferred	-	-	-	-	由用户决定是否采用	-	改的是 CPA 伪装 Claude Code 或 Codex 客户端时的版本、请求头、提示标识或 TLS 指纹。属于客户端身份或计费声明，由用户决定
@@ -1230,7 +1230,7 @@ cliproxyapi	8a6a39684d	2026-09-20	perf: index Responses tools and cache stream r
 cliproxyapi	83a4913aa4	2026-09-20	fix(claude): accept newer patch releases as native clients (#5820)	#5820	fix	deferred	-	-	-	static	由用户决定是否采用	-	改的是 CPA 伪装 Claude Code 或 Codex 客户端时的版本、请求头、提示标识或 TLS 指纹。属于客户端身份或计费声明，由用户决定
 cliproxyapi	61fdfc341b	2026-09-20	feat(translator): support multimodal audio, video, and file inputs in responses to gemini	-	feature	have	-	-	-	static	-	-	protocol/codec/responses/request_decode.go 接受 input_audio 与 input_file，并编码到 Gemini；input_video 的缺口见 19e651fa51
 cliproxyapi	1c87874966	2026-09-20	fix(pluginhost): preserve http status codes in host callback and execution errors	-	fix	skip	-	-	-	static	-	-	改的是 CPA 插件宿主或插件执行器。本库插件没有请求拦截、转换和执行接口（cap-18）。
-cliproxyapi	b4ff581daf	2026-09-19	fix(management): reconcile expired cooldowns to active status in auth files	-	fix	skip	-	-	-	-	-	-	只涉及 CPA 的管理接口、配置文件或命令行，本库管理端是另一套实现。按标题和路径判断，未读 diff
+cliproxyapi	b4ff581daf	2026-09-19	fix(management): reconcile expired cooldowns to active status in auth files	-	fix	skip	-	-	-	static	-	-	只涉及 CPA 的管理接口、配置文件或命令行，本库管理端是另一套实现。
 cliproxyapi	b532db9c4b	2026-09-19	fix(translator): preserve constraints and additionalProperties in gemini parametersJsonSchema	-	fix	skip	-	-	-	static	-	-	改的是 CPA 是否把长度等约束留给 Gemini。本库 generatecontent/schema.go 按白名单保留数值与 pattern 约束，长度约束不发送，只少一点提示，不报错
 cliproxyapi	f247e2b017	2026-09-19	feat(translator): support strict tool mode mapping for gemini and claude	-	feature	skip	-	-	-	static	-	-	把 strict 工具映射为 Gemini VALIDATED 模式，属于功能。本库现在照常发送，不报错
 cliproxyapi	49eec664f4	2026-09-19	fix(translator): align tool choice mapping and enforce fail-closed handling	-	fix	have	-	-	-	static	-	-	Gemini 方向用 allowedFunctionNames 限制 allowed_tools，none 与并行设置都从 IR 编码。Claude 方向的缺口见 7075ec9eed
