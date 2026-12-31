@@ -42,7 +42,8 @@ var (
 
 	// Credit exhaustion fragments apply after transport/status and
 	// structured-limit exclusions, including broad resource-exhausted wording
-	// retained by the provider credit classifier.
+	// retained by the provider credit classifier. The underscored entries are
+	// google.rpc.ErrorInfo reasons, which can arrive without matching text.
 	creditsExhaustedKeywords = []string{
 		"google_one_ai",
 		"insufficient credit",
@@ -56,6 +57,11 @@ var (
 		"minimum credit amount for usage",
 		"minimum credit",
 		"resource has been exhausted",
+		"insufficient_credits",
+		"insufficient_g1_credits_balance",
+		"credits_exhausted",
+		"prepaid_balance_exhausted",
+		"prepaid_balance_exceeded",
 	}
 )
 

@@ -3,11 +3,12 @@ package gemini
 import (
 	"math"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
 // quota_observation.go derives Gemini rate-limit reset observations from daily
@@ -18,15 +19,10 @@ import (
 // identifies a daily limit.
 //
 // If that reset is unavailable, the first parseable quotaResetDelay determines
-// the observation before the textual retry hint is considered. Durations are
+// the observation before RetryInfo and the text are considered. Durations are
 // rounded upward to whole seconds before adding the current Unix second, so
 // fractional delay text is not shortened by integer truncation. The returned
 // pointer is a scheduling observation; absent parseable evidence returns nil.
-
-// retryInRegex recognizes the case-sensitive retry hint used after structured
-// quota delays fail to provide a reset observation. Google writes short delays in
-// smaller units, for example "Please retry in 850.2ms".
-var retryInRegex = regexp.MustCompile(`Please retry in ((?:[0-9]+(?:\.[0-9]+)?(?:ms|us|µs|μs|ns|s|m|h))+)`)
 
 const (
 	// retryInfoType is the standard detail Vertex AI attaches to a 429.
@@ -40,8 +36,11 @@ const (
 // first uses a nonnil nextDaily result supplied by caller policy.
 //
 // Otherwise the first parseable structured quotaResetDelay wins, then a
-// google.rpc.RetryInfo delay of at most fifteen minutes, then the textual hint. The duration is rounded upward and added to the current
-// whole Unix second; negative structured durations are accepted as parsed.
+// google.rpc.RetryInfo delay of at most fifteen minutes, then the textual retry
+// hint. A longer quota reset in the text replaces the last two, since a used-up
+// quota can carry a short RetryInfo.
+// The duration is rounded upward and added to the current whole Unix second;
+// negative quotaResetDelay values are accepted as parsed.
 // Parsing uses field extraction without whole-document validation, and the
 // caller decides how this observation affects provider scheduling.
 func ParseGeminiRateLimitResetTime(body []byte, nextDaily func() *int64) *int64 {
@@ -74,31 +73,24 @@ func ParseGeminiRateLimitResetTime(body []byte, nextDaily func() *int64) *int64 
 	if found != nil {
 		return found
 	}
+	delay, reset := upstream.WaitsFromText(string(body))
 	gjson.GetBytes(body, "error.details").ForEach(func(_, detail gjson.Result) bool {
 		if detail.Get("@type").String() != retryInfoType {
 			return true
 		}
-		if dur, err := time.ParseDuration(detail.Get("retryDelay").String()); err == nil && dur > 0 {
-			ts := time.Now().Unix() + int64(math.Ceil(min(dur, maxRetryInfoDelay).Seconds()))
-			found = &ts
+		dur, err := time.ParseDuration(detail.Get("retryDelay").String())
+		if err != nil || dur <= 0 {
+			return true
 		}
-		return found == nil
+		delay = min(dur, maxRetryInfoDelay)
+		return false
 	})
-	if found != nil {
-		return found
+	delay = max(delay, reset)
+	if delay <= 0 {
+		return nil
 	}
-
-	// When structured delay extraction fails, use the first textual retry hint so
-	// compatible errors lacking metadata can still supply a scheduling timestamp.
-	matches := retryInRegex.FindStringSubmatch(string(body))
-	if len(matches) == 2 {
-		if dur, err := time.ParseDuration(matches[1]); err == nil {
-			ts := time.Now().Unix() + int64(math.Ceil(dur.Seconds()))
-			return &ts
-		}
-	}
-
-	return nil
+	ts := time.Now().Unix() + int64(math.Ceil(delay.Seconds()))
+	return &ts
 }
 
 // LooksLikeGeminiDailyQuota reports whether case-folded message text contains

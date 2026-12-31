@@ -122,6 +122,7 @@ func ReadPassthroughStreaming(ctx context.Context, resp *http.Response, c *upstr
 	capacityFailoverSuppressedLogged := false
 	clientOutputStarted := false
 	lifecycle := newResponseStreamLifecycleTracker(options.NativeOpenAI)
+	lifecycle.hidePrivateEvents = options.HidePrivateEvents
 	failureDelivered := false
 	upstreamRequestID := strings.TrimSpace(resp.Header.Get("x-request-id"))
 	// Hold preamble lines before content, so caller output policy can classify

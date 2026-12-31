@@ -105,6 +105,7 @@ func ExecutionErrorPolicy(value *gatewayprovider.ExecutionProvider) *provider.Re
 // account limit that arrived with another status is observed as 429.
 func ApplyOpenAIResponseHealth(ctx context.Context, health *provideradapter.OpenAIResponseHealth, target *gatewayprovider.ExecutionProvider, status int, headers http.Header, body []byte, suppressDefaultRateLimit bool, models ...string) provider.UpstreamErrorDecision {
 	status = openai.AccountLimitStatus(status, body)
+	headers = openai.WithEventRetryAfter(headers, body)
 	return health.Apply(ctx, target.View(), provideradapter.OpenAIResponseHealthInput{
 		Observation:              FromContext(ctx, status, headers, body, models),
 		Models:                   models,
