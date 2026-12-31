@@ -5764,7 +5764,8 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_ReportsCyberFail
 // TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_InvalidEncryptedContentLineageStripsNextTurn
 // repeats rejected ciphertext on a later request. The first captured write
 // keeps the ciphertext, while the second has no encrypted_content and still
-// contains three input items, the reasoning ID and final text.
+// contains three input items, the reasoning summary and final text. The reasoning
+// ID leaves with its ciphertext, because alone it would name stored reasoning.
 func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_InvalidEncryptedContentLineageStripsNextTurn(t *testing.T) {
 	options := &wsFixtureOptions{}
 	options.Request.URLPolicy.Enabled = false
@@ -5876,7 +5877,7 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_InvalidEncrypted
 	}
 
 	// Turn one sends stale ciphertext and receives invalid_encrypted_content.
-	writeMessage(`{"type":"response.create","model":"gpt-5.1","stream":false,"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher","summary":[]},{"type":"input_text","text":"hi"}]}`)
+	writeMessage(`{"type":"response.create","model":"gpt-5.1","stream":false,"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher","summary":[{"type":"summary_text","text":"plan"}]},{"type":"input_text","text":"hi"}]}`)
 	firstEvent := readMessage()
 	require.Equal(t, "error", gjson.GetBytes(firstEvent, "type").String())
 	require.Equal(t, "invalid_encrypted_content", gjson.GetBytes(firstEvent, "error.code").String())
@@ -5884,8 +5885,8 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_InvalidEncrypted
 	require.Equal(t, "response.failed", gjson.GetBytes(secondEvent, "type").String())
 
 	// Repeat the same rejected ciphertext so the captured second request can check
-	// exact digest stripping while retaining the reasoning skeleton and new text.
-	writeMessage(`{"type":"response.create","model":"gpt-5.1","stream":false,"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher","summary":[]},{"type":"input_text","text":"hi"},{"type":"input_text","text":"again"}]}`)
+	// exact digest stripping while retaining the readable summary and new text.
+	writeMessage(`{"type":"response.create","model":"gpt-5.1","stream":false,"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher","summary":[{"type":"summary_text","text":"plan"}]},{"type":"input_text","text":"hi"},{"type":"input_text","text":"again"}]}`)
 	thirdEvent := readMessage()
 	require.Equal(t, "response.completed", gjson.GetBytes(thirdEvent, "type").String())
 	require.Equal(t, "resp_enc_lineage_2", gjson.GetBytes(thirdEvent, "response.id").String())
@@ -5908,11 +5909,12 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_InvalidEncrypted
 
 	secondUpstream := requestToJSONString(writes[1])
 	secondInput := gjson.Get(secondUpstream, "input").Array()
-	require.Len(t, secondInput, 3, "剥离仅移除 encrypted_content 字段，reasoning 骨架保留")
+	require.Len(t, secondInput, 3, "剥离后仍保留可读的 reasoning 摘要")
 	for _, item := range secondInput {
 		require.False(t, item.Get("encrypted_content").Exists(), "第二轮请求不得再携带已失效密文: %s", item.Raw)
 	}
-	require.Equal(t, "rs_1", gjson.Get(secondUpstream, "input.0.id").String())
+	require.Equal(t, "plan", gjson.Get(secondUpstream, "input.0.summary.0.text").String())
+	require.False(t, gjson.Get(secondUpstream, "input.0.id").Exists())
 	require.Equal(t, "again", gjson.Get(secondUpstream, "input.2.text").String())
 }
 
