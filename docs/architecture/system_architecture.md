@@ -61,7 +61,7 @@ TokenRouter 部署为一个 Go 后端进程和一个 Vue 前端实例，前后�
 
 ### 传输与配置加载
 
-- 上游传输：`infra/httpclient.UpstreamPool` 维护客户端缓存与占用计数，响应体关闭时归还。OpenAI HTTP/2 回退归 `egress`；Grok CLI Header 与可重放 403 归 `upstream/grok`；隐私请求共用 30 秒超时、Chrome 指纹客户端池。
+- 上游传输：`infra/httpclient.UpstreamPool` 维护客户端缓存与占用计数，响应体关闭时归还。OpenAI HTTP/2 回退归 `egress`；Grok CLI Header 与可重放 403 归 `upstream/grok`；隐私请求共用 30 秒超时、Firefox 指纹客户端池（与 claude.ai 的 Chrome 指纹池隔离）。
 - 配置与生成：`cmd/server` 负责参数、版本变量与 `go generate ./cmd/server`（改 Wire 无需重跑 Ent）。配置单次加载并执行版本升级、未知键校验与环境引用解析，补齐持久 JWT secret 后复检；构造前发布 Anthropic、Antigravity 与 Grok 启动身份参数。
 
 <a id="startup_and_shutdown"></a>
