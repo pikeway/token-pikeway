@@ -232,18 +232,19 @@ func ReadRawChatStreaming(c *upstream.OutputContext, resp *http.Response, option
 	scanner.Split(splitChatFrames())
 	resultWithUsage := func() *CompatResponseResult {
 		return &CompatResponseResult{
-			UsageState:       evidence.state,
-			RequestID:        requestID,
-			UpstreamHeaders:  resp.Header,
-			Usage:            evidence.usage,
-			ClientDisconnect: delivery.disconnected,
-			Model:            originalModel,
-			UpstreamModel:    upstreamModel,
-			ServiceTier:      options.ServiceTier(),
-			ReasoningEffort:  reasoningEffort,
-			ResolvedTier:     options.ResolvedServiceTier(),
-			Stream:           true,
-			Duration:         time.Since(startTime),
+			ImageCountUnmeasured: true,
+			UsageState:           evidence.state,
+			RequestID:            requestID,
+			UpstreamHeaders:      resp.Header,
+			Usage:                evidence.usage,
+			ClientDisconnect:     delivery.disconnected,
+			Model:                originalModel,
+			UpstreamModel:        upstreamModel,
+			ServiceTier:          options.ServiceTier(),
+			ReasoningEffort:      reasoningEffort,
+			ResolvedTier:         options.ResolvedServiceTier(),
+			Stream:               true,
+			Duration:             time.Since(startTime),
 		}
 	}
 
@@ -396,7 +397,7 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 			if state == protocol.UsageMissing {
 				return nil, failure
 			}
-			return &CompatResponseResult{Usage: usage, UsageState: state, RequestID: requestID, UpstreamHeaders: resp.Header, Model: originalModel, UpstreamModel: upstreamModel}, failure
+			return &CompatResponseResult{ImageCountUnmeasured: true, Usage: usage, UsageState: state, RequestID: requestID, UpstreamHeaders: resp.Header, Model: originalModel, UpstreamModel: upstreamModel}, failure
 		}
 		if !terminal.Terminated() && !hasDoneSentinel(respBody) {
 			return nil, options.TruncatedFailover(ErrOpenAIUpstreamStreamTruncated)
@@ -429,17 +430,18 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 	}
 
 	return &CompatResponseResult{
-		UsageState:      state,
-		RequestID:       requestID,
-		UpstreamHeaders: resp.Header,
-		Usage:           usage,
-		Model:           originalModel,
-		UpstreamModel:   upstreamModel,
-		ServiceTier:     options.ServiceTier(),
-		ReasoningEffort: reasoningEffort,
-		ResolvedTier:    options.ResolvedServiceTier(),
-		Stream:          options.ClientStream,
-		Duration:        time.Since(startTime),
+		ImageCountUnmeasured: true,
+		UsageState:           state,
+		RequestID:            requestID,
+		UpstreamHeaders:      resp.Header,
+		Usage:                usage,
+		Model:                originalModel,
+		UpstreamModel:        upstreamModel,
+		ServiceTier:          options.ServiceTier(),
+		ReasoningEffort:      reasoningEffort,
+		ResolvedTier:         options.ResolvedServiceTier(),
+		Stream:               options.ClientStream,
+		Duration:             time.Since(startTime),
 	}, nil
 }
 
@@ -520,6 +522,7 @@ func ReadRawChatConvertedBuffered(
 			resolved = options.ResolvedServiceTier()
 		}
 		return &CompatResponseResult{
+			ImageCountUnmeasured:  true,
 			UsageState:            state,
 			RequestID:             requestID,
 			UpstreamHeaders:       resp.Header,
@@ -814,6 +817,7 @@ func ReadRawChatConvertedStreaming(
 			responseModel = protocol.NormalizeResponseModel(summary.Model)
 		}
 		return &CompatResponseResult{
+			ImageCountUnmeasured:  true,
 			UsageState:            max(state, summary.UsageState),
 			RequestID:             requestID,
 			UpstreamHeaders:       resp.Header,

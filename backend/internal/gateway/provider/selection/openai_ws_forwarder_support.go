@@ -2,8 +2,11 @@ package selection
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
+	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport"
@@ -24,10 +27,10 @@ import (
 // and optional database rechecks decide whether that binding can serve this
 // request.
 //
-// Permanent target failures and selected runtime failures remove the stale
-// response binding best-effort. A request-specific model, capability, privacy,
-// or quota rejection can leave the binding available for a different
-// continuation request. After eligibility, an acquired slot refreshes the
+// Only a permanently unusable target removes the response binding, best-effort.
+// Cooldowns, failed reads, and request-specific model, capability, privacy, or
+// quota rejections leave the binding available for a later continuation
+// request. After eligibility, an acquired slot refreshes the
 // response affinity, while a busy provider yields a bounded wait plan so the
 // caller can retain the chain's selected provider.
 
@@ -222,10 +225,10 @@ func (s *Compatible) ResolveProviderIDByPreviousResponseIDForScheduler(
 // The target must support continuation transport, protocol, model, capability,
 // quota, privacy, and applicable upstream group restrictions.
 // Paired snapshot and repository readers repeat relevant checks on the latest
-// database record and use that target afterward. Missing records, unschedulable
-// targets, database runtime blocks, and disabled Compact
-// trigger best-effort deletion; request-specific compatibility failures can
-// leave the binding intact.
+// database record and use that target afterward. A response can only be
+// continued on the provider that produced it, so the binding is deleted only
+// when that provider is permanently unusable. Failed reads, cooldowns, quota
+// pauses, and request-specific incompatibility keep it for a later request.
 func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 	ctx context.Context,
 	groupID *int64,
@@ -262,9 +265,9 @@ func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 
 	provider, err := s.getSchedulableProvider(ctx, providerID)
 	if err != nil || provider == nil {
-		// An unavailable full-provider result cannot validate continuation credentials.
-		// Remove the recorded affinity best-effort before returning no usable target.
-		_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+		if errors.Is(err, billing.ErrProviderNotFound) {
+			_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+		}
 		return 0, nil, "", nil
 	}
 
@@ -273,9 +276,9 @@ func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 		return 0, nil, "", nil
 	}
 	if shouldClearStickySession(ctx, provider, routingModel) || (!provider.View().IsOpenAI() && !httpContinuation) || !provider.View().IsSchedulable() {
-		// Provider status, platform, or model cooldown invalidates this continuation.
-		// Remove its affinity so later requests cannot keep retrying that unusable target.
-		_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+		if responseOwnerPermanentlyUnusable(ctx, provider) {
+			_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+		}
 		return 0, nil, "", nil
 	}
 	if (hasOpenAIProviderGroupMetadata(provider) && !s.openAIProviderMatchesSchedulingGroup(provider, groupID)) || !s.openAIProviderPassesPrivacyRequirement(ctx, groupID, provider) {
@@ -294,15 +297,19 @@ func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 	if s.schedulerSnapshot != nil && s.providerRepo != nil {
 		latest, latestErr := s.providerRepo.GetByID(ctx, provider.Record.ID)
 		if latestErr != nil || latest == nil {
-			// A stale snapshot cannot replace the unavailable database target. Clear
-			// its recorded response affinity before the caller evaluates another selection path.
-			_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+			// A stale snapshot cannot replace the unavailable database target. Only a
+			// confirmed missing record ends the affinity; a failed read says nothing about it.
+			if errors.Is(latestErr, billing.ErrProviderNotFound) {
+				_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+			}
 			return 0, nil, "", nil
 		}
 		if shouldClearStickySession(ctx, latest, routingModel) || (!latest.View().IsOpenAI() && !supportsHTTPResponseContinuation(ctx, latest)) || !latest.View().IsSchedulable() {
 			// The database record revokes status, platform, or model eligibility that
-			// the snapshot supplied. Remove affinity so that stale observation cannot drive continuation.
-			_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+			// the snapshot supplied, so the stale observation cannot drive continuation.
+			if responseOwnerPermanentlyUnusable(ctx, latest) {
+				_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+			}
 			return 0, nil, "", nil
 		}
 		if (hasOpenAIProviderGroupMetadata(latest) && !s.openAIProviderMatchesSchedulingGroup(latest, groupID)) || !s.openAIProviderPassesPrivacyRequirement(ctx, groupID, latest) {
@@ -318,17 +325,14 @@ func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 			return 0, nil, "", nil
 		}
 		if s.isOpenAIProviderRequestRuntimeBlocked(ctx, latest, routingModel) {
-			// Database continuation rechecks observe current credential and model blocks.
-			// Invalidate affinity when either prevents this latest target from accepting the request.
-			_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+			// Credential and model blocks expire on their own, so the affinity stays.
 			return 0, nil, "", nil
 		}
 		provider = latest
 	}
 	if requireCompact && !AllowsCompatibleCompact(provider) {
-		// Disabled Compact prevents this continuation target from serving the requested
-		// endpoint. Delete the affinity best-effort before ordinary candidate selection resumes.
-		_ = store.DeleteResponseProvider(ctx, derefGroupID(groupID), responseID)
+		// Disabled Compact rejects this endpoint only. Ordinary continuation requests
+		// can still use the bound provider, so the affinity stays.
 		return 0, nil, "", nil
 	}
 	if groupID != nil && s.NeedsUpstreamGroupRestriction(ctx, groupID) &&
@@ -339,6 +343,21 @@ func (s *Compatible) resolveProviderByPreviousResponseIDForCapability(
 		return 0, nil, "", nil
 	}
 	return providerID, provider, responseID, store
+}
+
+// responseOwnerPermanentlyUnusable reports whether a response's bound provider
+// can no longer continue it without an administrator changing the provider:
+// disabled, switched off for scheduling, expired, or moved to a platform
+// without continuation. Cooldowns, overload, and quota windows return false.
+func responseOwnerPermanentlyUnusable(ctx context.Context, provider *gatewayprovider.ExecutionProvider) bool {
+	record := &provider.Record
+	if !record.IsActive() || !record.Schedulable {
+		return true
+	}
+	if record.AutoPauseOnExpired && record.ExpiresAt != nil && !time.Now().Before(*record.ExpiresAt) {
+		return true
+	}
+	return !provider.View().IsOpenAI() && !supportsHTTPResponseContinuation(ctx, provider)
 }
 
 // ResolveTransport delegates egress transport resolution using the current

@@ -966,13 +966,17 @@ func (s *PlatformSelector) selectBySessionHashWithReason(
 	if !s.requestCompatible(ctx, provider, req) {
 		return nil, false, "", providerID, nil
 	}
+	// A transport mismatch belongs to this request, such as a WebSocket probe on
+	// an HTTP session. Keep the binding; a successful replacement rebinds it.
 	if !s.ports.TransportCompatible(provider, req.RequiredTransport) {
-		clearBinding()
 		return nil, false, "", providerID, nil
 	}
 	provider = s.ports.Recheck(ctx, provider, req.GroupID, req.Platform, req.routingModel(), req.RequireCompact, req.RequiredCapability)
-	if provider == nil || !s.ports.MatchesGroup(provider, req.GroupID) || !s.ports.TransportCompatible(provider, req.RequiredTransport) {
+	if provider == nil || !s.ports.MatchesGroup(provider, req.GroupID) {
 		clearBinding()
+		return nil, false, "", providerID, nil
+	}
+	if !s.ports.TransportCompatible(provider, req.RequiredTransport) {
 		return nil, false, "", providerID, nil
 	}
 	// Hard affinity still obeys the request-time free-quota gate. A provider

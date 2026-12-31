@@ -1968,11 +1968,11 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_StickyWeightedPrevious
 	}
 }
 
-// TestOpenAIGatewayService_SelectProviderWithScheduler_PreviousResponseCompactUnsupportedDeletesBinding
+// TestOpenAIGatewayService_SelectProviderWithScheduler_PreviousResponseCompactUnsupportedKeepsBinding
 // disables Compact on the response-bound provider while a backup permits it.
-// Selection chooses the backup and deletes prior affinity, protecting endpoint
-// rejection cleanup before ranking.
-func TestOpenAIGatewayService_SelectProviderWithScheduler_PreviousResponseCompactUnsupportedDeletesBinding(t *testing.T) {
+// Selection chooses the backup and keeps the prior affinity, because ordinary
+// continuation can still use the bound provider.
+func TestOpenAIGatewayService_SelectProviderWithScheduler_PreviousResponseCompactUnsupportedKeepsBinding(t *testing.T) {
 	ctx := context.Background()
 	groupID := int64(101073)
 	ctx = withAdvancedSchedulerTestGroup(ctx, groupID)
@@ -2053,7 +2053,7 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_PreviousResponseCompac
 
 	providerID, err := store.GetResponseProvider(ctx, groupID, "resp_compact_unsupported")
 	require.NoError(t, err)
-	require.Zero(t, providerID)
+	require.Equal(t, int64(37121), providerID, "ordinary requests can still continue on the bound provider")
 }
 
 // TestOpenAIGatewayService_SelectProviderWithScheduler_Enabled_EmbeddingsSkipsChatOnlyProvider
@@ -3345,8 +3345,8 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_SessionSticky_ForceHTT
 
 // TestOpenAIGatewayService_SelectProviderWithScheduler_RequiredWSV2_SkipsStickyHTTPProvider
 // binds a low-load HTTP-only target beside a WS-capable member. Advanced WS
-// choice selects the capable target with one eligible candidate, protecting
-// transport filtering before sticky ranking.
+// choice selects the capable target with one eligible candidate and rebinds the
+// session. A probe that finds no capable target keeps the HTTP binding.
 func TestOpenAIGatewayService_SelectProviderWithScheduler_RequiredWSV2_SkipsStickyHTTPProvider(t *testing.T) {
 	ctx := context.Background()
 	groupID := int64(1011)
@@ -3387,6 +3387,21 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_RequiredWSV2_SkipsStic
 	}
 	cfg := newSchedulerTestOpenAIWSV2Config()
 
+	// Without a WebSocket-capable member the probe fails and must leave the HTTP
+	// session on its provider.
+	httpOnly := newCompatibleSelectionForTest(CompatibleDependencies{
+		Reads: Reads{Providers: schedulerTestOpenAIProviderRepo{providers: providers[:1]}},
+		Shared: Shared{
+			Parameters:  newAdvancedSchedulerParametersForTest(cfg, "true"),
+			Cache:       cache,
+			Concurrency: schedulercore.NewConcurrencyService(schedulerTestConcurrencyCache{}, schedulercore.Diagnostics{}),
+			Health:      gatewaytestkit.NewHealthObserver(gatewaytestkit.HealthInput{}),
+		},
+	}, cfg)
+	_, _, probeErr := httpOnly.SelectProviderWithScheduler(ctx, &groupID, "", "session_hash_ws_only", "gpt-5.1", nil, egress.OpenAIUpstreamTransportResponsesWebsocketV2, false)
+	require.Error(t, probeErr)
+	require.Equal(t, int64(2201), cache.sessionBindings["openai:session_hash_ws_only"])
+
 	// Give the HTTP-only provider lower load so transport filtering determines the result.
 	concurrencyCache := schedulerTestConcurrencyCache{
 		loadMap: map[int64]*schedulercore.ProviderLoadInfo{
@@ -3426,6 +3441,7 @@ func TestOpenAIGatewayService_SelectProviderWithScheduler_RequiredWSV2_SkipsStic
 	require.Equal(t, schedulercore.OpenAIProviderScheduleLayerLoadBalance, decision.Layer)
 	require.False(t, decision.StickySessionHit)
 	require.Equal(t, 1, decision.CandidateCount)
+	require.Equal(t, int64(2202), cache.sessionBindings["openai:session_hash_ws_only"])
 	if selection.ReleaseFunc != nil {
 		selection.ReleaseFunc()
 	}
