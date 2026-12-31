@@ -435,41 +435,55 @@ func DropMixedBuiltinTools(body []byte) ([]byte, error) {
 	return body, nil
 }
 
-// FillFunctionCallIDs gives every functionCall without an id one derived from
-// its position, which stays stable across turns, and gives the matching
-// functionResponse the same id. Responses pair with the calls of the latest
-// model turn by name in order. Some Gemini clients drop these ids when they
-// replay history, while the Claude models behind v1internal require them.
+// FillFunctionCallIDs gives every functionCall and its functionResponse the same
+// id when either side lacks one. A call without id takes the one of its response,
+// or one derived from its position, which stays stable across turns. Some Gemini
+// clients drop these ids when they replay history, while the Claude models behind
+// v1internal require them. A response that answers no call stays as it was sent.
 func FillFunctionCallIDs(body []byte) ([]byte, error) {
 	if !bytes.Contains(body, []byte(`"functionCall"`)) {
 		return body, nil
 	}
-	type assignment struct{ path, id string }
-	var missing []assignment
-	pending := map[string][]string{}
+	type toolPart struct {
+		*gemini.ToolPart
+		path string // JSON path of the id
+		call bool   // functionCall rather than functionResponse
+	}
+	var parts []toolPart
+	var waves gemini.ToolWaves
 	for ci, content := range gjson.GetBytes(body, "contents").Array() {
-		if content.Get("role").String() == "model" {
-			pending = map[string][]string{}
-		}
+		waves.BeginContent(content.Get("role").String() == "model")
 		for pi, part := range content.Get("parts").Array() {
-			if call := part.Get("functionCall"); call.IsObject() && strings.TrimSpace(call.Get("id").String()) == "" {
-				id := fmt.Sprintf("call_%d_%d", ci, pi)
-				name := call.Get("name").String()
-				pending[name] = append(pending[name], id)
-				missing = append(missing, assignment{fmt.Sprintf("contents.%d.parts.%d.functionCall.id", ci, pi), id})
+			field, value := "functionCall", part.Get("functionCall")
+			if !value.IsObject() {
+				field, value = "functionResponse", part.Get("functionResponse")
 			}
-			if reply := part.Get("functionResponse"); reply.IsObject() && strings.TrimSpace(reply.Get("id").String()) == "" {
-				name := reply.Get("name").String()
-				if queue := pending[name]; len(queue) > 0 {
-					pending[name] = queue[1:]
-					missing = append(missing, assignment{fmt.Sprintf("contents.%d.parts.%d.functionResponse.id", ci, pi), queue[0]})
-				}
+			if !value.IsObject() {
+				continue
 			}
+			tool := toolPart{
+				ToolPart: &gemini.ToolPart{Name: value.Get("name").String(), ID: value.Get("id").String()},
+				path:     fmt.Sprintf("contents.%d.parts.%d.%s.id", ci, pi, field),
+				call:     field == "functionCall",
+			}
+			if strings.TrimSpace(tool.ID) == "" {
+				tool.ID, tool.Derived = fmt.Sprintf("call_%d_%d", ci, pi), true
+			}
+			if tool.call {
+				waves.AddCall(tool.ToolPart)
+			} else {
+				waves.AddResponse(tool.ToolPart)
+			}
+			parts = append(parts, tool)
 		}
 	}
-	for _, item := range missing {
+	waves.Settle()
+	for _, part := range parts {
+		if !part.Derived || !part.call && !part.Paired {
+			continue
+		}
 		var err error
-		if body, err = sjson.SetBytes(body, item.path, item.id); err != nil {
+		if body, err = sjson.SetBytes(body, part.path, part.ID); err != nil {
 			return nil, err
 		}
 	}

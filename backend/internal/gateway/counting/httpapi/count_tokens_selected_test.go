@@ -26,6 +26,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
 // auxiliaryHTTPRecorder exercises the pool when a diagnostic capture is required.
@@ -63,6 +64,7 @@ func TestSelectedCountDispatchPreservesLocalAndUnsupportedPaths(t *testing.T) {
 			} else {
 				require.Equal(t, http.StatusOK, rec.Code)
 				require.Positive(t, gjson.Get(rec.Body.String(), "input_tokens").Int())
+				require.Equal(t, upstream.TokenCountEstimated, rec.Header().Get(upstream.TokenCountSourceHeader))
 			}
 			require.Nil(t, transport.lastReq)
 		})
@@ -87,6 +89,7 @@ func TestSelectedGeminiCountUsesNativeCountProtocol(t *testing.T) {
 	require.NoError(t, forwardSelectedCountTokens(context.Background(), c, target, parsed, nil, nil, executor))
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{"input_tokens":37}`, rec.Body.String())
+	require.Empty(t, rec.Header().Get(upstream.TokenCountSourceHeader), "an upstream count is not an estimate")
 	require.Contains(t, transport.lastReq.URL.Path, "gemini-2.5-flash:countTokens")
 	require.Equal(t, "models/gemini-2.5-flash", gjson.GetBytes(transport.lastBody, "generateContentRequest.model").String())
 	require.True(t, gjson.GetBytes(transport.lastBody, "generateContentRequest.systemInstruction").Exists())

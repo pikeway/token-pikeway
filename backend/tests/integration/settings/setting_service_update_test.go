@@ -524,6 +524,7 @@ func TestSettingService_UpdateSettings_PaymentVisibleMethodsAndAdvancedScheduler
 		PaymentVisibleMethodWxpaySource:              "easypay",
 		PaymentVisibleMethodAlipayEnabled:            true,
 		PaymentVisibleMethodWxpayEnabled:             false,
+		SessionParentAffinityEnabled:                 true,
 		AdvancedSchedulerStickyWeightedEnabled:       true,
 		AdvancedSchedulerSubscriptionPriorityEnabled: true,
 		AdvancedSchedulerEWMAErrorRateAlpha:          "0.4",
@@ -548,6 +549,7 @@ func TestSettingService_UpdateSettings_PaymentVisibleMethodsAndAdvancedScheduler
 	require.Equal(t, payment.VisibleMethodSourceEasyPayWechat, repo.updates[payment.SettingPaymentVisibleMethodWxpaySource])
 	require.Equal(t, "true", repo.updates[payment.SettingPaymentVisibleMethodAlipayEnabled])
 	require.Equal(t, "false", repo.updates[payment.SettingPaymentVisibleMethodWxpayEnabled])
+	require.Equal(t, "true", repo.updates[scheduler.SettingKeySessionParentAffinityEnabled])
 	require.Equal(t, "true", repo.updates[scheduler.SettingKeyAdvancedSchedulerStickyWeightedEnabled])
 	require.Equal(t, "true", repo.updates[scheduler.SettingKeyAdvancedSchedulerSubscriptionPriorityEnabled])
 	require.Equal(t, "0.4", repo.updates[scheduler.SettingKeyAdvancedSchedulerEWMAErrorRateAlpha])

@@ -1332,6 +1332,7 @@ export default {
           modelUpstream: '实际上游模型名',
           providerId: '当前提供商 ID',
           providerName: '当前提供商名称',
+          clientHeader: '客户端请求中的 Header，请替换 x-example',
         },
       },
     },

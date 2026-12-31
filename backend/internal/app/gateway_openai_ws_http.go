@@ -118,6 +118,7 @@ func responsesWSBindings(source *wshttp.OpenAIWebSocketExecutor, credentials *ga
 		}
 		b.ReportSelection = choices.ReportOpenAIProviderScheduleResultForSelection
 		b.SelectProvider = choices.SelectProviderWithSchedulerForCapability
+		b.RememberFamily = choices.RememberSessionFamily
 		b.RecordSwitch = choices.RecordOpenAIProviderSwitchForSelection
 		b.Credential = credentials.Resolve
 		b.ResolveRouting = choices.ResolveOpenAIWSRoutingModelForProvider

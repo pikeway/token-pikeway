@@ -3,7 +3,6 @@ package exchange
 import (
 	"fmt"
 	"maps"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -11,6 +10,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
@@ -19,8 +19,11 @@ import (
 // Rejected encrypted reasoning can be replayed by later HTTP or WebSocket
 // turns. Tracking stores ciphertext digests per provider under the session or API key, so
 // subsequent requests can remove known rejected items while accepting different
-// ciphertext. The HTTP bridge reuses the ingress session hash when one was
-// bound upstream.
+// ciphertext. The session comes from the ingress, so every turn of a connection
+// shares it, including turns bridged to HTTP.
+//
+// A session scope is a hint within one API key and accepts an inferred session:
+// it only removes ciphertext identical to what this provider already rejected.
 //
 // Collection precedes removal because stripped input no longer contains the
 // bytes needed to recognize the rejected items. The shared session store owns
@@ -37,11 +40,6 @@ const (
 	// different digest.
 
 	OpenAIInvalidEncryptedContentReason = "invalid_encrypted_content"
-
-	// OpenAIWSIngressLineageContextKey carries the ingress session hash in
-	// Gin context so HTTP bridge turns use the same key for invalid-content
-	// tracking.
-	OpenAIWSIngressLineageContextKey = "openai_ws_ingress_session_hash"
 )
 
 // OpenAIEncryptedLineage tracks rejected ciphertext in the session store shared
@@ -54,13 +52,15 @@ type OpenAIEncryptedLineage struct {
 	TTL func() time.Duration
 }
 
-// lineageSessionKey scopes a session's rejections to one provider, because
-// another provider may still be able to read the same ciphertext.
-func lineageSessionKey(sessionHash string, providerID int64) string {
-	if sessionHash = strings.TrimSpace(sessionHash); sessionHash == "" {
+// lineageSessionScope scopes a session's rejections to its API key and one
+// provider, because another provider may still be able to read the same
+// ciphertext.
+func lineageSessionScope(c *gin.Context, providerID int64) string {
+	hint, ok := gatewayhttp.ClientSession(c).ForPurpose(session.AffinityHint)
+	if !ok {
 		return ""
 	}
-	return fmt.Sprintf("session:%d:%s", providerID, sessionHash)
+	return fmt.Sprintf("session:%d:%s", providerID, scheduler.DeriveSessionHash(hint))
 }
 
 // lineageKeyScope covers every session of the caller's API key on one provider.
@@ -76,11 +76,11 @@ func lineageKeyScope(c *gin.Context, providerID int64) string {
 // with the same history do not repeat the failure. Others stay in this session.
 // Callers collect digests before removing their items and supply TTL when Store
 // is configured. Missing store, blank scope, or empty digests skips recording.
-func (s *OpenAIEncryptedLineage) Mark(c *gin.Context, groupID int64, sessionHash string, providerID int64, digests []string, identified bool) {
+func (s *OpenAIEncryptedLineage) Mark(c *gin.Context, groupID, providerID int64, digests []string, identified bool) {
 	if s == nil || s.Store == nil || len(digests) == 0 {
 		return
 	}
-	scope := lineageSessionKey(sessionHash, providerID)
+	scope := lineageSessionScope(c, providerID)
 	if shared := lineageKeyScope(c, providerID); identified && shared != "" {
 		scope = shared
 	}
@@ -92,12 +92,12 @@ func (s *OpenAIEncryptedLineage) Mark(c *gin.Context, groupID int64, sessionHash
 // Digests returns the live rejected ciphertext digests of the session and of
 // the caller's API key on this provider. A missing adapter or store, or a
 // globally empty rejection tracker returns nil and avoids the lookups.
-func (s *OpenAIEncryptedLineage) Digests(c *gin.Context, groupID int64, sessionHash string, providerID int64) map[string]struct{} {
+func (s *OpenAIEncryptedLineage) Digests(c *gin.Context, groupID, providerID int64) map[string]struct{} {
 	if s == nil || s.Store == nil || !s.Store.HasAnySessionInvalidEncryptedContent() {
 		return nil
 	}
 	var digests map[string]struct{}
-	for _, scope := range []string{lineageSessionKey(sessionHash, providerID), lineageKeyScope(c, providerID)} {
+	for _, scope := range []string{lineageSessionScope(c, providerID), lineageKeyScope(c, providerID)} {
 		if scope == "" {
 			continue
 		}
@@ -109,18 +109,6 @@ func (s *OpenAIEncryptedLineage) Digests(c *gin.Context, groupID int64, sessionH
 		maps.Copy(digests, found)
 	}
 	return digests
-}
-
-// SessionHash chooses the lineage key shared with an ingress WebSocket turn. It
-// trims and prefers the bound ingress hash; otherwise GenerateOpenAISessionHash
-// uses the HTTP session signals and the supplied request body.
-func (s *OpenAIEncryptedLineage) SessionHash(c *gin.Context, body []byte) string {
-	if c != nil {
-		if fromCtx := strings.TrimSpace(c.GetString(OpenAIWSIngressLineageContextKey)); fromCtx != "" {
-			return fromCtx
-		}
-	}
-	return gatewayhttp.GenerateOpenAISessionHash(c, body)
 }
 
 // MarkPayload collects the ciphertext digests that message rejects, records
@@ -139,7 +127,7 @@ func (s *OpenAIEncryptedLineage) MarkPayload(
 	if len(digests) == 0 {
 		return
 	}
-	s.Mark(c, OpenAIResponseGroupID(c), s.SessionHash(c, payload), providerID, digests, identified)
+	s.Mark(c, OpenAIResponseGroupID(c), providerID, digests, identified)
 	transport.LogOpenAIWSModeInfo("%s provider_id=%d turn=%d digests=%d", logKey, providerID, turn, len(digests))
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
+	catalogtest "github.com/TokenFlux/TokenRouter/internal/modelcatalog/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -304,5 +305,19 @@ func TestCodexToolThinking(t *testing.T) {
 			stripped.scope = &routing.CatalogueEffortScope{Overrides: []string{effort}, Matched: []string{effort}, Strip: true}
 			require.True(t, codexRoutesAllow([]codexRoute{stripped}, effort))
 		}
+	}
+}
+
+// TestCodexCatalogClaudeContextWindow keeps the Codex manifest at the real 200K
+// window of these models rather than a GPT default.
+func TestCodexCatalogClaudeContextWindow(t *testing.T) {
+	service := &routing.ModelAttributeService{Catalog: routing.ModelAttributeCatalog{View: catalogtest.OfflineView}}
+	ctx := routing.WithModelAttributes(t.Context(), service)
+	for _, name := range []string{"claude-sonnet-4-5", "claude-sonnet-4-5-20250929", "claude-haiku-4-5", "claude-haiku-4-5-20251001"} {
+		model := routing.RequestableModel{ID: name, Routes: []routing.RequestableRoute{{Target: claudeTarget(name, protocol.ProtocolOpenAIResponses)}}}
+		entry, ok, err := codexModelForRequest(ctx, prefaceKey().Group, name, model)
+		require.NoError(t, err)
+		require.True(t, ok, name)
+		require.Equal(t, 200_000, entry.Context, name)
 	}
 }

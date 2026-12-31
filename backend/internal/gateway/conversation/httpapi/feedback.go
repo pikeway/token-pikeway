@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+
 	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
@@ -28,6 +30,21 @@ func (b *textSession) Success() {
 	b.reportAttemptScheduleResult(gatewayhttp.OpenAIProviderScheduleModel(b.c, b.provider, b.forwardModel, b.requireCompact, b.result), succeeded, ttft, 0)
 	if succeeded {
 		b.rebindEscapedStickySession()
+		b.bindCompaction()
+		b.rememberSessionFamily()
+	}
+}
+
+// rememberSessionFamily lets sessions spawned by this one find its provider.
+func (b *textSession) rememberSessionFamily() {
+	remember := b.bindings.Sessions.RememberFamily
+	if remember == nil || b.apiKey == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(gatewayhttp.WithSessionFamily(b.Context(), b.c)), stickyWriteTimeout)
+	defer cancel()
+	if err := remember(ctx, b.apiKey.GroupID, b.provider.Record.ID); err != nil {
+		b.reqLog.Warn("gateway.remember_session_family_failed", zap.Int64("provider_id", b.provider.Record.ID), zap.Error(err))
 	}
 }
 
@@ -81,6 +98,18 @@ func (b *textSession) rebindEscapedStickySession() {
 	}
 	from := append([]int64{b.stickyProviderID}, b.tentativeProviderIDs...)
 	b.replaceStickySession(scheduler.StickyReplacement{From: from, To: b.provider.Record.ID, Absent: true})
+}
+
+// bindCompaction binds a compaction item in the served answer to the provider
+// that produced it. The next request replaces its history with that item, and
+// no other account can read it.
+func (b *textSession) bindCompaction() {
+	if b.provider == nil {
+		return
+	}
+	if hash := gatewayhttp.OpenAICompactionSessionHash(b.c, b.body, b.grokAffinity); hash != "" {
+		b.replaceSticky(hash, scheduler.StickyReplacement{To: b.provider.Record.ID, Absent: true})
+	}
 }
 
 // shouldSkipScheduleFailure reports whether a failed attempt stems

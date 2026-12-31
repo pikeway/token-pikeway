@@ -77,6 +77,14 @@
 
         <template #cell-provider="{ row }">
           <span class="text-sm text-gray-900 dark:text-white">{{ row.provider?.name || '-' }}</span>
+          <div
+            v-if="row.session_resolution"
+            data-testid="session-resolution"
+            class="text-xs text-gray-500 dark:text-gray-400"
+            :title="sessionSourceTitle(row.session_resolution)"
+          >
+            {{ sessionResolutionText(row.session_resolution) }}
+          </div>
         </template>
 
         <template #cell-model="{ row }">
@@ -1216,7 +1224,7 @@ import {
   getProtocolConversionModeLabel,
   getProtocolDisplayName,
 } from '@/utils/protocolConversion'
-import type { AdminUsageLog } from '@/api/usage.types'
+import type { AdminUsageLog, SessionResolution } from '@/api/usage.types'
 import type { Column } from '@/components/common/table/types'
 
 // UsageTable.vue renders usage rows with request identity, billing, tokens, and optional
@@ -1323,6 +1331,24 @@ const userClickable = props.userClickable
 // translateKey adapts vue-i18n's overloaded t function to pure protocol-conversion helpers.
 const translateKey = (key: string, fallback?: string): string =>
   fallback !== undefined ? t(key, fallback) : t(key)
+// sessionResolutionText states why the provider was chosen and which field named the
+// session. Values newer than this page stay readable as their raw text.
+const sessionResolutionText = (resolution: SessionResolution): string => {
+  const { selection, source } = resolution
+  const parts: string[] = []
+  if (selection) {
+    const key = `admin.usage.sessionSelection.${selection}`
+    const label = translateKey(key, selection)
+    parts.push(label === key ? selection : label)
+  }
+  if (source) parts.push(source === 'inferred' ? t('admin.usage.sessionInferred') : source)
+  return parts.join(' · ')
+}
+// sessionSourceTitle tells a declared identifier from one the gateway derived.
+const sessionSourceTitle = ({ source, declared }: SessionResolution): string => {
+  if (!source) return t('admin.usage.sessionNone')
+  return t(declared ? 'admin.usage.sessionDeclaredHint' : 'admin.usage.sessionInferredHint')
+}
 // compactUserColumn follows the parent's compact member-column preference for team table
 // width and email truncation.
 const compactUserColumn = computed(() => props.compactUserColumn)

@@ -175,15 +175,11 @@ func (s *OpenAIResponsesExecutor) Forward(ctx context.Context, c *gin.Context, p
 		reqBody = decoded
 		return reqBody, nil
 	}
-	// Known rejected ciphertext is stripped using the session key from this
-	// prepared entry, before stripping or recovery changes its bytes. Retain that
-	// identity so later rejection marking matches another request presenting the same entry.
+	// Known rejected ciphertext is stripped before recovery changes the entry.
 	lineageGroupID := OpenAIResponseGroupID(c)
 	lineageEntryBody := body
-	lineageSessionHash := ""
 	if stateStore := s.Lineage.Store; stateStore != nil && stateStore.HasAnySessionInvalidEncryptedContent() {
-		lineageSessionHash = gatewayhttp.GenerateOpenAISessionHash(c, body)
-		if invalidDigests := s.Lineage.Digests(c, lineageGroupID, lineageSessionHash, provider.Record.ID); len(invalidDigests) > 0 {
+		if invalidDigests := s.Lineage.Digests(c, lineageGroupID, provider.Record.ID); len(invalidDigests) > 0 {
 			strippedBody, strippedCount := s.Lineage.Strip(
 				body, invalidDigests, "invalid_encrypted_lineage_strip", provider.Record.ID, 0,
 			)
@@ -290,12 +286,7 @@ func (s *OpenAIResponsesExecutor) Forward(ctx context.Context, c *gin.Context, p
 			if len(digests) == 0 {
 				return
 			}
-			// A request with no prior rejected lineage still needs its entry identity
-			// before these newly rejected digests are published for later session lookup.
-			if lineageSessionHash == "" {
-				lineageSessionHash = gatewayhttp.GenerateOpenAISessionHash(c, entry)
-			}
-			s.Lineage.Mark(c, lineageGroupID, lineageSessionHash, provider.Record.ID, digests, identified)
+			s.Lineage.Mark(c, lineageGroupID, provider.Record.ID, digests, identified)
 		},
 	)
 	// The HTTP runner clears this explicit map reference after a successful

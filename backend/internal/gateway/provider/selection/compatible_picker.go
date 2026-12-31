@@ -496,7 +496,13 @@ func (s *Compatible) selectProviderWithSchedulerForRouting(
 	}
 	excludedIDs = cloneExcludedProviderIDs(excludedIDs)
 	for {
-		selection, decision, err = s.selectProviderWithSchedulerForRoutingOnce(ctx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)
+		// The binding the session has now decides candidate eligibility and later
+		// explains the choice, which can replace it.
+		candidateCtx := s.withCandidatePolicy(ctx, groupID, sessionHash)
+		selection, decision, err = s.selectProviderWithSchedulerForRoutingOnce(candidateCtx, groupID, previousResponseID, sessionHash, requestedModel, routingModel, excludedIDs, requiredTransport, requiredCapability, requireCompact, platform, previousResponseCanMove)
+		if selection != nil && selection.Provider != nil {
+			selection.SessionReason = sessionSelectionReason(candidateCtx, sessionHash, decision, selection.Provider.Record.ID, excludedIDs)
+		}
 		if pin := schedulercore.RetryProvider(ctx); pin != 0 && selection != nil && selection.Provider != nil && selection.Provider.Record.ID != pin {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
@@ -601,11 +607,12 @@ func (s *Compatible) loadOpenAIGroupRequiresPrivacySet(ctx context.Context, grou
 }
 
 // selectProviderWithSchedulerForRoutingOnce chooses the current group's basic
-// or advanced path using captured candidate, quota, and privacy inputs.
+// or advanced path using captured candidate, quota, and privacy inputs. The
+// caller captures candidate policy in ctx.
 // Immutable HTTP continuation resolves its response-bound provider before
 // either scheduler mode. Other previous-response requests suppress guardian
-// lookup, and preserved parent affinity prevents basic fallback from rewriting
-// the parent's session binding.
+// and parent-session lookup, and preserved parent affinity prevents basic fallback
+// from rewriting the parent's session binding.
 //
 // Basic selection can retain a guardian target, then retries with a private
 // exclusion set when transport or image capability fails after choice. Advanced
@@ -627,15 +634,15 @@ func (s *Compatible) selectProviderWithSchedulerForRoutingOnce(
 	platform string,
 	previousResponseCanMove bool,
 ) (*gatewayprovider.SelectionResult, schedulercore.PlatformDecision, error) {
-	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash)
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
 	ctx = s.withOpenAIGroupPrivacyRequirement(ctx, groupID)
 	platform = strings.TrimSpace(platform)
 	decision := schedulercore.PlatformDecision{}
 	preserveGuardianParentBinding := requeststate.PreserveGuardianParentBinding(ctx, sessionHash)
-	guardianParentProviderID := int64(0)
+	guardianParentProviderID, parentSessionProviderID := int64(0), int64(0)
 	if strings.TrimSpace(previousResponseID) == "" {
 		guardianParentProviderID = s.resolveOpenAIGuardianParentProviderID(ctx, groupID)
+		parentSessionProviderID = s.resolveParentSessionProviderID(ctx, groupID)
 	}
 	scheduler := s.getOpenAIProviderScheduler(ctx, groupID)
 	// HTTP continuation carries a provider-owned response reference. Resolve that
@@ -664,15 +671,25 @@ func (s *Compatible) selectProviderWithSchedulerForRoutingOnce(
 	}
 	if scheduler == nil {
 		decision.Layer = schedulercore.OpenAIProviderScheduleLayerLoadBalance
-		// Basic mode can still reuse an eligible guardian parent provider. Preserve
-		// its binding during this optional affinity pass before ordinary pool selection.
-		if guardianParentProviderID > 0 {
+		// Basic mode can still reuse the eligible provider of a guardian parent or
+		// of the parent session. Preserve bindings during this optional affinity pass
+		// before ordinary pool selection.
+		for _, parent := range []struct {
+			layer      string
+			providerID int64
+		}{
+			{schedulercore.OpenAIProviderScheduleLayerGuardianParent, guardianParentProviderID},
+			{schedulercore.OpenAIProviderScheduleLayerParentSession, parentSessionProviderID},
+		} {
+			if parent.providerID <= 0 {
+				continue
+			}
 			fallbackScheduler := &compatiblePicker{service: s, stats: schedulercore.NewRuntimeStats(time.Now)}
 			selection, _, err := fallbackScheduler.selectBySessionHash(ctx, schedulercore.PlatformSelectionInput{
 				GroupID:               groupID,
 				Platform:              platform,
 				SessionHash:           sessionHash,
-				StickyProviderID:      guardianParentProviderID,
+				StickyProviderID:      parent.providerID,
 				PreserveStickyBinding: true,
 				RequestedModel:        requestedModel,
 				RoutingModel:          routingModel,
@@ -686,8 +703,17 @@ func (s *Compatible) selectProviderWithSchedulerForRoutingOnce(
 				return nil, decision, err
 			}
 			if selection != nil && selection.Provider != nil {
-				decision.Layer = schedulercore.OpenAIProviderScheduleLayerGuardianParent
-				decision.StickySessionHit = true
+				if parent.layer == schedulercore.OpenAIProviderScheduleLayerParentSession {
+					// The session has no binding yet and takes this one. A full parent
+					// provider gives way to the pool, so children do not queue behind it.
+					if !selection.Acquired {
+						continue
+					}
+					selection.PreserveStickyBinding = preserveGuardianParentBinding
+					_ = s.BindStickySession(ctx, groupID, sessionHash, selection.Provider.Record.ID)
+				}
+				decision.Layer = parent.layer
+				decision.StickySessionHit = parent.layer == schedulercore.OpenAIProviderScheduleLayerGuardianParent
 				decision.SelectedProviderID = selection.Provider.Record.ID
 				decision.SelectedProviderType = selection.Provider.Record.Type
 				return selection, decision, nil
@@ -756,6 +782,7 @@ func (s *Compatible) selectProviderWithSchedulerForRoutingOnce(
 		SessionHash:              sessionHash,
 		StickyProviderID:         stickyProviderID,
 		GuardianParentProviderID: guardianParentProviderID,
+		ParentSessionProviderID:  parentSessionProviderID,
 		StickyPreviousProviderID: stickyPreviousProviderID,
 		StickyWeighted:           stickyWeighted,
 		SubscriptionPriority:     subscriptionPriority,

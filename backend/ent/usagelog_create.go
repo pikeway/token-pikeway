@@ -450,6 +450,12 @@ func (_c *UsageLogCreate) SetProtocolConversion(v map[string]interface{}) *Usage
 	return _c
 }
 
+// SetSessionResolution sets the "session_resolution" field.
+func (_c *UsageLogCreate) SetSessionResolution(v map[string]interface{}) *UsageLogCreate {
+	_c.mutation.SetSessionResolution(v)
+	return _c
+}
+
 // SetInputCost sets the "input_cost" field.
 func (_c *UsageLogCreate) SetInputCost(v float64) *UsageLogCreate {
 	_c.mutation.SetInputCost(v)
@@ -1324,6 +1330,10 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 		_spec.SetField(usagelog.FieldProtocolConversion, field.TypeJSON, value)
 		_node.ProtocolConversion = value
 	}
+	if value, ok := _c.mutation.SessionResolution(); ok {
+		_spec.SetField(usagelog.FieldSessionResolution, field.TypeJSON, value)
+		_node.SessionResolution = value
+	}
 	if value, ok := _c.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)
 		_node.InputCost = value
@@ -2197,6 +2207,24 @@ func (u *UsageLogUpsert) UpdateProtocolConversion() *UsageLogUpsert {
 // ClearProtocolConversion clears the value of the "protocol_conversion" field.
 func (u *UsageLogUpsert) ClearProtocolConversion() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldProtocolConversion)
+	return u
+}
+
+// SetSessionResolution sets the "session_resolution" field.
+func (u *UsageLogUpsert) SetSessionResolution(v map[string]interface{}) *UsageLogUpsert {
+	u.Set(usagelog.FieldSessionResolution, v)
+	return u
+}
+
+// UpdateSessionResolution sets the "session_resolution" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateSessionResolution() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldSessionResolution)
+	return u
+}
+
+// ClearSessionResolution clears the value of the "session_resolution" field.
+func (u *UsageLogUpsert) ClearSessionResolution() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldSessionResolution)
 	return u
 }
 
@@ -3453,6 +3481,27 @@ func (u *UsageLogUpsertOne) UpdateProtocolConversion() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearProtocolConversion() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearProtocolConversion()
+	})
+}
+
+// SetSessionResolution sets the "session_resolution" field.
+func (u *UsageLogUpsertOne) SetSessionResolution(v map[string]interface{}) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetSessionResolution(v)
+	})
+}
+
+// UpdateSessionResolution sets the "session_resolution" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateSessionResolution() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateSessionResolution()
+	})
+}
+
+// ClearSessionResolution clears the value of the "session_resolution" field.
+func (u *UsageLogUpsertOne) ClearSessionResolution() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearSessionResolution()
 	})
 }
 
@@ -4959,6 +5008,27 @@ func (u *UsageLogUpsertBulk) UpdateProtocolConversion() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearProtocolConversion() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearProtocolConversion()
+	})
+}
+
+// SetSessionResolution sets the "session_resolution" field.
+func (u *UsageLogUpsertBulk) SetSessionResolution(v map[string]interface{}) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetSessionResolution(v)
+	})
+}
+
+// UpdateSessionResolution sets the "session_resolution" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateSessionResolution() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateSessionResolution()
+	})
+}
+
+// ClearSessionResolution clears the value of the "session_resolution" field.
+func (u *UsageLogUpsertBulk) ClearSessionResolution() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearSessionResolution()
 	})
 }
 

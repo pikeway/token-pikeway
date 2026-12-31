@@ -33,6 +33,7 @@ const (
 	LossToolPairingRepaired      LossKind = "tool_pairing_repaired"      // unmatched tool call or tool result repaired
 	LossSamplingDropped          LossKind = "sampling_dropped"           // forbidden sampling parameter omitted
 	LossStopDropped              LossKind = "stop_dropped"               // forbidden stop sequences omitted
+	LossThinkingDropped          LossKind = "thinking_dropped"           // thinking controls omitted for a model that cannot think
 	LossAnnotationDropped        LossKind = "annotation_dropped"         // text citation annotations omitted
 	LossOutputFormatApproximated LossKind = "output_format_approximated" // structured output or verbosity approximated
 	LossClientMarkerDropped      LossKind = "client_marker_dropped"      // client-specific system marker stripped
@@ -61,7 +62,7 @@ func (k LossKind) IsValid() bool {
 		LossHostedToolDropped, LossSchemaApproximated, LossSystemRelocated,
 		LossPartsReordered, LossToolPairingRepaired, LossSamplingDropped,
 		LossStopDropped, LossAnnotationDropped, LossOutputFormatApproximated,
-		LossClientMarkerDropped, LossCandidateCountIgnored, LossIDRewritten:
+		LossClientMarkerDropped, LossCandidateCountIgnored, LossIDRewritten, LossThinkingDropped:
 		return true
 	default:
 		return false

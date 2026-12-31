@@ -65,6 +65,13 @@
 
 目标协议要求的移位、重排、配对修复和附件迁移都按[原始坐标记账](#loss_accounting)。同协议直编保留本协议允许的结构，例如连续的 Chat 助手消息。跨协议默认值只在转换管线注入。
 
+<a id="gemini_tool_pairing"></a>
+Gemini 的 `functionCall.id` 和 `functionResponse.id` 都可以省略。`gemini.ToolWaves` 按轮次配对，连续的 `model` 条目与其后的 `user` 条目为一轮：
+
+- 带 ID 的结果先匹配同 ID 的调用，其余按函数名和先后顺序匹配。
+- 只有一侧带 ID 时，另一侧采用该 ID。两侧都没有时，由位置和参数生成固定 ID。
+- 并行调用或结果分散在多个条目时仍属同一轮。未回答的调用不会带入下一轮，已出现过的 ID 不会分给第二个调用。
+
 Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesOutputTokens` 显式传入非负值（`0` 禁止抬升）；同协议及未传上限不受影响。网关配置见 [Pikeway 兼容配置](../interfaces/configuration.md#pikeway_gateway_compatibility)。
 
 流式转换还要保留客户端拼接增量所依赖的信息。
@@ -149,12 +156,27 @@ Antigravity 恢复重试把工具历史转为文本时记录 `tool_history_inlin
 | --- | --- | --- |
 | 工具能力 | `Tools`、`ToolNameMaxBytes`、`GoogleSearchStandaloneOnly`、`PreserveSearchToolMode` | 声明原生支持的 `function`、`custom`、`namespace`、`client_search`、`hosted_web_search` 掩码、函数名字节上限及 Google Search 独占和自动模式约束 |
 | 连续性与推理历史 | `ReplayScheme`、`ProviderID`、`ReasoningHistory`、`PlaceholderToken` | 指定端点签发与接受的令牌方案、账号绑定提供商 ID、明文推理回传范围（`none`、`tool_turns`、`all`）及无签名调用占位符 |
-| 推理预算与档位 | `Reasoning`、`StripEffort` | 提供模型支持的思考开关、档位集合、预算上下限与输出余量，并在需要时剥离出站线级 `effort` |
+| 推理预算与档位 | `Reasoning`、`StripEffort` | 提供模型支持的思考开关、是否默认关闭（`OptIn`）、档位集合、预算上下限与输出余量，并在需要时剥离出站线级 `effort` |
 | Schema 与参数过滤 | `SchemaDialect`、`DropTemperature`、`DropTopP`、`DropTopK`、`OmitStopSequences` | 选择 JSON Schema 清洗方言（标准透传、Gemini 大写类型子集、Antigravity 小写七键白名单加描述约束提示）并按模型属性剔除禁用的采样和停止序列参数 |
 | 协议附加开关 | `OmitStoreAndInclude`、`AllowBillingHeader`、`StatelessResponses` | 控制跨协议 Responses 默认字段注入、客户端计费头文本保留，以及面向无状态上游的 Responses 来源状态与工具配对门禁 |
 
+<a id="thinking_intent"></a>
+### 思考意图归一
+
+各协议用不同字段控制思考，同一请求还可能带多个互相矛盾的字段。`NormalizeThinking` 先归成一个意图，`ApplyThinking` 再核对目标能力，之后才应用方言默认值：
+
+- 明确关闭优先：`thinking.type: disabled`、预算 `0` 与 `effort: none` 任一出现即视为关闭，禁止再推导正预算。
+- 其余按正预算、具名档位、自动的顺序取值。预算 `-1` 或只有启用开关时按自动处理。`StripEffort` 目标忽略 `none` 以外的档位。
+- 已知不支持思考的模型删除全部思考字段并记 `thinking_dropped`，不拒绝请求。能力未知时不删。
+- `OptIn` 表示模型只在请求启用后才思考。关闭思考时省略字段即可，不因缺少 `none` 档位报错。
+- 同协议路线保留客户端原有的矛盾字段，由上游自行裁决。
+
 <a id="conversion_pipeline"></a>
 ## 转换引擎与管线
+
+`convert.Lookup(client, upstream)` 是协议对的唯一登记处。`Converter.Stages` 声明请求编解码、响应与流编解码和计数中哪些阶段可用。`NewExchange` 拒绝未登记的协议对，新增路线须先登记。
+
+计数统一从 `NewCountExchange` 进入，要求协议对声明 `StageTokenCount`。目标不是 Responses 时清空 `ReplayScheme` 与 `PlaceholderToken`，避免把生成用的签名计入请求。
 
 每次跨协议文本请求尝试都从客户端原始字节和当次路由创建 `Exchange`。换号时重新解析目标协议与方言。响应回显读取原始请求快照，避免把降级后的工具声明、上游模型名和强制流式设置暴露给客户端。
 
@@ -189,7 +211,8 @@ flowchart LR
 5. `selectReplayTokens` 按目标 `ReplayScheme`、`ProviderID` 和 `ReasoningHistory` 筛选重放令牌与明文推理。
 6. 应用 `Dialect` 采样、停止词、`StripEffort` 与跨协议默认参数（单协议直编不注入跨协议默认值以保持往返不动点）：
    - Messages 或 Gemini `thinkingBudget: 0` 关闭思考转往 Responses/Chat 时，经 `Dialect.Reasoning` 校验能力，仅在模型支持 `"none"` 时输出 `effort="none"`，否则按能力回退 `"minimal"`、最低推理档位或直接省略。
-7. 执行 `ir.Link` 补齐工具结果归属。
+   - Gemini 客户端转往其他协议时，工具与输出 Schema 的 `OBJECT`、`STRING` 等类型枚举改写为 JSON Schema 的小写名称，并记 `schema_approximated`。同协议路线保留原写法。
+7. 跨协议时检查调用 ID。Anthropic 只收字母、数字、下划线与连字符，OpenAI Responses 与 Chat 最长 64 字节。不合规的 ID 换成可读前缀加内容摘要，调用与结果同步改写并记 `id_rewritten`，再执行 `ir.Link` 补齐结果归属。
 8. 调用上游协议 `EncodeRequest`，开启 `json.Deterministic(true)` 保证键序确定，缺失历史条目 ID 一律由内容 SHA-256 派生，保证相同输入在同版本内逐字节稳定以命中提示缓存。
 
 响应方向上，`Stream.Write` 与 `Stream.Close` 对每个上游帧依次执行五步：

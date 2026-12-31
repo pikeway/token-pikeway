@@ -55,6 +55,9 @@ func (r *Resolution) applyPlatform(entry modelcatalog.Entry, hasReference bool) 
 			patch.DefaultReasoningEffort = new("high")
 		}
 	}
+	if r.Attributes.Reasoning == nil && claudeCannotThink(model) {
+		patch.Reasoning = new(false)
+	}
 	switch t.servicePlatform() {
 	case "openai":
 		r.applyOpenAIAccess(model, &patch)

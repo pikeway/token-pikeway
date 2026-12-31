@@ -794,7 +794,7 @@ func TestFrontendServer_Middleware(t *testing.T) {
 }
 
 // TestEmbeddedFrontendNoRoutePreservesUnprefixedGatewayRoutes verifies that
-// all 15 previously swallowed unprefixed gateway routes reach their registered
+// all listed unprefixed gateway routes reach their registered
 // Gin handlers (even with an HTML Accept header), while unmatched GET/HEAD
 // paths serve the SPA and unmatched non-GET/HEAD methods return HTTP 404.
 func TestEmbeddedFrontendNoRoutePreservesUnprefixedGatewayRoutes(t *testing.T) {
@@ -811,6 +811,7 @@ func TestEmbeddedFrontendNoRoutePreservesUnprefixedGatewayRoutes(t *testing.T) {
 		{http.MethodPost, "/embeddings", "/embeddings"},
 		{http.MethodPost, "/videos", "/videos"},
 		{http.MethodPost, "/tts", "/tts"},
+		{http.MethodPost, "/audio/speech", "/audio/speech"},
 		{http.MethodPost, "/stt", "/stt"},
 		{http.MethodPost, "/custom-voices", "/custom-voices"},
 		{http.MethodGet, "/custom-voices", "/custom-voices"},

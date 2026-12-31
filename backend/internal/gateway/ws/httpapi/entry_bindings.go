@@ -40,6 +40,16 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
 
+const (
+	// wsUserSlotWait bounds how long a WebSocket turn waits for user capacity. It
+	// exceeds the HTTP wait because the client has already uploaded the whole
+	// request, and stays below the Codex stream idle timeout of five minutes.
+	wsUserSlotWait = 60 * time.Second
+
+	// familyWriteTimeout bounds the affinity write made between two turns.
+	familyWriteTimeout = 2 * time.Second
+)
+
 // entry_bindings.go binds WebSocket entry operations to HTTP authentication,
 // routing, admission, and completion services. Later turns reauthenticate
 // against current identity and funding data. The refreshed Key is published
@@ -61,8 +71,11 @@ import (
 // references for a connection; callers finish binding them before serving requests.
 type Bindings struct {
 	BindSticky func(context.Context, *int64, string, int64) error // optional session provider binder
-	Pricing    *admission.ModelPricing                            // selected model price admission
-	CostGuard  *admission.APICostGuard                            // optional per-turn cost guard and hold
+	// RememberFamily records the provider that served the session whose family is
+	// in the context, so sessions it spawns can follow it. Optional.
+	RememberFamily func(context.Context, *int64, int64) error
+	Pricing        *admission.ModelPricing // selected model price admission
+	CostGuard      *admission.APICostGuard // optional per-turn cost guard and hold
 
 	Resources        *gatewayhttp.AttemptResources
 	Recorder         *completion.Recorder
@@ -233,7 +246,9 @@ func (p *openAIWSEntryAdapter) Moderate(ctx context.Context, model string, body 
 // RejectBlockedSession checks explicit and derived session identity before
 // any provider selection. The event precedes closure and asynchronous Ops.
 func (p *openAIWSEntryAdapter) RejectBlockedSession(ctx context.Context, model string, body []byte) bool {
-	if p.PikewayRiskException(ctx) { return false } // Pikeway
+	if p.PikewayRiskException(ctx) { // Pikeway
+		return false
+	}
 	key := gatewayhttp.FindBlockedCyberSession(ctx, p.bindings.Blocks, p.key.ID, p.c, body)
 	if key == "" {
 		return false
@@ -301,11 +316,6 @@ func (p *openAIWSEntryAdapter) AcquireKey(ctx context.Context) (context.Context,
 	}
 	return admitted, release, nil
 }
-
-// wsUserSlotWait bounds how long a WebSocket turn waits for user capacity. It
-// exceeds the HTTP wait because the client has already uploaded the whole
-// request, and stays below the Codex stream idle timeout of five minutes.
-const wsUserSlotWait = 60 * time.Second
 
 // AcquireUser waits for the initial subject's user slot for this connection
 // Key. Its release callback belongs to the gateway turn lifecycle, which
@@ -397,11 +407,12 @@ func (p *openAIWSEntryAdapter) billingKey() *apikey.APIKey {
 	return p.key
 }
 
-// SessionHash derives request affinity from normal explicit session and content
+// SessionHash resolves the session of the connection from the handshake and the
+// opening frame; every later turn belongs to it. It derives request affinity from normal explicit session and content
 // signals before using the supplied fallback seed. When both normal lookup and
 // the trimmed seed are empty, it returns an empty hash.
 func (p *openAIWSEntryAdapter) SessionHash(body []byte, seed string) string {
-	return gatewayhttp.GenerateOpenAISessionHashWithFallback(p.c, body, seed)
+	return gatewayhttp.RouteConnectionSession(p.c, body, seed)
 }
 
 // ExplicitHash derives affinity only from declared session signals.
@@ -463,7 +474,7 @@ func (p *openAIWSEntryAdapter) Select(ctx context.Context, previous, hash, model
 	if responses {
 		capability = provider.OpenAIEndpointCapabilityResponses
 	}
-	selection, decision, err := p.bindings.SelectProvider(ctx, p.key.GroupID, previous, hash, model, excluded, egress.OpenAIUpstreamTransportResponsesWebsocketV2Ingress, capability, false, move, platform)
+	selection, decision, err := p.bindings.SelectProvider(gatewayhttp.WithSessionFamily(ctx, p.c), p.key.GroupID, previous, hash, model, excluded, egress.OpenAIUpstreamTransportResponsesWebsocketV2Ingress, capability, false, move, platform)
 	d := gatewayws.EntryDecision{Layer: decision.Layer, CandidateCount: decision.CandidateCount, StickyPreviousHit: decision.StickyPreviousHit}
 	if selection == nil {
 		return nil, d, err
@@ -568,9 +579,24 @@ func (t *openAIWSEntryTarget) MappedModel(ctx context.Context, model string) str
 }
 
 // Report submits the selected provider outcome and optional TTFT
-// observation to the bound reporter.
+// observation to the bound reporter. A served turn also leaves this provider for
+// the sessions spawned by this one.
 func (t *openAIWSEntryTarget) Report(model string, ok bool, first *int) {
 	t.root.bindings.ReportSelection(t.selection, t.provider.Record.ID, model, ok, first)
+	if ok {
+		t.root.rememberSessionFamily(t.provider.Record.ID)
+	}
+}
+
+func (p *openAIWSEntryAdapter) rememberSessionFamily(providerID int64) {
+	if p.bindings.RememberFamily == nil || p.key == nil || p.c == nil || p.c.Request == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(gatewayhttp.WithSessionFamily(p.c.Request.Context(), p.c)), familyWriteTimeout)
+	defer cancel()
+	if err := p.bindings.RememberFamily(ctx, p.key.GroupID, providerID); err != nil {
+		p.log.Warn("openai.websocket_remember_session_family_failed", zap.Int64("provider_id", providerID), zap.Error(err))
+	}
 }
 
 // Switched records this selection's provider replacement in the shared
@@ -708,7 +734,8 @@ func (t *openAIWSEntryTarget) PrepareCompletion(ctx context.Context, result *gat
 		Result: result, APIKey: p.billingKey(), User: p.key.User, Provider: gatewayprovider.ExecutionCompletionRecord(t.provider), Subscription: p.subscription,
 		InboundEndpoint: gatewayhttp.GetInboundEndpoint(p.c), UpstreamEndpoint: gatewayhttp.ResolveOpenAIUpstreamEndpoint(p.c, t.provider, result), UserAgent: p.userAgent, IPAddress: p.clientIP,
 		RequestPayloadHash: billing.HashUsageRequestPayload(body), RequestBody: append([]byte(nil), body...), PricingAt: capture.StartedAt, APIKeyService: p.bindings.Resources.Quota,
-		ClientSessionID: gatewayhttp.ExtractClientSessionID(p.c), PricingUsageFields: mapping.ToUsageFields(model, result.UpstreamModel), CyberBlocked: cyber,
+		SessionResolution: gatewayhttp.SessionResolution(p.c, t.selection),
+		ClientSessionID:   gatewayhttp.UsageSessionID(p.c), PricingUsageFields: mapping.ToUsageFields(model, result.UpstreamModel), CyberBlocked: cyber,
 		// Turns of one connection differ, so the turn's own body decides.
 		NativeCompactionV2: openaiwire.HasCompactionTriggerInInput(capture.RequestBody),
 	})

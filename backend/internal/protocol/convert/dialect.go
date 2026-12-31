@@ -126,8 +126,12 @@ func resolveEffectiveDialect(route Route) ir.Dialect {
 // Anthropic user fingerprints, and apply target-specific Responses, Messages,
 // Chat, and Qoder request rules.
 func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route Route) ([]ir.Loss, error) {
-	var losses []ir.Loss
 	dialect := route.Dialect
+	losses, err := reconcileThinking(req, route)
+	if err != nil {
+		return nil, err
+	}
+	losses = append(losses, standardizeGeminiSchemas(req, coords, route)...)
 
 	if dialect.StripEffort && req.Reasoning != nil {
 		req.Reasoning.Effort = ""
@@ -201,9 +205,7 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 				Path: "system",
 			})
 		}
-		if err := injectCrossProtocolResponsesDefaults(req, route.Client, dialect); err != nil {
-			return nil, err
-		}
+		injectCrossProtocolResponsesDefaults(req, route.Client, dialect)
 
 	case protocol.ProtocolAnthropicMessages:
 		req.Stream = true
@@ -246,13 +248,9 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 		}
 		switch route.Client {
 		case protocol.ProtocolAnthropicMessages:
-			if err := injectMessagesToChatDefaults(req, dialect); err != nil {
-				return nil, err
-			}
+			injectMessagesToChatDefaults(req, dialect)
 		case protocol.ProtocolGeminiGenerateContent:
-			if err := injectGeminiToChatDefaults(req, dialect); err != nil {
-				return nil, err
-			}
+			injectGeminiToChatDefaults(req, dialect)
 		}
 
 	case protocol.ProtocolQoderChat:
@@ -343,15 +341,8 @@ func applyCrossProtocolMessagesReasoningDefaults(req *ir.Request, dialect ir.Dia
 // injectMessagesToChatDefaults populates cross-protocol Chat Completions
 // defaults for Anthropic Messages requests, enabling parallel_tool_calls when
 // unspecified, enforcing the 128-token positive completion floor, and
-// resolving default or disabled reasoning_effort tiers. Unsupported "ultra"
-// effort values return an error unless dialect.StripEffort suppresses effort emission.
-func injectMessagesToChatDefaults(req *ir.Request, dialect ir.Dialect) error {
-	if req.Reasoning != nil && !dialect.StripEffort {
-		trimmedEffort := strings.TrimSpace(req.Reasoning.Effort)
-		if strings.EqualFold(trimmedEffort, "ultra") {
-			return fmt.Errorf("reasoning effort %q is not supported", trimmedEffort)
-		}
-	}
+// resolving default or disabled reasoning_effort tiers.
+func injectMessagesToChatDefaults(req *ir.Request, dialect ir.Dialect) {
 	if req.ParallelToolCalls == nil {
 		enabled := true
 		req.ParallelToolCalls = &enabled
@@ -361,7 +352,6 @@ func injectMessagesToChatDefaults(req *ir.Request, dialect ir.Dialect) error {
 		req.MaxOutputTokens = &floor
 	}
 	applyMessagesToChatReasoningDefaults(req, dialect)
-	return nil
 }
 
 // applyMessagesToChatReasoningDefaults maps Anthropic Messages thinking and
@@ -373,7 +363,7 @@ func applyMessagesToChatReasoningDefaults(req *ir.Request, dialect ir.Dialect) {
 	if dialect.StripEffort {
 		return
 	}
-	if isMessagesThinkingDisabled(req.Reasoning) {
+	if thinkingDisabled(req.Reasoning) {
 		// Guard disabled-thinking Chat conversions with target model capabilities so
 		// models lacking "none" support fall back safely or omit reasoning_effort.
 		req.Reasoning.Effort = resolveDisabledThinkingEffort(dialect.Reasoning)
@@ -395,16 +385,8 @@ func applyMessagesToChatReasoningDefaults(req *ir.Request, dialect ir.Dialect) {
 
 // injectCrossProtocolResponsesDefaults populates section 4.2 cross-protocol
 // OpenAI Responses defaults according to clientProto and dialect without
-// affecting native Responses requests. Unsupported "ultra" effort values return
-// a descriptive error before encoding.
-func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.ProtocolID, dialect ir.Dialect) error {
-	if req.Reasoning != nil && !dialect.StripEffort {
-		trimmedEffort := strings.TrimSpace(req.Reasoning.Effort)
-		if strings.EqualFold(trimmedEffort, "ultra") {
-			return fmt.Errorf("reasoning effort %q is not supported", trimmedEffort)
-		}
-	}
-
+// affecting native Responses requests.
+func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.ProtocolID, dialect ir.Dialect) {
 	switch clientProto {
 	case protocol.ProtocolAnthropicMessages:
 		// Without the sources a web_search_call names only its query, and the
@@ -427,7 +409,7 @@ func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.
 	case protocol.ProtocolOpenAIChatCompletions:
 		req.Stream = true
 		pikewayApplyResponsesOutputFloor(req, dialect) // Pikeway
-		if req.Reasoning != nil && strings.TrimSpace(req.Reasoning.Effort) != "" && req.Reasoning.Summary == "" {
+		if req.Reasoning != nil && !thinkingDisabled(req.Reasoning) && strings.TrimSpace(req.Reasoning.Effort) != "" && req.Reasoning.Summary == "" {
 			req.Reasoning.Summary = "auto"
 		}
 
@@ -446,7 +428,6 @@ func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.
 			req.Store = &storeFalse
 		}
 	}
-	return nil
 }
 
 // applyMessagesToResponsesReasoningDefaults maps Anthropic Messages thinking
@@ -455,7 +436,7 @@ func injectCrossProtocolResponsesDefaults(req *ir.Request, clientProto protocol.
 // dialect.Reasoning so endpoints rejecting "none" receive a supported fallback
 // or omit effort, while active "max" downgrades to "xhigh" when omitted by the catalog.
 func applyMessagesToResponsesReasoningDefaults(req *ir.Request, dialect ir.Dialect) {
-	if isMessagesThinkingDisabled(req.Reasoning) {
+	if thinkingDisabled(req.Reasoning) {
 		// Guard disabled-thinking Responses conversions with dialect.Reasoning and
 		// suppress summary="auto" so models lacking "none" never fail with HTTP 400.
 		if dialect.StripEffort {
@@ -489,24 +470,16 @@ func applyMessagesToResponsesReasoningDefaults(req *ir.Request, dialect ir.Diale
 // injectGeminiToChatDefaults enforces the 128-token positive completion floor
 // and maps Gemini thinkingConfig disabled, budget, and level controls onto
 // Chat Completions reasoning_effort according to dialect capabilities.
-// Unsupported "ultra" effort strings return an error unless StripEffort is set.
-func injectGeminiToChatDefaults(req *ir.Request, dialect ir.Dialect) error {
-	if req.Reasoning != nil && !dialect.StripEffort {
-		trimmedEffort := strings.TrimSpace(req.Reasoning.Effort)
-		if strings.EqualFold(trimmedEffort, "ultra") {
-			return fmt.Errorf("reasoning effort %q is not supported", trimmedEffort)
-		}
-	}
+func injectGeminiToChatDefaults(req *ir.Request, dialect ir.Dialect) {
 	if req.MaxOutputTokens != nil && *req.MaxOutputTokens > 0 && *req.MaxOutputTokens < minResponsesMaxOutputTokens {
 		floor := int64(minResponsesMaxOutputTokens)
 		req.MaxOutputTokens = &floor
 	}
 	if req.Reasoning == nil || dialect.StripEffort {
-		return nil
+		return
 	}
 	effort, _ := resolveGeminiToOpenAIEffort(req.Reasoning, dialect.Reasoning)
 	req.Reasoning.Effort = effort
-	return nil
 }
 
 // applyGeminiToResponsesReasoningDefaults maps Gemini thinkingConfig disabled
@@ -551,7 +524,7 @@ func applyGeminiToResponsesReasoningDefaults(req *ir.Request, dialect ir.Dialect
 // enabled modes select "medium", and positive budgets without thinkingLevel map
 // onto low, medium, or high before clamping against known target model efforts.
 func resolveGeminiToOpenAIEffort(rc *ir.ReasoningConfig, caps ir.ReasoningCapabilities) (string, bool) {
-	if isMessagesThinkingDisabled(rc) {
+	if thinkingDisabled(rc) {
 		return resolveDisabledThinkingEffort(caps), true
 	}
 	if rc == nil {
@@ -632,18 +605,6 @@ func lowestSupportedActiveEffort(supported, activeRanks []string) string {
 		}
 	}
 	return ""
-}
-
-// isMessagesThinkingDisabled reports whether rc explicitly disables thinking on
-// cross-protocol Anthropic Messages or Gemini GenerateContent requests via
-// mode="disabled", budget_tokens=0, or effort="none".
-func isMessagesThinkingDisabled(rc *ir.ReasoningConfig) bool {
-	if rc == nil {
-		return false
-	}
-	return rc.Mode == "disabled" ||
-		(rc.BudgetTokens != nil && *rc.BudgetTokens == 0) ||
-		strings.EqualFold(strings.TrimSpace(rc.Effort), "none")
 }
 
 // resolveDisabledThinkingEffort selects a target-compatible effort label from

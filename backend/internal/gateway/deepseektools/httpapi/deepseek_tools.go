@@ -290,7 +290,7 @@ func (p *deepSeekToolRun) complete(execProvider *gatewayprovider.ExecutionProvid
 	}
 	userAgent := p.c.GetHeader("User-Agent")
 	clientIP := clientip.GetClientIP(p.c)
-	sessionID := gatewayhttp.ExtractClientSessionID(p.c)
+	sessionID := gatewayhttp.UsageSessionID(p.c)
 	requestPayloadHash := billing.HashUsageRequestPayload(p.prepared.Body)
 	inboundEndpoint := gatewayhttp.GetInboundEndpoint(p.c)
 	upstreamEndpoint := p.kind.EndpointPath()
@@ -308,6 +308,7 @@ func (p *deepSeekToolRun) complete(execProvider *gatewayprovider.ExecutionProvid
 		RequestPayloadHash: requestPayloadHash,
 		APIKeyService:      p.h.Resources.Quota,
 		ClientSessionID:    sessionID,
+		SessionResolution:  gatewayhttp.SessionResolution(p.c, nil),
 	})
 	recorder := p.h.Recorder
 	completionLog := logging.L().With(

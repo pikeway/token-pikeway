@@ -42,7 +42,8 @@ type convertedAttempt struct {
 	started                 time.Time
 	original, upstreamModel string
 	stream, stripEffort     bool
-	cacheKey, turnState     string
+	cacheKey                string
+	turnStateKey, turnState string // continuation identity and the state found under it
 	digest, matchedDigest   string
 }
 
@@ -181,9 +182,9 @@ func (a convertedAttempt) run(ctx context.Context, p ConvertedResponsesPorts) (*
 		if grokMessages && profile.Type == "oauth" {
 			p.UpdateGrokUsage(ctx, a.upstreamModel, resp.Header, resp.StatusCode)
 		}
-		if profile.UsesCodex && a.cacheKey != "" {
+		if a.turnStateKey != "" {
 			if state := strings.TrimSpace(resp.Header.Get("x-codex-turn-state")); state != "" {
-				p.BindTurnState(ctx, a.cacheKey, state)
+				p.BindTurnState(ctx, a.turnStateKey, state)
 			}
 		}
 	}

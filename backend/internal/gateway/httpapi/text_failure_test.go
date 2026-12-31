@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
@@ -148,4 +149,44 @@ func TestWriteAnthropicFailover_SkipSLASetsContextKey(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.True(t, c.GetBool(OpsSkipSLAPassthroughKey))
 	require.False(t, c.GetBool(OpsSkipPassthroughKey))
+}
+
+// TestWriteTextFailureKeepsProtocolShapeAndRetryAfter ends the same exhausted
+// rate limit on every text protocol. Each client gets its own error envelope
+// and the upstream delay. An unconfirmed write tells no client to try again.
+func TestWriteTextFailureKeepsProtocolShapeAndRetryAfter(t *testing.T) {
+	for source, paths := range map[protocol.ProtocolID]struct{ kind, want string }{
+		protocol.ProtocolOpenAIChatCompletions: {"error.type", "rate_limit_error"},
+		protocol.ProtocolOpenAIResponses:       {"error.type", "rate_limit_error"},
+		protocol.ProtocolAnthropicMessages:     {"error.type", "rate_limit_error"},
+		protocol.ProtocolGeminiGenerateContent: {"error.status", "RESOURCE_EXHAUSTED"},
+	} {
+		t.Run(string(source), func(t *testing.T) {
+			write := func(failure *failover.UpstreamFailoverError) *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(w)
+				c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+				WriteTextFailure(c, source, nil, failure, false)
+				return w
+			}
+			headers := http.Header{"Retry-After": {"17"}}
+
+			limited := write(&failover.UpstreamFailoverError{
+				StatusCode: http.StatusTooManyRequests, ResponseHeaders: headers, ResponseBody: []byte(`{"error":{"message":"slow down"}}`),
+			})
+			require.Equal(t, http.StatusTooManyRequests, limited.Code)
+			require.Equal(t, "17", limited.Header().Get("Retry-After"))
+			require.Equal(t, paths.want, gjson.GetBytes(limited.Body.Bytes(), paths.kind).String(), limited.Body.String())
+			if source == protocol.ProtocolAnthropicMessages {
+				require.Equal(t, "error", gjson.GetBytes(limited.Body.Bytes(), "type").String())
+			}
+
+			unknown := write(&failover.UpstreamFailoverError{
+				StatusCode: http.StatusBadGateway, ResponseHeaders: headers, Reason: failover.WriteOutcomeUnknown,
+			})
+			require.Equal(t, http.StatusBadGateway, unknown.Code)
+			require.Empty(t, unknown.Header().Get("Retry-After"))
+			require.Equal(t, UnknownWriteMessage, gjson.GetBytes(unknown.Body.Bytes(), "error.message").String())
+		})
+	}
 }

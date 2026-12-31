@@ -67,7 +67,7 @@
 - 上限解析：输入上限取账号目录 `max_input_tokens` 与 `context_config` 声明的最大可用窗口，再叠加管理员覆盖（快照保留原默认窗口；退役型号不继承该路由键的历史上下文）。
 - 字段注入：带上下文选项的路由将输入上限同时写入 `model_config.max_input_tokens`、`chat_context.extra.ideModelConfigOverride.max_input_tokens` 与 `parameters.context_length`；无选项路由只写模型上限。
 - 缺失兜底：分组、账号观察与统一目录均缺输入上限时，编码器使用 `200,000`，属性预览仍显示未知。
-- 客户端边界：TokenRouter 不读取客户端声明的上下文上限，四个文本入口的输出 token 字段只控制输出；`/v1/models`、`/models` 与 `/v1beta/models` 不公开非标准上下文元数据。
+- 客户端边界：TokenRouter 不读取客户端声明的上下文上限，四个文本入口的输出 token 字段只控制输出；模型列表按[合并属性](model_catalog_and_marketplace.md#model_list_capabilities)附带上限。
 
 <a id="qoder_execution_boundary"></a>
 ## 平台执行与输出

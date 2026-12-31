@@ -69,6 +69,9 @@ type ConvertedResponsesPorts interface {
 
 	// ClaudeSession extracts Claude Code session identity from request headers or body.
 	ClaudeSession(body []byte) string
+	// StateIdentity returns the conversation the client declared, or empty. Only
+	// it may select stored turn state.
+	StateIdentity() string
 	// FindDigestKey looks up a reusable prompt-cache key by Anthropic digest prefix.
 	FindDigestKey(key int64, chain string) (string, string)
 

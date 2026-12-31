@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
@@ -28,17 +29,26 @@ import (
 // round trips reconstruct the exact wire part order. Omitted functionCall IDs
 // receive deterministic SHA-256 identifiers derived from model-turn ordinal,
 // call ordinal within the model turn, function name, and canonical JSON
-// arguments; both explicit and derived model call IDs register in pendingCalls
-// so subsequent nameless functionResponse parts pair in turn order after
-// reserving any explicit functionResponse IDs present in that user turn.
+// arguments. toolPairing then correlates calls with the responses that follow
+// them, whichever side left its identifiers out.
 
-// pendingModelCall tracks an unclaimed model functionCall (with either an
-// explicit wire ID or a derived gemcall_ ID) awaiting correlation with a
-// subsequent user functionResponse that omits functionResponse.id.
-type pendingModelCall struct {
-	name    string // FunctionDeclaration name invoked by the call
-	callID  string // explicit wire ID or deterministic gemcall_ identifier
-	claimed bool   // whether an explicit or nameless functionResponse claimed callID
+// toolPairing remembers which decoded calls and results gemini.ToolWaves pairs.
+type toolPairing struct {
+	waves   gemini.ToolWaves
+	calls   []pairedCall
+	results []pairedResult
+}
+
+// pairedCall is a decoded call and its entry in the waves.
+type pairedCall struct {
+	*ir.ToolCall
+	part *gemini.ToolPart
+}
+
+// pairedResult is a decoded result and its entry in the waves.
+type pairedResult struct {
+	*ir.ToolResult
+	part *gemini.ToolPart
 }
 
 // decodedGenConfig bundles the IR fields extracted from generationConfig.
@@ -182,20 +192,48 @@ func decodeSystemPart(raw jsontext.Value) (ir.Part, error) {
 	return p, nil
 }
 
+// addCall registers a decoded call, whose CallID is a placeholder when derived.
+func (p *toolPairing) addCall(call *ir.ToolCall, derived bool) {
+	part := &gemini.ToolPart{Name: call.Tool.Name, ID: call.CallID, Derived: derived}
+	p.calls = append(p.calls, pairedCall{call, part})
+	p.waves.AddCall(part)
+}
+
+// addResult registers a decoded result, whose CallID is a placeholder when derived.
+func (p *toolPairing) addResult(result *ir.ToolResult, derived bool) {
+	part := &gemini.ToolPart{Name: result.Tool.Name, ID: result.CallID, Derived: derived}
+	p.results = append(p.results, pairedResult{result, part})
+	p.waves.AddResponse(part)
+}
+
+// settle writes the final identifiers into the decoded calls and results.
+func (p *toolPairing) settle() {
+	p.waves.Settle()
+	for _, call := range p.calls {
+		call.CallID = call.part.ID
+	}
+	for _, result := range p.results {
+		result.CallID = result.part.ID
+		// Encoding omits a derived identifier, and the call already names the tool.
+		// Leaving it out here keeps repeated round trips identical.
+		if result.part.Derived && result.part.Paired && strings.HasPrefix(result.CallID, namelessCallIDPrefix) {
+			result.Tool = ir.ToolRef{}
+		}
+	}
+}
+
 // decodeRequestContents parses the top-level contents array into ordered IR
 // Messages while validating speaker roles and non-empty part slices. Omitted
 // content.role strings default to "user", whereas roles other than "user" and
 // "model" or functionResponse parts inside model turns return an error.
 //
-// Each model turn increments modelStepOrdinal and collects both explicit and
-// derived functionCall entries in pendingCalls so nameless functionResponse
-// parts in the immediately following user turn correlate in invocation order by
-// function name. Mixed user turns containing both functionResponse and ordinary
-// user parts split into contiguous RoleTool and RoleUser messages via
-// splitDecodedUserTurn.
+// Each model turn increments modelStepOrdinal. Identifiers that the wire leaves
+// out are settled once all turns are decoded. Mixed user turns containing both
+// functionResponse and ordinary user parts split into contiguous RoleTool and
+// RoleUser messages via splitDecodedUserTurn.
 func decodeRequestContents(rawContents []jsontext.Value) ([]ir.Message, error) {
 	var messages []ir.Message
-	var pendingCalls []pendingModelCall
+	var pairing toolPairing
 	modelStepOrdinal := 0
 
 	for cIdx, rawTurn := range rawContents {
@@ -217,14 +255,14 @@ func decodeRequestContents(rawContents []jsontext.Value) ([]ir.Message, error) {
 		}
 
 		turnExtra := toExtra(turn.Unknown)
+		pairing.waves.BeginContent(role == geminiRoleModel)
 
 		if role == geminiRoleModel {
 			modelStepOrdinal++
-			pendingCalls = nil
 			callOrdinal := 0
 			modelParts := make([]ir.Part, 0, len(*turn.Parts))
 			for pIdx, rawPart := range *turn.Parts {
-				p, isToolResult, err := decodeContentPart(rawPart, geminiRoleModel, modelStepOrdinal, callOrdinal, nil)
+				p, isToolResult, err := decodeContentPart(rawPart, geminiRoleModel, modelStepOrdinal, callOrdinal, &pairing)
 				if err != nil {
 					return nil, fmt.Errorf("contents[%d].parts[%d]: %w", cIdx, pIdx, err)
 				}
@@ -233,15 +271,6 @@ func decodeRequestContents(rawContents []jsontext.Value) ([]ir.Message, error) {
 				}
 				if p.Kind == ir.PartToolCall && p.Call != nil {
 					callOrdinal++
-					if p.Call.CallID != "" {
-						// Track both explicit upstream IDs (replayed after cross-protocol
-						// Turn 1 responses) and derived gemcall_ IDs so standard Gemini
-						// SDKs omitting functionResponse.id still pair on Turn 2.
-						pendingCalls = append(pendingCalls, pendingModelCall{
-							name:   p.Call.Tool.Name,
-							callID: p.Call.CallID,
-						})
-					}
 				}
 				modelParts = append(modelParts, p)
 			}
@@ -256,36 +285,32 @@ func decodeRequestContents(rawContents []jsontext.Value) ([]ir.Message, error) {
 		// Split user turns into contiguous runs of RoleTool (functionResponse)
 		// and RoleUser (text, media, opaque) parts while attaching Content.Extra
 		// to the first emitted user run (or first tool run when tool-only).
-		userMsgs, err := splitDecodedUserTurn(cIdx, *turn.Parts, turnExtra, &pendingCalls)
+		userMsgs, err := splitDecodedUserTurn(cIdx, *turn.Parts, turnExtra, &pairing)
 		if err != nil {
 			return nil, err
 		}
 		messages = append(messages, userMsgs...)
-		pendingCalls = nil
 	}
+	pairing.settle()
 	return messages, nil
 }
 
 // splitDecodedUserTurn partitions a Gemini "user" Content turn's parts into
 // alternating contiguous RoleTool and RoleUser IR messages without reordering
-// parts. Explicit functionResponse.id values reserve their matching
-// pendingCalls slots before nameless responses claim remaining calls by name,
-// and non-zero turnExtra attaches to the first emitted RoleUser run (or to
-// runs[0] on tool-only turns) so same-protocol round trips restore Content.Extra.
+// parts. Function responses join pairing for later correlation, and non-zero
+// turnExtra attaches to the first emitted RoleUser run (or to runs[0] on
+// tool-only turns) so same-protocol round trips restore Content.Extra.
 func splitDecodedUserTurn(
 	cIdx int,
 	rawParts []jsontext.Value,
 	turnExtra ir.Extra,
-	pendingCalls *[]pendingModelCall,
+	pairing *toolPairing,
 ) ([]ir.Message, error) {
 	var runs []ir.Message
 	resultOrdinal := 0
-	if pendingCalls != nil && len(*pendingCalls) > 0 {
-		reserveExplicitFunctionResponseIDs(rawParts, *pendingCalls)
-	}
 
 	for pIdx, rawPart := range rawParts {
-		p, isToolResult, err := decodeContentPart(rawPart, geminiRoleUser, cIdx, resultOrdinal, pendingCalls)
+		p, isToolResult, err := decodeContentPart(rawPart, geminiRoleUser, cIdx, resultOrdinal, pairing)
 		if err != nil {
 			return nil, fmt.Errorf("contents[%d].parts[%d]: %w", cIdx, pIdx, err)
 		}
@@ -328,7 +353,7 @@ func decodeContentPart(
 	wireRole string,
 	turnOrd int,
 	itemOrd int,
-	pendingCalls *[]pendingModelCall,
+	pairing *toolPairing,
 ) (ir.Part, bool, error) {
 	trimmed := bytes.TrimSpace(raw)
 	var wp wirePart
@@ -404,13 +429,13 @@ func decodeContentPart(
 		if wireRole != geminiRoleModel {
 			return ir.Part{}, false, errors.New("functionCall is only allowed in model turns")
 		}
-		p, err := decodeFunctionCallPart(wp, turnOrd, itemOrd)
+		p, err := decodeFunctionCallPart(wp, turnOrd, itemOrd, pairing)
 		return p, false, err
 	case wp.FunctionResponse != nil:
 		if wireRole != geminiRoleUser {
 			return ir.Part{}, false, errors.New("functionResponse is only allowed in user turns")
 		}
-		p, err := decodeFunctionResponsePart(wp, turnOrd, itemOrd, pendingCalls)
+		p, err := decodeFunctionResponsePart(wp, turnOrd, itemOrd, pairing)
 		return p, true, err
 	default:
 		return ir.Part{}, false, errors.New("unreachable part branch")
@@ -587,8 +612,9 @@ func classifyMimeModality(mime, uri string) ir.MediaType {
 // decodeFunctionCallPart converts a Gemini functionCall wirePart into an IR
 // PartToolCall and stores any wire thoughtSignature inside Call.Token.Data.
 // Omitted wire IDs derive a deterministic gemcall_ CallID from modelStepOrd and
-// callOrd, whereas blank names, thought=true, or non-object args return an error.
-func decodeFunctionCallPart(wp wirePart, modelStepOrd, callOrd int) (ir.Part, error) {
+// callOrd, which pairing may replace with the identifier of the response.
+// Blank names, thought=true, or non-object args return an error.
+func decodeFunctionCallPart(wp wirePart, modelStepOrd, callOrd int, pairing *toolPairing) (ir.Part, error) {
 	if wp.Thought {
 		return ir.Part{}, errors.New("functionCall part cannot set thought=true")
 	}
@@ -616,16 +642,14 @@ func decodeFunctionCallPart(wp wirePart, modelStepOrd, callOrd int) (ir.Part, er
 		return ir.Part{}, err
 	}
 
-	return ir.Part{
-		Kind: ir.PartToolCall,
-		Call: &ir.ToolCall{
-			CallID:    callID,
-			Tool:      ir.ToolRef{Kind: ir.ToolFunction, Name: fc.Name},
-			Arguments: argsStr,
-			Token:     tok,
-		},
-		Extra: toExtra(unknown),
-	}, nil
+	call := &ir.ToolCall{
+		CallID:    callID,
+		Tool:      ir.ToolRef{Kind: ir.ToolFunction, Name: fc.Name},
+		Arguments: argsStr,
+		Token:     tok,
+	}
+	pairing.addCall(call, fc.ID == "")
+	return ir.Part{Kind: ir.PartToolCall, Call: call, Extra: toExtra(unknown)}, nil
 }
 
 // normalizeInboundCallArgs validates rawArgs on an incoming request functionCall
@@ -672,17 +696,14 @@ func deriveOrphanResultCallID(turnOrd, resOrd int, name, canonicalResp string) s
 // Setting thought=true, leaving functionResponse.name blank, or supplying a
 // non-object response payload returns an error.
 //
-// When functionResponse.id is omitted, decodeFunctionResponsePart claims the
-// earliest unclaimed entry in pendingCalls with a matching function name so
-// parallel nameless calls to the same tool pair in invocation order. Unmatched
-// nameless responses fall back to deriveOrphanResultCallID and retain a direct
-// Result.Tool reference, while unwrapFunctionResponseObject extracts plain-text
-// and error wrappers.
+// An omitted functionResponse.id starts as the deriveOrphanResultCallID value,
+// which remains when pairing finds no call for the response. Plain-text and
+// error wrappers are extracted by unwrapFunctionResponseObject.
 func decodeFunctionResponsePart(
 	wp wirePart,
 	turnOrd int,
 	resOrd int,
-	pendingCalls *[]pendingModelCall,
+	pairing *toolPairing,
 ) (ir.Part, error) {
 	if wp.Thought {
 		return ir.Part{}, errors.New("functionResponse part cannot set thought=true")
@@ -698,18 +719,6 @@ func decodeFunctionResponsePart(
 
 	compactedResp := string(compactRawJSON(respTrim))
 	callID := fr.ID
-	matchedPending := false
-	if callID == "" && pendingCalls != nil {
-		for i := range *pendingCalls {
-			pc := &(*pendingCalls)[i]
-			if !pc.claimed && pc.name == fr.Name {
-				pc.claimed = true
-				callID = pc.callID
-				matchedPending = true
-				break
-			}
-		}
-	}
 	if callID == "" {
 		callID = deriveOrphanResultCallID(turnOrd, resOrd, fr.Name, compactedResp)
 	}
@@ -721,24 +730,14 @@ func decodeFunctionResponsePart(
 		return ir.Part{}, err
 	}
 
-	var fallbackTool ir.ToolRef
-	// Leave Result.Tool empty only for nameless gemcall_ pairs (whose re-encoded
-	// functionResponse omits wire "id"), while explicit-ID and orphan responses
-	// populate Result.Tool directly so Law Q2 round-trips reach a fixed point.
-	if !matchedPending || !strings.HasPrefix(callID, namelessCallIDPrefix) {
-		fallbackTool = ir.ToolRef{Kind: ir.ToolFunction, Name: fr.Name}
+	result := &ir.ToolResult{
+		CallID:  callID,
+		Tool:    ir.ToolRef{Kind: ir.ToolFunction, Name: fr.Name},
+		Content: contentParts,
+		IsError: isErr,
 	}
-
-	return ir.Part{
-		Kind: ir.PartToolResult,
-		Result: &ir.ToolResult{
-			CallID:  callID,
-			Tool:    fallbackTool,
-			Content: contentParts,
-			IsError: isErr,
-		},
-		Extra: toExtra(unknown),
-	}, nil
+	pairing.addResult(result, fr.ID == "")
+	return ir.Part{Kind: ir.PartToolResult, Result: result, Extra: toExtra(unknown)}, nil
 }
 
 // unwrapFunctionResponseObject extracts ToolResult.Content parts and IsError
@@ -1418,30 +1417,6 @@ func cloneInt64Ptr(p *int64) *int64 {
 	}
 	v := *p
 	return &v
-}
-
-// reserveExplicitFunctionResponseIDs pre-marks pending model calls matched by
-// explicit functionResponse.id fields in rawParts in place. Reserving explicit
-// IDs first prevents earlier nameless functionResponse parts in the same user
-// turn from claiming call IDs owned by later explicit responses.
-func reserveExplicitFunctionResponseIDs(rawParts []jsontext.Value, pending []pendingModelCall) {
-	for _, rawPart := range rawParts {
-		var wp wirePart
-		// Defer malformed JSON or conflicting alias errors to the main sequential
-		// decodeContentPart loop so failures report their exact contents[i].parts[j] index.
-		if unmarshalJSONObject(bytes.TrimSpace(rawPart), &wp) != nil {
-			continue
-		}
-		if normalizePartSnakeAliases(&wp) != nil || wp.FunctionResponse == nil || wp.FunctionResponse.ID == "" {
-			continue
-		}
-		for i := range pending {
-			if !pending[i].claimed && pending[i].callID == wp.FunctionResponse.ID {
-				pending[i].claimed = true
-				break
-			}
-		}
-	}
 }
 
 // consumeRawSnakeAlias extracts a Protobuf JSON snake_case raw member from

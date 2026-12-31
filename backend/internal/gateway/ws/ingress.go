@@ -75,13 +75,11 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 	if err != nil {
 		return err
 	}
-	state.SessionHash = p.GenerateHash(firstPayload.ClientRaw)
-	// Agents of one session share its hash. Turn state and connection affinity
-	// follow the declared thread instead, when the client names one.
+	// Turn state and connection affinity follow the thread or session the client
+	// declares. An opening prompt or a prompt cache key can repeat in other
+	// conversations, so a connection without a declared identity keeps this state
+	// to itself.
 	state.ExecutionHash = p.ExecutionHash(firstPayload.ClientRaw)
-	if state.ExecutionHash == "" {
-		state.ExecutionHash = state.SessionHash
-	}
 	windowID := codexWindowID(firstMessage)
 	if windowID == "" {
 		windowID = state.WindowID
@@ -113,12 +111,12 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 	}
 	if bridge {
 		p.Log(fmt.Sprintf(
-			"ingress_ws_http_bridge_start provider_id=%d provider_type=%s payload_bytes=%d threshold_bytes=%d has_session_hash=%v store_disabled=%v",
+			"ingress_ws_http_bridge_start provider_id=%d provider_type=%s payload_bytes=%d threshold_bytes=%d has_execution_scope=%v store_disabled=%v",
 			o.ProviderID,
 			o.ProviderType,
 			firstPayload.PayloadBytes,
 			o.BridgeThreshold,
-			state.SessionHash != "",
+			state.ExecutionHash != "",
 			state.StoreDisabled,
 		))
 		currentBridgePayload := firstPayload
@@ -149,10 +147,10 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 					return err
 				}
 			}
-			p.SetRequestState(state.TurnState, state.SessionHash)
+			p.SetRequestState(state.TurnState)
 			// Strip known-invalid ciphertext from current and retained input together,
 			// so replay prefix matching compares the same surviving history items.
-			if invalidDigests := p.InvalidDigests(groupID, state.SessionHash); len(invalidDigests) > 0 {
+			if invalidDigests := p.InvalidDigests(groupID); len(invalidDigests) > 0 {
 				strippedPayload, strippedCount := p.StripInvalid(
 					currentBridgePayload.PayloadRaw, invalidDigests, "ingress_ws_http_bridge_invalid_encrypted_lineage_strip", o.ProviderID, turn,
 				)
@@ -577,7 +575,7 @@ func (s *IngressSession) Run(ctx context.Context, firstMessage []byte) error {
 		skipBeforeTurn = false
 		// Strip known-invalid ciphertext from the request and replay history.
 		// Both sequences must stay aligned for prefix reuse.
-		if invalidDigests := p.InvalidDigests(groupID, state.SessionHash); len(invalidDigests) > 0 {
+		if invalidDigests := p.InvalidDigests(groupID); len(invalidDigests) > 0 {
 			strippedPayload, strippedCount := p.StripInvalid(
 				currentPayload, invalidDigests, "ingress_ws_invalid_encrypted_lineage_strip", o.ProviderID, turn,
 			)

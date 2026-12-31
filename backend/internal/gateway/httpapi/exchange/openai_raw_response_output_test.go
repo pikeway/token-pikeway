@@ -48,6 +48,39 @@ func TestBufferRawChatCompletions_RejectsOversizedResponse(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, rec.Code)
 }
 
+// TestBufferRawChatCompletions_JoinsStreamedReply answers stream=false requests
+// with SSE, labelled and unlabelled. The client must receive one JSON object
+// with every parallel tool call, and a cut-off stream must fail over unwritten.
+func TestBufferRawChatCompletions_JoinsStreamedReply(t *testing.T) {
+	const chunks = `data: {"id":"c1","object":"chat.completion.chunk","created":1784211111,"model":"up","choices":[{"index":0,"delta":{"role":"assistant","content":"hel"}}]}` + "\n\n" +
+		`data: {"id":"c1","object":"chat.completion.chunk","created":1784211111,"model":"up","choices":[{"index":0,"delta":{"content":"lo","tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"f","arguments":"{\"x\":"}},{"index":1,"id":"b","type":"function","function":{"name":"g","arguments":"{}"}}]}}]}` + "\n\n" +
+		`data: {"id":"c1","object":"chat.completion.chunk","created":1784211111,"model":"up","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"1}"}}]}`
+	const finish = `,"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}` + "\n\ndata: [DONE]\n\n"
+	read := func(contentType, body string) (*httptest.ResponseRecorder, *openai.CompatResponseResult, error) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{contentType}}, Body: io.NopCloser(strings.NewReader(body))}
+		svc := newResponsesFixture(responsesFixtureInputs{options: protocolHTTPOptions()})
+		result, err := openai.ReadRawChatBuffered(upstreamcore.NewDeferredOutputContext(gatewayhttp.ResponseSink{Writer: c.Writer}), resp, svc.Output.RawOptions(c, resp, rawChatCompletionsTestProvider(), "client", "up", nil, gatewayhttp.WriteForwardChatError), "client", "up", nil, time.Now())
+		return rec, result, err
+	}
+	for _, contentType := range []string{"text/event-stream", "application/json"} {
+		rec, result, err := read(contentType, chunks+finish)
+		require.NoError(t, err)
+		require.Equal(t, 5, result.Usage.InputTokens)
+		require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
+		require.JSONEq(t, `{"id":"c1","object":"chat.completion","created":1784211111,"model":"client","usage":{"prompt_tokens":5,"completion_tokens":2},"choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":"hello","tool_calls":[
+			{"id":"a","type":"function","function":{"name":"f","arguments":"{\"x\":1}"}},{"id":"b","type":"function","function":{"name":"g","arguments":"{}"}}]}}]}`, rec.Body.String())
+	}
+
+	rec, result, err := read("text/event-stream", chunks+"}]}\n\n")
+	var failoverErr *failover.UpstreamFailoverError
+	require.ErrorAs(t, err, &failoverErr)
+	require.Nil(t, result)
+	require.Empty(t, rec.Body.String())
+}
+
 // TestConvertedRawOptions_PreCommittedSSEAndTruncationFailover prepares a Gin
 // context whose HTTP 200 SSE headers were already committed before response
 // reading began. ConvertedRawOptions must emit untimed client-protocol terminal

@@ -284,19 +284,19 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 			return errors.New("openai ws conn pool is nil")
 		}
 		transport.LogOpenAIWSModeInfo(
-			"ingress_ws_protocol_confirm provider_id=%d provider_type=%s transport=%s ws_host=%s ws_path=%s ws_mode=%s store_disabled=%v has_session_hash=%v has_previous_response_id=%v",
+			"ingress_ws_protocol_confirm provider_id=%d provider_type=%s transport=%s ws_host=%s ws_path=%s ws_mode=%s store_disabled=%v has_execution_scope=%v has_previous_response_id=%v",
 			provider.Record.ID,
 			provider.Record.Type, transport.NormalizeOpenAIWSLogValue(string(wsDecision.Transport)), wsHost,
 			wsPath, transport.NormalizeOpenAIWSLogValue(ingressMode), state.StoreDisabled,
-			state.SessionHash != "",
+			state.ExecutionHash != "",
 			firstPayload.PreviousResponseID != "",
 		)
 
 		if debugEnabled {
 			transport.LogOpenAIWSModeDebug(
-				"ingress_ws_start provider_id=%d provider_type=%s transport=%s ws_host=%s preferred_conn_id=%s has_session_hash=%v has_previous_response_id=%v store_disabled=%v",
+				"ingress_ws_start provider_id=%d provider_type=%s transport=%s ws_host=%s preferred_conn_id=%s has_execution_scope=%v has_previous_response_id=%v store_disabled=%v",
 				provider.Record.ID,
-				provider.Record.Type, transport.NormalizeOpenAIWSLogValue(string(wsDecision.Transport)), wsHost, transport.TruncateOpenAIWSLogValue(state.PreferredConnID, transport.OpenAIWSIDValueMaxLen), state.SessionHash != "",
+				provider.Record.Type, transport.NormalizeOpenAIWSLogValue(string(wsDecision.Transport)), wsHost, transport.TruncateOpenAIWSLogValue(state.PreferredConnID, transport.OpenAIWSIDValueMaxLen), state.ExecutionHash != "",
 				firstPayload.PreviousResponseID != "",
 				state.StoreDisabled,
 			)
@@ -304,9 +304,9 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		if firstPayload.PreviousResponseID != "" {
 			firstPreviousResponseIDKind := protocolopenai.ClassifyOpenAIPreviousResponseIDKind(firstPayload.PreviousResponseID)
 			transport.LogOpenAIWSModeInfo(
-				"ingress_ws_continuation_probe provider_id=%d turn=%d previous_response_id=%s previous_response_id_kind=%s preferred_conn_id=%s session_hash=%s header_session_id=%s header_conversation_id=%s has_turn_state=%v turn_state_len=%d has_prompt_cache_key=%v store_disabled=%v",
+				"ingress_ws_continuation_probe provider_id=%d turn=%d previous_response_id=%s previous_response_id_kind=%s preferred_conn_id=%s execution_scope=%s header_session_id=%s header_conversation_id=%s has_turn_state=%v turn_state_len=%d has_prompt_cache_key=%v store_disabled=%v",
 				provider.Record.ID,
-				1, transport.TruncateOpenAIWSLogValue(firstPayload.PreviousResponseID, transport.OpenAIWSIDValueMaxLen), transport.NormalizeOpenAIWSLogValue(firstPreviousResponseIDKind), transport.TruncateOpenAIWSLogValue(state.PreferredConnID, transport.OpenAIWSIDValueMaxLen), transport.TruncateOpenAIWSLogValue(state.SessionHash, 12), transport.OpenAIWSHeaderValueForLog(baseAcquireReq.Headers, "session_id"), transport.OpenAIWSHeaderValueForLog(baseAcquireReq.Headers, "conversation_id"), state.TurnState != "",
+				1, transport.TruncateOpenAIWSLogValue(firstPayload.PreviousResponseID, transport.OpenAIWSIDValueMaxLen), transport.NormalizeOpenAIWSLogValue(firstPreviousResponseIDKind), transport.TruncateOpenAIWSLogValue(state.PreferredConnID, transport.OpenAIWSIDValueMaxLen), transport.TruncateOpenAIWSLogValue(state.ExecutionHash, 12), transport.OpenAIWSHeaderValueForLog(baseAcquireReq.Headers, "session_id"), transport.OpenAIWSHeaderValueForLog(baseAcquireReq.Headers, "conversation_id"), state.TurnState != "",
 				len(state.TurnState),
 				firstPayload.PromptCacheKey != "",
 				state.StoreDisabled,
@@ -414,7 +414,6 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 
 	port := &wsIngressAdapter{
 		ParseFn: parseClientPayload, ReadFn: readClientMessage,
-		GenerateHashFn: func(body []byte) string { return gatewayhttp.GenerateOpenAISessionHash(c, body) },
 		ExecutionHashFn: func(body []byte) string {
 			return resolveWSExecutionScope(c, body, gatewayhttp.APIKeyIDFromContext(c)).hash
 		},
@@ -422,8 +421,8 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		ShouldBridgeFn: func(payload gatewayws.ClientPayload) bool {
 			return forceHTTPBridge || (responsesWSHTTPBridgeAllowed(c, provider) && s.shouldBridgeOpenAIWSHTTP(provider, payload.PayloadBytes, payload.PreviousResponseID))
 		},
-		InvalidFn: func(groupID int64, hash string) map[string]struct{} {
-			return s.Lineage.Digests(c, groupID, hash, provider.Record.ID)
+		InvalidFn: func(groupID int64) map[string]struct{} {
+			return s.Lineage.Digests(c, groupID, provider.Record.ID)
 		},
 		StripFn: s.Lineage.Strip,
 		BridgeIdentityFn: func(body []byte, model string, turn int) (string, error) {
@@ -454,12 +453,9 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 				RouterMatch:       []egress.TLSFingerprintRouterMatchResult{tlsRouterMatch},
 			})
 		},
-		SetStateFn: func(turnState, sessionHash string) {
+		SetStateFn: func(turnState string) {
 			if turnState != "" && c != nil && c.Request != nil {
 				c.Request.Header.Set(protocolopenai.CodexTurnStateHeader, turnState)
-			}
-			if c != nil && sessionHash != "" {
-				c.Set(gatewayexchange.OpenAIWSIngressLineageContextKey, sessionHash)
 			}
 		},
 		OpenPoolFn: openPool,

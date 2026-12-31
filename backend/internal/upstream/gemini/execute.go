@@ -144,6 +144,7 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 		// never become observed server usage or semantic generation output in the
 		// attempt result.
 		output := upstream.NewOutputContext(sink)
+		upstream.MarkLocalTokenCount(output.Writer.Header(), true)
 		output.JSON(http.StatusOK, map[string]any{"totalTokens": *exchange.EstimatedTokens})
 		result.Stream = false
 		result.ClientDisconnect = output.Err() != nil

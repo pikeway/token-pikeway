@@ -174,7 +174,7 @@ func TestOpenAIWSIngressSessionPreemptionSurvivesNestedForwardCleanup(t *testing
 
 	svc := newWSFixture(wsFixtureInputs{})
 	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 1, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth}}
-	firstMessage := []byte(`{"type":"response.create","prompt_cache_key":"session-1","input":"hello"}`)
+	firstMessage := []byte(`{"type":"response.create","session_id":"session-1","input":"hello"}`)
 
 	firstCtx, firstCleanup, armed := svc.BeginOpenAIWSIngressSessionPreemption(
 		context.Background(), newContext(), provider, firstMessage, nil,
@@ -224,7 +224,7 @@ func TestOpenAIWSIngressSessionPreemptionRespectsResolvedMode(t *testing.T) {
 			},
 		}
 	}
-	firstMessage := []byte(`{"type":"response.create","prompt_cache_key":"session-1","input":"hello"}`)
+	firstMessage := []byte(`{"type":"response.create","session_id":"session-1","input":"hello"}`)
 	options := &wsFixtureOptions{}
 
 	svc := newWSFixture(wsFixtureInputs{options: options})

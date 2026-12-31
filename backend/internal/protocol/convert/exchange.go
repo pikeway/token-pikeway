@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -194,6 +195,9 @@ func NewExchange(clientBody []byte, opts Options) (*Exchange, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, ok := Lookup(opts.Route.Client, opts.Route.Upstream); !ok {
+		return nil, fmt.Errorf("convert: no conversion from %q to %q", opts.Route.Client, opts.Route.Upstream)
+	}
 
 	decodeCodec := cCodec
 	decodeBody := clientBody
@@ -226,6 +230,23 @@ func NewExchange(clientBody []byte, opts Options) (*Exchange, error) {
 		applyCursorChatControls(decoded, cursorControls)
 	}
 	return newDecodedExchange(decoded, opts, cCodec, uCodec, cursorChatInput)
+}
+
+// NewCountExchange is NewExchange for a request that only counts tokens. Pairs
+// without StageTokenCount are rejected. Messages and Gemini counts carry no
+// replay tokens or placeholder signatures, because those inflate the count and
+// a stale one fails the request; Responses keeps its scheme so that gateway
+// envelopes are unpacked instead of being counted.
+// @project-doc docs/architecture/protocol_conversion.md#conversion_pipeline
+func NewCountExchange(clientBody []byte, opts Options) (*Exchange, error) {
+	if converter, ok := Lookup(opts.Route.Client, opts.Route.Upstream); !ok || !converter.Supports(StageTokenCount) {
+		return nil, fmt.Errorf("convert: token counting from %q to %q is not supported", opts.Route.Client, opts.Route.Upstream)
+	}
+	if opts.Route.Upstream != protocol.ProtocolOpenAIResponses {
+		opts.Route.Dialect.ReplayScheme = ""
+		opts.Route.Dialect.PlaceholderToken = ""
+	}
+	return NewExchange(clientBody, opts)
 }
 
 // newDecodedExchange validates a freshly decoded request and binds its response view.
@@ -295,6 +316,12 @@ func newDecodedExchange(decoded *ir.Request, opts Options, cCodec clientCodec, u
 	}, nil
 }
 
+// ClientConversation returns the leading instructions and turns of the decoded
+// client request. The slices belong to the exchange; callers only read them.
+func (x *Exchange) ClientConversation() (system []ir.Part, messages []ir.Message) {
+	return x.origReq.System, x.origReq.Messages
+}
+
 // UpstreamRequest runs the request IR transformation pipeline once and encodes
 // deterministic upstream wire JSON bytes. Every invocation returns an
 // independent cloned byte slice so caller mutations never corrupt cached state.
@@ -361,6 +388,7 @@ func (x *Exchange) ReencodeUpstreamLosses(mutate func(req *ir.Request, dialect *
 		return nil, nil, false, err
 	}
 	pipelineLosses = append(pipelineLosses, dialectLosses...)
+	pipelineLosses = append(pipelineLosses, legalizeToolCallIDs(work, coords, x.route)...)
 	ir.Link(work)
 
 	dialect := x.route.Dialect
@@ -616,6 +644,7 @@ func (x *Exchange) ensureUpstreamPrepared() {
 			return
 		}
 		pipelineLosses = append(pipelineLosses, dialectLosses...)
+		pipelineLosses = append(pipelineLosses, legalizeToolCallIDs(work, coords, x.route)...)
 
 		ir.Link(work)
 

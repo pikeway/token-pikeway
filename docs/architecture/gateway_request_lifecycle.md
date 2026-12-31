@@ -223,9 +223,67 @@ HTTP 文本生成统一由 `gateway/conversation` 逐次驱动 `conversation/htt
 | Gemini `:countTokens` | 随 `/v1beta` 模型动作完成准入与选号，原生 Gemini/Vertex 走上游计数（OAuth 缺 scope 回退本地估算），Antigravity 返回 0，转换目标在 Anthropic（非 Bedrock）与官方 OpenAI 走上游计数、兼容平台与自定义中继走本地估算、Bedrock 与 Qoder 返回 404，均不触发计费完成 |
 | AlphaSearch / Embeddings | 复用固定请求与响应处理，搜索授权元数据由 provider 模块提供 |
 
+计数优先采用上游结果。网关自行计算时，响应头 `X-Token-Count-Source` 标明来源，成功响应没有该头即为上游结果：
+
+- `local-estimate`：由本地分词器估算，包括上游不可用或缺少权限后的降级。
+- `local-minimum`：上游与本地都无法计数，仅返回占位值，不能据此判断上下文余量。
+
 ### 会话哈希
 
 客户端会话 Header、Grok 选号、强制平台、手动信号、内容回退、无状态图片入口与用量日志各有优先级，仅用于日志的 Header 不参与通用选号。调度种子使用单一 xxHash64 表示。Guardian 从已验证的父会话身份直接查找绑定，不复用子会话预取。
+
+客户端会话标识只决定优先选择哪个提供商，不能作为读取会话状态的授权依据。资源归属始终按用户和 API Key 复核。
+
+- 无会话标识时，普通哈希取首条用户内容，不依赖进程内记录，多副本结果一致。没有有效的用户内容时不生成哈希，因为同一应用的所有对话都带相同的模型、工具和系统提示。`session.ContentDigestChain` 按 IR 轮次生成摘要链，用最长公共前缀匹配复用转 Responses 的提示缓存键。
+- 摘要忽略缓存标记、协议 ID、重放令牌和推理文本，这些内容会在客户端回传历史时变化。
+- 压缩后的历史不再包含首条用户内容。网关从响应中取出 `compaction` 条目，按同一 Key 与分组把其哈希绑定到实际提供商。下一轮按显式会话、压缩条目、内容的顺序取哈希。
+- 压缩响应的 ID 与普通响应一样登记提供商和归属，可用于后续 `previous_response_id`。
+- 由内容推断的哈希只用于选号。WS 的回合状态与连接亲和只按客户端声明的线程或会话共享。未声明时，这些状态仅在当前连接内有效。
+
+`session.ExtractSessionInfo` 把各客户端的会话标识、父会话、Agent、分叉和压缩信号汇总为 `SessionInfo`。`ForPurpose` 按用途返回标识：用量日志和状态读写只接受客户端声明的会话，选号还接受由首条用户内容推断的标识，亲和提示必须带 API Key 前缀。调试日志 `gateway.session_resolved` 记录识别来源与层级，标识只写摘要。
+
+<a id="session_resolution"></a>
+#### 一次解析与按用途取值
+
+Messages、Chat、Responses HTTP 与 WS、Gemini 入口各调用一次 `ResolveClientSession`，结果保存在请求上下文。后续代码通过 `ClientSession` 读取，再用 `ForPurpose` 取标识，不各自重新识别。WS 连接按握手头和首帧解析一次，后续回合沿用。
+
+| 用途 | 取值 | 隔离 |
+| --- | --- | --- |
+| 用量记录 | 仅客户端声明的会话，不含 `prompt_cache_key`、`previous_response_id` 和内容摘要 | 随用量行的 Key |
+| 选号 | 优先用入口已有的会话哈希，保持现有绑定；没有哈希时用声明的会话 | 分组 |
+| 状态读写 | 仅声明的会话，并区分线程和 Agent。用于 Codex 回合状态、WS 执行范围和 Messages 回合状态 | API Key |
+| 亲和提示 | 声明或推断的标识，前缀固定为 API Key | API Key |
+
+亲和提示用于父子会话亲和，以及剔除已被上游拒绝的加密推理。后者只删除相同的密文，不读取任何状态。
+
+`TestSessionInfo_RoutingKeepsStoredBindings` 用接入前的代码算出的 375 个哈希对照选号结果。原来有哈希的请求必须得到相同的值。
+
+Cyber 会话封禁、会话分组归属和上游提示缓存键仍用各自的取值顺序。改变它们会使已保存的封禁或归属失效，或降低缓存命中。
+
+<a id="parent_session_affinity"></a>
+#### 父子会话亲和
+
+`session_parent_affinity_enabled` 默认关闭，关闭时不读写任何父子记录。开启后，会话成功响应时按自身的会话、线程和任务标识记录提供商，键为带 API Key 的哈希，有效期与粘性绑定相同。
+
+新会话声明了父会话或根会话，且自身没有绑定时，优先选择该记录中的提供商，依次查父会话和根会话。提供商须通过常规资格检查并有空闲并发，否则按普通流程选择。选中后写入子会话自己的绑定。续接 `previous_response_id` 的请求不参与。
+
+<a id="selection_reason"></a>
+#### 选择原因
+
+`usage_logs.session_resolution` 记录标识来自哪个字段、是否由客户端声明，以及提供商的选择原因。它不保存标识，只对管理员返回。WS 后续回合沿用连接建立时的原因。
+
+| 原因 | 含义 |
+| --- | --- |
+| `previous_response` | 续接响应所属的提供商 |
+| `guardian_parent` | 跟随 Codex 自动审查的父线程 |
+| `parent` | 跟随父会话或根会话 |
+| `sticky` | 会话原来绑定的提供商 |
+| `failover` | 本次请求已排除其他提供商后重选 |
+| `rebound` | 原绑定不可用，重新选择 |
+| `new` | 会话没有绑定，普通选择 |
+| `no_session` | 请求没有会话标识，普通选择 |
+
+同一提供商重试保留首次原因。语音、视频、DeepSeek 工具和 Cyber 拦截记录只有来源，没有选择原因。
 
 Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和首次模型回复之前用户内容的普通哈希。准入预取、调度、绑定、续期与删除均使用同一分组的 `gemini:<hash>`。没有可靠归属时按签名连续性规则清理裸签名。
 
@@ -261,6 +319,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 ### 流式输出与重试窗口
 
 - 原生流式请求按上游正文选择读取方式。声明为 JSON 的兼容端点若实际发送 SSE，保留增量读取。上游返回完整 JSON 时，恢复客户端模型和工具名称，再按客户端协议生成 SSE。心跳后的业务正文也必须使用协议帧，计量只采集一次。
+- `stream: false` 的请求始终返回完整 JSON。上游忽略该字段而发送 SSE 时，网关按正文识别并折叠成一份响应。流被截断时按上游失败处理，不交付残缺内容。
 - Chat 在完整 SSE 事件可判断后才写出具名事件头。已经交付内容后遇到错误，先采集同帧用量。随后仅在有限时间和字节预算内读取尾帧，保留最后一份有效的累计用量。禁止继续交付新内容或重放。
 
 - 不可逆点：调用上游前通过 `HeartbeatAdjustedWrittenSize` 记录扣除全部心跳后的写出字节数；一旦写出实际业务内容，不可换提供商（防止拼出损坏流），已记录的心跳不算业务输出。
@@ -269,6 +328,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 - 错误分类与协议拒绝：错误分为本地准入、业务能力不足、调度容量不足、可切换上游错误、不可切换转发错误五类。协议准入拒绝（选号前）错误码：Anthropic 返回 `permission_error`，OpenAI 返回 `protocol_not_allowed`，Google 返回 `PERMISSION_DENIED`。
 - 观测与脱敏：Ops 记录归属、endpoint、实际平台（未选号记 `unknown`）、模型与提供商；对外错误隐去凭据、内部代理和数据库细节。
 - 客户端主动取消：全入口（文本、Gemini、媒体、Embeddings、Alpha Search、SystemOne、计数）取消时不写 `OpsUpstreamError`、不合成 `502` 或流错误、不扣健康分；未提交响应置 `499`（受 `ignore_context_canceled` 控制），部分用量照常结算。
+- 断开前上游已报告失败：客户端读到终态错误后常会立即断开。只要错误来自上游的失败事件，仍计入调度样本、健康计数和内容安全告警，但不再写响应。读流中断等传输错误可能由断开引起，不计入。
 - 特殊释放与独立租约：Qoder 流式请求进入上游后采用完成后释放（客户端断开停写下游，在预算内收完尾部 usage 后释放槽位）；等待中按取消策略释放。WS 入站连接租约独立续租、失租自取消，与请求 Lease 独立。
 - 非流式断开：非流式文本请求在客户端断开后最多再等待上游 `gateway.nonstream_disconnect_timeout_seconds`（默认 1800 秒，0 为立即取消），期间保留用户与提供商槽位，取得的用量照常结算，并记录 `gateway.nonstream_client_disconnected`；断开后不再换提供商重试。
 
@@ -390,7 +450,7 @@ Qoder 提供商参与普通文本入口的提供商循环，在尚未写出业�
 - 上游风控警告：统一经 `execution.UpstreamWarning` 传递，收到警告不代表请求可结算。
 - OpenAI `cyber_policy`：在 provider 层识别，当前 HTTP 或 WS turn 首次标记与清除由 HTTP 层调 `moderationflow.Mark`（保留标记键、截断正文和已观测用量，清除后下一 turn 才接新证据）；已透传错误经哨兵通知收尾，不影响换号、写入和扣费资格。
 - Grok 执行边界：文本、图片、视频和 Voice 共用执行器、取消策略与活动屏障；Chat 转 Responses 不适用时回到同次派发的原生 Chat 路径；档位规则在调用点读取设置和价格（WS 复用当前 turn 快照）；运行时只有一个切换循环、一个资金记录器和一套缓存。
-- 文本协议：原生、转换和透传共享一次选号与尝试资源管理。Messages 转 Responses 始终重放完整历史并配 `prompt_cache_key`；兼容 Responses 按提供商、Key 与缓存隔离键维护进程内回合状态及 TTL，Codex 额度观察节流后异步写回。
+- 文本协议：原生、转换和透传共享一次选号与尝试资源管理。Messages 转 Responses 始终重放完整历史并配 `prompt_cache_key`；兼容 Responses 在进程内维护回合状态及 TTL，按提供商、Key、客户端声明的会话或缓存键以及首条用户消息区分，压缩后的历史和子 Agent 不会沿用原对话的状态，未声明会话时不保存；Codex 额度观察节流后异步写回。
 
 ### 图片与 Compact 流控及性能快照
 

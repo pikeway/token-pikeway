@@ -54,6 +54,11 @@ vi.mock('@/api/admin', () => ({
   },
 }))
 
+// Failed-attempt counts load after today's stats through their own client.
+vi.mock('@/api/admin/pikewayObservations', () => ({
+  pikewayAttachTodayErrors: async () => {},
+}))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError,

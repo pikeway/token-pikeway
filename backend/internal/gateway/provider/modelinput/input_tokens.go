@@ -122,7 +122,7 @@ func PrepareAnthropicInputTokensWithAttributes(
 		return nil, fmt.Errorf("resolve input_tokens dialect: %w", err)
 	}
 
-	ex, err := convert.NewExchange(body, convert.Options{
+	ex, err := convert.NewCountExchange(body, convert.Options{
 		Route: convert.Route{
 			Client:   protocol.ProtocolAnthropicMessages,
 			Upstream: protocol.ProtocolOpenAIResponses,
@@ -189,7 +189,7 @@ func PrepareGeminiInputTokensWithAttributes(
 		return nil, fmt.Errorf("resolve input_tokens dialect: %w", err)
 	}
 
-	ex, err := convert.NewExchange(body, convert.Options{
+	ex, err := convert.NewCountExchange(body, convert.Options{
 		Route: convert.Route{
 			Client:   protocol.ProtocolGeminiGenerateContent,
 			Upstream: protocol.ProtocolOpenAIResponses,

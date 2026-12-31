@@ -130,6 +130,9 @@ func (f *fakeConvertedPorts) SourceError(_ protocol.ProtocolID, status int, _, _
 // ClaudeSession returns an empty string so metadata or digest cache derivation executes.
 func (f *fakeConvertedPorts) ClaudeSession([]byte) string { return "" }
 
+// StateIdentity declares no conversation.
+func (f *fakeConvertedPorts) StateIdentity() string { return "" }
+
 // FindDigestKey returns empty strings so tests exercise fresh digest key derivation.
 func (f *fakeConvertedPorts) FindDigestKey(int64, string) (string, string) { return "", "" }
 

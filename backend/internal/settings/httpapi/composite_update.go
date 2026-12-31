@@ -1641,6 +1641,12 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 			return previousSettings.PaymentVisibleMethodWxpayEnabled
 		}(),
 		AdvancedSchedulerPriorityMode: stringSetting(req.AdvancedSchedulerPriorityMode, previousSettings.AdvancedSchedulerPriorityMode),
+		SessionParentAffinityEnabled: func() bool {
+			if req.SessionParentAffinityEnabled != nil {
+				return *req.SessionParentAffinityEnabled
+			}
+			return previousSettings.SessionParentAffinityEnabled
+		}(),
 		AdvancedSchedulerStickyWeightedEnabled: func() bool {
 			if req.AdvancedSchedulerStickyWeightedEnabled != nil {
 				return *req.AdvancedSchedulerStickyWeightedEnabled

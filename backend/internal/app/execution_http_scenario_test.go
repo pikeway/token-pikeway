@@ -321,3 +321,59 @@ func TestDeepSeekImageSearchHTTP(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenAISpeechHTTP sends OpenAI speech bodies through both route aliases.
+// A supported body reaches Grok TTS once with mapped fields, returns the audio
+// bytes and records its characters. A refused body reaches no upstream.
+func TestOpenAISpeechHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, body, want string // case label, client path, client body, upstream body
+		status                 int    // expected client status
+	}{
+		{"wav", "/v1/audio/speech", `{"model":"gpt-4o-mini-tts","input":"你好","voice":"alloy","response_format":"wav"}`, `{"text":"你好","voice_id":"ara","language":"auto","output_format":{"codec":"wav","sample_rate":24000}}`, http.StatusOK},
+		{"mp3 alias", "/audio/speech", `{"model":"tts-1","input":"hi","voice":"nova"}`, `{"text":"hi","voice_id":"eve","language":"auto"}`, http.StatusOK},
+		{"unsupported format", "/v1/audio/speech", `{"model":"tts-1","input":"hi","voice":"nova","response_format":"flac"}`, "", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				body, err := io.ReadAll(r.Body)
+				if err != nil || !strings.HasSuffix(r.URL.Path, "/tts") || r.Header.Get("Content-Type") != "application/json" {
+					t.Errorf("unexpected speech request %s: %v", r.URL.Path, err)
+				}
+				if string(body) != tc.want {
+					t.Errorf("speech body = %s, want %s", body, tc.want)
+				}
+				w.Header().Set("Content-Type", "audio/wav")
+				_, _ = io.WriteString(w, "RIFF-audio")
+			}))
+			defer server.Close()
+			protocols := []protocol.ProtocolID{protocol.ProtocolTTS}
+			store := &gatewaytestkit.UsageLogStore{Inserted: true}
+			recording := gatewaytestkit.NewRecording(store, &gatewaytestkit.SettlementStore{}, nil, false)
+			lab := newProtocolLabRouter(t, labOptions{Recording: recording, LocalTarget: server.URL, AllowedProtocols: protocols, Providers: []labProvider{{
+				ID: 701, Platform: capability.PlatformGrok, Type: capability.ProviderTypeAPIKey, BaseURL: "https://api.x.ai", Model: "grok-4.5", EnabledProtocols: protocols,
+				Credentials: map[string]any{"model_whitelist": []string{"*"}}, Extra: map[string]any{"grok_media_eligible": true},
+			}}})
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+lab.APIKey)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			lab.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			if tc.status != http.StatusOK {
+				require.Contains(t, rec.Body.String(), "response_format must be mp3, wav, or pcm")
+				require.Zero(t, calls.Load())
+				require.Zero(t, store.Calls)
+				return
+			}
+			require.Equal(t, "RIFF-audio", rec.Body.String())
+			require.Equal(t, "audio/wav", rec.Header().Get("Content-Type"))
+			require.EqualValues(t, 1, calls.Load())
+			require.Equal(t, 1, store.Calls)
+			require.NotNil(t, store.LastLog)
+			require.Equal(t, "tts", store.LastLog.Model)
+		})
+	}
+}

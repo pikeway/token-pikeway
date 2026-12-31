@@ -93,6 +93,33 @@ func TestWithOpenAIGuardianParentAffinityRequiresUnambiguousReviewLineage(t *tes
 	}
 }
 
+// TestSessionHashNeedsConversationEvidence compares requests without a session
+// identifier. A shared system prompt is not evidence of one conversation, the
+// first user message is, and a declared session keeps repeated openings apart.
+func TestSessionHashNeedsConversationEvidence(t *testing.T) {
+	hash := func(session, body string) string {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		if session != "" {
+			c.Request.Header.Set("X-Session-Id", session)
+		}
+		return gatewayhttp.GenerateOpenAISessionHash(c, []byte(body))
+	}
+	request := func(messages string) string {
+		return `{"model":"m","tools":[{"name":"read"}],"system":"You are a coding agent.","messages":[` + messages + `]}`
+	}
+	const opening = `{"role":"user","content":"hello"}`
+
+	require.Empty(t, hash("", request("")), "system prompt alone")
+	require.Empty(t, hash("", request(`{"role":"user","content":"  "}`)), "blank opening")
+	require.Empty(t, hash("", `{"model":"m","instructions":"You are a coding agent."}`))
+	require.NotEqual(t, hash("", request(opening)), hash("", request(`{"role":"user","content":"Write the docs"}`)))
+	require.Equal(t, hash("", request(opening)), hash("", request(opening+`,{"role":"assistant","content":"hi"},{"role":"user","content":"next"}`)))
+
+	require.NotEqual(t, hash("one", request(opening)), hash("two", request(opening)))
+	require.Equal(t, hash("one", request(opening)), hash("one", request(`{"role":"user","content":"compacted summary"}`)))
+}
+
 // TestGrokConversationHeaderIsScopedToGrokRequestScheduling supplies Grok
 // header evidence before and after selecting OpenAI. Grok uses its native
 // conversation signal, while a known OpenAI target retains body-session
@@ -499,32 +526,32 @@ func newSessionHeaderContext(t *testing.T, headers map[string]string) *gin.Conte
 	return c
 }
 
-// TestExtractClientSessionID_NilContext resolves persisted correlation with no
+// TestUsageSessionID_NilContext resolves persisted correlation with no
 // Gin context. It requires an empty value so absent request state cannot supply
 // a client session identity.
-func TestExtractClientSessionID_NilContext(t *testing.T) {
-	require.Equal(t, "", gatewayhttp.ExtractClientSessionID(nil))
+func TestUsageSessionID_NilContext(t *testing.T) {
+	require.Equal(t, "", gatewayhttp.UsageSessionID(nil))
 }
 
-// TestExtractClientSessionID_NilRequest supplies a Gin context without its HTTP
+// TestUsageSessionID_NilRequest supplies a Gin context without its HTTP
 // request. The persistence reader must return empty safely instead of
 // attempting to inspect missing headers.
-func TestExtractClientSessionID_NilRequest(t *testing.T) {
-	require.Equal(t, "", gatewayhttp.ExtractClientSessionID(&gin.Context{}))
+func TestUsageSessionID_NilRequest(t *testing.T) {
+	require.Equal(t, "", gatewayhttp.UsageSessionID(&gin.Context{}))
 }
 
-// TestExtractClientSessionID_AbsentReturnsEmpty supplies a valid request with
+// TestUsageSessionID_AbsentReturnsEmpty supplies a valid request with
 // no configured session headers. It requires empty persisted correlation rather
 // than inventing a conversation value.
-func TestExtractClientSessionID_AbsentReturnsEmpty(t *testing.T) {
+func TestUsageSessionID_AbsentReturnsEmpty(t *testing.T) {
 	c := newSessionHeaderContext(t, nil)
-	require.Equal(t, "", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_SupportedHeaders supplies each supported common
+// TestUsageSessionID_SupportedHeaders supplies each supported common
 // conversation header independently. The persistence reader must return the
 // exact valid value selected for that request.
-func TestExtractClientSessionID_SupportedHeaders(t *testing.T) {
+func TestUsageSessionID_SupportedHeaders(t *testing.T) {
 	tests := []struct {
 		name   string // persistence scenario label
 		header string // supplied supported header name
@@ -541,60 +568,79 @@ func TestExtractClientSessionID_SupportedHeaders(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newSessionHeaderContext(t, map[string]string{tc.header: tc.value})
-			require.Equal(t, tc.value, gatewayhttp.ExtractClientSessionID(c))
+			require.Equal(t, tc.value, gatewayhttp.UsageSessionID(c))
 		})
 	}
 }
 
-// TestExtractClientSessionID_HeaderPrecedence populates several common session
-// headers in one request. The reader must return the first supported value
-// according to persistence priority.
-func TestExtractClientSessionID_HeaderPrecedence(t *testing.T) {
-	// session_id takes precedence over conversation_id and supported X-* headers.
+// TestUsageSessionID_HeaderPrecedence populates several common session headers
+// in one request. The first source in the documented order of ExtractSessionInfo
+// names the session, and removing it lets the next one take over.
+func TestUsageSessionID_HeaderPrecedence(t *testing.T) {
 	c := newSessionHeaderContext(t, map[string]string{
-		"session_id":      "primary",
-		"conversation_id": "secondary", gatewayhttp.OpenCodeSessionIDHeader: "tertiary", gatewayhttp.CodeBuddyConversationHeader: "quaternary",
+		"session_id":      "codex",
+		"conversation_id": "conversation", gatewayhttp.OpenCodeSessionIDHeader: "generic",
 	})
-	require.Equal(t, "primary", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "generic", gatewayhttp.UsageSessionID(c))
+	c.Request.Header.Del(gatewayhttp.OpenCodeSessionIDHeader)
+	require.Equal(t, "codex", gatewayhttp.UsageSessionID(c))
+	c.Request.Header.Del("session_id")
+	require.Equal(t, "conversation", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_Sanitizes surrounds a supported session value with
+// TestUsageSessionID_Body stores what a body declares and nothing the gateway
+// inferred, because usage_logs.session_id never holds cache keys or digests.
+func TestUsageSessionID_Body(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"\",\"session_id\":\"c72554f2-1234-5678-abcd-123456789abc\"}"}}`: "c72554f2-1234-5678-abcd-123456789abc",
+		`{"conversation_id":"composer"}`:                   "composer",
+		`{"prompt_cache_key":"shared"}`:                    "",
+		`{"previous_response_id":"resp_1"}`:                "",
+		`{"messages":[{"role":"user","content":"hello"}]}`: "",
+	} {
+		c := newSessionHeaderContext(t, nil)
+		gatewayhttp.ResolveClientSession(c, []byte(body))
+		require.Equal(t, want, gatewayhttp.UsageSessionID(c), body)
+	}
+}
+
+// TestUsageSessionID_Sanitizes surrounds a supported session value with
 // spaces. The persistence reader must return its trimmed identity while
 // retaining the internal characters as supplied.
-func TestExtractClientSessionID_Sanitizes(t *testing.T) {
+func TestUsageSessionID_Sanitizes(t *testing.T) {
 	c := newSessionHeaderContext(t, map[string]string{gatewayhttp.OpenCodeSessionIDHeader: "  clean-123  "})
-	require.Equal(t, "clean-123", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "clean-123", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_IgnoresNonSessionHeaders supplies cache-key and
+// TestUsageSessionID_IgnoresNonSessionHeaders supplies cache-key and
 // request-correlation headers with no session header. The persistence reader
 // must remain empty because those sources are excluded from its identity rule.
-func TestExtractClientSessionID_IgnoresNonSessionHeaders(t *testing.T) {
+func TestUsageSessionID_IgnoresNonSessionHeaders(t *testing.T) {
 	// Cache keys and per-request IDs are excluded from the persisted client session ID.
 	c := newSessionHeaderContext(t, map[string]string{
 		"prompt_cache_key": "cache-key-should-not-persist",
 		"X-Request-Id":     "req-should-not-persist",
 	})
-	require.Equal(t, "", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_GrokConversationHeader supplies a Grok
+// TestUsageSessionID_GrokConversationHeader supplies a Grok
 // conversation header and ordinary Key data. With no stronger platform
 // evidence, the persistence reader must accept that native conversation signal.
-func TestExtractClientSessionID_GrokConversationHeader(t *testing.T) {
+func TestUsageSessionID_GrokConversationHeader(t *testing.T) {
 	c := newSessionHeaderContext(t, map[string]string{grok.ConversationIDHeader: "grok-native-session"})
 	c.Set("api_key", &apikey.APIKey{
 		ID:    42,
 		Group: &routing.Group{},
 	})
 
-	require.Equal(t, "grok-native-session", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "grok-native-session", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_EmptyForcedRouteUsesExplicitGrokHeader binds an
+// TestUsageSessionID_EmptyForcedRouteUsesExplicitGrokHeader binds an
 // empty forced platform and Grok header evidence. The blank constraint must
 // leave native header fallback available for persisted correlation.
-func TestExtractClientSessionID_EmptyForcedRouteUsesExplicitGrokHeader(t *testing.T) {
+func TestUsageSessionID_EmptyForcedRouteUsesExplicitGrokHeader(t *testing.T) {
 	c := newSessionHeaderContext(t, map[string]string{grok.ConversationIDHeader: "grok-group-session"})
 	c.Set("api_key", &apikey.APIKey{
 		ID:    44,
@@ -602,13 +648,13 @@ func TestExtractClientSessionID_EmptyForcedRouteUsesExplicitGrokHeader(t *testin
 	})
 	c.Request = c.Request.WithContext(apikey.WithForcePlatform(context.Background(), ""))
 
-	require.Equal(t, "grok-group-session", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "grok-group-session", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_GrokConversationHeaderForForcedRoute binds an
+// TestUsageSessionID_GrokConversationHeaderForForcedRoute binds an
 // explicit Grok platform and its native header. The persistence reader must
 // accept that Grok signal for the forced request.
-func TestExtractClientSessionID_GrokConversationHeaderForForcedRoute(t *testing.T) {
+func TestUsageSessionID_GrokConversationHeaderForForcedRoute(t *testing.T) {
 	c := newSessionHeaderContext(t, map[string]string{grok.ConversationIDHeader: "grok-composite-session"})
 	c.Set("api_key", &apikey.APIKey{
 		ID:    43,
@@ -616,15 +662,15 @@ func TestExtractClientSessionID_GrokConversationHeaderForForcedRoute(t *testing.
 	})
 	c.Request = c.Request.WithContext(apikey.WithForcePlatform(context.Background(), capability.PlatformGrok))
 
-	require.Equal(t, "grok-composite-session", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "grok-composite-session", gatewayhttp.UsageSessionID(c))
 }
 
-// TestExtractClientSessionID_InjectionHeaderDropped injects CRLF into a
+// TestUsageSessionID_InjectionHeaderDropped injects CRLF into a
 // supported conversation header. The complete invalid value must be rejected,
 // leaving empty persisted session correlation in this single-header fixture.
-func TestExtractClientSessionID_InjectionHeaderDropped(t *testing.T) {
+func TestUsageSessionID_InjectionHeaderDropped(t *testing.T) {
 	// Reject the entire supported header value when it contains CRLF.
 	c := newSessionHeaderContext(t, map[string]string{"session_id": "abc"})
 	c.Request.Header.Set("session_id", "abc\r\nX-Injected: 1")
-	require.Equal(t, "", gatewayhttp.ExtractClientSessionID(c))
+	require.Equal(t, "", gatewayhttp.UsageSessionID(c))
 }

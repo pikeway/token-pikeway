@@ -86,8 +86,8 @@ type IngressState struct {
 	// that omit model reuse it before resolving group and provider mappings.
 	OriginalModel string // last accepted client model
 	TurnState     string // current opaque continuation header
-	SessionHash   string // derived session affinity hash
-	// ExecutionHash scopes turn state and connection affinity to one thread.
+	// ExecutionHash scopes stored turn state and connection affinity to one
+	// declared thread. It is empty, and nothing is shared, without a declaration.
 	ExecutionHash string
 	WindowID      string // context window named by the handshake
 	TurnMetadata  string // latest Codex turn metadata, initially from the handshake
@@ -263,9 +263,6 @@ type IngressPort interface {
 	// idle policy. Ingress treats recognized disconnection as a normal session
 	// exit and returns other read failures for close presentation.
 	ReadClient() ([]byte, error)
-	// GenerateHash derives the session affinity key from the normalized hashing
-	// input.
-	GenerateHash([]byte) string
 	// ExecutionHash derives the scope of one execution thread, or empty when the
 	// client declares no thread or session.
 	ExecutionHash([]byte) string
@@ -274,7 +271,7 @@ type IngressPort interface {
 	StoreDisabled([]byte) bool
 	// InvalidDigests returns ciphertext digests previously rejected for this group
 	// and session.
-	InvalidDigests(int64, string) map[string]struct{}
+	InvalidDigests(int64) map[string]struct{}
 	// StripInvalid removes previously rejected ciphertext from the current request
 	// and returns removed count. Ingress changes payload bytes and size only after
 	// positive removal, then applies the same digest set to retained replay items.
@@ -288,9 +285,9 @@ type IngressPort interface {
 	// replacement-provider output histories; errors can be wrapped with
 	// current-turn replay for entry failover.
 	Bridge(context.Context, ClientPayload, []byte, string, int) (*gatewayexecution.Observation, error)
-	// SetRequestState publishes the current turn-state header and session hash to
-	// the execution adapter.
-	SetRequestState(string, string)
+	// SetRequestState publishes the current turn-state header to the execution
+	// adapter.
+	SetRequestState(string)
 	// OpenPool prepares the provider pool from the first normalized request and
 	// connection configuration.
 	OpenPool(ClientPayload) error

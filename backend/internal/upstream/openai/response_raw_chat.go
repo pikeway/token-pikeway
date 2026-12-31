@@ -113,9 +113,6 @@ type RawResponseOptions struct {
 	StreamTimeout func(model string)
 }
 
-// isStreamIdle reports an upstream read ended by the idle bound.
-func isStreamIdle(err error) bool { return errors.Is(err, delivery.ErrStreamIdle) }
-
 // idleBoundBody closes the upstream body when one read stays silent past the
 // interval and reports delivery.ErrStreamIdle. Only reads are timed, so a slow
 // downstream client never counts as upstream silence.
@@ -123,20 +120,6 @@ type idleBoundBody struct {
 	body     io.ReadCloser
 	interval time.Duration
 	idle     atomic.Bool
-}
-
-// Read forwards one bounded upstream read.
-func (b *idleBoundBody) Read(p []byte) (int, error) {
-	timer := time.AfterFunc(b.interval, func() {
-		b.idle.Store(true)
-		_ = b.body.Close()
-	})
-	n, err := b.body.Read(p)
-	timer.Stop()
-	if err != nil && b.idle.Load() {
-		err = delivery.ErrStreamIdle
-	}
-	return n, err
 }
 
 // ConvertedRawChatOptions binds gateway failure policies, header filters,
@@ -208,6 +191,23 @@ type rawChatPayloadInfo struct {
 	errCode         string         // extracted string or numeric error code when present
 	errMessage      string         // extracted error message string when present
 	errStatus       int            // extracted HTTP status integer inside error when present
+}
+
+// isStreamIdle reports an upstream read ended by the idle bound.
+func isStreamIdle(err error) bool { return errors.Is(err, delivery.ErrStreamIdle) }
+
+// Read forwards one bounded upstream read.
+func (b *idleBoundBody) Read(p []byte) (int, error) {
+	timer := time.AfterFunc(b.interval, func() {
+		b.idle.Store(true)
+		_ = b.body.Close()
+	})
+	n, err := b.body.Read(p)
+	timer.Stop()
+	if err != nil && b.idle.Load() {
+		err = delivery.ErrStreamIdle
+	}
+	return n, err
 }
 
 // ReadRawChatStreaming forwards Chat frames after observing upstream usage,
@@ -338,9 +338,10 @@ func ReadRawChatStreaming(c *upstream.OutputContext, resp *http.Response, option
 // response body. A configured body-limit error suppresses duplicate generic
 // error presentation.
 //
-// Explicit or sniffed SSE is inspected frame by frame for usage and tier, but
-// forwarding still uses the returned transformed bytes and upstream content
-// type. MissingUsage can prevent delivery. Writer errors are discarded by this
+// Some upstreams answer a buffered request with explicit or unlabelled SSE. Its
+// frames are inspected for usage and tier and then joined into one JSON reply,
+// because this client reads a single document. A stream without terminal
+// evidence is reported through TruncatedFailover. MissingUsage can prevent delivery. Writer errors are discarded by this
 // reader, and request reasoning/tier pointers remain available in the result
 // independently of the upstream body's metadata.
 func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options RawResponseOptions, originalModel, upstreamModel string, reasoningEffort *string, startTime time.Time) (*CompatResponseResult, error) {
@@ -366,13 +367,18 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 	if ok {
 		usage = parsedUsage
 	}
-	if IsEventStreamResponse(resp.Header) || wire.BodyHasSSEFraming(respBody) {
-		// Compatible upstreams can return SSE for a buffered request; observe
-		// framed usage/tier before raw forwarding, with later recognized snapshots
-		// replacing earlier ones.
+	contentType := resp.Header.Get("Content-Type")
+	if wire.BodyHasSSEFraming(respBody) {
+		// Later recognized usage snapshots replace earlier ones.
 		options.ObserveSSE(string(respBody))
 		var failure *upstream.InBandError
+		var terminal wire.RawStreamTerminalState
+		var chunks [][]byte
 		wire.ForEachOpenAISSEFrame(string(respBody), func(_ string, payload []byte) {
+			if payload[0] == '{' {
+				chunks = append(chunks, payload)
+				terminal.ObserveDataLine(string(payload))
+			}
 			if failure == nil {
 				failure = chatRejection(payload)
 			}
@@ -392,6 +398,13 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 			}
 			return &CompatResponseResult{Usage: usage, UsageState: state, RequestID: requestID, UpstreamHeaders: resp.Header, Model: originalModel, UpstreamModel: upstreamModel}, failure
 		}
+		if !terminal.Terminated() && !hasDoneSentinel(respBody) {
+			return nil, options.TruncatedFailover(ErrOpenAIUpstreamStreamTruncated)
+		}
+		if respBody, err = wire.ChatChunksResponse(chunks); err != nil {
+			return nil, options.TruncatedFailover(fmt.Errorf("%w: %w", ErrOpenAIUpstreamStreamTruncated, err))
+		}
+		contentType = "application/json"
 	} else {
 		options.Observe(respBody, "response.completed")
 	}
@@ -403,16 +416,15 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 	respBody = options.TransformBody(respBody)
 	if gjson.ValidBytes(respBody) {
 		respBody = wire.ReplaceModelInResponseBody(respBody, upstreamModel, originalModel)
-	} else {
-		respBody = []byte(wire.ReplaceModelInSSEBody(string(respBody), upstreamModel, originalModel))
 	}
 
 	options.Headers(c.Writer.Header(), resp.Header)
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" {
-		ct = "application/json"
+	if contentType == "" {
+		contentType = "application/json"
 	}
-	if err := c.NativeJSON(protocol.ProtocolOpenAIChatCompletions, options.ClientStream, http.StatusOK, ct, respBody); err != nil {
+	// The copied upstream headers can still name an event stream.
+	c.Writer.Header().Set("Content-Type", contentType)
+	if err := c.NativeJSON(protocol.ProtocolOpenAIChatCompletions, options.ClientStream, http.StatusOK, contentType, respBody); err != nil {
 		return nil, err
 	}
 
@@ -429,6 +441,17 @@ func ReadRawChatBuffered(c *upstream.OutputContext, resp *http.Response, options
 		Stream:          options.ClientStream,
 		Duration:        time.Since(startTime),
 	}, nil
+}
+
+// hasDoneSentinel reports whether body contains the stream end marker, which
+// frame iteration skips.
+func hasDoneSentinel(body []byte) bool {
+	for line := range bytes.SplitSeq(body, []byte("\n")) {
+		if data, ok := bytes.CutPrefix(line, []byte("data:")); ok && string(bytes.TrimSpace(data)) == "[DONE]" {
+			return true
+		}
+	}
+	return false
 }
 
 // ReadRawChatConvertedBuffered reads a buffered Chat Completions response body

@@ -169,6 +169,14 @@ export interface ProtocolConversion {
   loss_counts?: Record<string, number> // Positive occurrence counts keyed by LossKind.
 }
 
+// SessionResolution explains to administrators where the session identifier of a request
+// came from and why its provider was chosen. It never carries the identifier itself.
+export interface SessionResolution {
+  source?: string // Header or body field that named the session, or "inferred".
+  declared: boolean // Whether the client named the session itself.
+  selection?: string // Reason the provider was chosen, absent when selection gave none.
+}
+
 // UsageLogProviderSummary supplies the provider identifier and name displayed in usage
 // rows.
 export interface UsageLogProviderSummary {
@@ -182,6 +190,7 @@ export interface AdminUsageLog extends UsageLog {
   request_source?: string // Customer or internal request source.
   cache_write_anomaly?: CacheWriteAnomaly | null // Administrator cache-write discrepancy details.
   protocol_conversion?: ProtocolConversion | null // Administrator protocol transformation diagnostics.
+  session_resolution?: SessionResolution | null // Administrator session source and provider choice.
   system_usage?: {
     parent_request_id: string // Owning internal test run.
     operator_user_id?: number // Initiating administrator, when available.

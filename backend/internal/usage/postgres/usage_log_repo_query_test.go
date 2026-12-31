@@ -12,6 +12,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/pagination"
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
@@ -247,6 +248,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullBool{},
 			"user", []byte(nil), []byte(nil), []byte(nil), []byte(`{"mode":"ir_converted","client_protocol":"anthropic_messages","upstream_protocol":"openai_responses","dialect":"openai","replay_scheme":"openai","loss_counts":{"cache_mark_dropped":2}}`),
+			[]byte(`{"source":"inferred","declared":false,"selection":"new"}`),
 		}})
 		require.NoError(t, err)
 		require.Equal(t, 2, log.ImageCount)
@@ -254,6 +256,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		require.Equal(t, "ir_converted", log.ProtocolConversion.Mode)
 		require.Equal(t, "openai", log.ProtocolConversion.Dialect)
 		require.Equal(t, 2, log.ProtocolConversion.LossCounts["cache_mark_dropped"])
+		require.Equal(t, &telemetry.SessionResolution{Source: "inferred", Selection: "new"}, log.SessionResolution)
 		require.NotNil(t, log.ImageSize)
 		require.Equal(t, "4K", *log.ImageSize)
 		require.NotNil(t, log.ImageInputSize)
@@ -340,7 +343,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"unknown",        // platform snapshot
 			sql.NullString{},
 			sql.NullBool{},
-			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil),
+			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(`{"source":`),
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -349,6 +352,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		require.True(t, log.Stream)
 		require.True(t, log.OpenAIWSMode)
 		require.Nil(t, log.ProtocolConversion)
+		require.Nil(t, log.SessionResolution, "a damaged value must not hide the row")
 	})
 
 	t.Run("request_type_unknown_falls_back_to_legacy", func(t *testing.T) {
@@ -412,7 +416,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"unknown",        // platform snapshot
 			sql.NullString{},
 			sql.NullBool{},
-			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil),
+			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(nil),
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -483,7 +487,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"unknown",        // platform snapshot
 			sql.NullString{},
 			sql.NullBool{},
-			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil),
+			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(nil),
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)

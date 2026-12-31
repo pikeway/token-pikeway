@@ -732,6 +732,10 @@ export default {
       subscriptionPriorityTitle: 'Subscription priority',
       subscriptionPriorityDescription:
         'Providers with subscription capabilities receive a subscription-priority score; providers without that signal remain neutral.',
+      sessionAffinityTitle: 'Session affinity',
+      parentAffinityTitle: 'Child sessions follow their parent',
+      parentAffinityHint:
+        'When enabled, a new session whose client names a parent session prefers the provider that last served the parent. It applies only within one API key and group. If that provider is unavailable or at its concurrency limit, selection proceeds as usual. Sessions that already have a provider keep it.',
       stickyEscapeTitle: 'Sticky health escape',
       stickyEscapeDescription:
         'Allow another provider to handle a request when the bound provider exceeds the error rate or time to first token threshold.',

@@ -85,8 +85,8 @@ func TestResponseModelBatchRoundTrip(t *testing.T) {
 		log, err := scanUsageLog(integrationDB.QueryRowContext(ctx, "SELECT "+usageLogSelectColumns+" FROM usage_logs WHERE id=$1", state.ID))
 		require.NoError(t, err)
 		want := prepared[key].args
-		require.Equal(t, want[len(want)-8], nullString(log.UpstreamResponseModel))
-		require.Equal(t, want[len(want)-7], log.UpstreamModelMismatch)
+		require.Equal(t, want[len(want)-9], nullString(log.UpstreamResponseModel))
+		require.Equal(t, want[len(want)-8], log.UpstreamModelMismatch)
 		if log.UpstreamModelMismatch != nil && *log.UpstreamModelMismatch {
 			require.Equal(t, &pricing.ImageUsage{Operation: "edit", Resolution: "1.5K", Inputs: 2, Quality: "medium", Source: "estimated"}, log.ImageUsage)
 			require.Equal(t, &pricing.CacheWriteAnomaly{
@@ -117,7 +117,7 @@ func TestResponseModelBatchRoundTrip(t *testing.T) {
 			Reported5m:    10,
 			Reported1h:    10,
 		}
-		log := &usage.UsageLog{UserID: user.ID, APIKeyID: key.ID, ProviderID: upstream.ID, RequestID: suffix + path, Model: "sent", CreatedAt: time.Now(), UpstreamResponseModel: &model, UpstreamModelMismatch: &mismatch, CacheWriteAnomaly: anomaly}
+		log := &usage.UsageLog{UserID: user.ID, APIKeyID: key.ID, ProviderID: upstream.ID, RequestID: suffix + path, Model: "sent", CreatedAt: time.Now(), UpstreamResponseModel: &model, UpstreamModelMismatch: &mismatch, CacheWriteAnomaly: anomaly, SessionResolution: &telemetry.SessionResolution{Source: "inferred", Selection: "new"}}
 		value := prepareUsageLogInsert(log)
 		if path == "best-effort" {
 			query, args := buildUsageLogBestEffortInsertQuery([]usageLogInsertPrepared{value})
@@ -131,6 +131,7 @@ func TestResponseModelBatchRoundTrip(t *testing.T) {
 		require.Equal(t, log.UpstreamResponseModel, loaded.UpstreamResponseModel)
 		require.Equal(t, log.UpstreamModelMismatch, loaded.UpstreamModelMismatch)
 		require.Equal(t, anomaly, loaded.CacheWriteAnomaly)
+		require.Equal(t, log.SessionResolution, loaded.SessionResolution)
 	}
 	// Reexecute the same prepared identities after readback. Conflict suppression
 	// must let the result-aware batch resolve these stored rows successfully.
@@ -166,6 +167,7 @@ func TestUsageLog_SessionIDPersistence(t *testing.T) {
 		TotalCost:              1.0,
 		ActualCost:             1.0,
 		SessionID:              &sessionID,
+		SessionResolution:      &telemetry.SessionResolution{Source: "X-Session-Id", Declared: true, Selection: "sticky"},
 		CreatedAt:              time.Now().UTC(),
 	}
 	_, err := repo.Create(ctx, withSession)
@@ -193,6 +195,7 @@ func TestUsageLog_SessionIDPersistence(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got.SessionID)
 	require.Equal(t, sessionID, *got.SessionID)
+	require.Equal(t, withSession.SessionResolution, got.SessionResolution)
 	require.NotNil(t, got.CacheCreation30mTokens)
 	require.Zero(t, *got.CacheCreation30mTokens)
 	require.NotNil(t, got.CacheCreation12hTokens)
@@ -203,6 +206,7 @@ func TestUsageLog_SessionIDPersistence(t *testing.T) {
 	gotNone, err := repo.GetByID(ctx, withoutSession.ID)
 	require.NoError(t, err)
 	require.Nil(t, gotNone.SessionID)
+	require.Nil(t, gotNone.SessionResolution)
 	require.Nil(t, gotNone.CacheCreation30mTokens)
 	require.Nil(t, gotNone.CacheCreation12hTokens)
 }

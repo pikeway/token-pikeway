@@ -58,7 +58,7 @@ func (h *Operation) RecordAudioUsage(
 	}
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := clientip.GetClientIP(c)
-	sessionID := ExtractClientSessionID(c)
+	sessionID := UsageSessionID(c)
 	requestPayloadHash := billing.HashUsageRequestPayload(body)
 	// Body-free resource/session calls still need fingerprint input for completion;
 	// the endpoint identifies that operation when no request body supplies a hash.
@@ -90,6 +90,7 @@ func (h *Operation) RecordAudioUsage(
 		APIKeyService:      h.Resources.Quota,
 
 		ClientSessionID:    sessionID,
+		SessionResolution:  SessionResolution(c, nil),
 		PricingUsageFields: pricingFields,
 	})
 	completionRecorder := h.Recorder

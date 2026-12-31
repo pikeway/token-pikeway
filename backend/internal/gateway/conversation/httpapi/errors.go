@@ -79,6 +79,11 @@ func (b *textSession) Exhausted(failure *failover.AttemptFailure) {
 
 func (b *textSession) OtherFailure(err error) {
 	if gatewayhttp.MarkClientDisconnect(b.c, b.result != nil && b.result.ClientDisconnect || b.nativeClientDisconnect) {
+		// The upstream had already reported its failure, so the departure of the
+		// client explains nothing about this provider.
+		if gatewayhttp.UpstreamReportedFailure(err) {
+			b.recordForwardFailure(err)
+		}
 		return
 	}
 	if msg, ok := gatewayhttp.AnthropicBetaBlockedMessage(err); ok {
@@ -99,17 +104,7 @@ func (b *textSession) OtherFailure(err error) {
 		gatewayhttp.MarkResponseCommitted(b.c)
 		b.writeError(status, kind, "", message)
 	}
-	statusCode := 0
-	if v, ok := gatewayhttp.GetOpsUpstreamStatusCode(b.c); ok {
-		statusCode = v
-	} else if b.c != nil && b.c.Writer != nil && b.c.Writer.Written() {
-		statusCode = b.c.Writer.Status()
-	}
-	recordedWarning := b.bindings.Support.RecordOpenAIForwardErrorCyberWarning(b.c, b.reqLog, b.apiKey, b.provider, b.reqModel, statusCode, err)
-	if !recordedWarning {
-		b.bindings.Support.RecordOpenAICyberWarning(b.c, b.reqLog, b.apiKey, b.provider, b.reqModel, statusCode, nil, err.Error())
-	}
-	b.reportAttemptScheduleResult(gatewayhttp.OpenAIProviderScheduleModel(b.c, b.provider, b.forwardModel, b.requireCompact, b.result), false, nil, statusCode, err)
+	recordedWarning := b.recordForwardFailure(err)
 	upstreamErrorAlreadyCommunicated := gatewayhttp.OpenAIForwardErrorAlreadyCommunicated(b.c, b.writerSizeBeforeForward, err)
 
 	if upstreamErrorAlreadyCommunicated || gatewayhttp.TerminalSSEDelivered(b.c) || recordedWarning && gatewayhttp.HeartbeatAdjustedWrittenSize(b.c) != b.writerSizeBeforeForward {
@@ -128,6 +123,26 @@ func (b *textSession) OtherFailure(err error) {
 		}
 	}
 	b.reqLog.Warn("gateway.forward_failed", zap.Int64("provider_id", b.provider.Record.ID), zap.Error(err))
+}
+
+// recordForwardFailure feeds a failed attempt to content safety and provider
+// health. It reports whether the error carried a safety warning and writes
+// nothing to the client.
+func (b *textSession) recordForwardFailure(err error) bool {
+	statusCode := 0
+	if v, ok := gatewayhttp.GetOpsUpstreamStatusCode(b.c); ok {
+		statusCode = v
+	} else if event, ok := errors.AsType[*upstream.InBandError](err); ok {
+		statusCode = event.Status
+	} else if b.c != nil && b.c.Writer != nil && b.c.Writer.Written() {
+		statusCode = b.c.Writer.Status()
+	}
+	recordedWarning := b.bindings.Support.RecordOpenAIForwardErrorCyberWarning(b.c, b.reqLog, b.apiKey, b.provider, b.reqModel, statusCode, err)
+	if !recordedWarning {
+		b.bindings.Support.RecordOpenAICyberWarning(b.c, b.reqLog, b.apiKey, b.provider, b.reqModel, statusCode, nil, err.Error())
+	}
+	b.reportAttemptScheduleResult(gatewayhttp.OpenAIProviderScheduleModel(b.c, b.provider, b.forwardModel, b.requireCompact, b.result), false, nil, statusCode, err)
+	return recordedWarning
 }
 
 // localFailure handles typed admission errors whether discovered while

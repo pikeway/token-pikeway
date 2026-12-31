@@ -82,6 +82,8 @@ const (
 	FieldCacheWriteAnomaly = "cache_write_anomaly"
 	// FieldProtocolConversion holds the string denoting the protocol_conversion field in the database.
 	FieldProtocolConversion = "protocol_conversion"
+	// FieldSessionResolution holds the string denoting the session_resolution field in the database.
+	FieldSessionResolution = "session_resolution"
 	// FieldInputCost holds the string denoting the input_cost field in the database.
 	FieldInputCost = "input_cost"
 	// FieldOutputCost holds the string denoting the output_cost field in the database.
@@ -235,6 +237,7 @@ var Columns = []string{
 	FieldImagePricing,
 	FieldCacheWriteAnomaly,
 	FieldProtocolConversion,
+	FieldSessionResolution,
 	FieldInputCost,
 	FieldOutputCost,
 	FieldCacheCreationCost,

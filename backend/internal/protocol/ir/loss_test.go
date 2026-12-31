@@ -31,13 +31,14 @@ func TestLossKindsAndJSONSerialization(t *testing.T) {
 		LossToolPairingRepaired,
 		LossSamplingDropped,
 		LossStopDropped,
+		LossThinkingDropped,
 		LossAnnotationDropped,
 		LossOutputFormatApproximated,
 		LossClientMarkerDropped,
 		LossCandidateCountIgnored,
 		LossIDRewritten,
 	}
-	require.Len(t, kinds, 27)
+	require.Len(t, kinds, 28)
 
 	seen := make(map[LossKind]bool, len(kinds))
 	for _, kind := range kinds {

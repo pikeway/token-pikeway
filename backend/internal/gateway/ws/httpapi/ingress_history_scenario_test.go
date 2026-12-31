@@ -43,6 +43,12 @@ type scriptedLease struct {
 	noSearch bool // the first request declared no web search
 }
 
+// recoveryIngress records whether ingress offers replay recovery for a turn.
+type recoveryIngress struct {
+	*scriptedIngress
+	recoverable *[]bool
+}
+
 func (l *scriptedLease) ConnID() string                      { return l.id }
 func (l *scriptedLease) IsHealthy() bool                     { return !l.broken }
 func (l *scriptedLease) MarkBroken()                         { l.broken = true }
@@ -57,19 +63,18 @@ func (p *scriptedIngress) Parse(raw []byte, _ bool, _ int) (gatewayws.ClientPayl
 		PreviousResponseID: gjson.GetBytes(raw, "previous_response_id").String(),
 	}, nil
 }
-func (p *scriptedIngress) ShouldBridge(gatewayws.ClientPayload) bool        { return p.bridge }
-func (p *scriptedIngress) GenerateHash([]byte) string                       { return "session" }
-func (p *scriptedIngress) ExecutionHash([]byte) string                      { return p.scope }
-func (p *scriptedIngress) StoreDisabled([]byte) bool                        { return p.storeOff }
-func (p *scriptedIngress) InvalidDigests(int64, string) map[string]struct{} { return nil }
-func (p *scriptedIngress) SetRequestState(string, string)                   {}
-func (p *scriptedIngress) OpenPool(gatewayws.ClientPayload) error           { return nil }
-func (p *scriptedIngress) PinConn(int64, string) bool                       { return true }
-func (p *scriptedIngress) UnpinConn(int64, string)                          {}
-func (p *scriptedIngress) Header(string) string                             { return "" }
-func (p *scriptedIngress) UpdateHeaders(gatewayws.ClientPayload, string)    {}
-func (p *scriptedIngress) BindOwner(context.Context, string)                {}
-func (p *scriptedIngress) IsDisconnect(err error) bool                      { return err != nil }
+func (p *scriptedIngress) ShouldBridge(gatewayws.ClientPayload) bool     { return p.bridge }
+func (p *scriptedIngress) ExecutionHash([]byte) string                   { return p.scope }
+func (p *scriptedIngress) StoreDisabled([]byte) bool                     { return p.storeOff }
+func (p *scriptedIngress) InvalidDigests(int64) map[string]struct{}      { return nil }
+func (p *scriptedIngress) SetRequestState(string)                        {}
+func (p *scriptedIngress) OpenPool(gatewayws.ClientPayload) error        { return nil }
+func (p *scriptedIngress) PinConn(int64, string) bool                    { return true }
+func (p *scriptedIngress) UnpinConn(int64, string)                       {}
+func (p *scriptedIngress) Header(string) string                          { return "" }
+func (p *scriptedIngress) UpdateHeaders(gatewayws.ClientPayload, string) {}
+func (p *scriptedIngress) BindOwner(context.Context, string)             {}
+func (p *scriptedIngress) IsDisconnect(err error) bool                   { return err != nil }
 func (p *scriptedIngress) IsFailover(err error) bool {
 	return strings.Contains(err.Error(), "failover")
 }
@@ -284,6 +289,21 @@ func TestBridgeKeepsTurnStatePrivate(t *testing.T) {
 	require.Empty(t, thread.TurnState)
 }
 
+// TestUndeclaredSessionReadsNoSharedState stores turn state under a thread and
+// under the hash that clients with the same first message share. Only a client
+// that declares the thread continues from stored state.
+func TestUndeclaredSessionReadsNoSharedState(t *testing.T) {
+	store := session.NewOpenAIWSStateStore(nil)
+	store.BindSessionTurnState(3, "session", "another conversation", time.Minute)
+	store.BindSessionTurnState(3, "thread", "own thread", time.Minute)
+	for _, tc := range []struct{ scope, want string }{{"", ""}, {"thread", "own thread"}} {
+		state := &gatewayws.IngressState{}
+		p := &scriptedIngress{scope: tc.scope, frames: []string{userFrame("hello", "")}}
+		require.NoError(t, p.serve("openai", "oauth", store, state))
+		require.Equal(t, tc.want, state.TurnState, "scope %q", tc.scope)
+	}
+}
+
 // TestPooledRecoveryNeedsCompleteReplay retries a missing previous response
 // only while the connection has seen the whole conversation.
 func TestPooledRecoveryNeedsCompleteReplay(t *testing.T) {
@@ -306,12 +326,6 @@ func TestPooledRecoveryNeedsCompleteReplay(t *testing.T) {
 			require.Equal(t, []bool{true, message == nil}, recoverable)
 		})
 	}
-}
-
-// recoveryIngress records whether ingress offers replay recovery for a turn.
-type recoveryIngress struct {
-	*scriptedIngress
-	recoverable *[]bool
 }
 
 func (p *recoveryIngress) Relay(turn int, lease gatewayws.ConnLease, payload gatewayws.ClientPayload) (*gatewayexecution.Observation, error) {

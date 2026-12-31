@@ -92,8 +92,12 @@ func (o GoogleOutput) Sink() upstream.OutputSink { return gatewayhttp.NewRespons
 // alone does not establish client delivery.
 func (o GoogleOutput) Commit() { gatewayhttp.MarkResponseCommitted(o.Context) }
 
-// Count writes the local Gemini token total as a JSON response.
-func (o GoogleOutput) Count(n int) { o.Context.JSON(200, map[string]any{"totalTokens": n}) }
+// Count writes the local Gemini token total as a JSON response. Zero is the
+// answer of a provider without a counter, not a result of the tokenizer.
+func (o GoogleOutput) Count(n int) {
+	upstream.MarkLocalTokenCount(o.Context.Writer.Header(), n > 0)
+	o.Context.JSON(200, map[string]any{"totalTokens": n})
+}
 
 // googleClientError reduces an upstream error to code, status and a masked
 // message. Details and links name the Google project of the serving provider, so

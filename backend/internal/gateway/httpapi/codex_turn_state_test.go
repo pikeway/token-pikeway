@@ -43,6 +43,10 @@ func TestOpenAICodexTurnStateSeed(t *testing.T) {
 	c.Request.Header.Set("session-id", "session-hyphen")
 	require.Equal(t, "7\x00session-hyphen", codexTurnStateSeed(c))
 
+	// Agents of one session can run on different providers, so each owns its state.
+	c.Request.Header.Set("Thread-Id", "child")
+	require.Equal(t, "7\x00session-hyphen\x00child", codexTurnStateSeed(c))
+
 	withoutSession, _ := newTurnStateTestContext(t, 7, "")
 	require.Empty(t, codexTurnStateSeed(withoutSession))
 }

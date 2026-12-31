@@ -166,7 +166,7 @@ RequestLogger
 
 | 条件 | 行为 |
 | --- | --- |
-| 普通请求 | 保留标准 `object` 与 `data` |
+| 普通请求 | 保留标准 `object` 与 `data`，各条目附带已知的[能力字段](model_catalog_and_marketplace.md#model_list_capabilities) |
 | 合法 `client_version` 且识别为 Codex 官方客户端，或同版本自定义 app-server 的 Originator 与 UA 配对 | 在标准响应中追加 `models`。无合格条目或完整 JSON 超过 1 MiB 时省略该字段，允许客户端回退 |
 | 显式 `?format=codex`，优先于自动识别 | 仅返回 `models` 数组，无合格条目返回空数组。全部可见分组关闭时返回 403 `CODEX_MODEL_CATALOG_DISABLED`。无需身份提示，不受自动发现体积限制 |
 | 清单目录或属性解析失败 | 返回 503 `MODEL_ATTRIBUTES_UNAVAILABLE` |
@@ -431,6 +431,7 @@ RequestLogger
 `usage_logs.timings` 唯一保存计时观测：
 
 - 接口字段：`/api/v1/usage` 返回 `ttft_ms`、`tps`、`ttft_mode`；管理端另返回 `detailed_timing` 与按需记录的 `protocol_conversion`（见[信息丢失上报](../architecture/protocol_conversion.md#loss_accounting)）。
+- 管理端用量还返回 `session_resolution`，含 `source`、`declared` 和 `selection`，取值见[选择原因](../architecture/gateway_request_lifecycle.md#selection_reason)。早期记录没有该字段。
 - 请求关联：请求详情按请求 ID 批量关联 usage 并分别展示，不回写请求摘要、不从 Ops 日志补值；历史无快照显示未记录。
 - 时刻基准：`timings` 保存当次模式、流式与完成状态、usage 完整性及相对于所属逻辑请求入口的毫秒 `values`：
 

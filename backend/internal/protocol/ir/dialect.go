@@ -67,6 +67,7 @@ type ReasoningCapabilities struct {
 	ControlsKnown  bool     // whether catalog explicitly defines reasoning controls
 	Supported      *bool    // explicit model thinking support when known
 	Toggle         bool     // whether thinking mode can be toggled on or off
+	OptIn          bool     // whether the model thinks only when the request enables it
 	Efforts        []string // supported canonical effort labels in ascending order
 	Budget         bool     // whether explicit thinking token budgets are supported
 	BudgetMin      int      // minimum thinking token budget

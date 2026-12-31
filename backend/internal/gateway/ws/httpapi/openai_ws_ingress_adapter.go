@@ -29,14 +29,13 @@ type wsIngressAdapter struct {
 	ParseFn          func(raw []byte, replace bool, turn int) (gatewayws.ClientPayload, error)                                                               // client turn normalization operation
 	ReadFn           func() ([]byte, error)                                                                                                                  // next client frame read operation
 	ExecutionHashFn  func(body []byte) string                                                                                                                // thread scope hash operation
-	GenerateHashFn   func(body []byte) string                                                                                                                // session affinity hash operation
 	StoreDisabledFn  func(body []byte) bool                                                                                                                  // disabled-store affinity policy operation
 	ShouldBridgeFn   func(payload gatewayws.ClientPayload) bool                                                                                              // HTTP bridge transport selection
-	InvalidFn        func(groupID int64, hash string) map[string]struct{}                                                                                    // rejected ciphertext digest lookup
+	InvalidFn        func(groupID int64) map[string]struct{}                                                                                                 // rejected ciphertext digest lookup
 	StripFn          func(body []byte, digests map[string]struct{}, key string, id int64, turn int) ([]byte, int)                                            // current ciphertext stripping operation
 	BridgeIdentityFn func(body []byte, model string, turn int) (string, error)                                                                               // Grok per-turn cache identity resolver
 	BridgeFn         func(ctx context.Context, input gatewayws.ClientPayload, body []byte, identity string, turn int) (*gatewayexecution.Observation, error) // one HTTP bridge turn executor
-	SetStateFn       func(state, hash string)                                                                                                                // request turn-state publication operation
+	SetStateFn       func(state string)                                                                                                                      // request turn-state publication operation
 	OpenPoolFn       func(payload gatewayws.ClientPayload) error                                                                                             // initial handshake and pool preparation
 	AcquireFn        func(turn int, preferred string, force bool, forceNew bool, allowRecovery bool) (gatewayws.ConnLease, error)                            // provider pool lease acquisition
 	RelayFn          func(turn int, lease gatewayws.ConnLease, payload gatewayws.ClientPayload) (*gatewayexecution.Observation, error)                       // one pooled turn frame relay
@@ -74,10 +73,6 @@ func (p *wsIngressAdapter) Parse(raw []byte, replace bool, turn int) (gatewayws.
 // operation.
 func (p *wsIngressAdapter) ReadClient() ([]byte, error) { return p.ReadFn() }
 
-// GenerateHash derives the session affinity hash using the bound request
-// operation.
-func (p *wsIngressAdapter) GenerateHash(body []byte) string { return p.GenerateHashFn(body) }
-
 // ExecutionHash derives the thread scope through the execution binding.
 func (p *wsIngressAdapter) ExecutionHash(body []byte) string { return p.ExecutionHashFn(body) }
 
@@ -92,9 +87,9 @@ func (p *wsIngressAdapter) ShouldBridge(payload gatewayws.ClientPayload) bool {
 }
 
 // InvalidDigests returns cached ciphertext rejections for the supplied group
-// and session hash.
-func (p *wsIngressAdapter) InvalidDigests(groupID int64, hash string) map[string]struct{} {
-	return p.InvalidFn(groupID, hash)
+// and the connection's session.
+func (p *wsIngressAdapter) InvalidDigests(groupID int64) map[string]struct{} {
+	return p.InvalidFn(groupID)
 }
 
 // StripInvalid removes cached rejected ciphertext through the bound lineage
@@ -120,9 +115,9 @@ func (p *wsIngressAdapter) Bridge(ctx context.Context, input gatewayws.ClientPay
 	return p.BridgeFn(ctx, input, body, identity, turn)
 }
 
-// SetRequestState publishes retained turn state and the session hash through
-// the bound request updater.
-func (p *wsIngressAdapter) SetRequestState(state, hash string) { p.SetStateFn(state, hash) }
+// SetRequestState publishes retained turn state through the bound request
+// updater.
+func (p *wsIngressAdapter) SetRequestState(state string) { p.SetStateFn(state) }
 
 // OpenPool prepares handshake headers and the shared pool from the first
 // normalized payload. The core calls it for pooled execution before leasing

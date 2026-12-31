@@ -32,7 +32,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 | `grok_videos_generations` | 视频生成 | `POST /v1/videos/generations` | Grok |
 | `grok_videos_edits` | 视频编辑 | `POST /v1/videos/edits` | Grok |
 | `grok_videos_extensions` | 视频扩展 | `POST /v1/videos/extensions` | Grok |
-| `grok_tts` | 语音合成 TTS | `POST /v1/tts` | Grok |
+| `grok_tts` | 语音合成 TTS | `POST /v1/tts`，兼容入口 `POST /v1/audio/speech` | Grok |
 | `grok_stt` | 语音识别 STT | `POST /v1/stt` | Grok |
 | `grok_custom_voices` | 自定义声音 | `/v1/custom-voices` 和它的子资源 | Grok |
 | `grok_voice_realtime` | 实时语音 | `GET /v1/realtime`，WebSocket | Grok |

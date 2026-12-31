@@ -43,6 +43,7 @@ func Snapshot(in *Input) *Input {
 		out.User = &v
 	}
 	out.Provider = SnapshotProvider(in.Provider)
+	out.SessionResolution = in.SessionResolution.Clone()
 	// Keep the pricing evidence available to the worker while leaving live status,
 	// windows, and funding allocation to the transaction that reloads the subscription.
 	if in.Subscription != nil {

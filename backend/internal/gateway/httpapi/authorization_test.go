@@ -13,6 +13,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	keyhttp "github.com/TokenFlux/TokenRouter/internal/apikey/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
@@ -298,6 +299,7 @@ func TestAPIKeyAuthorizationParityAndVideoReadBypass(t *testing.T) {
 		bc, ok := raw.(*billing.APIKeyBillingContext)
 		require.True(t, ok)
 		require.True(t, bc.Available)
+		require.Equal(t, "sk-sub", http.Header(requeststate.ClientHeadersFromContext(c.Request.Context())).Get("x-goog-api-key"))
 	})
 
 	t.Run("ordinary exhausted expired key may read existing video task", func(t *testing.T) {

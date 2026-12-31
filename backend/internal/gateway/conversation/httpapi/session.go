@@ -51,6 +51,7 @@ type textSession struct {
 	reqModel, forwardModel, sessionHash, previousResponseID, requestPlatform string
 
 	reqStream, nativeCompactionV2, requireCompact bool
+	grokAffinity                                  bool // sessionHash was qualified for Grok
 	streamStarted                                 *bool
 
 	responsesCodexClient, responsesImageIntent bool

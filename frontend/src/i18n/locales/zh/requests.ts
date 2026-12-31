@@ -220,6 +220,7 @@ export default {
       schema_approximated: '工具 Schema 已裁剪适配',
       stop_dropped: '禁用停止词已省略',
       system_relocated: '系统指令已归并或移位',
+      thinking_dropped: '模型不支持思考，相关参数已省略',
       tool_choice_approximated: '工具选择约束已近似',
       tool_history_inlined: '工具历史已降级为文本',
       tool_lowered: '客户端工具已降级为函数',

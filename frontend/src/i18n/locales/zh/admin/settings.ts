@@ -666,6 +666,10 @@ export default {
       subscriptionPriorityTitle: '订阅优先',
       subscriptionPriorityDescription:
         '具备订阅能力的提供商会获得订阅优先评分；缺少该能力的提供商保持中性。',
+      sessionAffinityTitle: '会话亲和',
+      parentAffinityTitle: '子会话跟随父会话',
+      parentAffinityHint:
+        '开启后，客户端声明了父会话的新会话优先使用父会话最近成功的提供商。只在同一 API Key 和分组内生效；该提供商不可用或并发已满时按常规选择。已有绑定的会话不受影响。',
       stickyEscapeTitle: '粘性健康切换',
       stickyEscapeDescription:
         '当绑定的提供商错误率或首 Token 延迟超过阈值时，允许切换到其他可用提供商。',

@@ -172,6 +172,12 @@ func (p *openAIMessagesExecutionAdapter) ClaudeSession(body []byte) string {
 	return ExtractClaudeCodeSessionID(p.c, body)
 }
 
+// StateIdentity returns the declared conversation resolved at the ingress.
+func (p *openAIMessagesExecutionAdapter) StateIdentity() string {
+	id, _ := gatewayhttp.ClientSession(p.c).ForPurpose(session.StateAccess)
+	return id
+}
+
 // FindDigestKey searches the shared prompt cache by provider, key ID and
 // digest chain. A missing provider supplies ID zero to the cache; the returned
 // key and matched chain guide later history binding in RunConvertedResponses.

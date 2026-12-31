@@ -13,10 +13,19 @@ import (
 // models_unified.go formats Key-projected models for OpenAI, Grok, and
 // Claude-compatible clients. The public ID always survives enrichment.
 
+// unifiedModelItem is one mixed-platform entry. The effort choices use the field
+// names xAI clients read and stay empty for other models.
+type unifiedModelItem struct {
+	modeldisplay.OpenAIModel
+	SupportsReasoningEffort bool                        `json:"supportsReasoningEffort,omitempty"` // effort selection available
+	ReasoningEffort         string                      `json:"reasoningEffort,omitempty"`         // selected default effort
+	ReasoningEfforts        []grokReasoningEffortOption `json:"reasoningEfforts,omitempty"`        // selectable efforts
+}
+
 // compositeModelItems intentionally omits route ownership and uses the
 // complete prefixed name so similarly named groups stay distinguishable.
-func compositeModelItems(items []listedModel) []gin.H {
-	out := make([]gin.H, 0, len(items))
+func compositeModelItems(items []listedModel) []any {
+	out := make([]any, 0, len(items))
 	for _, item := range items {
 		out = append(out, gin.H{"id": item.id, "object": "model", "type": "model", "created": 0, "created_at": "", "owned_by": "token-router", "display_name": item.id})
 	}
@@ -34,21 +43,22 @@ func (h *Handler) publicMetadata(item listedModel) modeldisplay.OpenAIModel {
 	if item.attributes.DisplayName != nil {
 		model.DisplayName = *item.attributes.DisplayName
 	}
+	model.Capabilities = listCapabilities(item.attributes)
 	return model
 }
 
 // unifiedModelItems preserves configured order, including xAI effort choices.
-func (h *Handler) unifiedModelItems(items []listedModel) []gin.H {
-	out := make([]gin.H, 0, len(items))
+func (h *Handler) unifiedModelItems(items []listedModel) []any {
+	out := make([]any, 0, len(items))
 	for _, item := range items {
-		model := h.publicMetadata(item)
-		row := gin.H{"id": item.id, "object": "model", "type": "model", "display_name": model.DisplayName, "owned_by": model.OwnedBy, "created": model.Created}
-		if model.OwnedBy == "xai" || item.grok() {
-			row["owned_by"] = "xai"
-			row["created"] = 0
+		row := unifiedModelItem{OpenAIModel: h.publicMetadata(item)}
+		row.ID, row.Object, row.Type = item.id, "model", "model"
+		if row.OwnedBy == "xai" || item.grok() {
+			row.OwnedBy = "xai"
+			row.Created = 0
 			if values := item.attributes.Efforts(); len(values) > 0 {
-				row["supportsReasoningEffort"] = true
-				row["reasoningEffort"], row["reasoningEfforts"] = grokEffortOptions(values)
+				row.SupportsReasoningEffort = true
+				row.ReasoningEffort, row.ReasoningEfforts = grokEffortOptions(values)
 			}
 		}
 		out = append(out, row)
@@ -75,14 +85,14 @@ func (h *Handler) writePlatformModels(c *gin.Context, platform string, items []l
 		case capability.PlatformOpenAI:
 			out = append(out, model)
 		case capability.PlatformGrok:
-			grok := grokModelListItem{GrokModel: modeldisplay.GrokModel{ID: item.id, Object: "model", OwnedBy: "xai", DisplayName: model.DisplayName}, Type: "model"}
+			grok := grokModelListItem{GrokModel: modeldisplay.GrokModel{ID: item.id, Object: "model", OwnedBy: "xai", DisplayName: model.DisplayName, Capabilities: model.Capabilities}, Type: "model"}
 			if efforts := item.attributes.Efforts(); len(efforts) > 0 {
 				grok.SupportsReasoningEffort = true
 				grok.ReasoningEffort, grok.ReasoningEfforts = grokEffortOptions(efforts)
 			}
 			out = append(out, grok)
 		default:
-			out = append(out, modeldisplay.ClaudeModel{ID: item.id, Type: "model", DisplayName: model.DisplayName})
+			out = append(out, modeldisplay.ClaudeModel{ID: item.id, Type: "model", DisplayName: model.DisplayName, Capabilities: model.Capabilities})
 		}
 	}
 	writeModels(c, out)
