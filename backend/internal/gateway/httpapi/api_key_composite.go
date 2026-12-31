@@ -651,7 +651,7 @@ func AbortCompositeKeyError(c *gin.Context, err error) {
 // It recognizes endpoint fragments and the Codex prefix, so callers use the
 // request path when deciding which error envelope to write.
 func IsOpenAICompositeEndpoint(path string) bool {
-	return strings.Contains(path, "/chat/completions") || strings.Contains(path, "/responses") ||
+	return strings.Contains(path, "/completions") || strings.Contains(path, "/responses") ||
 		strings.Contains(path, "/embeddings") || strings.Contains(path, "/images/") ||
 		strings.Contains(path, "/videos/") || strings.Contains(path, "/alpha/search") ||
 		strings.Contains(path, "/tools/search") || strings.Contains(path, "/tools/fetch") ||

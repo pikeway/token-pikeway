@@ -9,6 +9,7 @@ export type ProtocolID =
   | 'anthropic_messages'
   | 'openai_responses'
   | 'openai_chat_completions'
+  | 'openai_completions'
   | 'gemini_generate_content'
   | 'systemone'
   | 'openai_embeddings'

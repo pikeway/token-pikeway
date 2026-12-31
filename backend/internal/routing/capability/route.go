@@ -49,6 +49,7 @@ func ResolveRoute(provider ProviderProtocols, source protocol.ProtocolID, fallba
 // operation. GenerateContent shares an entry between text and image operations.
 // Only an explicit (or model-confirmed) image intent can admit Images targets.
 func ResolveRouteForIntent(provider ProviderProtocols, source protocol.ProtocolID, fallbacks map[protocol.ProtocolID][]protocol.ProtocolID, intent protocol.ImageIntent) (protocol.ProtocolID, bool) {
+	source = ExecutionProtocol(source)
 	enabled := provider.Enabled
 	if source == protocol.ProtocolImagesEdits || source == protocol.ProtocolImagesGenerations {
 		intent.Explicit = true

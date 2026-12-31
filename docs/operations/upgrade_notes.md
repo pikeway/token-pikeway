@@ -38,6 +38,11 @@
 - 升级后，生成请求只能引用经网关创建的缓存。以前直接在 Google 创建、再经网关引用的缓存会返回 `403`，需要通过网关重新创建。
 - 回退到旧程序后，网关创建的名称无法使用，缓存在 Google 按原定时间过期。
 
+### 旧版 Completions 入口
+
+- 新增 `POST /v1/completions` 与分组协议 `openai_completions`，无数据库迁移。已有分组和新建分组默认都不开放，需要时由管理员在分组协议中勾选，参数范围见[旧版文本补全](../interfaces/protocol_capabilities.md#legacy_completions)。
+- 旧程序不认识该协议标识。回退前从所有分组的 `allowed_protocols` 中移除 `openai_completions`，否则旧程序保存这些分组时会报告未知协议。
+
 ### Pikeway 迁移 9052：会话来源与选择原因
 
 - 9052 为 `usage_logs` 增加可空的 `session_resolution`，没有默认值，不重写表。取锁最多等待 5 秒，超时则启动失败且不留改动，结束长事务后重新启动即可。历史记录为 NULL，无需回填。

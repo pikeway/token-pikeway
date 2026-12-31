@@ -65,7 +65,7 @@ API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstre
 <a id="public_gateway_protocols"></a>
 ## 公开网关协议
 
-25 个客户端入口由分组 `allowed_protocols` 控制，另 1 个上游专用项仅配在提供商侧，完整清单见[统一协议能力](protocol_capabilities.md#protocol_catalog)。
+26 个客户端入口由分组 `allowed_protocols` 控制，另 1 个上游专用项仅配在提供商侧，完整清单见[统一协议能力](protocol_capabilities.md#protocol_catalog)。
 
 选路优先使用原生协议，其次按自动模式或有序 `protocol_fallbacks` 做单步转换（`[]` 仅走原生）；HTTP 与 SSE 共用控制项，Responses WebSocket 独立。
 
@@ -75,6 +75,7 @@ API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstre
 | Anthropic count_tokens（`/v1/messages/count_tokens`） | Anthropic/OpenAI/Gemini 走各自路径；Grok/OpenCode/Kimi/Zhipu/DeepSeek/MiniMax 本地估算；Antigravity/Qoder 返回 404；Bedrock 不支持 | 各平台文档 |
 | OpenAI Responses（`/v1/responses` 及子路径） | 除 Jev 外 11 个平台支持；Kimi/Zhipu 不要求上游原生 Responses；DeepSeek 可选原生 `/responses`，MiniMax 支持原生 `/v1/responses`；Qoder 不支持子路径与 WS | [OpenAI 上游](openai_upstream.md) |
 | OpenAI Chat（`/v1/chat/completions`） | 分组允许后按候选原生能力与允许转换路由 | 各平台文档 |
+| 旧版 Completions（`/v1/completions`） | 默认关闭，分组单独开放；转成 Chat 后按 Chat 规则路由，无法表达的参数返回 400 | [旧版文本补全](protocol_capabilities.md#legacy_completions) |
 | 模型与用量（`/v1/models`、`/v1/usage`） | 返回 TokenRouter 本地解析结果，非上游原样转发 | [模型目录与市场](model_catalog_and_marketplace.md) |
 | Embeddings（`/v1/embeddings`） | 仅限启用了 Embeddings 能力的 OpenAI 提供商 | [OpenAI 上游](openai_upstream.md) |
 | Realtime 语音（`GET /v1/realtime`） | 仅 Grok 平台（xAI Voice），受分组与提供商能力限制 | [Grok 上游](grok_upstream.md) |
