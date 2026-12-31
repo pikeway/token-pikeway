@@ -1047,6 +1047,9 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
+      ollama_cloud: 'Ollama Cloud',
+      command_code: 'Command Code',
+      cline: 'Cline',
       jev: 'Jev',
     },
     deleteConfirm:

@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
 // usageLifecycleStore controls when platform reads begin and how they respond to
@@ -41,6 +44,13 @@ type usageLeaseFixture struct {
 	key, owner string
 	ttl        time.Duration // recorded lease lifetime duration
 	released   bool          // release arguments matched acquisition
+}
+
+// usageDecisionStore serves one record and records cleared pause reasons.
+type usageDecisionStore struct {
+	UsageMonitorStore
+	record  *Record  // current provider
+	cleared []string // reasons of cleared pauses
 }
 
 // ListByPlatform records entry and optionally blocks the monitor round. The
@@ -196,6 +206,45 @@ func TestUsageMonitorLeasePreservesFallbackPolicy(t *testing.T) {
 			if mode == "redis_error" {
 				require.Equal(t, 1, dbCalls)
 			}
+		})
+	}
+}
+
+// GetByID returns the current provider.
+func (s *usageDecisionStore) GetByID(context.Context, int64) (*Record, error) { return s.record, nil }
+
+// SetUsageMonitorDecisionCAS records one cleared pause.
+func (s *usageDecisionStore) SetUsageMonitorDecisionCAS(_ context.Context, _ int64, _, _ time.Time, reason string, clear bool) (bool, error) {
+	if clear {
+		s.cleared = append(s.cleared, reason)
+	}
+	return true, nil
+}
+
+// TestUsageMonitorLiftsWindowPauseOnSpendableCredits checks that purchased
+// credits end a usage-window pause. Window results, pauses with another cause,
+// and pauses recorded for another key stay.
+func TestUsageMonitorLiftsWindowPauseOnSpendableCredits(t *testing.T) {
+	until, balance := time.Now().Add(time.Hour), []usageview.UpstreamUsageBalanceEntry{{Currency: "USD", Remaining: 5}}
+	paused := codingPlanTestProvider(capability.PlatformCommandCode)
+	identity := UsageMonitorIdentityFingerprint(paused)
+	for name, tc := range map[string]struct {
+		reason, mode string
+		lifted       bool
+	}{
+		"credits":       {UsageWindowReason(identity), "balance", true},
+		"windows":       {UsageWindowReason(identity), "limits", false},
+		"another cause": {"manual pause", "balance", false},
+		"another key":   {UsageWindowReason("other"), "balance", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			record := *paused
+			record.TempUnschedulableUntil, record.TempUnschedulableReason = &until, tc.reason
+			store := &usageDecisionStore{record: &record}
+			monitor := NewUsageMonitor(store, usageNoQueries{}, UsageMonitorOptions{Enabled: true, Interval: time.Minute})
+			result := &UpstreamUsageQueryResult{Mode: tc.mode, Balances: balance}
+			monitor.applyBalanceDecision(t.Context(), record.ID, identity, result)
+			require.Equal(t, tc.lifted, len(store.cleared) == 1)
 		})
 	}
 }

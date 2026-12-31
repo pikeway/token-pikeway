@@ -97,6 +97,9 @@ func (a ProtocolTarget) BaseURL() string {
 	}
 	switch selected {
 	case protocolcore.ProtocolSystemOne:
+		if a.Platform == capability.PlatformOllamaCloud {
+			return a.GetTextAPIKeyProtocolBaseURL(APIProtocolChatCompletions)
+		}
 		return a.GetJevBaseURL()
 	case protocolcore.ProtocolGeminiGenerateContent:
 		return a.GetGeminiBaseURL("https://generativelanguage.googleapis.com")

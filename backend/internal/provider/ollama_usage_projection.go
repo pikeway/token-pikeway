@@ -3,6 +3,10 @@ package provider
 import (
 	"encoding/json"
 	"strings"
+	"time"
+
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
 // ollama_usage_projection.go builds Ollama administrator usage state from
@@ -83,4 +87,38 @@ func DecodeOllamaCloudUsageSnapshot(extra map[string]any) *OllamaCloudUsageSnaps
 		return nil
 	}
 	return &snapshot
+}
+
+// OllamaCloudThresholdCandidates returns the five-hour and weekly windows of an
+// Ollama Cloud subscription from its latest successful usage reading. Credit
+// accounts have no windows.
+func OllamaCloudThresholdCandidates(provider *Record) []*SchedulingThresholdCandidate {
+	if provider == nil || provider.Platform != capability.PlatformOllamaCloud || !provider.IsCodingPlan() {
+		return nil
+	}
+	snapshot := DecodeOllamaCloudUsageSnapshot(provider.Extra)
+	if snapshot == nil || snapshot.Status != OllamaCloudUsageStatusOK || snapshot.Data == nil {
+		return nil
+	}
+	var candidates []*SchedulingThresholdCandidate
+	add := func(name string, window *usageview.OllamaCloudUsageWindow) {
+		if window != nil && window.ResetAt != nil {
+			candidates = append(candidates, &SchedulingThresholdCandidate{
+				Window: name, Scope: capability.PlatformOllamaCloud, UsedPercent: window.UsedPercent, Until: CloneThresholdTime(window.ResetAt),
+			})
+		}
+	}
+	add("5h", snapshot.Data.FiveHour)
+	add("7d", snapshot.Data.SevenDay)
+	return candidates
+}
+
+// OllamaCloudExhaustedUntil returns the latest reset of a full subscription
+// window, or nil when the reading shows spare quota in every window.
+func OllamaCloudExhaustedUntil(provider *Record, now time.Time) *time.Time {
+	winner := pickLatestResetSchedulingCandidate(OllamaCloudThresholdCandidates(provider), 100, now)
+	if winner == nil {
+		return nil
+	}
+	return winner.Until
 }

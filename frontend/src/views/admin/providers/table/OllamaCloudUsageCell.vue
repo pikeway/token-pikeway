@@ -20,6 +20,17 @@
       color="emerald"
       data-testid="ollama-cloud-seven-day"
     />
+    <UsageProgressBar
+      v-if="credit?.usedPercent != null"
+      :label="t('admin.providers.ollamaCloud.monthlyCreditShort')"
+      :utilization="credit.usedPercent"
+      color="amber"
+      data-testid="ollama-cloud-credit"
+    />
+    <div v-if="credit" class="truncate text-xs text-ink-ui" data-testid="ollama-cloud-balance">
+      {{ t('admin.providers.ollamaCloud.balance') }}: {{ credit.balance
+      }}<template v-if="credit.total"> / ${{ credit.total }}</template>
+    </div>
     <div v-if="state.configured" class="flex items-center pt-0.5">
       <ProviderUsageQueryButton
         :loading="refreshing"
@@ -37,6 +48,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import { ollamaCreditUsage } from '@/components/provider/form/ollamaCredit'
 import type { Provider, OllamaCloudUsageState } from '@/api/admin/providers.types'
 import ProviderUsageQueryButton from './ProviderUsageQueryButton.vue'
 import UsageProgressBar from './UsageProgressBar.vue'
@@ -72,6 +84,8 @@ const { t } = useI18n()
 const state = ref(props.provider.ollama_cloud_usage)
 const refreshing = ref(false)
 const snapshot = computed(() => state.value?.snapshot)
+// credit replaces the subscription windows for accounts that spend a monthly amount.
+const credit = computed(() => ollamaCreditUsage(props.provider, snapshot.value?.data?.balance))
 
 watch(
   () => props.provider.ollama_cloud_usage,

@@ -2,6 +2,9 @@
   <ProviderIcon v-if="platform === 'opencode'" brand="opencode" :size="pixelSize" />
   <ProviderIcon v-else-if="platform === 'jev'" brand="typesafe" :size="pixelSize" />
   <ProviderIcon v-else-if="platform === 'minimax'" brand="minimax" :size="pixelSize" />
+  <ProviderIcon v-else-if="platform === 'ollama_cloud'" brand="ollama" :size="pixelSize" />
+  <ProviderIcon v-else-if="platform === 'command_code'" brand="command-code" :size="pixelSize" />
+  <ProviderIcon v-else-if="platform === 'cline'" brand="cline" :size="pixelSize" />
 
   <svg
     v-else-if="platform === 'anthropic'"

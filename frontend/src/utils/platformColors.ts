@@ -30,6 +30,9 @@ const BADGE_LIGHT: Record<ProviderPlatform, string> = {
   zhipu: 'bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300',
   deepseek: 'bg-teal-500/10 text-teal-600 dark:bg-teal-500/10 dark:text-teal-300',
   minimax: 'bg-rose-500/10 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300',
+  ollama_cloud: 'bg-amber-500/10 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300',
+  command_code: 'bg-violet-500/10 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300',
+  cline: 'bg-sky-500/10 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300',
 }
 
 /**
@@ -50,6 +53,9 @@ const TEXT: Record<ProviderPlatform, string> = {
   zhipu: 'text-indigo-600 dark:text-indigo-400',
   deepseek: 'text-teal-600 dark:text-teal-400',
   minimax: 'text-rose-600 dark:text-rose-400',
+  ollama_cloud: 'text-amber-600 dark:text-amber-400',
+  command_code: 'text-violet-600 dark:text-violet-400',
+  cline: 'text-sky-600 dark:text-sky-400',
 }
 const TEXT_DEFAULT = 'text-primary-600 dark:text-primary-400'
 
@@ -71,6 +77,9 @@ const ICON: Record<ProviderPlatform, string> = {
   zhipu: 'text-indigo-500 dark:text-indigo-400',
   deepseek: 'text-teal-500 dark:text-teal-400',
   minimax: 'text-rose-500 dark:text-rose-400',
+  ollama_cloud: 'text-amber-500 dark:text-amber-400',
+  command_code: 'text-violet-500 dark:text-violet-400',
+  cline: 'text-sky-500 dark:text-sky-400',
 }
 const ICON_DEFAULT = 'text-primary-500 dark:text-primary-400'
 
@@ -101,6 +110,12 @@ const CHOICE_SELECTED: Record<ProviderPlatform, string> = {
     'border-teal-500 bg-teal-50 ring-1 ring-teal-500 dark:border-teal-500/60 dark:bg-teal-500/10 dark:ring-teal-500/60',
   minimax:
     'border-rose-500 bg-rose-50 ring-1 ring-rose-500 dark:border-rose-500/60 dark:bg-rose-500/10 dark:ring-rose-500/60',
+  ollama_cloud:
+    'border-amber-500 bg-amber-50 ring-1 ring-amber-500 dark:border-amber-500/60 dark:bg-amber-500/10 dark:ring-amber-500/60',
+  command_code:
+    'border-violet-500 bg-violet-50 ring-1 ring-violet-500 dark:border-violet-500/60 dark:bg-violet-500/10 dark:ring-violet-500/60',
+  cline:
+    'border-sky-500 bg-sky-50 ring-1 ring-sky-500 dark:border-sky-500/60 dark:bg-sky-500/10 dark:ring-sky-500/60',
 }
 const CHOICE_SELECTED_DEFAULT =
   'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:border-primary-500/60 dark:bg-primary-500/8 dark:ring-primary-500/60'
@@ -123,6 +138,9 @@ const SOLID: Record<ProviderPlatform, string> = {
   zhipu: 'bg-indigo-500 text-white',
   deepseek: 'bg-teal-500 text-white',
   minimax: 'bg-rose-500 text-white',
+  ollama_cloud: 'bg-amber-500 text-white',
+  command_code: 'bg-violet-500 text-white',
+  cline: 'bg-sky-500 text-white',
 }
 const SOLID_DEFAULT = 'bg-primary-600 text-white'
 

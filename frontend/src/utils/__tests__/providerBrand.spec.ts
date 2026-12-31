@@ -77,3 +77,12 @@ describe('品牌目录', () => {
     expect(providerBrandFilterKey('')).toBe('brand:unknown')
   })
 })
+
+describe('Command Code brand', () => {
+  // The Cohere alias "command" must not claim the Command Code service name.
+  it('keeps Command Code apart from Cohere models', () => {
+    expect(resolveProviderBrand('Command Code').key).toBe('command-code')
+    expect(resolveProviderBrand('commandcode').key).toBe('command-code')
+    expect(resolveProviderBrand('command-r-plus').key).toBe('cohere')
+  })
+})

@@ -71,7 +71,7 @@ func TestProxyUpdateInvalidatesOllamaSnapshotAndEnqueuesOutboxAtomically(t *test
 			AddRow("http", "old.example", 8080, "user", "pass", billing.StatusActive))
 	mock.ExpectExec(`(?s)UPDATE "proxies" SET`).WillReturnResult(sqlmock.NewResult(0, 1))
 	expectProxyUpdateReload(mock, 9, "new.example", "user", "pass")
-	mock.ExpectQuery(`(?s)UPDATE providers.*- 'ollama_cloud_usage_snapshot'.*type = 'apikey'.*platform IN \('openai', 'anthropic'\).*extra \? 'ollama_cloud_usage_snapshot'.*RETURNING id`).
+	mock.ExpectQuery(`(?s)UPDATE providers.*- 'ollama_cloud_usage_snapshot'.*type = 'apikey'.*platform IN \('openai', 'anthropic', 'ollama_cloud'\).*extra \? 'ollama_cloud_usage_snapshot'.*RETURNING id`).
 		WithArgs(int64(9)).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(17)).AddRow(int64(18)))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO scheduler_outbox (event_type, provider_id, group_id, payload)")).
@@ -108,7 +108,7 @@ func TestProxyUpdateRollsBackWhenOllamaOutboxFails(t *testing.T) {
 			AddRow("http", "old.example", 8080, "", "", billing.StatusActive))
 	mock.ExpectExec(`(?s)UPDATE "proxies" SET`).WillReturnResult(sqlmock.NewResult(0, 1))
 	expectProxyUpdateReload(mock, 9, "new.example", "", "")
-	mock.ExpectQuery(`(?s)UPDATE providers.*- 'ollama_cloud_usage_snapshot'.*type = 'apikey'.*platform IN \('openai', 'anthropic'\).*RETURNING id`).
+	mock.ExpectQuery(`(?s)UPDATE providers.*- 'ollama_cloud_usage_snapshot'.*type = 'apikey'.*platform IN \('openai', 'anthropic', 'ollama_cloud'\).*RETURNING id`).
 		WithArgs(int64(9)).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(17)))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO scheduler_outbox (event_type, provider_id, group_id, payload)")).

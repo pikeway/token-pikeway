@@ -14,9 +14,9 @@ import (
 func TestUsageMonitorPlatformsReturnsIndependentSelection(t *testing.T) {
 	t.Parallel()
 	platforms := UsageMonitorPlatforms()
-	require.Equal(t, []string{capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformDeepseek, capability.PlatformMinimax}, platforms)
+	require.Equal(t, []string{capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformDeepseek, capability.PlatformMinimax, capability.PlatformCommandCode, capability.PlatformCline}, platforms)
 	platforms[0] = capability.PlatformOpenAI
-	require.Equal(t, []string{capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformDeepseek, capability.PlatformMinimax}, UsageMonitorPlatforms())
+	require.Equal(t, []string{capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformDeepseek, capability.PlatformMinimax, capability.PlatformCommandCode, capability.PlatformCline}, UsageMonitorPlatforms())
 }
 
 // TestResponsesOperationPathRetainsPlatformSuffixes compares the unversioned

@@ -81,7 +81,7 @@ func TestEffectiveUpstreamUsageConfigDerouter(t *testing.T) {
 }
 
 // TestEffectiveUpstreamUsageConfigPlatformAdapters resolves Kimi, Zhipu,
-// MiniMax, DeepSeek, and OpenCode providers whose saved settings request a
+// MiniMax, DeepSeek, OpenCode, Command Code, Cline, and Ollama Cloud providers whose saved settings request a
 // generic relay format and enable queries. Platform and mode must select the
 // fixed adapter and management root, and modes without a format must resolve to
 // an empty disabled adapter.
@@ -105,6 +105,9 @@ func TestEffectiveUpstreamUsageConfigPlatformAdapters(t *testing.T) {
 		{"opencode go default root", capability.PlatformOpenCode, ProviderModeGo, "", UpstreamUsageQueryConfig{Enabled: true, Adapter: usageview.UpstreamUsageAdapterOpenCodeGo, BaseURL: OpenCodeGoUsageDefaultBaseURL}, true},
 		{"opencode go override", capability.PlatformOpenCode, ProviderModeGo, override, UpstreamUsageQueryConfig{Enabled: true, Adapter: usageview.UpstreamUsageAdapterOpenCodeGo, BaseURL: override}, true},
 		{"opencode payg", capability.PlatformOpenCode, ProviderModePayG, override, UpstreamUsageQueryConfig{BaseURL: override}, true},
+		{"command code", capability.PlatformCommandCode, ProviderModeCoding, "", UpstreamUsageQueryConfig{Enabled: true, Adapter: usageview.UpstreamUsageAdapterCommandCode}, true},
+		{"cline", capability.PlatformCline, ProviderModePayG, "", UpstreamUsageQueryConfig{Enabled: true, Adapter: usageview.UpstreamUsageAdapterCline}, true},
+		{"ollama cloud", capability.PlatformOllamaCloud, ProviderModeCoding, "", UpstreamUsageQueryConfig{}, true},
 		{"relay keeps saved adapter", capability.PlatformOpenAI, "", "", UpstreamUsageQueryConfig{Enabled: true, Adapter: usageview.UpstreamUsageAdapterNewAPI}, false},
 	}
 	for _, test := range tests {
