@@ -2146,24 +2146,21 @@ func TestGetModelPricingWithConfig_UnknownModelReturnsError(t *testing.T) {
 	require.Contains(t, err.Error(), "pricing not found")
 }
 
-// TestGetModelPricingWithConfig_NilImageOutputPriceZerosAndMarksExplicit
-// supplies text overrides while omitting the image-output bucket. Returned
-// image output must be explicit zero, preventing configuration absence from
-// borrowing a text-output amount.
-func TestGetModelPricingWithConfig_NilImageOutputPriceZerosAndMarksExplicit(t *testing.T) {
+// TestGetModelPricingWithConfig_NilImageOutputPriceStaysImplicit supplies text
+// overrides while omitting the image-output bucket. The missing amount must
+// not become a free one.
+func TestGetModelPricingWithConfig_NilImageOutputPriceStaysImplicit(t *testing.T) {
 	svc := newTestCalculator()
 
 	chPricing := &billingpricing.ModelPricingEntry{
 		InputPrice:  testPtrFloat64(10e-6),
 		OutputPrice: testPtrFloat64(20e-6),
-		// Leave this configuration image bucket absent so the returned explicit-zero
-		// marker can distinguish card control from catalog text-output inheritance.
 	}
 	pricing, err := svc.GetModelPricingWithConfig("claude-sonnet-4", chPricing)
 	require.NoError(t, err)
 
 	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
-	require.True(t, pricing.ImageOutputPriceExplicit)
+	require.False(t, pricing.ImageOutputPriceExplicit)
 }
 
 // TestComputeTokenBreakdown_ExplicitZeroImagePrice_NoFallback splits fifty

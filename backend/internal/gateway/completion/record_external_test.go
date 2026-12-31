@@ -4874,7 +4874,7 @@ func TestCatalogOnlyCompletionUsesCapturedPricingTime(t *testing.T) {
 	cost := recorder.CalculateTokenCost(context.Background(), result, key, nil, model, model, "", model, 1, &completion.PricingOptions{PricingAt: at})
 	require.InDelta(t, 4, cost.TotalCost, 1e-12)
 	tokens := pricing.UsageTokens{InputTokens: 1000000, OutputTokens: 1000000}
-	cost, err := recorder.CalculateOpenAIRecordUsageTokenCostAt(context.Background(), key, model, 1, at, tokens, "", "")
+	cost, err := recorder.CalculateOpenAIRecordUsageTokenCostAt(context.Background(), key, model, 1, at, tokens, "", "", false)
 	require.NoError(t, err)
 	require.InDelta(t, 4, cost.TotalCost, 1e-12)
 }
