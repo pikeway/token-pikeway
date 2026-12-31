@@ -24,6 +24,8 @@ var (
 	// can classify management failures.
 	ErrProviderNilInput      = apperror.BadRequest("PROVIDER_NIL_INPUT", "provider input cannot be nil")
 	ErrProviderNotInFallback = apperror.BadRequest("PROVIDER_NOT_IN_FALLBACK", "provider is not in proxy fallback state")
+	// ErrMembershipGroupNotFound rejects a membership whose group is deleted or absent.
+	ErrMembershipGroupNotFound = apperror.NotFound("GROUP_NOT_FOUND", "group not found")
 )
 
 // ListProviders returns the requested filtered page and its matching total from

@@ -739,6 +739,24 @@ func (s *ProviderRepoSuite) TestGroupBinding_And_BindGroups() {
 	s.Require().ElementsMatch([]int64{g1.ID, g2.ID}, got.GroupIDs)
 }
 
+// TestMembershipRejectsDeletedGroup deletes a group and then tries to bind it
+// through both write paths. Each returns the not-found error.
+func (s *ProviderRepoSuite) TestMembershipRejectsDeletedGroup() {
+	live := mustCreateGroup(s.T(), s.client, &routing.Group{Name: "g-live"})
+	gone := mustCreateGroup(s.T(), s.client, &routing.Group{Name: "g-gone"})
+	provider := mustCreateProvider(s.T(), s.client, &providercore.Record{Name: "acc-gone"})
+	mustBindProviderToGroup(s.T(), s.client, provider.ID, live.ID)
+	s.Require().NoError(s.client.Group.DeleteOneID(gone.ID).Exec(s.ctx))
+
+	s.Require().ErrorIs(s.repo.BindGroups(s.ctx, provider.ID, []int64{live.ID, gone.ID}), routing.ErrGroupNotFound)
+	got, err := s.repo.GetByID(s.ctx, provider.ID)
+	s.Require().NoError(err)
+	s.Require().Equal([]int64{live.ID}, got.GroupIDs)
+
+	created := &providercore.Record{Name: "acc-new", Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Status: billing.StatusActive}
+	s.Require().ErrorIs(s.repo.CreateWithProviderGroups(s.ctx, created, []providercore.GroupMembership{{GroupID: gone.ID}}), routing.ErrGroupNotFound)
+}
+
 // TestBindGroups_EmptyList creates an existing group membership before passing
 // an empty replacement set. The repository succeeds and the following record
 // read returns no memberships.
