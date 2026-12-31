@@ -150,7 +150,7 @@ func (h OpenAIErrorOutput) WriteStreamingErrorWithCode(
 // error object, marshaling failure falls back to a fixed upstream_error frame,
 // and false reports that the writer lacks http.Flusher.
 func WriteOpenAIGenericErrorSSE(c *gin.Context, errType, code, message string) bool {
-	payload, err := json.Marshal(openAIErrorEnvelope(errType, code, message))
+	payload, err := json.Marshal(OpenAIErrorEnvelope(errType, code, message))
 	// Retain a valid generic error event if envelope serialization fails, so
 	// the existing stream can still receive a failure payload through this writer.
 	if err != nil {
@@ -247,11 +247,12 @@ func writeOpenAIRequestError(c *gin.Context, status int, kind, message string, s
 			return
 		}
 	}
-	c.JSON(status, openAIErrorEnvelope(kind, code, message))
+	c.JSON(status, OpenAIErrorEnvelope(kind, code, message))
 }
 
-// openAIErrorEnvelope omits an empty code.
-func openAIErrorEnvelope(kind, code, message string) gin.H {
+// OpenAIErrorEnvelope returns the JSON body of an OpenAI error. It omits an
+// empty code.
+func OpenAIErrorEnvelope(kind, code, message string) gin.H {
 	detail := gin.H{"type": kind, "message": message}
 	if code != "" {
 		detail["code"] = code

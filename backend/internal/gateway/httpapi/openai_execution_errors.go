@@ -106,7 +106,7 @@ func WriteForwardChatError(c *gin.Context, statusCode int, errType, message stri
 		DefaultOpenAIErrorOutput().StreamError(c, statusCode, errType, message, true)
 		return
 	}
-	c.JSON(statusCode, openAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(statusCode, errType, "", message), message))
+	c.JSON(statusCode, OpenAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(statusCode, errType, "", message), message))
 }
 
 // WriteForwardChatErrorBody commits response state and writes supplied JSON
@@ -132,7 +132,7 @@ func WriteForwardResponsesFallbackError(c *gin.Context, statusCode int, errType,
 		DefaultOpenAIErrorOutput().StreamError(c, statusCode, errType, message, true)
 		return
 	}
-	c.JSON(statusCode, openAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(statusCode, errType, "", message), message))
+	c.JSON(statusCode, OpenAIErrorEnvelope(errType, protocol.ContextOverflowErrorCode(statusCode, errType, "", message), message))
 }
 
 // WriteForwardGoogleError writes a forwarding failure in Google Gemini JSON or
