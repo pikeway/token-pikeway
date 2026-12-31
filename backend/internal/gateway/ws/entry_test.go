@@ -15,6 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayimage "github.com/TokenFlux/TokenRouter/internal/gateway/image"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -104,6 +105,13 @@ type currentTurnRetryTarget struct {
 	entry *currentTurnRetryEntry
 }
 
+// continuationEntry records how entry selects a provider for a continuation.
+type continuationEntry struct {
+	*keyLimitEntry
+	sticky, canMove, missing bool
+	released                 int
+}
+
 // Prompt returns the supplied fixture bytes for first-frame model parsing.
 // The slice remains shared and receives no prompt substitution here; entry's
 // later rewriting uses the test's ordinary protocol path.
@@ -191,9 +199,14 @@ func (p *keyLimitEntry) ExplicitHash([]byte) string { return "" }
 // selection.
 func (p *keyLimitEntry) Guardian(ctx context.Context, _ []byte, _ string) context.Context { return ctx }
 
-// ValidateOwner admits continuation IDs in entry resource fixtures that do not
-// exercise response ownership storage.
-func (p *keyLimitEntry) ValidateOwner(context.Context, string) (bool, error) { return true, nil }
+// AuthorizeHistory admits every reference in entry resource fixtures that do not
+// exercise history ownership.
+func (p *keyLimitEntry) AuthorizeHistory(_ context.Context, body []byte, _ func(string) bool) ([]byte, *session.HistoryDenial) {
+	return body, nil
+}
+
+// RecordHistory ignores delivered items in entry resource fixtures.
+func (p *keyLimitEntry) RecordHistory(context.Context, []string) {}
 
 // Isolate admits continuation and session hashes in entry fixtures that do not
 // exercise cross-group session isolation storage.
@@ -617,13 +630,6 @@ func TestEntryFailoverPreservesGroupMappingOnCurrentTurnRetry(t *testing.T) {
 	require.Equal(t, 1, entry.switchCount)
 	require.Equal(t, []string{"mapped-turn-two", "mapped-turn-two"}, entry.reportedModels)
 	require.NotNil(t, entry.closedFailover)
-}
-
-// continuationEntry records how entry selects a provider for a continuation.
-type continuationEntry struct {
-	*keyLimitEntry
-	sticky, canMove, missing bool
-	released                 int
 }
 
 // Select reports whether the continuation belongs to the returned provider.

@@ -44,10 +44,10 @@ type TextBindings struct {
 	// Resources supplies configured user admission during text entry. Image
 	// admission uses its optional limiter/settings and can bypass with nil cleanup.
 	Resources *gatewayhttp.OpenAIHTTPResources // shared HTTP admission resources
-	// ResponseOwner supplies continuation ownership lookup. ValidateOwner
-	// rejects unavailable evidence when this factory is nil or returns nil.
-	ResponseOwner func() gatewaysession.HTTPResponseOwnerReader
-	Moderation    gatewayhttp.ModerationPort // shared gateway content moderation
+	// History checks references to stored upstream content and records delivered
+	// ones. A nil value rejects every reference.
+	History    *gatewaysession.HistoryOwners
+	Moderation gatewayhttp.ModerationPort // shared gateway content moderation
 	// admitted group route planner
 	PlanRoute func(context.Context, *apikey.APIKey, string) routing.RoutePlan
 	// group-mapped request body replacer

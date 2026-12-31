@@ -396,8 +396,10 @@ func writeTextResponsesError(c *gin.Context, status int, code, message string) {
 		return
 	}
 	gatewayhttp.MarkResponseCommitted(c)
+	kind := code
+	code = protocol.ContextOverflowErrorCode(status, kind, code, message)
 	if gatewayhttp.CommittedSSE(c) {
-		gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, status, code, code, message, true, false)
+		gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, status, kind, code, message, true, false)
 		return
 	}
 	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})

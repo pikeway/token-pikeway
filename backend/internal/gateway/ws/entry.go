@@ -13,6 +13,7 @@ import (
 	gatewayimage "github.com/TokenFlux/TokenRouter/internal/gateway/image"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/modeltrace"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	gatewaysession "github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -29,11 +30,10 @@ import (
 // request finishes.
 //
 // RunEntry performs first-frame prompt, model, moderation, funding, session
-// isolation, and continuation ownership checks before selecting a provider.
+// isolation, and stored-history ownership checks before selecting a provider.
 // Execution hooks reacquire later-turn resources, reauthenticate after user
-// admission, validate external continuation references while admitting
-// response IDs completed on the current connection, preserve risk evidence by
-// turn, and capture completion before background submission. A lost Key lease
+// admission, validate stored-history references while admitting identifiers
+// delivered on the current connection, preserve risk evidence by turn, and capture completion before background submission. A lost Key lease
 // triggers an internal session abort that also reaches HTTP bridge work
 // detached from ordinary client cancellation. Provider replacement retains
 // request-record identity and requires a safe current-turn payload after a
@@ -53,6 +53,7 @@ type entrySession struct {
 	effortPolicy routing.ReasoningEffortPolicy
 	leases       entryLeases
 	blocked      atomic.Bool
+	stateless    atomic.Bool // the latest request disabled upstream storage
 	cyberMu      sync.RWMutex
 	cyberByTurn  map[int]EntryCyberSnapshot
 }
@@ -64,9 +65,9 @@ type entrySession struct {
 //
 // Initial checks precede provider execution. The first turn owns user, Key, and
 // provider reservations, and verifies same-group response ownership for any
-// supplied previous_response_id; later turns reauthenticate after user
+// supplied stored-history reference; later turns reauthenticate after user
 // acquisition, reacquire their own slots, and verify ownership when a supplied
-// previous_response_id was not produced on this connection. Classified provider
+// reference was not delivered on this connection. Classified provider
 // retries retain the Key reservation and logical child request identity,
 // release the old provider slot, and obey switch and OAuth-429 budgets.
 // AfterTurn records completed connection response IDs, releases resources, and
@@ -232,40 +233,58 @@ func RunEntry(ctx context.Context, p EntryPorts, in EntryInput, firstMessage []b
 		}
 	}
 
-	if previousResponseID != "" {
-		if rejection := session.checkContinuation(ctx, previousResponseID); rejection != nil {
-			p.Close(rejection.Status, rejection.Reason)
-			return
-		}
+	forwarded, rejection := session.authorizeRequest(ctx, firstMessage)
+	if rejection != nil {
+		p.Close(rejection.Status, rejection.Reason)
+		return
 	}
+	session.first = forwarded
 	ctx = p.Guardian(ctx, firstMessage, reqModel)
 	session.serve(ctx, &entryRoute{
 		selectionCtx: initialSchedulingCtx, mapping: groupMappingWS,
 		model: reqModel, previous: previousResponseID, canMove: previousResponseCanMove,
-		sessionHash: sessionHash, body: append([]byte(nil), firstMessage...),
+		sessionHash: sessionHash, body: append([]byte(nil), forwarded...),
 		requiresResponses: imageIntent && in.Platform == "openai",
 		recovery:          failover.NewFailoverState[*failover.UpstreamFailoverError](max(in.MaxProviderSwitches, 0)),
 	})
 }
 
-// checkContinuation enforces isolation even for locally produced responses.
-// A response on this authenticated connection needs no second storage lookup.
-func (s *entrySession) checkContinuation(ctx context.Context, id string) *ClientCloseError {
-	if denial := s.ports.Isolate(ctx, "openai_previous_response", scheduler.DeriveSessionHash(id)); denial != nil {
-		return denial
+// authorizeRequest checks a response.create frame and notes whether its answer
+// is stored upstream.
+func (s *entrySession) authorizeRequest(ctx context.Context, frame []byte) ([]byte, *ClientCloseError) {
+	s.stateless.Store(gjson.GetBytes(frame, "store").Type == gjson.False)
+	return s.authorizeHistory(ctx, frame)
+}
+
+// authorizeHistory checks every stored-history reference in a client frame and
+// returns the frame to forward. A continuation enforces isolation even when this
+// connection produced the response.
+func (s *entrySession) authorizeHistory(ctx context.Context, frame []byte) ([]byte, *ClientCloseError) {
+	if id := strings.TrimSpace(gjson.GetBytes(frame, "previous_response_id").String()); id != "" {
+		if denial := s.ports.Isolate(ctx, "openai_previous_response", scheduler.DeriveSessionHash(id)); denial != nil {
+			return nil, denial
+		}
 	}
-	if s.chain.Owns(id) {
-		return nil
+	forward, denial := s.ports.AuthorizeHistory(ctx, frame, s.chain.Delivered)
+	if denial != nil {
+		s.log.Warn("openai.websocket_request_validation_failed", zap.String("reason", denial.Reason), zap.NamedError("lookup_error", denial.Cause))
+		return nil, NewClientCloseError(1008, denial.Message, nil)
 	}
-	owned, err := s.ports.ValidateOwner(ctx, id)
-	if err != nil {
-		s.log.Warn("openai.websocket_previous_response_owner_lookup_failed", zap.Error(err))
+	return forward, nil
+}
+
+// observeDelivery records the items in a frame about to reach the client. The
+// connection may name them again at once; a stored record is written unless the
+// latest request disabled storage, because then no other connection can use them.
+func (s *entrySession) observeDelivery(ctx context.Context, frame []byte) {
+	ids := gatewaysession.DeliveredItemIDs(frame)
+	if len(ids) == 0 {
+		return
 	}
-	if !owned {
-		s.log.Warn("openai.websocket_request_validation_failed", zap.String("reason", "previous_response_owner_mismatch"))
-		return NewClientCloseError(1008, "previous_response_id is not available for this user", nil)
+	s.chain.RecordItems(ids)
+	if !s.stateless.Load() {
+		s.ports.RecordHistory(ctx, ids)
 	}
-	return nil
 }
 
 // storeCyber keeps the excerpt and moderation snapshot together while the

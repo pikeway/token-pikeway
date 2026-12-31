@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -178,14 +179,7 @@ func (s *AntigravityOutput) AntigravityCompatError(
 		gatewayhttp.DefaultOpenAIErrorOutput().StreamError(c, status, errType, message, true)
 		return errors.New(message)
 	}
-	c.JSON(status, gin.H{
-		"error": gin.H{
-			"message": message,
-			"type":    errType,
-			"param":   nil,
-			"code":    nil,
-		},
-	})
+	writeAntigravityCompatJSON(c, status, errType, message)
 	return errors.New(message)
 }
 
@@ -208,15 +202,18 @@ func (s *AntigravityOutput) MappedAntigravityCompatError(
 		gatewayhttp.DefaultOpenAIErrorOutput().StreamError(c, mappedStatus, errType, clientMessage, true)
 		return retErr
 	}
-	c.JSON(mappedStatus, gin.H{
-		"error": gin.H{
-			"message": clientMessage,
-			"type":    errType,
-			"param":   nil,
-			"code":    nil,
-		},
-	})
+	writeAntigravityCompatJSON(c, mappedStatus, errType, clientMessage)
 	return retErr
+}
+
+// writeAntigravityCompatJSON writes an OpenAI error whose code is null unless
+// the prompt is too long.
+func writeAntigravityCompatJSON(c *gin.Context, status int, errType, message string) {
+	var code any
+	if overflow := protocol.ContextOverflowErrorCode(status, errType, "", message); overflow != "" {
+		code = overflow
+	}
+	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": errType, "param": nil, "code": code}})
 }
 
 // resolveMappedCompatError records sanitized Google-platform diagnostics on
@@ -244,6 +241,9 @@ func (s *AntigravityOutput) resolveMappedCompatError(
 	})
 	mappedStatus := errorpolicy.GatewayStatus(upstreamStatus)
 	clientMessage := antigravity.GetPassthroughOrDefault(message, "Upstream request failed")
+	if protocol.IsContextOverflowMessage(message) {
+		clientMessage = cmp.Or(errorpolicy.SafeMessage(message), clientMessage)
+	}
 	if upstreamStatus == http.StatusRequestEntityTooLarge {
 		clientMessage = errorpolicy.PayloadLimitMessage(message)
 	}

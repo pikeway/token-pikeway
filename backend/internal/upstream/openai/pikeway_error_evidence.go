@@ -54,6 +54,9 @@ func pikewayErrorObject(raw json.RawMessage, fields *map[string]json.RawMessage)
 // IsUsageLimitReachedError accepts only structured code/type evidence. Messages,
 // output and metadata cannot turn a burst limit into quota exhaustion.
 func IsUsageLimitReachedError(payload []byte) bool {
+	if IsSharedSubscriptionLimitError(payload) {
+		return true
+	}
 	var root map[string]json.RawMessage
 	if json.Unmarshal(payload, &root) != nil {
 		return false

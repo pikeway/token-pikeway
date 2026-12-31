@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
@@ -160,7 +161,7 @@ func encodeStreamError(se *ir.StreamError) ([]byte, error) {
 		if se.Type != "" {
 			body.Type = se.Type
 		}
-		body.Code = se.Code
+		body.Code = protocol.ContextOverflowErrorCode(se.Status, se.Type, se.Code, se.Message)
 		if strings.TrimSpace(se.Message) != "" {
 			body.Message = se.Message
 		}

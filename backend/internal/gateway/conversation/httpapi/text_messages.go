@@ -79,11 +79,19 @@ func (h *TextHandler) prepareMessages(c *gin.Context, in *textIngress) {
 
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 
+	historyCaller := gatewayhttp.HistoryCaller(apiKey, in.subject.UserID)
+	// Only the forwarded body loses its session hints; affinity still reads body.
+	forward, ok := gatewayhttp.AuthorizeHistory(c, h.bindings.History, historyCaller, protocol.ProtocolAnthropicMessages, reqLog, body)
+	if !ok {
+		return
+	}
+	defer gatewayhttp.RecordHistory(c, h.bindings.History, historyCaller, protocol.ProtocolAnthropicMessages, body)()
+
 	if !h.moderateText(c, in, apiKey, reqLog, reqModel, reqStream, body) {
 		return
 	}
 
-	groupMappingRoutePlan, admitted, err := gatewayhttp.BindTextRoute(c, apiKey.Group, h.Plan(c.Request.Context(), apiKey, reqModel), protocol.ProtocolAnthropicMessages, body)
+	groupMappingRoutePlan, admitted, err := gatewayhttp.BindTextRoute(c, apiKey.Group, h.Plan(c.Request.Context(), apiKey, reqModel), protocol.ProtocolAnthropicMessages, forward)
 	if err != nil {
 		h.anthropicErrorResponse(c, http.StatusForbidden, "permission_error", err.Error())
 		return

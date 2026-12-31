@@ -80,6 +80,9 @@ type PassthroughHooks struct {
 	// Otherwise Run captures its current time before first-frame policy
 	// processing.
 	InitialTurnStartedAt time.Time // first frame acceptance timestamp
+	// AuthorizeEvent is optional and checks a client event other than
+	// response.create. It returns the event to forward or the close.
+	AuthorizeEvent func([]byte) ([]byte, error)
 	// OnUpstreamError is optional and observes recognized warning events with the
 	// current queue's client model before client response rewriting.
 	OnUpstreamError func(int, string, int, []byte, string) // upstream risk warning callback

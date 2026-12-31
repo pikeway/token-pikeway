@@ -85,7 +85,7 @@ func TestDisableMessagesThinkingBytes(t *testing.T) {
 
 // TestStripResponsesReasoningReplayStateAndFollower checks the shared Responses
 // reasoning stripping rules for follower detection, null content cleanup, empty
-// summary/content rejection, string content retention, and store:false id drop.
+// summary/content rejection, string content retention, and id removal.
 func TestStripResponsesReasoningReplayStateAndFollower(t *testing.T) {
 	items := []jsontext.Value{
 		jsontext.Value(`{"type":"reasoning","id":"r0"}`),
@@ -111,13 +111,15 @@ func TestStripResponsesReasoningReplayStateAndFollower(t *testing.T) {
 	assert.True(t, keep)
 	assert.Equal(t, plain, rebuilt)
 
-	// Stripping ciphertext removes null content and id under store:false while preserving non-empty summary.
+	// Stripping ciphertext removes null content and the id, with any store value, while preserving non-empty summary.
 	withNull := jsontext.Value(`{"type":"reasoning","id":"rs_2","summary":[{"type":"summary_text","text":"kept"}],"content":null,"encrypted_content":"enc"}`)
-	rebuilt, changed, keep, err = StripResponsesReasoningReplayState(withNull, true, true)
-	require.NoError(t, err)
-	assert.True(t, changed)
-	assert.True(t, keep)
-	assert.Equal(t, `{"type":"reasoning","summary":[{"type":"summary_text","text":"kept"}]}`, string(rebuilt))
+	for _, storeFalse := range []bool{true, false} {
+		rebuilt, changed, keep, err = StripResponsesReasoningReplayState(withNull, storeFalse, true)
+		require.NoError(t, err)
+		assert.True(t, changed)
+		assert.True(t, keep)
+		assert.Equal(t, `{"type":"reasoning","summary":[{"type":"summary_text","text":"kept"}]}`, string(rebuilt))
+	}
 
 	// Without a follower, or with only blank text / whitespace string, the reasoning item is dropped.
 	rebuilt, changed, keep, err = StripResponsesReasoningReplayState(withNull, false, false)

@@ -279,6 +279,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - 严格续接比较：忽略 `client_metadata` 和 `stream_options`，将 `generate=false` 与后续省略视为等价，且 `generate=true`、model、instructions、tools、reasoning 和 store 须保持一致。
 - 归属登记：HTTP 与三类 WS 路径写响应前按分组登记用户与 Key 归属（真实上游同步记提供商亲和；本地 `generate=false` 预热仅记用户归属，存储写入与客户端取消脱钩）。
 - 跨传输续接校验：非当前连接所产的 `previous_response_id` 拒绝 `msg_*`、跨用户或未知 ID（HTTP `400`、WS `1008`），同组同用户支持 HTTP 与 WS 双向续接。
+- 其他历史引用：`item_reference`、只有 ID 的条目和 `conversation` 同样在转发前核对，规则与错误见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)。引用不可用时，客户端应发送完整条目。
 - HTTP 桥接本地预热：OpenAI 与 Grok 的 HTTP 桥在本地完成 `generate=false`（返回同 ID 的 `response.created` + `response.completed`，空输出、零用量），将输入与工具声明及映射存入当前连接重放历史，下一轮续接再调上游 HTTP。
 - 预热资源边界：预热仍做身份、协议与资金准入，完成后立即释放并发槽，不触发计费、健康反馈和额度刷新。
 
@@ -356,6 +357,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
   - `server_is_overloaded` 与 `slow_down` 默认仅在请求内恢复。首个匹配的临时规则显式指定 `scope=model` 且本次派发有确切上游模型时，仅冷却该模型并禁止同号重试；写入失败也不扩大到整号。HTTP、SSE、WS 和 HTTP 桥共用此边界。
   - overload 规则匹配和原因只使用错误字段，排除 output、instructions 与 metadata。规则未命中、未启用或缺少模型时保留默认恢复。已输出或重试耗尽后，客户端副本改写为可重试的 `server_error`，原始事件保留给观测。
   - 结构化 `error` 或 `response.error` 的 `type`/`code=usage_limit_reached` 即使没有 reset 也表示额度耗尽，跳过瞬时同号重试并使用既有有限 429 冷却；普通 burst limit 不变。消息和输出中的同名字样不构成耗尽证据。
+  - 共享订阅用量耗尽（`code=subscription_sharing_usage_limit_exceeded`）常以 400 `invalid_request_error` 返回。HTTP、SSE 和 WebSocket 都按 429 额度耗尽处理：未输出前换号，按 `resets_at` 或 `resets_in_seconds` 冷却；没有未来的重置时间时用默认冷却。
   - 仅含心跳字节的流仍允许未提交前重试，最终失败追加 `response.failed`（详见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
   - Responses 流若只收到前导事件和不含 output/usage/error 的空终态且未写出业务内容，按静默拒绝换号，不记 0/0 成功。
 - WS 退出顺序：入站下行写入不继承租约取消信号（仅受写超时限制），确保租约丢失时客户端先收到终态事件再收到 `1013` 关闭帧；上行写入继承控制面取消以快速回收上游连接。

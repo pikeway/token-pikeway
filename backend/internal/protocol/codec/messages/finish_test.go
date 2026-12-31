@@ -115,3 +115,11 @@ func TestMessagesStreamErrorDecodeAndEncode(t *testing.T) {
 	require.Equal(t, "stream_interrupted", interrupted.Code)
 	require.Equal(t, "unexpected EOF", interrupted.Message)
 }
+
+// TestContextOverflowErrorIsRecognizable covers a Google overflow that arrives
+// inside a stream.
+func TestContextOverflowErrorIsRecognizable(t *testing.T) {
+	raw, err := encodeStreamError(&ir.StreamError{Type: "api_error", Code: "INVALID_ARGUMENT", Status: 400, Message: "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."})
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"message":"prompt is too long: The input token count (1200000)`)
+}

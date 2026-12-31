@@ -74,9 +74,9 @@ func responsesWSOptions(cfg *config.Config) wshttp.ResponsesWSOptions {
 
 // responsesWSBindings combines online execution, common attempt support, and
 // reauthorization reads. common.Support is required; when source exists,
-// credential and selection callbacks are bound, ResponseOwner returns untyped
-// nil when source.State is absent, and sticky TTL prefers source.Runtime's
-// snapshot over the selection default.
+// credential and selection callbacks are bound, a missing source.State owns no
+// history, and sticky TTL prefers source.Runtime's snapshot over the selection
+// default.
 func responsesWSBindings(source *wshttp.OpenAIWebSocketExecutor, credentials *gatewayhttp.RequestCredentialExecutor, funding *admission.FundingAdmission, keys *apikey.APIKeyService, common transportBindings, prompt *promptpolicy.Service, blocks *session.CyberBlocks, choices *selection.Compatible, planner *gatewayprovider.RoutePlanner, subscriptions admission.SubscriptionReader) wshttp.Bindings {
 	b := wshttp.Bindings{
 		Resources: common.Support, Recorder: common.Recorder, Policy: common.Policy, UpdateCodexUsage: common.UpdateCodexUsage,
@@ -100,12 +100,7 @@ func responsesWSBindings(source *wshttp.OpenAIWebSocketExecutor, credentials *ga
 	if source != nil {
 		b.PlanRoute = planner.PlanKey
 		b.Isolate = source.EnsureSessionIsolation
-		b.ResponseOwner = func() session.HTTPResponseOwnerReader {
-			if source.State == nil {
-				return nil
-			}
-			return source.State
-		}
+		b.History = &session.HistoryOwners{Store: source.State, TTL: source.OpenAIHTTPResponseStickyTTL}
 		b.BindSticky = func(ctx context.Context, groupID *int64, hash string, id int64) error {
 			ttl := choices.SessionStickyTTL()
 			// Runtime settings can change after handler assembly. Read the current

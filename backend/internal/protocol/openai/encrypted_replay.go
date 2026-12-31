@@ -127,9 +127,9 @@ func TrimEncryptedReasoningItems(reqBody map[string]any) bool {
 // whitespace is ignored. Any encrypted_content key drops compaction or
 // compaction_summary, including a key whose value is nil.
 //
-// Reasoning maps lose encrypted_content and literal nil content while other fields
-// remain shared with the supplied map. A changed map containing only its type is
-// dropped. Callers honor keep before installing next and isolate shared maps
+// Reasoning maps lose encrypted_content, its id, and literal nil content while
+// other fields remain shared with the supplied map. A changed map that keeps only
+// its type and an empty summary is dropped. Callers honor keep before installing next and isolate shared maps
 // before calling; a dropped reasoning item may already have been mutated.
 func SanitizeEncryptedReasoningInputItem(item any) (next any, changed bool, keep bool) {
 	inputItem, ok := item.(map[string]any)
@@ -155,6 +155,9 @@ func SanitizeEncryptedReasoningInputItem(item any) (next any, changed bool, keep
 	// delete this field in place before deciding whether useful attributes remain.
 	if _, has := inputItem["encrypted_content"]; has {
 		delete(inputItem, "encrypted_content")
+		// An ID without ciphertext makes the upstream load stored reasoning, which
+		// the gateway did not check when the ciphertext was still present.
+		delete(inputItem, "id")
 		changed = true
 	}
 
@@ -169,9 +172,14 @@ func SanitizeEncryptedReasoningInputItem(item any) (next any, changed bool, keep
 	if !changed {
 		return item, false, true
 	}
-	// Field removal can leave only the type discriminator. Drop that skeleton
-	// from replay; surviving summary, ID, or extension fields keep the object present.
-	if len(inputItem) == 1 {
+	// Field removal can leave only the type and an empty summary. Drop that
+	// skeleton from replay; summary text, an ID, or extension fields keep the
+	// object present.
+	fields := len(inputItem)
+	if summary, has := inputItem["summary"].([]any); has && len(summary) == 0 {
+		fields--
+	}
+	if fields == 1 {
 		return nil, true, false
 	}
 	return inputItem, true, true
