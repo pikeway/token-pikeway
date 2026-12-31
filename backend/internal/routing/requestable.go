@@ -766,6 +766,9 @@ func modelSupportsClientProtocol(target modelrules.Target, attrs modelcatalog.At
 		return modelSupportsTextProtocol(attrs)
 	case protocol.ProtocolOpenAIResponses, protocol.ProtocolResponsesWebSocket:
 		return modelSupportsTextOrHostedImage(target.Platform, attrs)
+	case protocol.ProtocolGeminiInteractions:
+		// Models that also produce media need prices the stateless subset lacks.
+		return modelSupportsTextProtocol(attrs) && (attrs.OutputModalities == nil || attrs.OutputOnly("text"))
 	case protocol.ProtocolSystemOne:
 		return attrs.Operation == "decision" || (attrs.Operation == "" && modelSupportsTextProtocol(attrs))
 	case protocol.ProtocolGeminiGenerateContent:
