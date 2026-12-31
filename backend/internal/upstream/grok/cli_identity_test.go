@@ -2,9 +2,11 @@ package grok
 
 import (
 	"net/http"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/semver"
 )
 
 // TestResolveCLIVersionDefaultsToPinnedClientVersion clears the environment
@@ -63,7 +65,11 @@ func TestApplyCLIProxyHeaders(t *testing.T) {
 
 	require.Equal(t, CLIClientVersion, req.Header.Get("x-grok-client-version"))
 	require.Equal(t, CLIClientIdentifier, req.Header.Get("x-grok-client-identifier"))
+	require.Equal(t, "grok-pager", req.Header.Get("x-grok-client-identifier"))
 	require.Equal(t, CLITokenAuth, req.Header.Get("X-XAI-Token-Auth"))
+	require.Equal(t, CLIClientMode, req.Header.Get("x-grok-client-mode"))
+	require.Equal(t, "interactive", req.Header.Get("x-grok-client-mode"))
+	require.Equal(t, "authenticate-response", req.Header.Get("x-authenticateresponse"))
 	require.Equal(t, CLIUserAgent(CLIClientVersion), req.Header.Get("User-Agent"))
 }
 
@@ -82,5 +88,35 @@ func TestApplyCLIProxyHeadersLeavesAPIHostUnchanged(t *testing.T) {
 	require.Empty(t, req.Header.Get("x-grok-client-version"))
 	require.Empty(t, req.Header.Get("x-grok-client-identifier"))
 	require.Empty(t, req.Header.Get("X-XAI-Token-Auth"))
+	require.Empty(t, req.Header.Get("x-grok-client-mode"))
+	require.Empty(t, req.Header.Get("x-authenticateresponse"))
 	require.Equal(t, "direct-api-client/1.0", req.Header.Get("User-Agent"))
+}
+
+// TestCLIUserAgentMatchesOfficialInteractiveCapture pins the pager/shell pair
+// observed from the official interactive CLI main Responses request.
+func TestCLIUserAgentMatchesOfficialInteractiveCapture(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("capture sample is from Linux x86_64")
+	}
+	require.Equal(t, "grok-pager/1.0.46 grok-shell/1.0.46 (linux; x86_64)", CLIUserAgent("1.0.46"))
+}
+
+// TestCLIIdentityClearsUpstream426Floor verifies old version overrides never
+// select a version below the upstream 1.0.13 minimum or below the local floor.
+func TestCLIIdentityClearsUpstream426Floor(t *testing.T) {
+	require.GreaterOrEqual(t, semver.Compare("v"+CLIClientVersion, "v1.0.13"), 0)
+	for _, override := range []string{"", "0.2.93", "0.2.120", "1.0.12", "1.0.13-beta.1", "1.0.13", "1.0.14-alpha.1"} {
+		t.Run("override="+override, func(t *testing.T) {
+			setGrokTestOverride(t, "CLIVersion", override)
+			req, err := http.NewRequest(http.MethodPost, "https://cli-chat-proxy.grok.com/v1/responses", nil)
+			require.NoError(t, err)
+			ApplyCLIProxyHeaders(req)
+			version := req.Header.Get("x-grok-client-version")
+			require.True(t, semver.IsValid("v"+version))
+			require.GreaterOrEqual(t, semver.Compare("v"+version, "v1.0.13"), 0)
+			require.Equal(t, version, ResolveCLIVersion())
+			require.Contains(t, req.Header.Get("User-Agent"), "grok-shell/"+version+" (")
+		})
+	}
 }

@@ -19,6 +19,8 @@ import (
 	groktestkit "github.com/TokenFlux/TokenRouter/internal/upstream/grok/testkit"
 )
 
+var benchmarkGrokPatchSink []byte
+
 // Grok patching needs replay images and client-tool identity to survive
 // adaptation while unsupported request controls disappear. These fixtures
 // inspect extracted image messages, namespace/custom/search mappings, promoted
@@ -663,4 +665,69 @@ func TestContextWindowRefusalNeedsTheTag(t *testing.T) {
 	require.False(t, ok)
 	_, _, ok = ContextWindowRefusal(http.StatusInternalServerError, nil, body)
 	require.False(t, ok)
+}
+
+func BenchmarkSanitizeGrokReasoningNullContentLargePlain(b *testing.B) {
+	body := []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("x", 16<<20) + `"}]}]}`)
+	codec := BodyCodec{}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		out, err := codec.SanitizeGrokReasoningNullContent(body)
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchmarkGrokPatchSink = out
+	}
+}
+
+func BenchmarkStripRedundantGrokViewImageToolNoTools(b *testing.B) {
+	body := []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("x", 16<<20) + `"}]}]}`)
+	codec := BodyCodec{}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		out, err := codec.StripRedundantGrokViewImageTool(body)
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchmarkGrokPatchSink = out
+	}
+}
+
+func TestSanitizeGrokReasoningNullContentFastPath(t *testing.T) {
+	codec := BodyCodec{}
+	plain := []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
+	out, err := codec.SanitizeGrokReasoningNullContent(plain)
+	require.NoError(t, err)
+	require.Equal(t, plain, out)
+
+	textNullWord := []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"say null in text"}]}]}`)
+	out, err = codec.SanitizeGrokReasoningNullContent(textNullWord)
+	require.NoError(t, err)
+	require.Equal(t, textNullWord, out)
+
+	withNull := []byte(`{"input":[{"role":"user","content":null}]}`)
+	out, err = codec.SanitizeGrokReasoningNullContent(withNull)
+	require.NoError(t, err)
+	require.NotContains(t, string(out), `"content":null`)
+}
+
+func TestStripRedundantGrokViewImageToolEarlyReturns(t *testing.T) {
+	codec := BodyCodec{}
+	plain := []byte(`{"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}]}`)
+	out, err := codec.StripRedundantGrokViewImageTool(plain)
+	require.NoError(t, err)
+	require.Equal(t, plain, out)
+
+	noViewImageTools := []byte(`{"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}],"tools":[{"type":"web_search"}]}`)
+	out, err = codec.StripRedundantGrokViewImageTool(noViewImageTools)
+	require.NoError(t, err)
+	require.Equal(t, noViewImageTools, out)
+
+	withViewImage := []byte(`{"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}],"tools":[{"type":"function","name":"view_image"},{"type":"web_search"}]}`)
+	out, err = codec.StripRedundantGrokViewImageTool(withViewImage)
+	require.NoError(t, err)
+	require.False(t, gjson.GetBytes(out, "tools.0.name").Exists())
+	require.Equal(t, "web_search", gjson.GetBytes(out, "tools.0.type").String())
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var benchmarkOpenAIWSPrefixSink bool
+
 // buildReplayTurnPayload creates turn user-history items containing itemBytes
 // of filler each. Callers supply nonnegative sizes; the serialized full-history
 // payload models store-disabled replay and can be allocated before memory
@@ -115,4 +117,37 @@ func TestCodexWSListInput(t *testing.T) {
 		require.NoError(t, err)
 		require.JSONEq(t, want, string(out))
 	}
+}
+
+func BenchmarkOpenAIWSRawItemsHasPrefixKindMismatch(b *testing.B) {
+	prefix := []json.RawMessage{json.RawMessage(`"hello"`)}
+	items := []json.RawMessage{json.RawMessage(`{"content":"` + strings.Repeat("x", 16<<20) + `"}`)}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		benchmarkOpenAIWSPrefixSink = OpenAIWSRawItemsHasPrefix(items, prefix)
+	}
+}
+
+func TestOpenAIWSRawItemsHasPrefixJSONKindMismatch(t *testing.T) {
+	require.False(t, OpenAIWSRawItemsHasPrefix(
+		[]json.RawMessage{json.RawMessage(`{"content":"hello"}`)},
+		[]json.RawMessage{json.RawMessage(`"hello"`)},
+	))
+	require.False(t, OpenAIWSRawItemsHasPrefix(
+		[]json.RawMessage{json.RawMessage(`"hello"`)},
+		[]json.RawMessage{json.RawMessage(`{"content":"hello"}`)},
+	))
+	require.False(t, OpenAIWSRawItemsHasPrefix(
+		[]json.RawMessage{json.RawMessage(`[1,2]`)},
+		[]json.RawMessage{json.RawMessage(`{"0":1}`)},
+	))
+	require.True(t, OpenAIWSRawItemsHasPrefix(
+		[]json.RawMessage{json.RawMessage(` { "b": 2, "a": 1 } `)},
+		[]json.RawMessage{json.RawMessage(`{"a":1,"b":2}`)},
+	))
+	require.False(t, OpenAIWSRawItemsHasPrefix(
+		[]json.RawMessage{json.RawMessage(`{"a":1}`)},
+		[]json.RawMessage{json.RawMessage(`"{"a":1}"`)},
+	))
 }
