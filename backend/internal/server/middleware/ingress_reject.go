@@ -213,6 +213,8 @@ func ingressRejectRoute(path string) (string, string) {
 		return "responses", "openai"
 	case strings.Contains(path, "/chat/completions"):
 		return "chat_completions", "openai"
+	case strings.Contains(path, "/completions"):
+		return "completions", "openai"
 	case strings.Contains(path, "/images"):
 		return "images", "openai"
 	case strings.Contains(path, "/videos"):

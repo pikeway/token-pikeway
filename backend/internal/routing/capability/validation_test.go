@@ -30,6 +30,27 @@ func TestMixedGroupFallbackSnapshotOwnsLists(t *testing.T) {
 	require.Error(t, ValidateProtocolFallbacks("", map[protocol.ProtocolID][]protocol.ProtocolID{protocol.ProtocolOpenAIChatCompletions: {protocol.ProtocolAnthropicMessages, protocol.ProtocolAnthropicMessages}}))
 }
 
+// TestCompletionsFollowsChatRoutes resolves the legacy entry through the native
+// and conversion routes of Chat. A separate setting would never be read, so
+// saving one must fail instead of being ignored.
+func TestCompletionsFollowsChatRoutes(t *testing.T) {
+	chat, completions := protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAICompletions
+	native := ProviderProtocols{Platform: PlatformOpenAI, Type: ProviderTypeAPIKey, Enabled: []protocol.ProtocolID{chat}}
+	converted := ProviderProtocols{Platform: PlatformAnthropic, Type: ProviderTypeAPIKey, Enabled: []protocol.ProtocolID{protocol.ProtocolAnthropicMessages}}
+	nativeOnly := map[protocol.ProtocolID][]protocol.ProtocolID{chat: {}}
+
+	target, ok := ResolveRoute(native, completions, nativeOnly)
+	require.True(t, ok)
+	require.Equal(t, chat, target)
+	target, ok = ResolveRoute(converted, completions, nil)
+	require.True(t, ok)
+	require.Equal(t, protocol.ProtocolAnthropicMessages, target)
+	_, ok = ResolveRoute(converted, completions, nativeOnly)
+	require.False(t, ok)
+
+	require.ErrorContains(t, ValidateProtocolFallbacks("", map[protocol.ProtocolID][]protocol.ProtocolID{completions: {}}), "follows the conversion setting")
+}
+
 // TestValidateProtocolFallbacksGeminiGenerateContent checks group fallback
 // policy validation for Gemini GenerateContent sources. Valid text conversion
 // targets and empty native-only lists pass, while self-targeting and duplicate
