@@ -123,6 +123,104 @@ func (r *Resolution) applyOpenAIAccess(model string, patch *modelcatalog.Attribu
 	}
 }
 
+// GPT62ModelID resolves a GPT-6.2 Sol or Astra model and its supported effort or
+// compact suffix to the base subscription model identity. Unknown spellings
+// return an empty string.
+func GPT62ModelID(model string) string {
+	normalized := strings.ToLower(strings.TrimSpace(model))
+	if slash := strings.LastIndexByte(normalized, '/'); slash >= 0 {
+		normalized = strings.TrimSpace(normalized[slash+1:])
+	}
+	normalized = strings.ReplaceAll(normalized, "_", "-")
+	normalized = strings.Join(strings.Fields(normalized), "-")
+	for strings.Contains(normalized, "--") {
+		normalized = strings.ReplaceAll(normalized, "--", "-")
+	}
+	for _, base := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
+		if normalized == base {
+			return base
+		}
+		suffix, ok := strings.CutPrefix(normalized, base+"-")
+		if !ok {
+			continue
+		}
+		switch suffix {
+		case "none", "minimal", "low", "medium", "high", "xhigh", "max", "openai-compact":
+			return base
+		}
+	}
+	return ""
+}
+
+// PlanIncludesGPT62Ultrafast reports whether a normalized ChatGPT subscription
+// SKU includes GPT-6.2 Ultrafast for base. Pro includes Sol; Pro Max includes both.
+func PlanIncludesGPT62Ultrafast(planType, base string) bool {
+	if base != "gpt-6.2-sol" && base != "gpt-6.2-astra" {
+		return false
+	}
+	plan := strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '-', '_':
+			return -1
+		}
+		return r
+	}, strings.ToLower(strings.TrimSpace(planType)))
+	switch plan {
+	case "pro", "chatgptpro":
+		return base == "gpt-6.2-sol"
+	case "promax":
+		return true
+	default:
+		return false
+	}
+}
+
+// GPT62ServiceTiersForPlan projects the effective service tiers of a GPT-6.2
+// subscription route. Entitled plans gain Ultrafast even when a catalog entry
+// omits it; non-entitled plans never inherit Ultrafast from catalog capability
+// alone. Non-GPT-6.2 models return nil to leave declared tiers unchanged.
+func GPT62ServiceTiersForPlan(model, planType string, declared *[]string) *[]string {
+	base := GPT62ModelID(model)
+	if base == "" {
+		return nil
+	}
+	tiers := make([]string, 0, 2)
+	if declared != nil {
+		for _, tier := range *declared {
+			if tier == "fast" {
+				tier = "priority"
+			}
+			if !slices.Contains(tiers, tier) {
+				tiers = append(tiers, tier)
+			}
+		}
+	}
+	if PlanIncludesGPT62Ultrafast(planType, base) {
+		if len(tiers) == 0 {
+			tiers = append(tiers, "priority")
+		}
+		if !slices.Contains(tiers, "ultrafast") {
+			tiers = append(tiers, "ultrafast")
+		}
+		return &tiers
+	}
+	tiers = slices.DeleteFunc(tiers, func(tier string) bool { return tier == "ultrafast" })
+	if declared == nil {
+		tiers = []string{"priority"}
+	}
+	return &tiers
+}
+
+func (r *Resolution) applyOpenAIPlanServiceTiers(model string) {
+	t := r.Target
+	if t.Platform != "openai" || (t.ProviderType != "oauth" && t.ProviderType != "setup-token") || t.ServiceID() != "openai" {
+		return
+	}
+	if tiers := GPT62ServiceTiersForPlan(model, t.PlanType, r.Attributes.ServiceTiers); tiers != nil {
+		r.patch(modelcatalog.Attributes{ServiceTiers: tiers}, "plan")
+	}
+}
+
 // removeEffort copies the control list while omitting one effort string from
 // effort options. Nil inputs produce an empty list; retained pointer values
 // and budget endpoints remain shared until attribute merging clones them.

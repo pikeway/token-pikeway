@@ -50,6 +50,7 @@ type Target struct {
 	Model        string `json:"model"`                   // complete outbound model identity
 	Platform     string `json:"platform,omitempty"`      // configured provider platform name
 	ProviderType string `json:"provider_type,omitempty"` // configured provider authentication type
+	PlanType     string `json:"-"`                       // OAuth subscription plan for account-tier entitlements
 	ProviderMode string `json:"provider_mode,omitempty"` // payg or coding service mode
 	Site         string `json:"site,omitempty"`          // regional service site identity
 	// CatalogProvider selects a catalog service directly when populated.
