@@ -222,6 +222,9 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 		httpx.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	if pikewayRejectClientHeaderControls(c, req.OpenAICodexUserAgent) { // Pikeway: preserve raw header evidence before normalization and storage access.
+		return
+	}
 	update, err := h.settingService.BeginSettingsUpdate(c.Request.Context())
 	if err != nil {
 		httpx.ErrorFrom(c, err)
