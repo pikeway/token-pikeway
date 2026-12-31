@@ -20,6 +20,7 @@ const (
 	ProtocolOpenAIResponses       ProtocolID = "openai_responses"           // OpenAI Responses requests
 	ProtocolOpenAIChatCompletions ProtocolID = "openai_chat_completions"    // OpenAI Chat Completions
 	ProtocolGeminiGenerateContent ProtocolID = "gemini_generate_content"    // Gemini content generation
+	ProtocolGeminiInteractions    ProtocolID = "gemini_interactions"        // Gemini Interactions, stateless text subset
 	ProtocolSystemOne             ProtocolID = "systemone"                  // SystemOne decision requests
 	ProtocolEmbeddings            ProtocolID = "openai_embeddings"          // OpenAI embedding requests
 	ProtocolImagesGenerations     ProtocolID = "openai_images_generations"  // new image generation
