@@ -31,7 +31,12 @@
 
 会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变。
 
-其他规则分别见[转换目标上的远程压缩](../architecture/protocol_conversion.md#converted_compaction)、[工具配对](../architecture/protocol_conversion.md#gemini_tool_pairing)、[流式输出与重试窗口](../architecture/gateway_request_lifecycle.md#流式输出与重试窗口)和[终态错误映射](../interfaces/gateway_error_policy.md#terminal_error_mapping)。
+其他规则：
+
+- [转换目标上的远程压缩](../architecture/protocol_conversion.md#converted_compaction)
+- [工具配对](../architecture/protocol_conversion.md#gemini_tool_pairing)
+- [流式输出与重试窗口](../architecture/gateway_request_lifecycle.md#流式输出与重试窗口)
+- [终态错误映射](../interfaces/gateway_error_policy.md#terminal_error_mapping)
 
 语音字段见 [Grok 上游](../interfaces/grok_upstream.md)，声音名对照沿用 CLIProxyAPI，没有用真实 xAI 账号核对。
 
