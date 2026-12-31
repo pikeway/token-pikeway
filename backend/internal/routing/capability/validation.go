@@ -52,6 +52,9 @@ func ValidateProtocolFallbacks(_ string, fallbacks map[protocolcore.ProtocolID][
 		if !slices.Contains(canonicalGroupClientProtocols, source) {
 			return fmt.Errorf("unknown source protocol %q", source)
 		}
+		if execution := ExecutionProtocol(source); execution != source {
+			return fmt.Errorf("protocol %q follows the conversion setting of %q", source, execution)
+		}
 		seen := make(map[protocolcore.ProtocolID]bool)
 		for _, target := range targets {
 			if seen[target] || !slices.Contains(AutomaticProtocolFallbackTargets(source), target) {

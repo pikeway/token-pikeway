@@ -5,7 +5,9 @@ import (
 	"slices"
 
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // requestable_catalogue.go loads provider configuration and delegates
@@ -107,6 +109,7 @@ func (c *RequestableCatalogue) AttributeTargets(ctx context.Context, groupID int
 	if query.err != nil {
 		return nil, query.err
 	}
+	clientProtocol = string(capability.ExecutionProtocol(protocol.ProtocolID(clientProtocol)))
 	targets := make([]modelrules.Target, 0, len(resolved.Routes))
 	for _, route := range resolved.Routes {
 		target := route.Target
