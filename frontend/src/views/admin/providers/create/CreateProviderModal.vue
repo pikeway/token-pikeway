@@ -1269,6 +1269,14 @@
                 :label="t('admin.providers.openai.imagesGIFEnabled')"
                 :hint="t('admin.providers.openai.imagesGIFEnabledDesc')"
               />
+              <SettingRow
+                v-if="isOpenAIOAuthCategory || providerCategory === 'apikey'"
+                id="create-openai-image-size-tiers"
+                :label="t('admin.providers.openai.imageSizeTiers')"
+                :hint="t('admin.providers.openai.imageSizeTiersDesc')"
+              >
+                <ImageSizeTiersField v-model="openAIImageSizeTiers" />
+              </SettingRow>
               <template v-if="providerCategory === 'apikey'">
                 <SettingToggleRow
                   id="create-openai-continuation-supported"
@@ -1860,6 +1868,7 @@ import SettingsSection from '@/components/common/settings/SettingsSection.vue'
 import SettingsSegmented from '@/components/common/settings/SettingsSegmented.vue'
 import SettingsSubpanel from '@/components/common/settings/SettingsSubpanel.vue'
 import SettingsTabs from '@/components/common/settings/SettingsTabs.vue'
+import ImageSizeTiersField from '@/components/provider/form/ImageSizeTiersField.vue'
 import ResponsesZstdFields from '@/components/provider/form/ResponsesZstdFields.vue'
 import SettingToggleRow from '@/components/common/settings/SettingToggleRow.vue'
 import AnthropicOAuthLimitFields from '@/components/provider/form/AnthropicOAuthLimitFields.vue'
@@ -2016,6 +2025,7 @@ const {
   openAIResponsesContinuationSupported,
   defaultTierRelayHost,
   openAIImagesGIFEnabled,
+  openAIImageSizeTiers,
   openAIImagesURLToB64JSON,
   responsesWSConnectionMode,
   codexCLIOnlyAllowClaudeCodeEnabled,
@@ -3240,6 +3250,7 @@ const buildOpenAIExtra = (base?: Record<string, unknown>) =>
       openAICompactMode: openAICompactMode.value,
       openAINativeCompactionV2Mode: openAINativeCompactionV2Mode.value,
       openAIImagesGIFEnabled: openAIImagesGIFEnabled.value,
+      openAIImageSizeTiers: openAIImageSizeTiers.value,
       openAIImagesURLToB64JSON: openAIImagesURLToB64JSON.value,
       responsesZstd: responsesZstd.value,
       openAIResponsesContinuationSupported: openAIResponsesContinuationSupported.value,

@@ -42,6 +42,7 @@ function setDraft(config: OpsRuntimeLogConfig) {
     sampling_thereafter,
     stacktrace_level,
     retention_days,
+    skip_access_logs,
   } = config
   draft.value = {
     level,
@@ -51,6 +52,7 @@ function setDraft(config: OpsRuntimeLogConfig) {
     sampling_thereafter,
     stacktrace_level,
     retention_days,
+    skip_access_logs,
   }
 }
 
@@ -141,6 +143,12 @@ onMounted(load)
           required
         />
       </label>
+      <SettingToggleRow
+        :id="id + '-skip-access'"
+        v-model="draft.skip_access_logs"
+        :label="t('admin.ops.systemLogs.skipAccess')"
+        :hint="t('admin.ops.systemLogs.skipAccessHint')"
+      />
       <SettingToggleRow
         :id="id + '-caller'"
         v-model="draft.caller"

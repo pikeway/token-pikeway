@@ -780,6 +780,7 @@ export interface OpsRuntimeLogConfig {
   caller: boolean // Caller-location logging flag.
   stacktrace_level: 'none' | 'error' | 'fatal' // Configured stacktrace level.
   retention_days: number // Configured retention days.
+  skip_access_logs: boolean // Keep request access logs out of the database.
   source?: string // Recorded observation source.
   updated_at?: string // Last modification timestamp.
   updated_by_user_id?: number // Updated by user ID.

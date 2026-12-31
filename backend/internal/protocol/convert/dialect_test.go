@@ -875,3 +875,22 @@ func TestAudioForMessagesUpstreamIsRejected(t *testing.T) {
 	_, err = x.UpstreamRequest()
 	require.ErrorContains(t, err, "input_audio is not supported by this model")
 }
+
+// TestChatAudioReachesGeminiUpstreams checks that a Chat recording keeps its data,
+// format and position when the selected provider speaks the Gemini protocol.
+func TestChatAudioReachesGeminiUpstreams(t *testing.T) {
+	for _, schema := range []ir.SchemaDialect{ir.SchemaGemini, ir.SchemaAntigravity} {
+		x, err := NewExchange([]byte(`{"model":"m","messages":[{"role":"user","content":[
+			{"type":"text","text":"what is said here?"},
+			{"type":"input_audio","input_audio":{"data":"UklGRg==","format":"wav"}}]}]}`), Options{Route: Route{
+			Client: protocol.ProtocolOpenAIChatCompletions, Upstream: protocol.ProtocolGeminiGenerateContent,
+			Dialect: ir.Dialect{SchemaDialect: schema},
+		}})
+		require.NoError(t, err)
+		body, err := x.UpstreamRequest()
+		require.NoError(t, err)
+		require.Equal(t, "what is said here?", gjson.GetBytes(body, "contents.0.parts.0.text").String())
+		require.Equal(t, "audio/wav", gjson.GetBytes(body, "contents.0.parts.1.inlineData.mimeType").String(), string(body))
+		require.Equal(t, "UklGRg==", gjson.GetBytes(body, "contents.0.parts.1.inlineData.data").String())
+	}
+}

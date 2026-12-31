@@ -50,6 +50,7 @@ const (
 type ResponsesImageSelection struct {
 	Models    []string // declared image tool models
 	GIFModels []string // tool identities requesting GIF output
+	Sizes     []string // explicit tool sizes
 	Codex     bool     // client uses Codex preparation
 }
 
@@ -89,6 +90,24 @@ type ImageIntentPolicy struct {
 	validated bool // caller supplies valid JSON only
 }
 
+// OpenAIResponsesImageBillingConfig carries selected image model and
+// separate billing size evidence.
+type OpenAIResponsesImageBillingConfig struct {
+	// Model follows the detailed resolver's tool/confirmed/default
+	// precedence and may be empty. These resolvers select billing evidence
+	// without validating that model for execution.
+	Model     string // selected image billing model
+	SizeTier  string // normalized image billing size tier
+	InputSize string // trimmed selected raw size evidence
+}
+
+// NewImageIntentPolicy retains the supplied platform rule functions in a
+// value policy. It performs no callback validation; callers provide the
+// bindings reached by their JSON, map or billing-configuration paths.
+func NewImageIntentPolicy(rules ImageToolRules) ImageIntentPolicy {
+	return ImageIntentPolicy{rules: rules}
+}
+
 // ForValidatedBodies returns a policy for bodies that are known to be valid
 // JSON, so classifying a request does not read the whole body once more.
 func (p ImageIntentPolicy) ForValidatedBodies() ImageIntentPolicy {
@@ -105,25 +124,20 @@ func (p ImageIntentPolicy) mayDeclareImages(body []byte) bool {
 	return p.validated || gjson.ValidBytes(body)
 }
 
-// OpenAIResponsesImageBillingConfig carries selected image model and
-// separate billing size evidence.
-type OpenAIResponsesImageBillingConfig struct {
-	// Model follows the detailed resolver's tool/confirmed/default
-	// precedence and may be empty. These resolvers select billing evidence
-	// without validating that model for execution.
-	Model     string // selected image billing model
-	SizeTier  string // normalized image billing size tier
-	InputSize string // trimmed selected raw size evidence
-}
-
 // WithResponsesImageSelection captures image tool identities for candidate checks.
 // Each call replaces the previous turn's requirements, including an empty list;
 // callers supply the client classification used by their forwarding preparation.
 func WithResponsesImageSelection(ctx context.Context, body []byte, codex bool) context.Context {
 	selection := ResponsesImageSelection{Models: ResponsesImageModels(body), Codex: codex}
 	for _, tool := range gjson.GetBytes(body, "tools").Array() {
-		if tool.Get("type").String() == "image_generation" && strings.EqualFold(tool.Get("output_format").String(), "gif") {
+		if tool.Get("type").String() != "image_generation" {
+			continue
+		}
+		if strings.EqualFold(tool.Get("output_format").String(), "gif") {
 			selection.GIFModels = append(selection.GIFModels, strings.TrimSpace(tool.Get("model").String()))
+		}
+		if size := tool.Get("size").String(); size != "" {
+			selection.Sizes = append(selection.Sizes, size)
 		}
 	}
 	return context.WithValue(ctx, responsesImageSelectionKey{}, selection)
@@ -154,13 +168,6 @@ func ResponsesImageModels(body []byte) []string {
 		models = append(models, model)
 	}
 	return models
-}
-
-// NewImageIntentPolicy retains the supplied platform rule functions in a
-// value policy. It performs no callback validation; callers provide the
-// bindings reached by their JSON, map or billing-configuration paths.
-func NewImageIntentPolicy(rules ImageToolRules) ImageIntentPolicy {
-	return ImageIntentPolicy{rules: rules}
 }
 
 // IsOpenAIResponsesLiteHeader recognizes the trimmed, case-insensitive

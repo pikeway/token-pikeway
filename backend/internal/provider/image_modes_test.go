@@ -70,3 +70,26 @@ func TestSupportsImageGIF(t *testing.T) {
 	require.True(t, record.SupportsImageGIF(protocol.ProtocolImagesEdits))
 	require.True(t, record.SupportsImageGIF(protocol.ProtocolOpenAIResponses))
 }
+
+// TestImageSizeTiersValidation accepts lists of known tiers on OpenAI providers
+// and rejects everything that would silently change routing.
+func TestImageSizeTiersValidation(t *testing.T) {
+	for _, tt := range []struct {
+		platform string
+		value    any
+		want     []string
+		valid    bool
+	}{
+		{capability.PlatformOpenAI, []any{"1K", "4K"}, []string{"1K", "4K"}, true},
+		{capability.PlatformOpenAI, []any{}, nil, true},
+		{capability.PlatformOpenAI, []any{"1k"}, nil, false},
+		{capability.PlatformOpenAI, []any{"8K"}, nil, false},
+		{capability.PlatformOpenAI, "1K", nil, false},
+		{capability.PlatformOpenAI, nil, nil, false},
+		{capability.PlatformGemini, []any{"1K"}, nil, false},
+	} {
+		record := &Record{Platform: tt.platform, Type: capability.ProviderTypeAPIKey, Extra: map[string]any{ImageSizeTiersKey: tt.value}}
+		require.Equal(t, tt.valid, validateImageStreamModes(record) == nil, "%v", tt.value)
+		require.Equal(t, tt.want, record.ImageSizeTiers(), "%v", tt.value)
+	}
+}

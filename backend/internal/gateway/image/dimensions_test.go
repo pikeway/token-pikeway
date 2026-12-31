@@ -54,3 +54,28 @@ func TestValidateCustomDimensionsEnforcesStepAreaAndAspectBounds(t *testing.T) {
 	require.True(t, ExecutionRouteSupportsImageSize(media, "2K"))
 	require.False(t, ExecutionRouteSupportsImageSize(media, "1920x1080"))
 }
+
+// TestRequireImageSize covers named tiers, pixel sizes and sizes without a tier.
+func TestRequireImageSize(t *testing.T) {
+	for _, tt := range []struct {
+		accepted []string
+		size     string
+		ok       bool
+	}{
+		{nil, "3840x2160", true},
+		{[]string{"1K"}, "1024x1024", true},
+		{[]string{"1K"}, "512", true},
+		{[]string{"1K"}, "1536x1024", false},
+		{[]string{"1K", "2K"}, "2048x2048", true},
+		{[]string{"1K", "2K"}, "4K", false},
+		{[]string{"4K"}, "8K", true},
+		{[]string{"4K"}, "1024x1024", false},
+		{[]string{"1K"}, "auto", true},
+		{[]string{"1K"}, "", true},
+	} {
+		err := RequireImageSize(tt.accepted, "auto", tt.size)
+		if tt.ok != (err == nil) {
+			t.Errorf("RequireImageSize(%v, %q) = %v", tt.accepted, tt.size, err)
+		}
+	}
+}

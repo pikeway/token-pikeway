@@ -69,6 +69,9 @@ func BuildGeminiTestRequest(projectID, model string, prompts ...string) ([]byte,
 		"generationConfig": map[string]any{
 			"maxOutputTokens": probeOutputTokens,
 		},
+		"toolConfig": map[string]any{
+			"functionCallingConfig": map[string]any{"mode": "VALIDATED"},
+		},
 	}
 	// Fixed maps and string/numeric values form this probe; encoding cannot
 	// encounter unsupported values or a reference cycle before project wrapping.
@@ -77,9 +80,8 @@ func BuildGeminiTestRequest(projectID, model string, prompts ...string) ([]byte,
 }
 
 // BuildClaudeTestRequest converts a short Anthropic Messages probe into a
-// v1internal Antigravity Gemini request through protocol/convert,
-// InjectIdentityPatchToGeminiRequestWithPrompt, CleanGeminiRequest, and
-// WrapV1InternalRequest. Blank or absent first prompts default to a dot while
+// v1internal Antigravity Gemini request through protocol/convert and
+// PrepareConvertedRequest. Blank or absent first prompts default to a dot while
 // later prompts are ignored.
 func BuildClaudeTestRequest(projectID, mappedModel string, prompts ...string) ([]byte, error) {
 	prompt := "."
@@ -174,17 +176,8 @@ func BuildClaudeTestRequest(projectID, mappedModel string, prompts ...string) ([
 	if err != nil {
 		return nil, fmt.Errorf("encode claude probe request: %w", err)
 	}
-	patched, err := InjectIdentityPatchToGeminiRequestWithPrompt(rawGeminiBody, "")
-	if err != nil {
-		return nil, fmt.Errorf("inject claude probe identity patch: %w", err)
-	}
-	// Keep the identity-patched Gemini bytes emitted by codec/generatecontent when
-	// CleanGeminiRequest fails so probe envelope wrapping still succeeds without
-	// aborting connection diagnostics.
-	if cleaned, cleanErr := CleanGeminiRequest(patched); cleanErr == nil {
-		patched = cleaned
-	}
-	return WrapV1InternalRequest(projectID, mappedModel, patched)
+	_, wrapped, err := PrepareConvertedRequest(projectID, mappedModel, "", rawGeminiBody)
+	return wrapped, err
 }
 
 // ExtractTextFromSSEResponse joins first-candidate text from independently
