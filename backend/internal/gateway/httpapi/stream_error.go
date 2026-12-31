@@ -12,6 +12,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
@@ -66,7 +67,8 @@ type ResponsesFailedEvent struct {
 
 // WriteResponsesFailedSSE handles a terminal response.failed event for an
 // already started stream. Callers provide a Gin writer and end the request
-// after true, including marshal or write failure attached to Gin. False means
+// after true, including marshal or write failure attached to Gin. A prompt that
+// is too long gets the code on which Codex compacts. False means
 // Flush is unavailable, so the caller may choose another protocol error path;
 // committed HTTP status remains fixed.
 func WriteResponsesFailedSSE(c *gin.Context, errType, code, message, requestID, model string) bool {
@@ -77,6 +79,7 @@ func WriteResponsesFailedSSE(c *gin.Context, errType, code, message, requestID, 
 		return false
 	}
 
+	code = protocol.ContextOverflowErrorCode(0, errType, code, message)
 	payload, err := json.Marshal(ResponsesFailedEvent{
 		Type: "response.failed",
 		Response: ResponsesFailedBody{

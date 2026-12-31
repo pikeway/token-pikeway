@@ -43,3 +43,11 @@ func TestShouldFailoverOpenAIResponseModelAndTimeout(t *testing.T) {
 	require.True(t, ShouldFailoverOpenAIResponse(http.StatusRequestTimeout, "", nil))
 	require.False(t, ShouldFailoverOpenAIResponse(http.StatusBadRequest, "", []byte(`{"error":{"message":"invalid temperature"}}`)))
 }
+
+// TestSharedSubscriptionLimitSwitchesProvider covers a used-up shared
+// subscription that OpenAI reports as an HTTP 400 invalid request.
+func TestSharedSubscriptionLimitSwitchesProvider(t *testing.T) {
+	body := []byte(`{"error":{"type":"invalid_request_error","code":"subscription_sharing_usage_limit_exceeded","message":"The ChatGPT user has reached their Subscription Sharing usage limit."}}`)
+	require.True(t, ShouldFailoverOpenAIResponse(http.StatusBadRequest, "", body))
+	require.Equal(t, http.StatusTooManyRequests, NewOpenAIUpstreamFailure(nil, http.StatusBadRequest, nil, body, "", false).StatusCode)
+}

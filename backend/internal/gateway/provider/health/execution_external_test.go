@@ -972,13 +972,11 @@ func TestHandleUpstreamError_AnthropicProviderWindowStillWinsOver7dOi(t *testing
 	require.Equal(t, providercore.AnthropicFableRateLimitKey, repo.lastModelRateLimitScope)
 }
 
-// TestHandleUpstreamError_Anthropic429Without7dOiKeepsLegacyBehavior supplies
-// 429 with allowed ordinary windows and no Fable signal. The earlier reset
-// sets provider cooldown, session-window observation runs, and no model limit
-// is recorded.
-func TestHandleUpstreamError_Anthropic429Without7dOiKeepsLegacyBehavior(t *testing.T) {
-	// Without 7d_oi or a rejected provider window, a 429 uses the earlier reset
-	// for the provider cooldown.
+// TestHandleUpstreamError_Anthropic429WithAllowedWindowsUsesShortCooldown
+// supplies 429 with allowed ordinary windows and no Fable signal. Such a
+// request-rate limit uses the short fallback cooldown, leaves the session
+// window untouched, and records no model limit.
+func TestHandleUpstreamError_Anthropic429WithAllowedWindowsUsesShortCooldown(t *testing.T) {
 	now := time.Now()
 	reset5h := now.Add(2 * time.Hour).Truncate(time.Second)
 	reset7d := now.Add(80 * time.Hour).Truncate(time.Second)
@@ -1000,8 +998,8 @@ func TestHandleUpstreamError_Anthropic429Without7dOiKeepsLegacyBehavior(t *testi
 
 	require.Zero(t, repo.modelRateLimitCalls, "no 7d_oi signal → no model rate limit")
 	require.Equal(t, 1, repo.rateLimitCalls)
-	require.Equal(t, reset5h, repo.lastRateLimitReset, "legacy path picks the sooner reset")
-	require.Equal(t, 1, repo.sessionWindowCalls)
+	require.WithinDuration(t, now.Add(5*time.Second), repo.lastRateLimitReset, 3*time.Second, "an allowed window's reset is not the cooldown")
+	require.Zero(t, repo.sessionWindowCalls)
 }
 
 // newUpstreamHealthForTest binds the production observer to fixture storage,

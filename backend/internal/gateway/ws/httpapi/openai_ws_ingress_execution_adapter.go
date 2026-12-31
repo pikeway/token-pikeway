@@ -358,11 +358,12 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 				if turn == 1 && errorDecision.ShouldReturnGenericError() {
 					return nil, openAIWSGenericPolicyCloseError(dialErr.StatusCode)
 				}
+				policyStatus := openai.AccountLimitStatus(dialErr.StatusCode, dialErr.ResponseBody)
 				if turn == 1 && errorDecision.ShouldFailoverWithDefaults(
 					health.ExecutionErrorPolicy(provider),
-					dialErr.StatusCode,
-					dialErr.StatusCode == http.StatusTooManyRequests,
-					s.shouldFailoverOpenAIWSError(provider, dialErr.StatusCode, dialErr.ResponseBody),
+					policyStatus,
+					policyStatus == http.StatusTooManyRequests,
+					s.shouldFailoverOpenAIWSError(provider, policyStatus, dialErr.ResponseBody),
 				) {
 					return nil, health.NewOpenAIUpstreamFailure(
 						provider,
@@ -370,7 +371,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 						dialErr.ResponseHeaders,
 						dialErr.ResponseBody,
 						upstream.ExtractErrorMessage(dialErr.ResponseBody),
-						errorDecision.RetryableOnSameProvider(health.ExecutionErrorPolicy(provider), dialErr.StatusCode),
+						errorDecision.RetryableOnSameProvider(health.ExecutionErrorPolicy(provider), policyStatus),
 					)
 				}
 			}

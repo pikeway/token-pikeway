@@ -7279,8 +7279,19 @@ func (d *openAIWSStatusErrorDialer) Dial(context.Context, string, http.Header, s
 // TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_ErrorEventUsageLimitPersistsRateLimit
 // supplies an in-stream usage-limit error with an explicit reset epoch. The
 // server returns 429 failover and the repository records exactly one cooldown
-// near that supplied time, within the fixture's two-second tolerance.
+// near that supplied time, within the fixture's two-second tolerance. The
+// shared-subscription limit arrives as a 400 invalid request.
 func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_ErrorEventUsageLimitPersistsRateLimit(t *testing.T) {
+	for name, event := range map[string]string{
+		"usage_limit_reached": `{"type":"error","error":{"code":"rate_limit_exceeded","type":"usage_limit_reached","message":"The usage limit has been reached","resets_at":PLACEHOLDER}}`,
+		"shared_subscription": `{"type":"error","status":400,"error":{"code":"subscription_sharing_usage_limit_exceeded","type":"invalid_request_error","message":"The ChatGPT user has reached their Subscription Sharing usage limit.","resets_at":PLACEHOLDER}}`,
+	} {
+		t.Run(name, func(t *testing.T) { checkIngressUsageLimit(t, event) })
+	}
+}
+
+func checkIngressUsageLimit(t *testing.T, event string) {
+	t.Helper()
 	options := newOpenAIWSV2TestConfig()
 	options.Request.URLPolicy.Enabled = false
 	options.Request.URLPolicy.AllowInsecureHTTP = true
@@ -7294,11 +7305,8 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_ErrorEventUsageL
 
 	resetAt := time.Now().Add(90 * time.Minute).Unix()
 	captureConn := &openAIWSCaptureConn{
-		events: [][]byte{
-			[]byte(`{"type":"error","error":{"code":"rate_limit_exceeded","type":"usage_limit_reached","message":"The usage limit has been reached","resets_at":PLACEHOLDER}}`),
-		},
+		events: [][]byte{[]byte(strings.ReplaceAll(event, "PLACEHOLDER", strconv.FormatInt(resetAt, 10)))},
 	}
-	captureConn.events[0] = []byte(strings.ReplaceAll(string(captureConn.events[0]), "PLACEHOLDER", strconv.FormatInt(resetAt, 10)))
 	captureDialer := &openAIWSCaptureDialer{conn: captureConn}
 	pool := newOpenAIWSConnPool(options)
 	pool.SetClientDialerForTest(captureDialer)
