@@ -254,7 +254,7 @@ func ReadConvertedBuffered(
 	clientJSON, closeErr := buf.Close(nil)
 	logAnthropicExchangeLossesDebug(exchange, requestID)
 	if closeErr != nil {
-		if scanErr == nil && options.PreOutputReadFailure != nil {
+		if scanErr == nil && !convert.IsCompactionFailure(closeErr) && options.PreOutputReadFailure != nil {
 			if foErr := options.PreOutputReadFailure(closeErr); foErr != nil {
 				return nil, foErr
 			}
@@ -503,8 +503,8 @@ func ReadConvertedStreaming(
 		if d.Disconnected() {
 			return meta.result(summary, true), nil
 		}
-		truncErr := fmt.Errorf("upstream stream incomplete: %s", sumErr.Message)
-		if !d.IsContentWritten() && options.PreOutputReadFailure != nil {
+		truncErr := fmt.Errorf("upstream stream incomplete: %w", sumErr)
+		if !convert.IsCompactionFailure(sumErr) && !d.IsContentWritten() && options.PreOutputReadFailure != nil {
 			if foErr := options.PreOutputReadFailure(truncErr); foErr != nil {
 				return nil, foErr
 			}
