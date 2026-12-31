@@ -22,7 +22,8 @@
 //     or declared identity and validate persisted client IDs.
 //   - info.go, extract.go, extract_body.go resolve one request into a SessionInfo
 //     with its place in the session tree; identity.go selects the identifier each
-//     purpose may use and log.go describes the result without raw identifiers.
+//     purpose may use, family.go names the hints that link a session to its
+//     parent, and log.go describes the result without raw identifiers.
 //   - content_affinity.go digests canonical turns so a continued conversation
 //     is recognized without a session ID; compaction_affinity.go identifies it
 //     by its compaction item after the history was replaced.

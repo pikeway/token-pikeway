@@ -232,6 +232,7 @@ func buildSystemSettingsResponse(
 		PaymentVisibleMethodAlipayEnabled:                settings.PaymentVisibleMethodAlipayEnabled,
 		PaymentVisibleMethodWxpayEnabled:                 settings.PaymentVisibleMethodWxpayEnabled,
 		AdvancedSchedulerPriorityMode:                    settings.AdvancedSchedulerPriorityMode,
+		SessionParentAffinityEnabled: settings.SessionParentAffinityEnabled,
 		AdvancedSchedulerStickyWeightedEnabled:           settings.AdvancedSchedulerStickyWeightedEnabled,
 		AdvancedSchedulerSubscriptionPriorityEnabled:     settings.AdvancedSchedulerSubscriptionPriorityEnabled,
 		AdvancedSchedulerEWMAErrorRateAlpha:              settings.AdvancedSchedulerEWMAErrorRateAlpha,

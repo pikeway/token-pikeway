@@ -330,6 +330,7 @@ type UpdateSettingsRequest struct {
 	PaymentVisibleMethodAlipayEnabled *bool   `json:"payment_visible_method_alipay_enabled"` // Alipay purchase-method visibility switch
 	PaymentVisibleMethodWxpayEnabled  *bool   `json:"payment_visible_method_wxpay_enabled"`  // WeChat Pay purchase-method visibility switch
 
+	SessionParentAffinityEnabled                 *bool   `json:"session_parent_affinity_enabled"`                  // new sessions start on their parent's provider
 	AdvancedSchedulerPriorityMode                *string `json:"advanced_scheduler_priority_mode"`                 // configured priority pool strategy
 	AdvancedSchedulerStickyWeightedEnabled       *bool   `json:"advanced_scheduler_sticky_weighted_enabled"`       // sticky result weighting switch
 	AdvancedSchedulerSubscriptionPriorityEnabled *bool   `json:"advanced_scheduler_subscription_priority_enabled"` // subscription priority preference switch

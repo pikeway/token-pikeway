@@ -404,6 +404,7 @@ Turnstile、腾讯天御和阿里云验证码 2.0 三者互斥，同时只能启
 1. 领域分组配置：分组的 `scheduler_type` 明确选 `basic` 或 `advanced`；另可配稀疏对象 `advanced_scheduler_overrides`（仅在 `scheduler_type=advanced` 生效）。
 2. 数据库全局运行时参数：以 5 秒 TTL 与 singleflight 读取并返回独立副本，批量读取失败时降级逐键读取。数值留空继承进程默认值；无 `advanced_scheduler_enabled` 全局开关，缺参不改分组模式：
    - `advanced_scheduler_priority_mode`：优先级策略默认值，可选 `tiered_spillover` 或 `weighted`，留空继承 `tiered_spillover`，其它值保存时返回 `400`。
+   - `session_parent_affinity_enabled`：默认 `false`，基础与高级分组都生效，不支持分组覆盖。开启后，声明了父会话或根会话且自身没有绑定的会话优先使用该父会话最近成功的提供商，见[会话哈希](../architecture/gateway_request_lifecycle.md)。
    - `advanced_scheduler_sticky_weighted_enabled`、`advanced_scheduler_subscription_priority_enabled`、`advanced_scheduler_lb_top_k`。
    - `advanced_scheduler_weight_*`、`advanced_scheduler_ewma_*_alpha`、`advanced_scheduler_sticky_escape_*`（含开关和阈值，支持热更新）。
 3. 进程配置默认值（`scheduling.advanced`）：含 `lb_top_k`、`score_weights`、`ewma_error_rate_alpha`、`ewma_ttft_alpha` 与粘性逃逸阈值；要求 `0 < alpha <= 1`、TTFT 阈值 `> 0`、错误率阈值 `[0, 1]`（`0` 表任意正错误率触发逃逸）。

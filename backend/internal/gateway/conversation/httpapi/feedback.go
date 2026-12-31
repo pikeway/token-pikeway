@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+
 	"go.uber.org/zap"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
@@ -29,6 +31,20 @@ func (b *textSession) Success() {
 	if succeeded {
 		b.rebindEscapedStickySession()
 		b.bindCompaction()
+		b.rememberSessionFamily()
+	}
+}
+
+// rememberSessionFamily lets sessions spawned by this one find its provider.
+func (b *textSession) rememberSessionFamily() {
+	remember := b.bindings.Sessions.RememberFamily
+	if remember == nil || b.apiKey == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(gatewayhttp.WithSessionFamily(b.Context(), b.c)), stickyWriteTimeout)
+	defer cancel()
+	if err := remember(ctx, b.apiKey.GroupID, b.provider.Record.ID); err != nil {
+		b.reqLog.Warn("gateway.remember_session_family_failed", zap.Int64("provider_id", b.provider.Record.ID), zap.Error(err))
 	}
 }
 

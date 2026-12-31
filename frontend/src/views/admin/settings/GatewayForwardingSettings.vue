@@ -166,6 +166,15 @@
         </div>
       </SettingsSection>
 
+      <SettingsSection :title="t('admin.settings.scheduling.sessionAffinityTitle')">
+        <SettingToggleRow
+          id="session-parent-affinity"
+          v-model="form.session_parent_affinity_enabled"
+          :label="t('admin.settings.scheduling.parentAffinityTitle')"
+          :hint="t('admin.settings.scheduling.parentAffinityHint')"
+        />
+      </SettingsSection>
+
       <SettingsSection
         :title="t('admin.settings.scheduling.stickyEscapeTitle')"
         :hint="t('admin.settings.scheduling.stickyEscapeDescription')"

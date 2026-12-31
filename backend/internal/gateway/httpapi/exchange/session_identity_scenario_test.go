@@ -593,9 +593,9 @@ func TestUsageSessionID_HeaderPrecedence(t *testing.T) {
 func TestUsageSessionID_Body(t *testing.T) {
 	for body, want := range map[string]string{
 		`{"metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"\",\"session_id\":\"c72554f2-1234-5678-abcd-123456789abc\"}"}}`: "c72554f2-1234-5678-abcd-123456789abc",
-		`{"conversation_id":"composer"}`:                    "composer",
-		`{"prompt_cache_key":"shared"}`:                     "",
-		`{"previous_response_id":"resp_1"}`:                 "",
+		`{"conversation_id":"composer"}`:                   "composer",
+		`{"prompt_cache_key":"shared"}`:                    "",
+		`{"previous_response_id":"resp_1"}`:                "",
 		`{"messages":[{"role":"user","content":"hello"}]}`: "",
 	} {
 		c := newSessionHeaderContext(t, nil)

@@ -740,6 +740,7 @@ const baseSettingsResponse = {
   payment_visible_method_alipay_enabled: true,
   payment_visible_method_wxpay_enabled: true,
   advanced_scheduler_priority_mode: '',
+  session_parent_affinity_enabled: false,
   advanced_scheduler_sticky_weighted_enabled: false,
   advanced_scheduler_subscription_priority_enabled: false,
   advanced_scheduler_ewma_error_rate_alpha: '',
@@ -2616,6 +2617,29 @@ describe('admin SettingsView payment visible method controls', () => {
     await openGatewaySection(wrapper, 'openai')
     expect(wrapper.get('[data-testid="settings-openai-quota-auto-pause-5h"]').isVisible()).toBe(
       true,
+    )
+  })
+
+  // Parent affinity applies to basic and advanced groups, so its switch belongs
+  // to the general card. It starts off and reaches the bulk request when enabled.
+  it('saves the parent session affinity switch', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await openGatewayTab(wrapper)
+
+    const generalCard = wrapper.get('[data-testid="gateway-scheduling-general"]')
+    expect(generalCard.text()).toContain('admin.settings.scheduling.parentAffinityTitle')
+    const toggle = generalCard
+      .findAllComponents({ name: 'SettingToggleRow' })
+      .find((row) => row.props('label') === 'admin.settings.scheduling.parentAffinityTitle')
+    expect(toggle?.props('modelValue')).toBe(false)
+
+    await toggle?.vm.$emit('update:modelValue', true)
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ session_parent_affinity_enabled: true }),
     )
   })
 

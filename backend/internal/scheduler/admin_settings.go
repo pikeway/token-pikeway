@@ -59,6 +59,8 @@ type AdminSettings struct {
 	AdvancedSchedulerStickyEscapeErrorRate string `json:"advanced_scheduler_sticky_escape_error_rate"`
 	// escape TTFT threshold milliseconds
 	AdvancedSchedulerStickyEscapeTTFTMs string `json:"advanced_scheduler_sticky_escape_ttft_ms"`
+	// parent session affinity switch, for basic and advanced groups
+	SessionParentAffinityEnabled bool `json:"session_parent_affinity_enabled"`
 	// weighted session affinity switch
 	AdvancedSchedulerStickyWeightedEnabled bool `json:"advanced_scheduler_sticky_weighted_enabled"`
 	// subscription candidate preference switch
@@ -301,6 +303,7 @@ func PrepareAdminSettings(settings *AdminSettings, defaults AdminDefaults) (map[
 	}
 	updates := map[string]string{}
 	updates[SettingKeyAdvancedSchedulerPriorityMode] = settings.AdvancedSchedulerPriorityMode
+	updates[SettingKeySessionParentAffinityEnabled] = strconv.FormatBool(settings.SessionParentAffinityEnabled)
 	updates[SettingKeyAdvancedSchedulerStickyWeightedEnabled] = strconv.FormatBool(settings.AdvancedSchedulerStickyWeightedEnabled)
 	updates[SettingKeyAdvancedSchedulerSubscriptionPriorityEnabled] = strconv.FormatBool(settings.AdvancedSchedulerSubscriptionPriorityEnabled)
 	updates[SettingKeyAdvancedSchedulerEWMAErrorRateAlpha] = settings.AdvancedSchedulerEWMAErrorRateAlpha

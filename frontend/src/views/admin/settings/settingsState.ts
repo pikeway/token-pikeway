@@ -71,6 +71,7 @@ export type SettingsForm = Omit<
   // advanced_scheduler_priority_mode keeps an empty string until an administrator
   // picks a strategy, so the server continues to inherit tiered spillover.
   advanced_scheduler_priority_mode: string
+  session_parent_affinity_enabled: boolean // new sessions follow the provider of their parent session
   advanced_scheduler_sticky_weighted_enabled: boolean // sticky weighted enabled scheduling switch
   advanced_scheduler_subscription_priority_enabled: boolean // subscription priority enabled scheduling switch
   // Scheduler text overrides retain an empty string to request the effective
@@ -348,6 +349,7 @@ export function createSettingsForm() {
     min_claude_code_version: '',
     max_claude_code_version: '',
     advanced_scheduler_priority_mode: '',
+    session_parent_affinity_enabled: false,
     advanced_scheduler_sticky_weighted_enabled: false,
     advanced_scheduler_subscription_priority_enabled: false,
     advanced_scheduler_ewma_error_rate_alpha: '',

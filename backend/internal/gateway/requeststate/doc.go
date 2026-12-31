@@ -23,6 +23,7 @@
 //   - reasoning_effort*.go, thinking.go: effort levels, request policies, and thinking state.
 //   - execution_hints.go, health.go, credential_budget.go, cost_hold.go: hints, health observations, credential
 //     deadlines, and cost-hold release ownership.
-//   - guardian_affinity.go, gemini_signature.go: parent-session affinity and provider-signature cleanup.
+//   - guardian_affinity.go, session_family.go, gemini_signature.go: Guardian and session-tree affinity,
+//     and provider-signature cleanup.
 //   - codex_bootstrap.go, response_tools.go: Codex bootstrap inputs and tool declarations.
 package requeststate

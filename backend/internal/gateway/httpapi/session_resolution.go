@@ -1,13 +1,16 @@
 package httpapi
 
 import (
+	"context"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaysession "github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
 // session_resolution.go resolves the session of a request once at its ingress
@@ -75,6 +78,23 @@ func RouteClientSession(c *gin.Context, key string, derive func(id string) strin
 		c.Set(clientSessionContextKey, info)
 	}
 	return info.RoutingKey
+}
+
+// WithSessionFamily lets provider selection and feedback in ctx follow the
+// session tree the client declared.
+func WithSessionFamily(ctx context.Context, c *gin.Context) context.Context {
+	own, ancestors := ClientSession(c).Family()
+	return requeststate.WithSessionFamily(ctx, requeststate.SessionFamily{Own: sessionFamilyKeys(own), Ancestors: sessionFamilyKeys(ancestors)})
+}
+
+// sessionFamilyKeys hashes hints into cache keys that cannot equal the key of an
+// ordinary session.
+func sessionFamilyKeys(hints []string) []string {
+	keys := make([]string, 0, len(hints))
+	for _, hint := range hints {
+		keys = append(keys, "family:"+scheduler.DeriveSessionHash(hint))
+	}
+	return keys
 }
 
 // UsageSessionID returns the identifier usage records of this request store, or

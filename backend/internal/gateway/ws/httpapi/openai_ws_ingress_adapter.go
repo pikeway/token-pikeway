@@ -31,11 +31,11 @@ type wsIngressAdapter struct {
 	ExecutionHashFn  func(body []byte) string                                                                                                                // thread scope hash operation
 	StoreDisabledFn  func(body []byte) bool                                                                                                                  // disabled-store affinity policy operation
 	ShouldBridgeFn   func(payload gatewayws.ClientPayload) bool                                                                                              // HTTP bridge transport selection
-	InvalidFn        func(groupID int64) map[string]struct{}                                                                                    // rejected ciphertext digest lookup
+	InvalidFn        func(groupID int64) map[string]struct{}                                                                                                 // rejected ciphertext digest lookup
 	StripFn          func(body []byte, digests map[string]struct{}, key string, id int64, turn int) ([]byte, int)                                            // current ciphertext stripping operation
 	BridgeIdentityFn func(body []byte, model string, turn int) (string, error)                                                                               // Grok per-turn cache identity resolver
 	BridgeFn         func(ctx context.Context, input gatewayws.ClientPayload, body []byte, identity string, turn int) (*gatewayexecution.Observation, error) // one HTTP bridge turn executor
-	SetStateFn       func(state string)                                                                                                                // request turn-state publication operation
+	SetStateFn       func(state string)                                                                                                                      // request turn-state publication operation
 	OpenPoolFn       func(payload gatewayws.ClientPayload) error                                                                                             // initial handshake and pool preparation
 	AcquireFn        func(turn int, preferred string, force bool, forceNew bool, allowRecovery bool) (gatewayws.ConnLease, error)                            // provider pool lease acquisition
 	RelayFn          func(turn int, lease gatewayws.ConnLease, payload gatewayws.ClientPayload) (*gatewayexecution.Observation, error)                       // one pooled turn frame relay

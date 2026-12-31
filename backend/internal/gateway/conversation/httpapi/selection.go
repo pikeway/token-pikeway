@@ -24,7 +24,7 @@ import (
 func (b *textSession) Select(excluded map[int64]struct{}, pin int64) (failover.Selection, error) {
 	b.reqLog.Debug("openai.provider_selecting", zap.Int("excluded_provider_count", len(excluded)))
 	selectStart := time.Now()
-	ctx := b.Context()
+	ctx := gatewayhttp.WithSessionFamily(b.Context(), b.c)
 	if b.isCountTokens() {
 		ctx = scheduler.WithSelectOnly(ctx)
 	}

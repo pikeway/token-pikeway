@@ -37,6 +37,8 @@ import (
 const (
 	// priority pool strategy setting key.
 	SettingKeyAdvancedSchedulerPriorityMode = "advanced_scheduler_priority_mode"
+	// parent session affinity setting key; it applies to basic and advanced groups.
+	SettingKeySessionParentAffinityEnabled = "session_parent_affinity_enabled"
 	// weighted affinity setting key.
 	SettingKeyAdvancedSchedulerStickyWeightedEnabled = "advanced_scheduler_sticky_weighted_enabled"
 	// subscription preference setting key.
@@ -158,6 +160,7 @@ func (s *SettingsRuntime) Load(ctx context.Context, repo RuntimeSettingSource, d
 
 		priorityMode := ""
 		priorityModeSet := false
+		sessionParentAffinityEnabled := false
 		stickyWeightedEnabled := false
 		subscriptionPriorityEnabled := false
 		lbTopKOverride := 0
@@ -191,6 +194,7 @@ func (s *SettingsRuntime) Load(ctx context.Context, repo RuntimeSettingSource, d
 				}
 			}
 			priorityMode, priorityModeSet = ParseAdvancedSchedulerPriorityModeOverride(values[SettingKeyAdvancedSchedulerPriorityMode])
+			sessionParentAffinityEnabled = strings.EqualFold(strings.TrimSpace(values[SettingKeySessionParentAffinityEnabled]), "true")
 			stickyWeightedEnabled = strings.EqualFold(strings.TrimSpace(values[SettingKeyAdvancedSchedulerStickyWeightedEnabled]), "true")
 			subscriptionPriorityEnabled = strings.EqualFold(strings.TrimSpace(values[SettingKeyAdvancedSchedulerSubscriptionPriorityEnabled]), "true")
 			lbTopKOverride = ParsePositiveIntOverride(values[SettingKeyAdvancedSchedulerLBTopK])
@@ -205,6 +209,7 @@ func (s *SettingsRuntime) Load(ctx context.Context, repo RuntimeSettingSource, d
 		settings := policy.RuntimeSettings{
 			PriorityMode:                priorityMode,
 			PriorityModeSet:             priorityModeSet,
+			SessionParentAffinityEnabled: sessionParentAffinityEnabled,
 			StickyWeightedEnabled:       stickyWeightedEnabled,
 			SubscriptionPriorityEnabled: subscriptionPriorityEnabled,
 			LbTopKOverride:              lbTopKOverride,
@@ -330,6 +335,7 @@ func ParseAdvancedSchedulerRateOverride(raw string, fallback float64) (float64, 
 func AdvancedSchedulerRuntimeSettingKeys() []string {
 	keys := []string{
 		SettingKeyAdvancedSchedulerPriorityMode,
+		SettingKeySessionParentAffinityEnabled,
 		SettingKeyAdvancedSchedulerStickyWeightedEnabled,
 		SettingKeyAdvancedSchedulerSubscriptionPriorityEnabled,
 		SettingKeyAdvancedSchedulerLBTopK,

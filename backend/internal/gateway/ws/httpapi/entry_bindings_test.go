@@ -19,6 +19,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/billing/testkit"
+	"github.com/TokenFlux/TokenRouter/internal/egress"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/errorpolicy"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
@@ -36,6 +37,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/accessview"
+	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
 // entry_bindings_test.go checks upgraded turn authorization, pricing and completion.
@@ -514,4 +516,39 @@ func TestTurnPriceKey(t *testing.T) {
 			require.Same(t, connection, adapter.billingKey(), name)
 		}
 	}
+}
+
+// TestEntryFollowsSessionFamily hands the declared session tree to provider
+// selection and records the provider of a served turn under the session's name.
+func TestEntryFollowsSessionFamily(t *testing.T) {
+	group := int64(4)
+	key := &apikey.APIKey{ID: 7, GroupID: &group}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+	c.Set("api_key", key)
+	gatewayhttp.ResolveClientSession(c, []byte(`{"session_id":"child","parent_session_id":"parent"}`))
+	name := func(id string) string { return "family:" + scheduler.DeriveSessionHash("key:7|"+id) }
+
+	var remembered []int64
+	entry := &openAIWSEntryAdapter{c: c, key: key, log: zap.NewNop(), bindings: Bindings{
+		SelectProvider: func(ctx context.Context, _ *int64, _, _, _ string, _ map[int64]struct{}, _ egress.OpenAIUpstreamTransport, _ provider.OpenAIEndpointCapability, _, _ bool, _ ...string) (*gatewayprovider.SelectionResult, scheduler.PlatformDecision, error) {
+			family := requeststate.SessionFamilyFromContext(ctx)
+			require.Equal(t, []string{name("child")}, family.Own)
+			require.Equal(t, []string{name("parent")}, family.Ancestors)
+			return &gatewayprovider.SelectionResult{Provider: gatewayprovider.NewExecutionProvider(&provider.Record{ID: 9})}, scheduler.PlatformDecision{}, nil
+		},
+		ReportSelection: func(*gatewayprovider.SelectionResult, int64, string, bool, *int) {},
+		RememberFamily: func(ctx context.Context, groupID *int64, providerID int64) error {
+			require.Equal(t, &group, groupID)
+			require.Equal(t, []string{name("child")}, requeststate.SessionFamilyFromContext(ctx).Own)
+			remembered = append(remembered, providerID)
+			return nil
+		},
+	}}
+	selection, _, err := entry.Select(context.Background(), "", "hash", "gpt-5", nil, true, false, "openai")
+	require.NoError(t, err)
+	selection.Target.Report("gpt-5", false, nil)
+	require.Empty(t, remembered)
+	selection.Target.Report("gpt-5", true, nil)
+	require.Equal(t, []int64{9}, remembered)
 }

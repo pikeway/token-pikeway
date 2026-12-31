@@ -36,6 +36,7 @@ func (s *Snapshot) ApplySchedulerAdminReadSettings(value *scheduler.AdminReadSet
 	s.AdvancedSchedulerStickyEscapeEnabledSet = value.AdvancedSchedulerStickyEscapeEnabledSet
 	s.AdvancedSchedulerStickyEscapeErrorRate = value.AdvancedSchedulerStickyEscapeErrorRate
 	s.AdvancedSchedulerStickyEscapeTTFTMs = value.AdvancedSchedulerStickyEscapeTTFTMs
+	s.SessionParentAffinityEnabled = value.SessionParentAffinityEnabled
 	s.AdvancedSchedulerStickyWeightedEnabled = value.AdvancedSchedulerStickyWeightedEnabled
 	s.AdvancedSchedulerSubscriptionPriorityEnabled = value.AdvancedSchedulerSubscriptionPriorityEnabled
 	s.AdvancedSchedulerWeightErrorRate = value.AdvancedSchedulerWeightErrorRate

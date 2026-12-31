@@ -85,6 +85,10 @@ type RuntimeSettings struct {
 	// explicit runtime choices from the default tiered spillover behavior.
 	PriorityMode                string // priority pool strategy override
 	PriorityModeSet             bool   // priority strategy presence
+	// SessionParentAffinityEnabled lets a new session start on the provider of
+	// the one that spawned it. It applies to basic and advanced groups, so groups
+	// cannot override it.
+	SessionParentAffinityEnabled bool
 	StickyWeightedEnabled       bool   // weighted affinity switch
 	SubscriptionPriorityEnabled bool   // subscription pool preference
 	// LbTopKOverride supplies a global candidate count when positive.

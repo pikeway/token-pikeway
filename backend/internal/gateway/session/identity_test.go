@@ -35,7 +35,7 @@ func TestSessionInfoForPurpose(t *testing.T) {
 			SessionInfo{ClientSessionID: "s", IsExplicit: true, AgentID: "a", Metadata: map[string]string{MetadataThreadID: "t"}},
 			[4]string{"s", "s", "s\x00t", ""},
 		},
-		"response chain":        {SessionInfo{ClientSessionID: "resp_1", Source: "previous_response_id", CallerScope: scope}, [4]string{"", "", "", "key:7|resp_1"}},
+		"response chain": {SessionInfo{ClientSessionID: "resp_1", Source: "previous_response_id", CallerScope: scope}, [4]string{"", "", "", "key:7|resp_1"}},
 		"key of the ingress": {
 			SessionInfo{ClientSessionID: "s", IsExplicit: true, RoutingKey: "stored", CallerScope: scope}, [4]string{"s", "stored", "s", "key:7|s"},
 		},

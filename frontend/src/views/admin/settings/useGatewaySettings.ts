@@ -51,6 +51,7 @@ export type GatewaySettingsForm = Pick<
   | 'advanced_scheduler_sticky_escape_enabled'
   | 'advanced_scheduler_sticky_escape_error_rate'
   | 'advanced_scheduler_sticky_escape_ttft_ms'
+  | 'session_parent_affinity_enabled'
   | 'advanced_scheduler_sticky_weighted_enabled'
   | 'advanced_scheduler_subscription_priority_enabled'
   | 'advanced_scheduler_weight_error_rate'
