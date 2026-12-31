@@ -456,7 +456,7 @@ func retainedServiceProvider(provider string) bool {
 	switch provider {
 	case "amazon-bedrock", "google-vertex", "google-vertex-anthropic", "ollama-cloud",
 		"kimi-code-plan-cn", "kimi-code-plan-global", "zhipuai-coding-plan", "zai-coding-plan",
-		"minimax-coding-plan", "minimax-cn-coding-plan":
+		"minimax-coding-plan", "minimax-cn-coding-plan", "cline-pass", "commandcode":
 		return true
 	default:
 		return false

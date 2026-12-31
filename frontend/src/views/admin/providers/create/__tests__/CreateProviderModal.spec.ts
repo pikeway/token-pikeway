@@ -662,6 +662,70 @@ describe('CreateProviderModal OpenAI provider options', () => {
     },
   )
 
+  // The monthly amount appears only for an Ollama Cloud credit account. An invalid amount
+  // stops submission, and a valid one is stored as a number.
+  it('validates and stores the Ollama Cloud monthly credit', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="create-provider-platform-ollama_cloud"]').trigger('click')
+    await wrapper.get('form#create-provider-form input[type="text"]').setValue('Ollama credits')
+    await wrapper.get('form#create-provider-form input[type="password"]').setValue('key')
+    expect(wrapper.find('[data-testid="ollama-monthly-credit"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="provider-mode-payg"]').trigger('click')
+
+    await wrapper.get('[data-testid="ollama-monthly-credit"]').setValue('sixty')
+    await wrapper.get('form#create-provider-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createProviderMock).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="ollama-monthly-credit"]').setValue('60')
+    await wrapper.get('form#create-provider-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createProviderMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+      provider_mode: 'payg',
+      monthly_credit_usd: 60,
+    })
+  })
+
+  // Each new aggregator starts in its own mode and stores only the addresses of
+  // the protocols it serves, so Cline never keeps an empty Messages address.
+  it.each([
+    {
+      platform: 'ollama_cloud',
+      mode: 'coding',
+      urls: {
+        chat_completions: 'https://ollama.com/v1',
+        anthropic: 'https://ollama.com',
+        responses: 'https://ollama.com/v1',
+      },
+    },
+    {
+      platform: 'command_code',
+      mode: 'coding',
+      urls: {
+        chat_completions: 'https://api.commandcode.ai/provider/v1',
+        anthropic: 'https://api.commandcode.ai/provider',
+        responses: 'https://api.commandcode.ai/provider/v1',
+      },
+    },
+    { platform: 'cline', mode: 'payg', urls: { chat_completions: 'https://api.cline.bot/api/v1' } },
+  ])('submits the default mode and endpoints of $platform', async ({ platform, mode, urls }) => {
+    const wrapper = mountModal()
+    await wrapper.get(`[data-testid="create-provider-platform-${platform}"]`).trigger('click')
+    await wrapper.get('form#create-provider-form input[type="text"]').setValue(platform)
+    await wrapper.get('form#create-provider-form input[type="password"]').setValue('key')
+    await wrapper.get('form#create-provider-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createProviderMock).toHaveBeenCalledTimes(1)
+    const created = createProviderMock.mock.calls[0]?.[0]
+    expect(created).toMatchObject({ platform, type: 'apikey' })
+    expect(created?.credentials).toMatchObject({
+      provider_mode: mode,
+      base_url: urls.chat_completions,
+    })
+    expect(created?.credentials.api_base_urls).toEqual(urls)
+  })
+
   // Selecting M Plan on MiniMax stores the coding provider_mode while retaining all three
   // domestic native protocol endpoints for submission.
   it('MiniMax 选择 M Plan 后提交 coding 模式与完整原生端点', async () => {

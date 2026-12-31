@@ -27,4 +27,7 @@ export const CONCRETE_PLATFORM_OPTIONS = [
   { value: 'minimax', label: 'MiniMax' },
   { value: 'jev', label: 'Jev' },
   { value: 'opencode', label: 'OpenCode' },
+  { value: 'ollama_cloud', label: 'Ollama Cloud' },
+  { value: 'command_code', label: 'Command Code' },
+  { value: 'cline', label: 'Cline' },
 ] as const satisfies readonly PlatformOption<ProviderPlatform>[]

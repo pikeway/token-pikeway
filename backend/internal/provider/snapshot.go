@@ -17,8 +17,8 @@ import (
 //
 // Model resolution performs one alias hop and selects a protocol from the
 // resulting identity. Most platforms accept every enabled protocol for every
-// model, so their ModelProtocols table is nil. A platform whose models each
-// declare one protocol fills the table, and the final model then narrows the
+// model, so their ModelProtocols table is nil. A platform whose models declare
+// their own protocols fills the table, and the final model then narrows the
 // enabled choices. Execution consumers retain the resolved model and protocol
 // together; retries resolve a fresh snapshot, and structural capability checks
 // use the separate Protocols view when no model has been chosen.
@@ -32,10 +32,10 @@ type ProviderSnapshot struct {
 	Platform    string               // configured upstream platform identity
 	Type        string               // configured provider authentication type
 	AuthMode    string               // resolved protocol authentication mode
-	// ModelProtocols maps exact final models to their single declared protocol.
-	// Nil means protocol choice is model independent; a nonnil table rejects
-	// models it does not list. RoutingSnapshot gives each snapshot its own copy.
-	ModelProtocols map[string]protocol.ProtocolID
+	// ModelProtocols declares the protocols of each final model. Nil means
+	// protocol choice is model independent; a nonnil table rejects models it does
+	// not declare. The table is read-only.
+	ModelProtocols *ModelProtocolTable
 	// EnabledProtocols is resolved and copied by RoutingSnapshot; Protocols
 	// copies it again before returning a capability view to its caller.
 	EnabledProtocols []protocol.ProtocolID // resolved upstream protocol choices
@@ -96,15 +96,16 @@ func (s ProviderSnapshot) Protocols() capability.ProviderProtocols {
 
 // ProtocolsForModel returns capabilities narrowed to an already mapped model.
 // A snapshot with per-model declarations exposes only the model's enabled
-// declared protocol, returning an empty selection for unknown or disabled
+// declared protocols, returning an empty selection for unknown or disabled
 // models. Callers must pass the final one-hop identity.
 func (s ProviderSnapshot) ProtocolsForModel(model string) capability.ProviderProtocols {
 	result := s.Protocols()
 	if s.ModelProtocols != nil {
-		target, known := s.ModelProtocols[model]
 		result.Enabled = []protocol.ProtocolID{}
-		if known && slices.Contains(s.EnabledProtocols, target) {
-			result.Enabled = []protocol.ProtocolID{target}
+		for _, target := range s.ModelProtocols.For(model) {
+			if slices.Contains(s.EnabledProtocols, target) {
+				result.Enabled = append(result.Enabled, target)
+			}
 		}
 	}
 	return result

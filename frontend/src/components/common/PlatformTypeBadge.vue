@@ -235,10 +235,12 @@ const planIconName = computed<'bolt' | null>(() => {
 })
 /**
  * platformClass assigns the platform segment palette and uses the shared neutral
- * badge colors for OpenCode. Platforms without a dedicated branch use blue.
+ * badge colors for OpenCode, Ollama Cloud, Command Code, and Cline. Platforms without a dedicated branch use blue.
  */
 const platformClass = computed(() => {
-  if (props.platform === 'opencode') return platformBadgeLightClass(props.platform)
+  if (['opencode', 'ollama_cloud', 'command_code', 'cline'].includes(props.platform)) {
+    return platformBadgeLightClass(props.platform)
+  }
   if (props.platform === 'anthropic') {
     return 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
   }
@@ -274,7 +276,9 @@ const platformClass = computed(() => {
  * parts read as one badge.
  */
 const typeClass = computed(() => {
-  if (props.platform === 'opencode') return platformBadgeLightClass(props.platform)
+  if (['opencode', 'ollama_cloud', 'command_code', 'cline'].includes(props.platform)) {
+    return platformBadgeLightClass(props.platform)
+  }
   if (props.platform === 'anthropic') {
     return 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400'
   }

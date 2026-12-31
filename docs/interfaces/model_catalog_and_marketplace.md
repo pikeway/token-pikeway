@@ -185,7 +185,7 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 
 除原厂记录外，运行时默认保留以下托管或套餐服务的完整属性与价格（其原厂身份仍按归属规则判断）：
 
-- `amazon-bedrock`、`google-vertex`、`google-vertex-anthropic`、`ollama-cloud`
+- `amazon-bedrock`、`google-vertex`、`google-vertex-anthropic`、`ollama-cloud`、`commandcode`、`cline-pass`
 - `kimi-code-plan-cn`、`kimi-code-plan-global`、`zhipuai-coding-plan`、`zai-coding-plan`、`minimax-coding-plan`、`minimax-cn-coding-plan`
 
 筛选与渠道隔离规则：
@@ -313,7 +313,7 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 | Messages 转 OpenAI 兼容文本上游 | 客户端可通过 Fast 速度请求 Priority，分组规则可以改写最终档位。 |
 | Anthropic API Key、OAuth 或 Setup Token 走 Messages | 分组 `anthropic_fast_policy` 允许 Fast（`follow_request` 或 `force_fast`）且最终 beta header 允许 Fast 时展示 Fast 价。默认策略 `filter` 过滤 Fast；分组 `block` 始终拒绝，提供商覆盖 header 不能绕过分组 `filter` 或 `block`。 |
 | OpenCode 走原生 Messages | 可展示 Fast 价，提供商固定的 beta header 须包含 Fast。 |
-| Embeddings、独立搜索、媒体入口、Bedrock、Vertex Claude、Gemini、Antigravity、Qoder、SystemOne、Kimi、智谱、DeepSeek、MiniMax | 这些路线不贡献非标准 token 档位。 |
+| Embeddings、独立搜索、媒体入口、Bedrock、Vertex Claude、Gemini、Antigravity、Qoder、SystemOne、Kimi、智谱、DeepSeek、MiniMax、Ollama Cloud、Command Code、Cline | 这些路线不贡献非标准 token 档位。 |
 
 公开与个人广场均按分组报价。列表查询直接依据分组的 OpenAI 加速策略与 Anthropic 特性策略，按目标型号、认证方式和协议求出各路线的出站档位，再取并集。报价使用跟随请求的 Key 策略；Key 的例外按实际请求结算。[OpenAI 档位策略](openai_upstream.md#openai_fast_policy)
 

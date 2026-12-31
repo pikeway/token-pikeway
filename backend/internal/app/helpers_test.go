@@ -6214,7 +6214,8 @@ func buildProtocolLabProviderRecord(tb testing.TB, index int, groupID int64, spe
 		if spec.BaseURL != "" {
 			if _, hasSlots := creds["api_base_urls"]; !hasSlots {
 				switch spec.Platform {
-				case capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformDeepseek, capability.PlatformMinimax, capability.PlatformOpenCode:
+				case capability.PlatformKimi, capability.PlatformZhipu, capability.PlatformDeepseek, capability.PlatformMinimax, capability.PlatformOpenCode,
+					capability.PlatformOllamaCloud, capability.PlatformCommandCode, capability.PlatformCline:
 					creds["api_base_urls"] = map[string]any{
 						providercore.APIProtocolChatCompletions: spec.BaseURL,
 						providercore.APIProtocolAnthropic:       spec.BaseURL,

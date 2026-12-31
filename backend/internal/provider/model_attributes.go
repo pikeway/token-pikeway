@@ -84,7 +84,9 @@ func (r *Record) ModelAttributeRoute(model, clientProtocol, upstreamProtocol str
 	if upstreamProtocol == "" {
 		chat = ResolveUpstreamTextProtocol(r.Extra, openai.TextProtocolResponses) == openai.TextProtocolChatCompletions
 	}
-	if r.Platform == "openai" && r.Type == "apikey" && chat {
+	if r.Platform == capability.PlatformOllamaCloud {
+		target.Ollama = true
+	} else if r.Platform == "openai" && r.Type == "apikey" && chat {
 		target.Ollama = egress.IsOllamaCloudUpstream(target.BaseURL)
 		// Saved usage markers can identify an Ollama route whose configured address
 		// is a relay. Their presence counts even when the marker value is empty,

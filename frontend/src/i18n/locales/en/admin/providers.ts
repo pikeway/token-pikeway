@@ -173,6 +173,9 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
+      ollama_cloud: 'Ollama Cloud',
+      command_code: 'Command Code',
+      cline: 'Cline',
       jev: 'Jev',
     },
     cnProviders: {
@@ -186,6 +189,17 @@ export default {
           'Subscription coding package, rate-limited by 5-hour / weekly rolling usage windows.',
         mPlan: 'M Plan',
         mPlanDesc: 'Subscription package billed by 5-hour and weekly rolling usage windows.',
+        ollamaPlan: 'Subscription',
+        ollamaPlanDesc:
+          'Limited by 5-hour and weekly windows. Add a browser session to read usage and pause automatically.',
+        ollamaCredits: 'Credits',
+        ollamaCreditsDesc: 'Spends a monthly amount and has no usage windows.',
+        commandCode: 'Plan and Credits',
+        commandCodeDesc:
+          'Pauses until the reset when a plan window is full. Purchased credits keep the provider running.',
+        cline: 'Credits and ClinePass',
+        clineDesc:
+          'Models named cline-pass/ use the ClinePass subscription and other paid models use credits. Each cools down on its own.',
       },
       apiProtocol: {
         title: 'API Protocol',
@@ -628,6 +642,11 @@ export default {
       fiveHourShort: '5h',
       sevenDay: '7 day',
       sevenDayShort: '7d',
+      monthlyCreditShort: 'mo',
+      monthlyCredit: 'Monthly credit (USD)',
+      monthlyCreditHint:
+        'Optional. Shows the used share in the list and does not affect scheduling.',
+      monthlyCreditInvalid: 'Monthly credit must be a positive number',
       balance: 'Balance',
       models: 'Models',
       status: 'Status',
