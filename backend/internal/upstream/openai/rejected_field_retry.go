@@ -43,11 +43,11 @@ var (
 	openAIResponsesRejectedStatusParamPattern     = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
 	openAIResponsesRejectedContentParamPattern    = regexp.MustCompile(`(?i)^input\[(\d+)\]\.content$`)
 	openAIResponsesRejectedCacheParamPattern      = regexp.MustCompile(`(?i)^input\[(\d+)\]\.prompt_cache_breakpoint$`)
-	openAIResponsesRejectedPartCacheParamPattern  = regexp.MustCompile(`(?i)^input\[\d+\]\.content\[\d+\]\.prompt_cache_breakpoint$`)
-	openAIResponsesRejectedMessageParamPattern    = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|max_tool_calls|truncation|(?:input\[\d+\]\.(?:content\[\d+\]\.)?)?prompt_cache_breakpoint|input\[\d+\]\.(?:namespace|status))(?:["']|\b)`)
+	openAIResponsesRejectedPartCacheParamPattern  = regexp.MustCompile(`(?i)^input\[\d+\]\.(?:content|output)\[\d+\]\.prompt_cache_breakpoint$`)
+	openAIResponsesRejectedMessageParamPattern    = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|max_tool_calls|truncation|(?:input\[\d+\]\.(?:(?:content|output)\[\d+\]\.)?)?prompt_cache_breakpoint|input\[\d+\]\.(?:namespace|status))(?:["']|\b)`)
 	openAIResponsesInvalidTypeMessageParamPattern = regexp.MustCompile(`(?i)invalid[ _-]+type\s+for\s+["']?(input\[\d+\]\.content)(?:["']|\b)[^\n]*\b(?:got|received)\s+null\b`)
 	openAIResponsesMaxZeroContentMessagePattern   = regexp.MustCompile(`(?i)invalid\s+["']?(input\[\d+\]\.content)["']?\s*:\s*array too long\.[^\n]*maximum length 0\b`)
-	openAIResponsesCacheModelRejectionPattern     = regexp.MustCompile(`(?i)["']?((?:input\[\d+\]\.(?:content\[\d+\]\.)?)?prompt_cache_breakpoint)["']?\s+is\s+not\s+supported\s+on\s+this\s+model\b`)
+	openAIResponsesCacheModelRejectionPattern     = regexp.MustCompile(`(?i)["']?((?:input\[\d+\]\.(?:(?:content|output)\[\d+\]\.)?)?prompt_cache_breakpoint)["']?\s+is\s+not\s+supported\s+on\s+this\s+model\b`)
 	openAIResponsesToolParametersParamPattern     = regexp.MustCompile(`(?i)^(?:tools|input)\[\d+\](?:\.tools\[\d+\])*(?:\.function)?\.parameters$`)
 	openAIResponsesMissingSchemaTypePattern       = regexp.MustCompile(`(?i)\bgot\s+["']?type\s*:\s*["']?none["']?`)
 )
@@ -472,9 +472,11 @@ func removeRejectedInputCacheBreakpoints(body []byte) ([]byte, string, bool, err
 		if hasOpenAIExplicitCacheTTL(body, fmt.Sprintf("input.%d.prompt_cache_breakpoint", i)) {
 			return nil, "", false, nil
 		}
-		for _, part := range item.Get("content").Array() {
-			if part.Get("prompt_cache_breakpoint.ttl").Exists() {
-				return nil, "", false, nil
+		for _, member := range []string{"content", "output"} {
+			for _, part := range item.Get(member).Array() {
+				if part.Get("prompt_cache_breakpoint.ttl").Exists() {
+					return nil, "", false, nil
+				}
 			}
 		}
 	}

@@ -21,6 +21,11 @@ func TestRejectedFieldRetryBody(t *testing.T) {
 			`{"error":{"code":"unknown_parameter","param":"input[0].content[0].prompt_cache_breakpoint","message":"Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'."}}`,
 			`{"input":[{"role":"user","content":[{"type":"input_text","text":"a"}]},{"role":"user","content":"b"}]}`,
 		},
+		"tool result part": {
+			`{"input":[{"type":"function_call_output","call_id":"c","output":[{"type":"input_text","text":"a",` + breakpoint + `}]}]}`,
+			`{"error":{"code":"unknown_parameter","param":"input[0].output[0].prompt_cache_breakpoint","message":"Unknown parameter: 'input[0].output[0].prompt_cache_breakpoint'."}}`,
+			`{"input":[{"type":"function_call_output","call_id":"c","output":[{"type":"input_text","text":"a"}]}]}`,
+		},
 		"paid retention": {
 			`{"input":[{"role":"user","content":[{"type":"input_text","text":"a","prompt_cache_breakpoint":{"mode":"explicit","ttl":"24h"}}]}]}`,
 			`{"error":{"code":"unknown_parameter","param":"input[0].content[0].prompt_cache_breakpoint","message":"Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'."}}`, "",

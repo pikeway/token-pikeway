@@ -2078,7 +2078,8 @@ func OpenAIResponsesInputItemIDPrefix(itemType string) (string, bool) {
 }
 
 // ShouldStripOpenAIResponsesInputItemID reports whether a constrained item's ID
-// is empty, too long, or lacks its bare type prefix. Unconstrained types return false. It
+// is empty, too long, lacks its bare type prefix, or holds a character other
+// than ASCII letters, digits, "_" and "-". Unconstrained types return false. It
 // does not trim the supplied ID or require an underscore after the prefix;
 // filtering removes rejected IDs instead of synthesizing remote identity.
 func ShouldStripOpenAIResponsesInputItemID(itemType, id string) bool {
@@ -2086,7 +2087,14 @@ func ShouldStripOpenAIResponsesInputItemID(itemType, id string) bool {
 	if !constrained {
 		return false
 	}
-	return id == "" || len(id) > maxResponsesItemIDBytes || !strings.HasPrefix(id, prefix)
+	return id == "" || len(id) > maxResponsesItemIDBytes || !strings.HasPrefix(id, prefix) ||
+		strings.ContainsFunc(id, isInvalidItemIDRune)
+}
+
+// isInvalidItemIDRune reports a character the Responses API refuses in an item
+// ID.
+func isInvalidItemIDRune(r rune) bool {
+	return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' && r != '-'
 }
 
 // IsOpenAIImageGenNamespaceName recognizes the trimmed exact Codex image_gen
