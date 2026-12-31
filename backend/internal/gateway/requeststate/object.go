@@ -5,23 +5,26 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"slices"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // object.go applies ordered request edits without decoding unrelated values
-// into maps. A member owns its raw JSON bytes.
+// into maps. Members share the storage of the parsed body and of the values set
+// on them, so neither may be modified while the members are in use.
 
 // rawConvertedMember holds one ordered JSON object member's decoded name and
-// cloned raw value slice during lossless request-body patching.
+// raw value during lossless request-body patching.
 type rawConvertedMember struct {
 	name  string         // decoded JSON object key
-	value jsontext.Value // cloned raw JSON value bytes
+	value jsontext.Value // raw JSON value bytes, shared with the source
 }
 
 // ReadConvertedObjectMembers parses a JSON object into ordered raw members with
-// independently cloned value slices. Non-object inputs or syntax errors return
+// values that share raw's storage. Non-object inputs or syntax errors return
 // nil alongside the underlying jsontext parse error.
 func ReadConvertedObjectMembers(raw []byte) ([]rawConvertedMember, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(raw)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return nil, err
@@ -42,7 +45,7 @@ func ReadConvertedObjectMembers(raw []byte) ([]rawConvertedMember, error) {
 		}
 		members = append(members, rawConvertedMember{
 			name:  name,
-			value: bytes.Clone(val),
+			value: val,
 		})
 	}
 	if _, err := dec.ReadToken(); err != nil {
@@ -55,8 +58,12 @@ func ReadConvertedObjectMembers(raw []byte) ([]rawConvertedMember, error) {
 // compact object bytes while preserving invalid UTF-8 sequences in member
 // values. Write errors return nil alongside the failing jsontext error.
 func EncodeConvertedObjectMembers(members []rawConvertedMember) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf, jsontext.AllowInvalidUTF8(true))
+	size := len("{}\n")
+	for _, m := range members {
+		size += len(m.name) + len(m.value) + len(`"":,`)
+	}
+	buf := wirejson.NewDocumentBuffer(size)
+	enc := jsontext.NewEncoder(buf, jsontext.AllowInvalidUTF8(true))
 	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
 		return nil, err
 	}
@@ -87,7 +94,7 @@ func FindConvertedMember(members []rawConvertedMember, name string) (jsontext.Va
 }
 
 // UpsertConvertedMember replaces the first member matching name in place with a
-// cloned val slice and removes later duplicate keys. When name is absent, a new
+// val and removes later duplicate keys. When name is absent, a new
 // member is appended at the end of the returned slice.
 func UpsertConvertedMember(members []rawConvertedMember, name string, val jsontext.Value) []rawConvertedMember {
 	replaced := false
@@ -95,7 +102,7 @@ func UpsertConvertedMember(members []rawConvertedMember, name string, val jsonte
 	for _, m := range members {
 		if m.name == name {
 			if !replaced {
-				out = append(out, rawConvertedMember{name: name, value: bytes.Clone(val)})
+				out = append(out, rawConvertedMember{name: name, value: val})
 				replaced = true
 			}
 			continue
@@ -103,7 +110,7 @@ func UpsertConvertedMember(members []rawConvertedMember, name string, val jsonte
 		out = append(out, m)
 	}
 	if !replaced {
-		out = append(slices.Clip(out), rawConvertedMember{name: name, value: bytes.Clone(val)})
+		out = append(slices.Clip(out), rawConvertedMember{name: name, value: val})
 	}
 	return out
 }

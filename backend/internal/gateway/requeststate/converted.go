@@ -1,11 +1,12 @@
 package requeststate
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"io"
 	"strings"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // converted.go extracts the source protocol hints shared by Messages, Chat
@@ -31,7 +32,7 @@ type ConvertedClientBodyInfo struct {
 // via jsontext. Non-object payloads, syntax errors, or trailing tokens after
 // the root object return a zero-valued summary and false.
 func InspectConvertedClientBody(body []byte) (ConvertedClientBodyInfo, bool) {
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return ConvertedClientBodyInfo{}, false
@@ -78,7 +79,7 @@ func InspectConvertedClientBody(body []byte) (ConvertedClientBodyInfo, bool) {
 // an integer zero budget_tokens field. Non-object values or malformed JSON
 // tokens return false so callers fall back to active-effort inspection.
 func isConvertedThinkingDisabledBytes(rawObj jsontext.Value) bool {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawObj), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawObj)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return false
@@ -117,7 +118,7 @@ func isConvertedThinkingDisabledBytes(rawObj jsontext.Value) bool {
 // rawObj using permissive UTF-8 decoding. Non-object inputs, malformed tokens,
 // or non-string member values return an empty string.
 func ExtractSubObjectStringMember(rawObj jsontext.Value, targetKey string) string {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawObj), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawObj)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return ""

@@ -85,6 +85,7 @@ type opsRequestState struct {
 	streamErrors           []OpsStreamError // bounded WebSocket per-turn stream failure history
 	routingCapacityLimited bool             // whether local provider capacity exhaustion occurred
 	dedicatedErrorRecorded bool             // whether a dedicated handler already queued an Ops entry
+	refusalWatch           *refusalWatch    // reviewed request awaiting its upstream outcome
 }
 
 // OpsStreamError describes a client-visible failure after stream commitment.

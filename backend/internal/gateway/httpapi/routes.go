@@ -61,9 +61,12 @@ type OperationRoutes struct {
 	GrokVideoEdit       gin.HandlerFunc
 	GrokVideoExtension  gin.HandlerFunc
 
-	SystemOne      gin.HandlerFunc
-	Embeddings     gin.HandlerFunc
-	AlphaSearch    gin.HandlerFunc
+	SystemOne   gin.HandlerFunc
+	Embeddings  gin.HandlerFunc
+	AlphaSearch gin.HandlerFunc
+	// Explicit Gemini context caches.
+	GeminiCacheCreate, GeminiCacheList, GeminiCacheGet, GeminiCacheUpdate, GeminiCacheDelete gin.HandlerFunc
+
 	DeepSeekSearch gin.HandlerFunc
 	DeepSeekFetch  gin.HandlerFunc
 	DeepSeekOCR    gin.HandlerFunc
@@ -242,6 +245,12 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		// Capture the whole model/action suffix because Gemini places a colon
 		// inside its segment and Gin otherwise interprets it as a route parameter marker.
 		gemini.POST("/models/*modelAction", requireGeminiGenerateContentProtocol, endpoints.GeminiV1BetaModels)
+		caches := gemini.Group("/cachedContents", requireGroupClientProtocol(wireprotocol.ProtocolGeminiGenerateContent, GroupClientProtocolErrorGoogle))
+		caches.POST("", endpoints.GeminiCacheCreate)
+		caches.GET("", endpoints.GeminiCacheList)
+		caches.GET("/:id", endpoints.GeminiCacheGet)
+		caches.PATCH("/:id", endpoints.GeminiCacheUpdate)
+		caches.DELETE("/:id", endpoints.GeminiCacheDelete)
 	}
 
 	// Responses aliases without /v1 use the same provider selection and execution.

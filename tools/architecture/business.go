@@ -48,6 +48,7 @@ var (
 		"gateway/admission":      "apikey billing provider routing scheduler",
 		"gateway/audio":          "provider",
 		"gateway/completion":     "billing routing usage",
+		"gateway/contextcache":   "routing",
 		"gateway/conversation":   "provider scheduler",
 		"gateway/counting":       "scheduler",
 		"gateway/errorpolicy":    "egress",
@@ -83,6 +84,7 @@ var (
 		"gateway/realtime/httpapi":      {Production: "apikey apikey/httpapi egress provider upstream upstream/grok", Tests: "billing routing scheduler"},
 		"gateway/inference/httpapi":     {Production: "apikey apikey/httpapi billing egress protocol/wirejson provider routing", Tests: "identity scheduler"},
 		"gateway/generation/httpapi":    {Production: "apikey apikey/httpapi billing egress moderation protocol protocol/ir provider routing scheduler upstream upstream/grok upstream/openai", Tests: "billing/testkit"},
+		"gateway/contextcache/httpapi":  {Production: "apikey apikey/httpapi billing billing/pricing egress protocol protocol/gemini protocol/openai provider routing upstream"},
 		"gateway/deepseektools/httpapi": {Production: "apikey apikey/httpapi billing egress egress/provider infra/httpclient infra/httpclient/tlsfingerprint moderation ops protocol provider provider/provider scheduler upstream upstream/deepseek"},
 		"gateway/audio/httpapi":         {Production: "apikey apikey/httpapi billing egress moderation protocol/wirejson provider", Tests: ""},
 		"gateway/counting/httpapi":      {Production: "apikey apikey/httpapi billing egress protocol protocol/convert protocol/ir protocol/openai protocol/wirejson provider routing scheduler upstream upstream/gemini usage", Tests: "identity infra/httpclient infra/httpclient/tlsfingerprint provider/provider"},
@@ -100,6 +102,7 @@ var (
 		"billing/testkit":               {Production: "gateway/provider gateway/provider/capture gateway/provider/modelidentity modelcatalog/provider routing routing/testkit"},
 		"creative":                      {Production: "gateway/image protocol protocol/codec/images upstream", Tests: "apikey billing/testkit config gateway/completion gateway/provider/modelidentity identity modelcatalog/testkit moderation provider provider/provider"},
 		"creative/httpapi":              {Production: "gateway/image"},
+		"gateway/postgres":              {Tests: "routing"},
 		"creative/postgres":             {Production: "billing", Tests: "gateway/image"},
 		"creative/provider":             {Production: "routing", Tests: "gateway/image"},
 		"creative/rediscache":           {Production: "gateway/image"},
@@ -210,8 +213,8 @@ var (
 			Tests:      "billing egress ops protocol/grok upstream/grok",
 		},
 		"gateway/provider/generatecontent": {
-			Production: `egress ops protocol protocol/codec/generatecontent protocol/convert protocol/gemini protocol/google protocol/ir provider
-				provider/provider routing upstream upstream/anthropic upstream/antigravity upstream/gemini upstream/vertex`,
+			Production: `egress ops protocol protocol/codec/generatecontent protocol/convert protocol/gemini protocol/google protocol/ir protocol/wirejson provider
+				provider/provider routing upstream upstream/anthropic upstream/antigravity upstream/gemini upstream/gemini/codeassist upstream/vertex`,
 			Tests: "apikey billing modelcatalog protocol/sse protocol/testkit settings",
 		},
 		"gateway/provider/grok": {

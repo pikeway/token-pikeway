@@ -2,7 +2,7 @@ package compat
 
 import (
 	"bytes"
-	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -175,20 +175,25 @@ func AppendOpenAICompatClaudeCodeTodoGuardToRequestBody(reqBody map[string]any) 
 	return true
 }
 
-// InputContainsText finds a nonblank trimmed substring in JSON-encoded decoded
-// input items. Unencodable items are skipped, so false does not establish
-// absence inside values that cannot be serialized.
+// InputContainsText reports whether a string in the decoded input items, at any
+// depth, contains the trimmed needle. A blank needle matches nothing.
 func InputContainsText(input []any, needle string) bool {
 	needle = strings.TrimSpace(needle)
-	if needle == "" {
-		return false
-	}
-	for _, item := range input {
-		// Unencodable items supply no searchable JSON text. Keep scanning subsequent
-		// items so a malformed value cannot hide a guard present elsewhere in input.
-		b, err := json.Marshal(item)
-		if err == nil && strings.Contains(string(b), needle) {
-			return true
+	return needle != "" && decodedValueContains(input, needle)
+}
+
+// decodedValueContains searches the strings of a decoded JSON value.
+func decodedValueContains(value any, needle string) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.Contains(typed, needle)
+	case []any:
+		return slices.ContainsFunc(typed, func(item any) bool { return decodedValueContains(item, needle) })
+	case map[string]any:
+		for _, item := range typed {
+			if decodedValueContains(item, needle) {
+				return true
+			}
 		}
 	}
 	return false

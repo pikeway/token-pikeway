@@ -755,6 +755,7 @@ func OpsErrorLoggerMiddleware(ops *opscore.OpsService, queue OpsErrorLogQueue, a
 		c.Writer = w
 		c.Next()
 		w.finalizeCapture()
+		recordUpstreamRefusal(c)
 
 		body := w.capturedBytes()
 		var parsed opscore.ParsedOpsError

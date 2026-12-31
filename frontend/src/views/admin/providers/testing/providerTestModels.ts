@@ -2,6 +2,9 @@ import { adminAPI } from '@/api/admin'
 import type { Provider } from '@/api/admin/providers.types'
 import type { ClaudeModel } from '@/api/models.types'
 
+// providerTestModels.ts chooses the models that provider tests can select. It
+// asks the upstream only when the built-in catalog may not match the account.
+
 /** LIVE_CATALOG_TIMEOUT_MS bounds the upstream query so a slow upstream cannot hold the picker. */
 const LIVE_CATALOG_TIMEOUT_MS = 10_000
 

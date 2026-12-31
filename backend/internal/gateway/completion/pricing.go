@@ -408,7 +408,12 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 	// search surcharge cannot turn missing selected-model pricing into a priced request.
 	var tokenCost *pricing.CostBreakdown
 	var lastErr error
-	if len(billingModels) > 0 && billingModel != "" {
+	storage := cacheStorageCost(result)
+	if storage > 0 && tokens == (pricing.UsageTokens{}) {
+		// Extending a cache buys storage alone. A per-request price would
+		// otherwise charge the extension as one more request.
+		tokenCost = &pricing.CostBreakdown{BillingMode: string(pricing.BillingModeToken)}
+	} else if len(billingModels) > 0 && billingModel != "" {
 		for _, candidate := range billingModels {
 			candidate = strings.TrimSpace(candidate)
 			if candidate == "" {
@@ -467,6 +472,11 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 			lastErr = fmt.Errorf("%w: openai usage billing model is empty", pricing.ErrModelPricingUnavailable)
 		}
 		return nil, fmt.Errorf("calculate OpenAI usage cost failed for billing models %s: %w", strings.Join(billingModels, ","), lastErr)
+	}
+	if storage > 0 {
+		tokenCost.CacheCreationCost += storage
+		tokenCost.TotalCost += storage
+		tokenCost.ActualCost += storage * multiplier
 	}
 	if searchCost != nil && (searchCost.TotalCost > 0 || searchCost.ActualCost > 0) {
 		tokenCost.TotalCost += searchCost.TotalCost

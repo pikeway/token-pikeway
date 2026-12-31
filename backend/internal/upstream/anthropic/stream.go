@@ -302,12 +302,20 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 		// closure survives the normalized block construction.
 		if dataLine == "[DONE]" {
 			sawTerminalEvent = true
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
+			return []string{sseEventBlock(eventName, dataLine)}, dataLine, nil, nil
+		}
+
+		// Content block events carry neither usage nor a model name, so they are
+		// forwarded as received. They are nearly every event of a stream.
+		switch eventType := gjson.Get(dataLine, "type").String(); eventType {
+		case "content_block_start", "content_block_delta", "content_block_stop":
+			if eventName == "" {
+				eventName = eventType
 			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, nil, nil
+			if StreamEventIsTerminal(eventName, dataLine) {
+				sawTerminalEvent = true
+			}
+			return []string{sseEventBlock(eventName, dataLine)}, dataLine, nil, nil
 		}
 
 		var event map[string]any
@@ -315,12 +323,7 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			// A malformed data payload still travels as its selected SSE block.
 			// Forward the original data instead of applying map-based
 			// presentation edits that require a decoded event.
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
-			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, nil, nil
+			return []string{sseEventBlock(eventName, dataLine)}, dataLine, nil, nil
 		}
 
 		eventType, _ := event["type"].(string)
@@ -368,12 +371,7 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 		// presentation edit changed the map. Re-encoding would otherwise
 		// reorder fields despite those unchanged values.
 		if !eventChanged {
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
-			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, usagePatch, nil
+			return []string{sseEventBlock(eventName, dataLine)}, dataLine, usagePatch, nil
 		}
 
 		newData, err := json.Marshal(event)
@@ -381,20 +379,10 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			// Usage was already extracted from the decoded event. If
 			// re-encoding fails, forward the original payload while retaining
 			// that extracted local usage patch for accumulation.
-			block := ""
-			if eventName != "" {
-				block = "event: " + eventName + "\n"
-			}
-			block += "data: " + dataLine + "\n\n"
-			return []string{block}, dataLine, usagePatch, nil
+			return []string{sseEventBlock(eventName, dataLine)}, dataLine, usagePatch, nil
 		}
 
-		block := ""
-		if eventName != "" {
-			block = "event: " + eventName + "\n"
-		}
-		block += "data: " + string(newData) + "\n\n"
-		return []string{block}, string(newData), usagePatch, nil
+		return []string{sseEventBlock(eventName, string(newData))}, string(newData), usagePatch, nil
 	}
 
 	for {
@@ -519,6 +507,14 @@ func StreamResponse(ctx context.Context, resp *http.Response, c *upstream.Output
 			return &StreamResult{Usage: usage}, fmt.Errorf("stream data interval timeout")
 		}
 	}
+}
+
+// sseEventBlock formats one downstream event. An empty name omits the event line.
+func sseEventBlock(eventName, data string) string {
+	if eventName == "" {
+		return "data: " + data + "\n\n"
+	}
+	return "event: " + eventName + "\ndata: " + data + "\n\n"
 }
 
 // StreamEventIsTerminal recognizes a message_stop name, JSON type, or DONE

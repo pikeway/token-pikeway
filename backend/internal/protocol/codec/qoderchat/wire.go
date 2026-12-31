@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/qoder"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // wire.go defines private Qoder SSE envelope structs and JSON v2 parsing
@@ -208,7 +209,7 @@ func validateSingleJSONValue(raw []byte) error {
 	if len(trimmed) == 0 {
 		return fmt.Errorf("empty JSON value")
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	var v jsontext.Value
 	if err := json.UnmarshalDecode(dec, &v, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return err

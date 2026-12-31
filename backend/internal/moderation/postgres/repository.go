@@ -426,7 +426,7 @@ SELECT COUNT(*)
 FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
-  AND action NOT IN ('hash_block', 'image_safety')
+  AND action NOT IN ('hash_block', 'image_safety', 'upstream_safety')
   AND mode <> 'risk_control_log_only' -- Pikeway: evidence never becomes a later penalty.
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
@@ -1167,8 +1167,8 @@ func buildContentModerationLogWhere(filter moderation.ContentModerationLogFilter
 	case "pass", "allow":
 		where = append(where, "l.flagged = FALSE AND l.error = ''")
 	case "error":
-		// An image refusal keeps the upstream message here, but its review did not fail.
-		where = append(where, "l.error <> '' AND l.action <> 'image_safety'")
+		// An upstream refusal keeps the upstream message here, but its review did not fail.
+		where = append(where, "l.error <> '' AND l.action NOT IN ('image_safety', 'upstream_safety')")
 	}
 	if filter.GroupID != nil {
 		add("l.group_id = $%d", *filter.GroupID)

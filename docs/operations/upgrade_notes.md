@@ -32,6 +32,12 @@
 
 - Codex 自动发现的 OpenAI 型号，初始上下文窗口从目录最大值改为官方默认值 272k 或 500k，客户端会更早压缩历史，也更少触发长上下文加价。需要原来的大窗口，在 Codex 配置里设置 `model_context_window`，上限见清单的 `max_context_window`。
 
+### Pikeway 迁移 9053：Gemini 显式上下文缓存
+
+- 9053 新建 `gemini_context_caches` 表，不改已有数据。规则与计费见[显式上下文缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)。
+- 升级后，生成请求只能引用经网关创建的缓存。以前直接在 Google 创建、再经网关引用的缓存会返回 `403`，需要通过网关重新创建。
+- 回退到旧程序后，网关创建的名称无法使用，缓存在 Google 按原定时间过期。
+
 ### 旧版 Completions 入口
 
 - 新增 `POST /v1/completions` 与分组协议 `openai_completions`，无数据库迁移。已有分组和新建分组默认都不开放，需要时由管理员在分组协议中勾选，参数范围见[旧版文本补全](../interfaces/protocol_capabilities.md#legacy_completions)。
