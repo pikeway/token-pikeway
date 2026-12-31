@@ -383,6 +383,13 @@ func (s *ResponseAdapter) ReadConvertedStreaming(
 	}
 
 	tailFrames, closeErr := stream.Close(nil)
+	if closeErr == nil {
+		// A finished stream can still lack a usable result, such as a compaction
+		// without a summary.
+		if streamErr := stream.Summary().Err; streamErr != nil {
+			closeErr = streamErr
+		}
+	}
 	if closeErr != nil {
 		synthErr := newConvertedDecodeStreamError("Failed to finalize upstream stream", closeErr)
 		return billingUsage, s.deliverConvertedStreamFailure(ctx, d, conv, stream, synthErr, synthErr)

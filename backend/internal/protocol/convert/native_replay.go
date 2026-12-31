@@ -224,7 +224,7 @@ func scanMessagesArrayForCarrier(rawMsgs jsontext.Value) (bool, error) {
 	return false, nil
 }
 
-// scanResponsesInputForCarrier checks input[*] items with type=="reasoning" for
+// scanResponsesInputForCarrier checks reasoning and compaction items in input for
 // an encrypted_content string that parses via ir.ParseCarrier.
 func scanResponsesInputForCarrier(rawInput jsontext.Value) (bool, error) {
 	if len(rawInput) == 0 || rawInput.Kind() != '[' {
@@ -243,7 +243,7 @@ func scanResponsesInputForCarrier(rawInput jsontext.Value) (bool, error) {
 			return false, err
 		}
 		iType, _ := iMembers.String("type")
-		if iType != "reasoning" {
+		if iType != "reasoning" && iType != compactionItemType && iType != compactionSummaryItemType {
 			continue
 		}
 		if enc, ok := iMembers.String("encrypted_content"); ok {
@@ -1091,8 +1091,9 @@ func rewriteNativeResponsesBody(body []byte, dialect ir.Dialect) ([]byte, []ir.L
 	return outBytes, losses, nil
 }
 
-// rewriteNativeResponsesInputArray rewrites reasoning items carrying trc1
-// envelopes inside rawInput via the shared Responses reasoning stripping rule:
+// rewriteNativeResponsesInputArray turns compaction items carrying a trc1
+// envelope into user messages with their summary, and rewrites reasoning items
+// carrying trc1 envelopes inside rawInput via the shared Responses reasoning stripping rule:
 // items with non-empty visible summary/content and an associated assistant
 // follower drop encrypted_content and literal null content (plus synthetic IDs
 // when storeFalse is true), while empty or dangling items are omitted.
@@ -1120,6 +1121,25 @@ func rewriteNativeResponsesInputArray(
 			return nil, false, nil, err
 		}
 		iType, _ := iMembers.String("type")
+		if iType == compactionItemType || iType == compactionSummaryItemType {
+			// Only the gateway reads its own envelope; upstreams get its text.
+			if enc, _ := iMembers.String("encrypted_content"); enc != "" {
+				if _, own := ir.ParseCarrier(enc); own {
+					changed = true
+					text := compactionItemText(item)
+					if text == "" {
+						losses = append(losses, ir.Loss{Kind: ir.LossOpaqueItemDropped, Path: fmt.Sprintf("input[%d]", idx), Detail: iType})
+						continue
+					}
+					message, err := responsesUserMessage(text)
+					if err != nil {
+						return nil, false, nil, err
+					}
+					kept = append(kept, message)
+					continue
+				}
+			}
+		}
 		if iType != "reasoning" {
 			kept = append(kept, item)
 			continue
@@ -1168,6 +1188,26 @@ func rewriteNativeResponsesInputArray(
 		return nil, false, nil, err
 	}
 	return encoded, true, losses, nil
+}
+
+// responsesUserMessage returns a Responses user message input item with text.
+func responsesUserMessage(text string) (jsontext.Value, error) {
+	content, err := wirejson.OrderedObject{
+		{Name: "type", Value: wirejson.MarshalString("input_text")},
+		{Name: "text", Value: wirejson.MarshalString(text)},
+	}.Encode()
+	if err != nil {
+		return nil, err
+	}
+	contents, err := wirejson.EncodeRawArray([]jsontext.Value{content})
+	if err != nil {
+		return nil, err
+	}
+	return wirejson.OrderedObject{
+		{Name: "type", Value: wirejson.MarshalString("message")},
+		{Name: "role", Value: wirejson.MarshalString("user")},
+		{Name: "content", Value: contents},
+	}.Encode()
 }
 
 // isStoreExplicitlyFalse reports whether members contains a boolean false value under "store".
