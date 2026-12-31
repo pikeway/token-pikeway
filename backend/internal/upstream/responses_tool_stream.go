@@ -13,6 +13,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // responses_tool_stream.go wraps upstream Responses SSE byte streams around
@@ -378,7 +379,7 @@ func compactSingleLineJSON(data []byte) []byte {
 	// invalid UTF-8 string bytes when strict Compact fails, keeping exact integer digits.
 	var out bytes.Buffer
 	out.Grow(len(data))
-	dec := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(data)
 	enc := jsontext.NewEncoder(&out, jsontext.AllowInvalidUTF8(true))
 	for {
 		tok, err := dec.ReadToken()

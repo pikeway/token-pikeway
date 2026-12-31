@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // billing_block.go builds existing billing attribution fields from the CLI
@@ -23,7 +25,7 @@ func ComputeClaudeCodeFingerprint(body []byte, version string) string {
 // first user message. It stops at that message even when no text is available
 // and then returns an empty string.
 func ExtractFirstUserText(body []byte) string {
-	messages := gjson.GetBytes(body, "messages")
+	messages := wirejson.ParseView(body).Get("messages")
 	if !messages.IsArray() {
 		return ""
 	}

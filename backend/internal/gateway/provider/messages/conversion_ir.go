@@ -32,6 +32,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -781,7 +782,7 @@ func (a *convertedAttempt) classifyStreamFailure(
 // Bedrock chunk JSON bytes via jsontext without map or gjson allocation.
 // Non-object payloads, missing keys, or non-string values return an empty string.
 func extractBedrockChunkEventTypeBytes(data []byte) string {
-	dec := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(data)
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
 		return ""
 	}
@@ -810,7 +811,7 @@ func extractBedrockChunkEventTypeBytes(data []byte) string {
 // SSE error JSON object via jsontext without map or gjson decoding. Malformed
 // tokens, missing error objects, or non-string types return an empty string.
 func extractAnthropicErrorTypeBytes(payload []byte) string {
-	dec := jsontext.NewDecoder(bytes.NewReader(payload), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(payload)
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
 		return ""
 	}
@@ -827,7 +828,7 @@ func extractAnthropicErrorTypeBytes(payload []byte) string {
 		if key != "error" || len(val) == 0 || val.Kind() != '{' {
 			continue
 		}
-		subDec := jsontext.NewDecoder(bytes.NewReader(val), jsontext.AllowInvalidUTF8(true))
+		subDec := wirejson.NewDecoder(val)
 		if subTok, subErr := subDec.ReadToken(); subErr != nil || subTok.Kind() != '{' {
 			return ""
 		}
@@ -891,7 +892,7 @@ func stripTopLevelMessagesMemberBytes(body []byte, targetKey string) []byte {
 	if len(body) == 0 || targetKey == "" {
 		return body
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return body

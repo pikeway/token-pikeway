@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -119,7 +120,7 @@ func DeriveCompatPromptCacheKeyBytes(body []byte, mappedModel string) string {
 		return ""
 	}
 
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return ""
@@ -161,7 +162,7 @@ func DeriveCompatPromptCacheKeyBytes(body []byte, mappedModel string) string {
 
 	seed := newChatCacheKeySeed(reqModel, mappedModel, reasoningEffort, toolChoiceRaw, toolsRaw, functionsRaw)
 	if len(messagesRaw) > 0 {
-		msgDec := jsontext.NewDecoder(bytes.NewReader(messagesRaw), jsontext.AllowInvalidUTF8(true))
+		msgDec := wirejson.NewDecoder(messagesRaw)
 		if arrTok, err := msgDec.ReadToken(); err == nil && arrTok.Kind() == '[' {
 			for msgDec.PeekKind() != ']' {
 				msgVal, err := msgDec.ReadValue()
@@ -189,7 +190,7 @@ func DeriveAnthropicCacheControlPromptCacheKeyBytes(body []byte) string {
 	if len(body) == 0 {
 		return ""
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return ""
@@ -223,7 +224,7 @@ func DeriveAnthropicCacheControlPromptCacheKeyBytes(body []byte) string {
 
 	firstUserAnchor := ""
 	if len(messagesRaw) > 0 {
-		msgDec := jsontext.NewDecoder(bytes.NewReader(messagesRaw), jsontext.AllowInvalidUTF8(true))
+		msgDec := wirejson.NewDecoder(messagesRaw)
 		if arrTok, err := msgDec.ReadToken(); err == nil && arrTok.Kind() == '[' {
 			for msgDec.PeekKind() != ']' {
 				msgVal, err := msgDec.ReadValue()
@@ -281,7 +282,7 @@ func compatRawArrayNonEmpty(raw jsontext.Value) bool {
 	if len(raw) == 0 {
 		return false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(raw)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '[' {
 		return false
@@ -293,7 +294,7 @@ func compatRawArrayNonEmpty(raw jsontext.Value) bool {
 // content value from one Chat or Anthropic message JSON object. Non-object or
 // malformed message tokens return an empty role and nil content slice.
 func extractCompatMessageRoleAndContent(rawMsg jsontext.Value) (string, jsontext.Value) {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawMsg), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawMsg)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return "", nil
@@ -327,7 +328,7 @@ func collectEphemeralTextAnchors(rawBlocks jsontext.Value) []string {
 	if len(rawBlocks) == 0 {
 		return nil
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(rawBlocks), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawBlocks)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '[' {
 		return nil
@@ -349,7 +350,7 @@ func collectEphemeralTextAnchors(rawBlocks jsontext.Value) []string {
 // cache_control.type=="ephemeral", and non-blank text, returning the trimmed
 // text and true. Other block shapes or malformed objects return "" and false.
 func inspectEphemeralTextBlock(rawBlock jsontext.Value) (string, bool) {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawBlock), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawBlock)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return "", false
@@ -372,7 +373,7 @@ func inspectEphemeralTextBlock(rawBlock jsontext.Value) (string, bool) {
 		case "text":
 			_ = jsonv2.Unmarshal(val, &text, jsontext.AllowInvalidUTF8(true))
 		case "cache_control":
-			cacheDec := jsontext.NewDecoder(bytes.NewReader(val), jsontext.AllowInvalidUTF8(true))
+			cacheDec := wirejson.NewDecoder(val)
 			if cTok, cErr := cacheDec.ReadToken(); cErr == nil && cTok.Kind() == '{' {
 				hasCacheObj = true
 				for cacheDec.PeekKind() != '}' {
@@ -408,7 +409,7 @@ func DeriveGeminiCompatPromptCacheKeyBytes(body []byte, mappedModel string) stri
 	if len(body) == 0 {
 		return ""
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return ""
@@ -448,7 +449,7 @@ func DeriveGeminiCompatPromptCacheKeyBytes(body []byte, mappedModel string) stri
 
 	var firstUserParts jsontext.Value
 	if len(contentsRaw) > 0 {
-		cDec := jsontext.NewDecoder(bytes.NewReader(contentsRaw), jsontext.AllowInvalidUTF8(true))
+		cDec := wirejson.NewDecoder(contentsRaw)
 		if arrTok, err := cDec.ReadToken(); err == nil && arrTok.Kind() == '[' {
 			for cDec.PeekKind() != ']' {
 				turnVal, err := cDec.ReadValue()
@@ -507,7 +508,7 @@ func geminiPartsArrayHasContent(partsRaw jsontext.Value) bool {
 	if len(partsRaw) == 0 {
 		return false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(partsRaw), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(partsRaw)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '[' {
 		return false
@@ -527,7 +528,7 @@ func geminiPartsArrayHasContent(partsRaw jsontext.Value) bool {
 // geminiSinglePartHasContent reports whether rawPart is a JSON object carrying
 // either a non-empty text string or at least one non-null media/tool member.
 func geminiSinglePartHasContent(rawPart jsontext.Value) bool {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawPart), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawPart)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return false
@@ -561,7 +562,7 @@ func geminiSinglePartHasContent(rawPart jsontext.Value) bool {
 // extractGeminiTurnRoleAndParts extracts the optional role string and parts
 // array bytes from a single Gemini Content JSON object inside contents.
 func extractGeminiTurnRoleAndParts(rawTurn jsontext.Value) (string, jsontext.Value) {
-	dec := jsontext.NewDecoder(bytes.NewReader(rawTurn), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(rawTurn)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return "", nil
