@@ -374,6 +374,11 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 					)
 				}
 			}
+			if turn == 1 {
+				if failure := openAIWSDialNetworkFailure(ctx, provider, acquireErr); failure != nil {
+					return nil, failure
+				}
+			}
 			if errors.Is(acquireErr, openai.ErrOpenAIWSPreferredConnUnavailable) {
 				return nil, gatewayws.NewClientCloseError(
 					int(coderws.StatusPolicyViolation),

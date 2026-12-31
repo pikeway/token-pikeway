@@ -211,6 +211,7 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 - 模型参数：`gpt-image-2.6*` 在 Images、OAuth 转 Responses 及图片工具同步支持 `complexity`（`low`/`medium`/`high`，缺省按 `high`，无加价；目标路线 `complexities=[]` 时剥离），`sunburst`/`flare` 另支持 `xhigh`/`max`。
 - GIF 参数：`output_format=gif` 接受 `frame_count`（2..16，默认 9）与 `frame_duration_ms`（20..2000，默认 200，10ms 舍入），尺寸为 `auto` 或 16 倍数正整数。
 - 资格与参数限制：`extra.images_gif_enabled` 默认开启（`false` 关闭），仅流式 API Key Images 不接 GIF；GIF 拒绝 `stream=true`、`partial_images`、mask 与 `output_compression`，OAuth 经图片工具发送动画参数且无预览帧。
+- 图片尺寸限制：`extra.image_size_tiers` 列出 OpenAI OAuth 或 API Key 上游支持的 `1K`/`2K`/`4K`，缺省或空列表不限制。选路跳过不支持所请求尺寸的提供商，没有可用提供商时返回 400 `IMAGE_SIZE_UNSUPPORTED`；`auto` 和未写尺寸的请求不受限制。
 - 容器校验：HTTP、SSE 和 WS 均按完整 GIF 容器字节解析真实 MIME、尺寸与帧数（允许返回帧数超出 2 到 16），容器损坏或无帧时按结果失败处理且不重提生图。
 - 尺寸同步与计费：所有项同尺寸时同步顶层 `size`，不一致时移除顶层 `size`；按帧计费与文件/帧记录规则见[共享模型价卡与计费设置](../domains/routing_and_billing.md#group_model_pricing)。
 
@@ -267,6 +268,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - 快照刷新与错误回报：运行时保存不可变快照并每 5 秒后台刷新（代次防覆盖）；持久化成功但运行时应用失败返回 `SETTINGS_APPLY_FAILED`（`persisted=true`）。
 - 连接池生命周期：按需扩容、仅回收空闲连接（关闭握手在锁外执行），后台持续读控制帧标记对端关闭。零轮次预热连接限 20 秒空闲，租约另受 60 分钟总寿命约束（普通请求重拨，强制续接报错）；空闲上限为 0 时归还连接优先唤醒等待者。
 - 未提交前连接池重拨：仅在未产出下游事件且遇明确排空/首帧超时关闭码（`1000`/`1001`/`1012`/`1013` 或首帧超时 `1008`）或空闲复用断连时新建连接重放；新拨连接未知异常直接报错以防重复执行。
+- 首轮拨号失败换提供商：连接被拒、DNS 出错或握手超时时请求还没有发出，直接换下一个提供商，当前提供商不停止调度；客户端已断开时不换。后续轮次仍按原连接规则报错。
 - 参数生效时机：连接数与消息大小上限作用于新连接；超时、恢复与排队截止时间按每轮进入时的快照固定；会话 TTL 仅影响新写入与续期；正在生成的轮次不受中途调参影响。
 
 <a id="responses_ws_warmup"></a>

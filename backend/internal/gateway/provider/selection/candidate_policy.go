@@ -397,6 +397,9 @@ func candidateOutputEligibility(ctx context.Context, value *gatewayadapter.Execu
 	if err == nil && intent.GIF {
 		err = gatewayadapter.RequireImageGIF(target, source, resolution.Attributes)
 	}
+	if err == nil && imageRequired {
+		err = gatewayimage.RequireImageSize(target.Record.ImageSizeTiers(), intent.Size)
+	}
 	if err == nil && len(tools.Models) > 0 {
 		group, _ := requeststate.GroupFromContext(ctx)
 		explicit := provider.CodexImagePolicyAllow
@@ -438,6 +441,9 @@ func candidateOutputEligibility(ctx context.Context, value *gatewayadapter.Execu
 						break
 					}
 				}
+			}
+			if err == nil {
+				err = gatewayimage.RequireImageSize(target.Record.ImageSizeTiers(), tools.Sizes...)
 			}
 		}
 	}

@@ -1,3 +1,4 @@
+import { applyImageSizeTiers, type ImageSizeTier } from '@/components/provider/form/imageSizeTiers'
 import {
   normalizeClaudeCodeClientTypes,
   type ClaudeCodeClientType,
@@ -80,6 +81,7 @@ export interface OpenAICreateExtraDraft {
   openAICompactMode: OpenAICompactMode // first-generation compaction mode
   openAINativeCompactionV2Mode: OpenAICompactMode // second-generation compaction mode
   openAIImagesGIFEnabled?: boolean // Missing values keep GIF enabled.
+  openAIImageSizeTiers?: ImageSizeTier[] // Empty or missing lists accept every size.
   openAIImagesURLToB64JSON: boolean // API Key image URL backfill toggle
   responsesZstd: ResponsesZstdSettings // HTTP request compression controls
   openAIResponsesContinuationSupported: boolean // API Key continuation capability
@@ -114,6 +116,7 @@ export const buildOpenAICreateExtra = (
   if (draft.type === 'oauth' || draft.providerCategory === 'apikey') {
     if (draft.openAIImagesGIFEnabled === false) extra.images_gif_enabled = false
     else delete extra.images_gif_enabled
+    applyImageSizeTiers(extra, draft.openAIImageSizeTiers ?? [])
     applyCodexImageToolMode(extra, draft.codexImageToolMode ?? 'inherit')
   }
   if (draft.type === 'oauth') {
@@ -577,6 +580,7 @@ export function applyProviderExtraPatch(
     editBaseUrl,
     defaultTierRelayHost,
     openAIImagesGIFEnabled,
+    openAIImageSizeTiers,
     openAIImagesURLToB64JSON,
     responsesWSConnectionMode,
     codexCLIOnlyAllowClaudeCodeEnabled,
@@ -722,6 +726,7 @@ export function applyProviderExtraPatch(
     if (provider.type === 'oauth' || provider.type === 'apikey') {
       if (openAIImagesGIFEnabled.value) delete newExtra.images_gif_enabled
       else newExtra.images_gif_enabled = false
+      applyImageSizeTiers(newExtra, openAIImageSizeTiers.value)
     }
     const hadCodexCLIOnlyEnabled = currentExtra.codex_cli_only === true
     newExtra.responses_ws_connection_mode = responsesWSConnectionMode.value

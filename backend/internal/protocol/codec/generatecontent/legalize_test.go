@@ -437,3 +437,51 @@ func TestLegalizeKeepsLaterSystemMessagesInPlace(t *testing.T) {
 		}
 	}
 }
+
+// TestLegalizeKeepsParallelResultsTogether sends one user turn whose parallel tool
+// results are separated by text. Every
+// functionResponse must precede the other parts, and no part may get lost.
+func TestLegalizeKeepsParallelResultsTogether(t *testing.T) {
+	call := func(id string) ir.Part {
+		return ir.Part{Kind: ir.PartToolCall, Call: &ir.ToolCall{CallID: id, Tool: ir.ToolRef{Kind: ir.ToolFunction, Name: "read"}, Arguments: `{}`}}
+	}
+	result := func(id string) ir.Message {
+		return ir.Message{Role: ir.RoleTool, Parts: []ir.Part{{Kind: ir.PartToolResult, Result: &ir.ToolResult{CallID: id, Content: []ir.Part{{Kind: ir.PartText, Text: id}}}}}}
+	}
+	text := func(value string) ir.Message {
+		return ir.Message{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: value}}}
+	}
+	req := &ir.Request{Model: "gemini-test", Messages: []ir.Message{
+		text("start"),
+		{Role: ir.RoleAssistant, Parts: []ir.Part{call("c1"), call("c2"), call("c3")}},
+		result("c1"), text("first notice"), result("c2"), text("second notice"), result("c3"),
+		{Role: ir.RoleAssistant, Parts: []ir.Part{call("c4")}},
+		result("c4"),
+	}}
+	for _, schema := range []ir.SchemaDialect{ir.SchemaGemini, ir.SchemaAntigravity} {
+		encoded, losses, err := EncodeRequest(req, ir.Dialect{SchemaDialect: schema, Tools: ir.ToolSupportFunction})
+		require.NoError(t, err)
+		contents := gjson.GetBytes(encoded, "contents").Array()
+		require.Equal(t, "model", contents[len(contents)-2].Get("role").String())
+		require.True(t, contents[len(contents)-1].Get("parts.0.functionResponse").Exists())
+		// Vertex AI takes text in an entry behind the results; Antigravity shares the entry.
+		var results, texts []string
+		for _, content := range contents[2 : len(contents)-2] {
+			for _, part := range content.Get("parts").Array() {
+				if part.Get("functionResponse").Exists() {
+					require.Empty(t, texts, string(encoded))
+					results = append(results, part.Get("functionResponse.response").Raw)
+					continue
+				}
+				texts = append(texts, part.Get("text").String())
+			}
+		}
+		require.Len(t, results, 3, string(encoded))
+		for index, id := range []string{"c1", "c2", "c3"} {
+			require.Contains(t, results[index], id)
+		}
+		require.Equal(t, []string{"first notice", "second notice"}, texts)
+		require.Contains(t, losses, ir.Loss{Kind: ir.LossPartsReordered, Path: "messages[4]"})
+		require.Contains(t, losses, ir.Loss{Kind: ir.LossPartsReordered, Path: "messages[6]"})
+	}
+}

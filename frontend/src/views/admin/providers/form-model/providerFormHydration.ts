@@ -1,3 +1,4 @@
+import { readImageSizeTiers } from '@/components/provider/form/imageSizeTiers'
 import { hydratePikewayVertexDraft, resetPikewayVertexDraft } from './pikewayVertex' // Pikeway
 import { readResponsesZstd } from '@/components/provider/form/responsesZstd'
 import { readImageStreamModes } from '@/components/provider/form/imageStreamModes'
@@ -258,6 +259,7 @@ export function hydrateProviderFormDraft(
     openAIResponsesContinuationSupported,
     defaultTierRelayHost,
     openAIImagesGIFEnabled,
+    openAIImageSizeTiers,
     openAIImagesURLToB64JSON,
     responsesWSConnectionMode,
     codexCLIOnlyAllowClaudeCodeEnabled,
@@ -542,6 +544,7 @@ export function hydrateProviderFormDraft(
   openAIResponsesContinuationSupported.value = false
   defaultTierRelayHost.value = ''
   openAIImagesGIFEnabled.value = extra?.images_gif_enabled !== false
+  openAIImageSizeTiers.value = readImageSizeTiers(extra)
   openAIImagesURLToB64JSON.value = false
   openAICompactModelMappings.value = []
   responsesWSConnectionMode.value = RESPONSES_WS_POOLED

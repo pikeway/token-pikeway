@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"net/http"
 	"strings"
 	"time"
 
@@ -42,6 +43,10 @@ func (*GoUsageAdapter) Query(ctx context.Context, input *usagecontract.Request) 
 	body, status, err := client.GetURL(ctx, strings.TrimRight(input.BaseURL, "/")+"/zen/go/v1/usage", true)
 	if err != nil {
 		return nil, err
+	}
+	if status == http.StatusForbidden {
+		// A missing subscription, a firewall and an access policy all answer 403.
+		return nil, usageview.ErrUpstreamUsageForbidden
 	}
 	if err = usageclient.UpstreamUsageHTTPError(status, true); err != nil {
 		return nil, err

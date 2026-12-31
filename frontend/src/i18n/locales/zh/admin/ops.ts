@@ -45,6 +45,9 @@ export default {
       errorStack: '错误及以上',
       fatalStack: '仅致命错误',
       retention: '系统日志保留天数',
+      skipAccess: '访问日志不存入数据库',
+      skipAccessHint:
+        '每个请求少写一条数据库记录。警告、错误和审计日志仍会保存，服务器日志输出不变。',
       caller: '记录调用文件和行号',
       sampling: '对重复日志采样',
       samplingHint: '每秒按级别和消息分组。先记录前 N 条，之后每 M 条记录 1 条。',

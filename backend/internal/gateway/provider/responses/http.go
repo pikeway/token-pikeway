@@ -368,6 +368,7 @@ func logHTTPRecovery(custom func(string, ...any), format string, args ...any) {
 // @project-doc docs/architecture/gateway_request_lifecycle.md#filtered_responses_failover
 func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecution.Observation, error) {
 	body := input.Body
+	lineageBody := input.LineageEntryBody
 	upstreamModel := input.UpstreamModel
 	defaultInstructions := input.DefaultInstructions
 	filteredRetry := o.RequestFiltered.alternate()
@@ -461,7 +462,7 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 				if changed && upstream.TakeRepair(ctx, upstream.RepairEncrypted) {
 					body = retryBody
 					if o.MarkInvalidLineage != nil {
-						o.MarkInvalidLineage(input.LineageEntryBody, message)
+						o.MarkInvalidLineage(lineageBody, message)
 					}
 					encryptedRetried = true
 					rejected.Remember(body)
@@ -477,6 +478,8 @@ func RunHTTP(ctx context.Context, input HTTPInput, o HTTPOptions) (*gatewayexecu
 				return nil, fmt.Errorf("normalize rejected Responses field retry body: %w", retryErr)
 			} else if !filteredRetry && changed && rejected.Allow(retryBody) {
 				body = retryBody
+				// History the repair removed is no evidence for a later ciphertext rejection.
+				lineageBody = retryBody
 				logHTTPRecovery(o.Log, "[OpenAI] Retrying non-WSv2 request after %s (provider: %s)", reason, input.ProviderName)
 				continue
 			}

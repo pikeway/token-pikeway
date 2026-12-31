@@ -21,6 +21,11 @@ var (
 	ErrUpstreamUsageAuthFailed = infraerrors.New(infraerrors.CategoryBadGateway,
 		"UPSTREAM_USAGE_AUTH_FAILED", "upstream rejected the provider API key",
 	)
+	// ErrUpstreamUsageForbidden indicates a refusal that does not identify its
+	// cause, so it must not be reported as an invalid key.
+	ErrUpstreamUsageForbidden = infraerrors.New(infraerrors.CategoryBadGateway,
+		"UPSTREAM_USAGE_FORBIDDEN", "upstream refused the usage query",
+	)
 	// ErrUpstreamUsageWalletUnavailable indicates that the selected query cannot
 	// obtain a wallet balance.
 	ErrUpstreamUsageWalletUnavailable = infraerrors.New(infraerrors.CategoryBadGateway,

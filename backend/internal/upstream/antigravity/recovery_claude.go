@@ -173,7 +173,7 @@ func RecoverClaudeIR(
 			}
 			lastGeminiBody = reencodedGemini
 
-			wrappedRetryBody, wrapErr := wrapClaudeRecoveryGeminiBody(
+			_, wrappedRetryBody, wrapErr := PrepareConvertedRequest(
 				input.ProjectID,
 				input.Model,
 				input.IdentityPatchPrompt,
@@ -288,7 +288,7 @@ func RecoverClaudeIR(
 				return applyIRBudgetRectification(req, dialect, options.BudgetTokens, options.MinMaxTokens, options.MaxTokens), nil
 			})
 			if txErr == nil && changed && options.Retry != nil && upstream.TakeRepair(ctx, upstream.RepairThinkingBudget) {
-				wrappedBudget, wrapErr := wrapClaudeRecoveryGeminiBody(
+				_, wrappedBudget, wrapErr := PrepareConvertedRequest(
 					input.ProjectID,
 					input.Model,
 					input.IdentityPatchPrompt,
@@ -661,28 +661,6 @@ func applyIRBudgetRectification(
 		req.MaxOutputTokens = &m
 	}
 	return true
-}
-
-// wrapClaudeRecoveryGeminiBody injects the Antigravity identity prompt into
-// reencodedGemini, runs CleanGeminiRequest schema normalization, and wraps the
-// resulting payload inside a v1internal envelope for mappedModel. Empty
-// identityPatchPrompt values use the default Antigravity prompt, CleanGeminiRequest
-// errors fall back to the patched Gemini bytes, and blank projectID values
-// return ErrProjectIDRequired.
-func wrapClaudeRecoveryGeminiBody(
-	projectID, mappedModel, identityPatchPrompt string,
-	reencodedGemini []byte,
-) ([]byte, error) {
-	patched, err := InjectIdentityPatchToGeminiRequestWithPrompt(reencodedGemini, identityPatchPrompt)
-	if err != nil {
-		return nil, err
-	}
-	// Keep the identity-patched Gemini bytes emitted by codec/generatecontent when
-	// CleanGeminiRequest fails so recovery envelope wrapping still proceeds.
-	if cleaned, cleanErr := CleanGeminiRequest(patched); cleanErr == nil {
-		patched = cleaned
-	}
-	return WrapV1InternalRequest(projectID, mappedModel, patched)
 }
 
 // isClaudeRecoverySignatureError reports whether respBody or its unwrapped

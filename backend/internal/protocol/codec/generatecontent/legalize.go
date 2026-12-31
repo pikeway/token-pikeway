@@ -15,6 +15,10 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
+// systemKeptInPlace details a LossSystemRelocated for a system message that stays
+// at its position as user text.
+const systemKeptInPlace = "kept_in_place"
+
 // legalize.go normalizes IR system instructions and multi-turn conversations into
 // strictly valid Google Gemini GenerateContent contents arrays while recording
 // original-coordinate ir.Loss entries for every relocated, repaired, lowered,
@@ -317,6 +321,7 @@ func legalizeRequestConversation(
 
 	flushNotices()
 
+	stages = joinSplitToolRuns(stages, losses)
 	outContents, stripped, err := pairAndSerializeStages(stages, dialect, maxNameBytes, invalidCallIDs, losses)
 	if err != nil {
 		return out, err
@@ -331,10 +336,6 @@ func legalizeRequestConversation(
 	out.strippedThinking = stripped
 	return out, nil
 }
-
-// systemKeptInPlace details a LossSystemRelocated for a system message that stays
-// at its position as user text.
-const systemKeptInPlace = "kept_in_place"
 
 // systemNoticeStage converts a system or developer message sent after the first
 // model turn into a user turn. Its text is trimmed, because clients send the same
@@ -580,6 +581,32 @@ func rawReplayTokenData(tok *ir.ReplayToken) string {
 		return ""
 	}
 	return tok.Data
+}
+
+// joinSplitToolRuns moves tool results that user content separates from earlier
+// results of the same user turn directly behind those results. Gemini treats any
+// other part as the end of a parallel functionResponse batch and rejects the
+// remaining responses. Each moved result records LossPartsReordered.
+func joinSplitToolRuns(stages []stageTurn, losses *[]ir.Loss) []stageTurn {
+	joined := make([]stageTurn, 0, len(stages))
+	toolRunEnd := -1 // insertion index behind the first tool run of the open user turn
+	for _, st := range stages {
+		switch {
+		case st.role == ir.RoleAssistant:
+			toolRunEnd = -1
+		case st.role == ir.RoleTool && toolRunEnd >= 0:
+			if toolRunEnd < len(joined) {
+				*losses = append(*losses, ir.Loss{Kind: ir.LossPartsReordered, Path: st.firstMsgPath})
+			}
+			joined = slices.Insert(joined, toolRunEnd, st)
+			toolRunEnd++
+			continue
+		case st.role == ir.RoleTool:
+			toolRunEnd = len(joined) + 1
+		}
+		joined = append(joined, st)
+	}
+	return joined
 }
 
 // pairAndSerializeStages pairs assistant functionCall candidates against the

@@ -24,7 +24,7 @@ type CatalogQuery struct {
 }
 
 // GetModelPricing returns the first stored price among complete identity
-// candidates. A Gemini route name of Antigravity without its own price uses the
+// candidates. A route name of Antigravity without its own price uses the
 // price of its public model. GetModelPricing requires a non-nil query; an absent
 // Candidates callback uses the default identity generator. Callers keep entries
 // stable during lookup and treat returned shared price pointers as read-only.
@@ -36,17 +36,17 @@ func (s *CatalogQuery) GetModelPricing(modelName string) *CatalogModelPricing {
 		return exact
 	}
 	for _, candidate := range candidates {
-		if base := s.Entries[geminiRouteBaseModel(candidate)]; base != nil {
+		if base := s.Entries[routeBaseModel(candidate)]; base != nil {
 			return base
 		}
 	}
 	return exact
 }
 
-// geminiRouteBaseModel returns the public model behind a Gemini name that only
+// routeBaseModel returns the public model behind a name that only
 // Antigravity uses, or "" for every other name. These names select how much the
-// model thinks; Google charges the same token price for each of them.
-func geminiRouteBaseModel(model string) string {
+// model thinks; each of them costs the same per token.
+func routeBaseModel(model string) string {
 	switch model {
 	case "gemini-3-pro-high", "gemini-3-pro-low":
 		return "gemini-3-pro-preview"
@@ -68,8 +68,9 @@ func geminiRouteBaseModel(model string) string {
 		return ""
 	}
 	switch base, tier := model[:end], model[end+1:]; base {
-	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium":
-		if tier == "high" || tier == "medium" || tier == "low" || tier == "tiered" {
+	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium",
+		"claude-opus-5-5", "claude-sonnet-5-5":
+		if tier == "high" || tier == "medium" || tier == "low" || tier == "tiered" && strings.HasPrefix(base, "gemini-") {
 			return base
 		}
 	}
