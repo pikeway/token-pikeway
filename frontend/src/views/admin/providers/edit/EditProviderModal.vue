@@ -181,6 +181,10 @@
                   <p class="input-hint">{{ t('admin.providers.gemini.tier.aiStudioHint') }}</p>
                 </div>
               </div>
+              <OllamaCreditField
+                v-if="isOllamaCreditAccount(provider.platform, editProviderMode)"
+                v-model="ollamaMonthlyCredit"
+              />
               <!-- Zhipu Coding Plan accepts optional organization and project IDs; clearing the organization selects personal quota endpoints. -->
               <div
                 v-if="provider.platform === 'zhipu' && editProviderMode === 'coding'"
@@ -1161,6 +1165,8 @@ import {
 } from '../form-model/providerFormDraft'
 import Collapse from '@/components/common/Collapse.vue'
 
+import OllamaCreditField from '@/components/provider/form/OllamaCreditField.vue'
+import { applyMonthlyCredit, isOllamaCreditAccount } from '@/components/provider/form/ollamaCredit'
 import OpenCodeFields from '@/components/provider/form/OpenCodeFields.vue'
 import { openCodeDraft, openCodeCredentials } from '@/components/provider/form/openCodeDraft'
 import ProviderProtocolSelector from '../../../../components/provider/ProviderProtocolSelector.vue'
@@ -1294,6 +1300,7 @@ const {
   editProviderMode,
   editZhipuOrganization,
   editZhipuProject,
+  ollamaMonthlyCredit,
   editAdaptiveBaseUrls,
   editBedrockAccessKeyId,
   editBedrockSecretAccessKey,
@@ -2287,6 +2294,16 @@ const handleSubmit = async () => {
         base_url: newBaseUrl,
       }
       if (modeChoices.value.length > 0) newCredentials.provider_mode = editProviderMode.value
+      const creditError = applyMonthlyCredit(
+        props.provider.platform,
+        editProviderMode.value,
+        ollamaMonthlyCredit.value,
+        newCredentials,
+      )
+      if (creditError) {
+        failAt(t(creditError), 'ollama-monthly-credit')
+        return
+      }
       // Root-derived address slots store only administrator overrides, and OpenCode keeps
       // its per-mode model protocol tables beside them.
       const endpointOverrides = derivedEndpointOverrides(

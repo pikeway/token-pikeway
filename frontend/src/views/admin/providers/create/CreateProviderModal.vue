@@ -328,6 +328,11 @@
               <p class="input-hint">{{ t('admin.providers.cnProviders.zhipuTeam.hint') }}</p>
             </div>
 
+            <OllamaCreditField
+              v-if="isOllamaCreditAccount(form.platform, providerMode)"
+              v-model="ollamaMonthlyCredit"
+            />
+
             <!-- Gemini provider authentication category. -->
             <div v-if="form.platform === 'gemini'" v-content-reveal class="space-y-4">
               <div class="space-y-2">
@@ -1809,6 +1814,8 @@ import {
   stripRetiredProtocolFields,
 } from '../form-model/providerFormCredentials'
 import CodexImageToolModeSelector from '@/components/provider/CodexImageToolModeSelector.vue'
+import OllamaCreditField from '@/components/provider/form/OllamaCreditField.vue'
+import { applyMonthlyCredit, isOllamaCreditAccount } from '@/components/provider/form/ollamaCredit'
 import OpenCodeFields from '@/components/provider/form/OpenCodeFields.vue'
 import { openCodeDraft, openCodeCredentials } from '@/components/provider/form/openCodeDraft'
 import ProviderProtocolSelector from '../../../../components/provider/ProviderProtocolSelector.vue'
@@ -1959,6 +1966,7 @@ const {
   editProviderMode: providerMode,
   editZhipuOrganization: zhipuOrganization,
   editZhipuProject: zhipuProject,
+  ollamaMonthlyCredit,
   editAdaptiveBaseUrls: adaptiveBaseUrls,
   editBedrockAccessKeyId: bedrockAccessKeyId,
   editBedrockSecretAccessKey: bedrockSecretAccessKey,
@@ -3458,6 +3466,16 @@ const handleSubmit = async () => {
     api_key: apiKeyValue.value.trim(),
   }
   if (modeChoices.value.length > 0) credentials.provider_mode = providerMode.value
+  const creditError = applyMonthlyCredit(
+    form.platform,
+    providerMode.value,
+    ollamaMonthlyCredit.value,
+    credentials,
+  )
+  if (creditError) {
+    failAt(t(creditError), 'ollama-monthly-credit')
+    return
+  }
 
   const walletError = applyUpstreamUsageCredentials(
     draft,

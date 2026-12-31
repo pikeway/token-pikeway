@@ -642,6 +642,11 @@ export default {
       fiveHourShort: '5h',
       sevenDay: '7 day',
       sevenDayShort: '7d',
+      monthlyCreditShort: 'mo',
+      monthlyCredit: 'Monthly credit (USD)',
+      monthlyCreditHint:
+        'Optional. Shows the used share in the list and does not affect scheduling.',
+      monthlyCreditInvalid: 'Monthly credit must be a positive number',
       balance: 'Balance',
       models: 'Models',
       status: 'Status',

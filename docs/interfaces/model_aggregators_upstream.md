@@ -58,6 +58,7 @@
 - Command Code 使用固定适配器 `command_code`，读取套餐窗口、额度和当前账期。有另购额度时按余额展示，否则按窗口展示。
 - Cline 使用固定适配器 `cline`，读取 ClinePass 窗口和积分。有订阅而积分查询失败时仍展示窗口。结果不会停调提供商。
 - Ollama Cloud 没有 API Key 用量接口，用量来自[加密浏览器会话](../operations/provider_maintenance.md#ollama_cloud_usage)。同 Key 的提供商共享会话和记录。
+- Ollama Cloud 额度账户可在提供商表单填写月度信用额度，保存为 `credentials.monthly_credit_usd`。列表用它和余额显示已用比例，只作展示，不参与停调。
 - Command Code 与 Ollama Cloud 订阅支持平台自动停调阈值，Cline 不支持。三个平台都不支持余额邮件提醒。
 - Cline 模型同步在公开列表之外，再从官方地址读取 ClinePass 与免费模型。自定义地址不请求该接口，Key 不会发往其他主机；读取失败时保留公开列表。
 
