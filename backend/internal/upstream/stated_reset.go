@@ -10,8 +10,16 @@ import (
 // stated_reset.go reads the waiting time that some upstreams state only in the
 // text of a limit message, such as "Resets in 2h 41m".
 
-// statedDurationPart matches one leading number and time unit.
-var statedDurationPart = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks)\b`)
+// maxQuotaResetDelay accepts one day beyond a weekly quota window.
+const maxQuotaResetDelay = 8 * 24 * time.Hour
+
+var (
+	// statedDurationPart matches one leading number and time unit.
+	statedDurationPart = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks)\b`)
+	// googleWait matches the wait that Google writes in Go's duration syntax, for
+	// example "Please retry in 850.2ms" or "Resets in 1h19m6s".
+	googleWait = regexp.MustCompile(`(?i)\b(retry|resets?) in ((?:[0-9]+(?:\.[0-9]+)?(?:ms|us|µs|μs|ns|s|m|h))+)\b`)
+)
 
 // StatedResetAfter sums the duration parts that follow the first marker, for
 // example "resets in". The marker ignores case and accepts any spacing between
@@ -65,4 +73,22 @@ func statedDurationUnit(unit string) time.Duration {
 	default:
 		return 7 * 24 * time.Hour
 	}
+}
+
+// WaitsFromText returns the longest retry hint and the longest quota reset that
+// a Google error states, each zero when absent. A quota reset is bounded to the
+// longest quota window.
+func WaitsFromText(text string) (retry, reset time.Duration) {
+	for _, match := range googleWait.FindAllStringSubmatch(text, -1) {
+		delay, err := time.ParseDuration(strings.ToLower(match[2]))
+		if err != nil {
+			continue
+		}
+		if strings.EqualFold(match[1], "retry") {
+			retry = max(retry, delay)
+		} else {
+			reset = max(reset, min(delay, maxQuotaResetDelay))
+		}
+	}
+	return retry, reset
 }
