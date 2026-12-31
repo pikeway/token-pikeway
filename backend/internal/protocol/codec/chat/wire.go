@@ -371,6 +371,7 @@ type wireDelta struct {
 	Content          *string           `json:"content,omitzero"`           // visible text fragment
 	ReasoningContent *string           `json:"reasoning_content,omitzero"` // primary reasoning fragment
 	Reasoning        *string           `json:"reasoning,omitzero"`         // fallback reasoning fragment
+	Thinking         jsontext.Value    `json:"thinking,omitzero"`          // Ollama reasoning fragment when it is a string
 	Refusal          *string           `json:"refusal,omitzero"`           // refusal text fragment
 	ToolCalls        []wireToolCall    `json:"tool_calls,omitzero"`        // indexed tool call fragments
 	FunctionCall     *wireFunctionCall `json:"function_call,omitzero"`     // legacy function_call fragment
