@@ -1,5 +1,5 @@
 # 基线	d7cf8b619c3f817540e4b9ec5761bf1eec1cf7b2
-# 最后审查	c4aacbfdb7c41613685b4f5be3c5f8c1686c6708
+# 最后审查	ca3da71e2d62c4a08c41539b24cbb854a0c85db5
 类别	编号或 SHA	日期	能力或标题	判定	本库文件或 PR	理由
 能力	1	2026-12-31	统一会话解析	已实现	gateway/session/extract.go；gateway/httpapi/session_resolution.go；测试 TestSessionInfo_UnifiedExtraction、TestSessionInfo_RoutingKeepsStoredBindings	Messages、Chat、Responses HTTP 与 WS、Gemini 入口各解析一次 SessionInfo，用量、选号、状态和诊断共用。已有会话哈希的请求保持原值。Cyber 封禁、会话分组归属和上游提示缓存键仍用原有顺序，避免已保存的记录失效
 能力	2	2026-12-31	标识用途和租户隔离	已实现	gateway/session/identity.go；gateway/ws/httpapi/openai_ws_execution_scope.go；gateway/httpapi/codex_turn_state.go；测试 TestSessionInfo_IdentityPurpose、TestContinuation_StaleResponseID	用量、选号、状态读写和亲和提示都经 ForPurpose 取标识。推断标识和 prompt_cache_key 不能读取状态，状态与亲和提示按 API Key 隔离。粘性绑定仍按分组共享，是否加入 API Key 待用户决定
@@ -34,10 +34,3 @@
 提交	8f212c1ea9004d66b690968e85ac5092090927b0	2026-12-29	fix(stream): respect skipped plugin ID in stream chunk history policy	不移植	docs/architecture/plugin_system.md	缺陷在 CPA 为流分片拦截插件保存历史的策略。本库插件接口没有请求或流分片拦截，也不保存分片历史，没有跳过插件 ID 的判断可出错
 提交	ef88620a5e302aad0de96529a58abe4c0738b85f	2026-12-29	fix(claude): return thread_not_found for unknown thread previous_message_id	已移植	gateway/provider/messages/thread_error.go；TestThreadNotFoundReachesClient	本库没有 CPA 的线程 Beta 存储，但上游的同一错误曾被改写成通用 404，客户端无法判断需要重发历史。现保留 thread_not_found，管理员规则优先
 提交	ca3da71e2d62c4a08c41539b24cbb854a0c85db5	2026-12-30	fix(claude): preserve trailing user prompt in shared currentDate text blocks	已有等效实现	upstream/anthropic/dateline.go；dateline_test.go	CPA 删除整个 currentDate 文本块，因而丢掉同块的用户提示。本库只改写日期句子，块内其余文字保留。提交另改计费指纹的取样文本，属计费归因，见需要用户决定
-提交	760ed40e04807be0d8ab2348331e737410dcdad5	2026-12-30	feat(executor): support responses compaction trigger on gemini	已移植	protocol/convert/compaction.go；protocol/convert/native_replay.go；TestProtocolLabCodexCompaction、convert/compaction_test.go	原先转换目标把 compaction_trigger 当作不认识的条目丢弃，模型照常回答，Codex 收不到 compaction 条目，压缩失败。在 IR 转换层统一实现，Gemini、Antigravity、Anthropic、OpenAI 兼容 Chat 和 Qoder 都生效，不只 Gemini
-提交	c848039d0e5ecafa40493f58990ed4de17405ddd	2026-12-30	fix(claude): isolate headerless continuity lineage across identical openings	已有等效实现	gateway/session/content_affinity.go；gateway/session/identity.go；TestSessionInfo_IdentityPurpose	CPA 按开头内容关联上一条消息 ID、请求 ID 和提示计数，相同开头的两个会话会串联。本库不生成这些字段。内容哈希只用于选择提供商和提示缓存键，轮次状态、WebSocket 作用域和加密内容来源只用客户端声明的标识
-提交	4192c0e5bb48958746bb7ff1a09d1bffcee72730	2026-12-30	feat(plugin): add API and SDK methods to refresh plugin model registrations	不移植	docs/interfaces/plugin_contracts.md；internal/plugin/capabilities.go	刷新的是 CPA 插件以模型提供方身份注册的模型。本库插件只有页面、HTTP 处理、定时任务和宿主能力，不能注册模型或执行器，没有可刷新的对象
-提交	b02aac028229a34ae6bde5451134e6d9c511cdac	2026-12-30	docs: add VMcard sponsorship to multilingual READMEs	不移植	无	只在 CPA 的多语言 README 增加赞助商条目和一张图片，没有代码
-提交	1db26aa901b2a97b22588960b363111a903b4873	2026-12-31	fix(antigravity): update Hub fallback and changelist map to 2.43.1	已移植	upstream/antigravity/oauth.go；TestBuildUserAgent_VersionFloorAndChangelist	本库同样声明 Hub 版本和构建号，原下限为 2.42.0。改为 2.43.1 与 cl 1051944599，与 clientmeta 测试中记录的真实客户端 UA 一致
-提交	afbee6fe3ac83e6741b05f13e5a837de2ce57ca0	2026-12-31	feat(auth): share OAuth reauthorization logic through the SDK	不移植	provider/managed_reauthorization.go；docs/operations/upgrade_notes.md	把 CPA 已有的重新授权逻辑移到其 SDK，供嵌入方调用，行为不变。本库已有统一的重新授权入口，不对外提供该 SDK。CPA 要求必须是同一账号，本库文档允许借重新授权切换账号，并在身份变化时清除绑定的额度与目录快照
-提交	c4aacbfdb7c41613685b4f5be3c5f8c1686c6708	2026-12-31	Merge pull request #9454 from router-for-me/auth	不移植	同 afbee6fe3a	remerge diff 为空，合并本身没有冲突解决，内容即 afbee6fe3a

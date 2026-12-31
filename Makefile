@@ -178,9 +178,11 @@ test-clientlab:
 check:
 	python3 tools/check_changed.py $(if $(BASE),--base "$(BASE)")
 
-# check-docs validates Project Doc indexes, Markdown links, and @project-doc code anchors.
+# check-docs validates Project Doc indexes, Markdown links, @project-doc code anchors, and the
+# Pikeway ledger of reviewed upstream commits.
 check-docs:
 	python3 tools/check_docs.py
+	python3 tools/check_upstream_ledger.py
 
 # verify runs the CI acceptance targets locally and requires Docker services.
 verify: lint plugin-proto-check test-tools test test-integration build test-embed test-scripts test-installer
