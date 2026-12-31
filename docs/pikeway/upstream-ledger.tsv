@@ -704,14 +704,14 @@ sub2api	bcb4460615	2026-10-10	fix(channel-monitor): ollama_cloud replace 模式�
 sub2api	c9e4b267b6	2026-10-10	fix(account): 同步上游模型失败时显示后端返回的错误原因	#8006	fix	ported	-	e77611ee0b	-	record	-	-	The model sync error shows the reason of the API.
 sub2api	cc6be11f17	2026-10-10	fix(billing): 模糊查价跳过空基名，修复 qwen3.5:397b/gemma4:31b 落 $0 价卡	#7114	fix	have	-	-	-	record	-	-	There is no fuzzy price lookup, only exact names.
 sub2api	ce6242fca1	2026-10-10	fix(quota): recognize international coding endpoints	#7991	fix	ported	-	5774e64752	-	record	-	-	api.kimi.ai is accepted as an official Kimi address by default.
-sub2api	d5a802f84a	2026-10-10	feat(gemini): 支持显式上下文缓存（AI Studio / Vertex / 自建网关上游）	#8006	feature	todo	-	-	-	-	Gemini 显式 cachedContents 创建/列举/查询/延长/删除、生成引用账号绑定、费用持久义务与恢复闭环缺失。	-	文档明确草稿已撤回，基线未注册缓存管理路由/缓存表/资金参与者。当前隐式 cache tokens 和通用 Vertex 支持不能代替显式资源；未完成的是输入费不可退义务、fencing 恢复、复合 Key 和混合资金归因。
+sub2api	d5a802f84a	2026-10-10	feat(gemini): 支持显式上下文缓存（AI Studio / Vertex / 自建网关上游）	#8006	feature	ported	-	f7fa067ed5	-	local	-	-	接口、计费与限制见 docs/interfaces/gemini_upstream.md 的显式上下文缓存一节。未迁自建网关上游：中继可能把后续请求发到没有该缓存的账号。有效期上限固定 24 小时，不可配置。
 sub2api	ed8d6fb297	2026-10-10	fix(composite): 账号池委派 OpenAI 网关链补齐 cyber 会话封禁与事后记录	#7114	fix	have	-	-	-	static	-	-	Composite groups and the ollama_cloud platform do not exist here; groups mix platforms natively (routing/capability/platforms.go:13-24).
-sub2api	05d7946af8	2026-10-11	fix(gemini): 显式缓存错误透传收窄到上游网关账号，延长沿用创建时计费口径	#8006	fix	todo	-	-	-	-	显式缓存上游错误仅对网关账号透传、延长缓存沿用创建时计费模型/渠道/倍率快照和用量归因缺失。	-	这是 05d7946af8 的具体行为，不能仅复制父提交“草稿撤回”一句话。基线没有缓存记录/管理请求生命周期，因而没有延长时复用历史收费口径的执行路径。
+sub2api	05d7946af8	2026-10-11	fix(gemini): 显式缓存错误透传收窄到上游网关账号，延长沿用创建时计费口径	#8006	fix	ported	-	f7fa067ed5	-	local	-	-	延长沿用创建时的计费型号与价格来源。网关账号错误透传随自建网关上游一起不迁。
 sub2api	4426593e9d	2026-10-11	fix(gemini): 3.6 Flash 兜底价改为官方优惠价	#8006	fix	have	-	-	-	static	-	-	Explicit-cache draft was withdrawn: failure after upstream creation could release already-incurred input fees; recovery lacks fenced ownership. Composite-key selection, recoverable usage attribution and mixed funding/tenant end-to-end proofs remain incomplete. This is unfinished engineering, not a claim that migration is impossible.
 sub2api	daebb7a80c	2026-10-11	fix(gemini): 模型列表与模型详情接口支持 Agent Platform (Vertex) 账号	#8006	fix	have	-	-	-	record	-	-	Model list and detail are built locally from provider rules and never call the upstream, so Vertex-only groups work.
-sub2api	f0ee427f0a	2026-10-11	feat(gemini): 显式缓存存储价内置官方价并按 Pro / Flash 系列兜底	#8006	feature	todo	-	-	-	-	Gemini 显式缓存按 token-hour 的配置价优先、内置型号价、Pro/Flash 系列 storage 兜底及收费执行缺失。	-	目录原始数据即便含 cache.storage，projectV2Cost/applyV2Cache 没有把它接到显式缓存收费；普通 cache read/write token 价格不是 storage token-hour，不能据目录有字段结案。
+sub2api	f0ee427f0a	2026-10-11	feat(gemini): 显式缓存存储价内置官方价并按 Pro / Flash 系列兜底	#8006	feature	ported	-	f7fa067ed5	-	local	-	-	内置 Pro / Flash 官方存储价。不提供配置覆盖价。
 sub2api	0718581265	2026-10-12	fix(codex): raise GPT-6.1 Sol generated context default to 500k	#8033	fix	ported	-	6d97c20f3d	-	local	-	-	交付基线 origin/main 704eecf09b。直接检查基线内嵌目录：openai/gpt-6.1-sol context=1050000、input=922000；Codex 输出二者最小值，没有源单独 default 500000 与 maximum 的语义。大于 500k 的总能力不表示“默认 500k”已实现，也没有证据说模型完全不可用。
-sub2api	26b31a83e4	2026-10-12	fix(gemini): 显式缓存修改串行化、失败回滚，确定金额费用按 Key / 订阅预留	#8006	fix	todo	-	-	-	-	显式缓存修改串行租约、变更意图、失败回滚/后台恢复，以及已知费用按 Key/订阅预留尚缺。	-	没有缓存资源状态机或 mutation service；本地普通资金预留不承载源“上游修改—本地确认—费用结算—补偿”事务边界。源原方案也不证明已满足本地 fencing/不可退输入费要求。
+sub2api	26b31a83e4	2026-10-12	fix(gemini): 显式缓存修改串行化、失败回滚，确定金额费用按 Key / 订阅预留	#8006	fix	ported	-	f7fa067ed5	-	local	-	-	修改用两分钟租约依次执行；先创建再按确定金额核对资金，不足则删除缓存并只收输入费。不做后台恢复。
 sub2api	43768680d3	2026-10-12	fix(billing): 取消 GPT-6.1 Sol 订阅长上下文附加费	#8036	fix	ported	-	fc04114bd8	-	local	-	-	-
 sub2api	492c630599	2026-10-12	fix(gemini): satisfy test lint	#8038	fix	skip	-	-	-	-	-	-	F 纯测试/fixture，无独立生产行为（场景覆盖尚未逐条证明）; Test lint only.
 sub2api	8b74741efe	2026-10-12	fix(groups): 广场 Vary 保留 Origin，分组译文语言代码统一大小写	#7960	fix	have	-	-	-	record	-	-	Group translations have their own language handling here.
@@ -719,7 +719,7 @@ sub2api	ba2a717332	2026-10-12	fix(gemini): preserve images from tool results	#80
 sub2api	fc82e83102	2026-10-12	fix(account): 显式模型级 401 规则在网关故障转移入口生效	#7828	fix	ported	-	22bd4989a4	-	record	-	-	The scope of a pause rule is kept through editing and applied to OpenAI and Grok errors too.
 sub2api	2023c290e1	2026-10-13	fix(account): 计数、Bedrock 与重试耗尽入口把上游模型交给错误处理	#7828	fix	have	-	-	-	pending	补验收：完成该记录列出的验证矩阵	-	All our entry points, including Bedrock and token counting, already pass the model to the error handler.
 sub2api	26f70c6a87	2026-10-13	fix(gateway): wire Claude Haiku 5.5 into Responses bridge	#7957	fix	have	-	-	-	record	-	-	Haiku 5.5 sampling and thinking rules come from catalog attributes applied in modelinput/request_attributes.go.
-sub2api	43a3c197cb	2026-10-13	fix(gemini): 显式缓存恢复流程区分账号已删除与暂不支持缓存，上游必已过期后作废意图	#8006	fix	todo	-	-	-	-	显式缓存恢复时区分账号已删除与暂不支持缓存、必已上游过期后才作废意图，以及保留可重试恢复状态尚缺。	-	本地无 RecoverStaleMutations/rollbackUpstream 对应资源恢复链；普通账号不存在错误或生命周期取消不等价该状态机。
+sub2api	43a3c197cb	2026-10-13	fix(gemini): 显式缓存恢复流程区分账号已删除与暂不支持缓存，上游必已过期后作废意图	#8006	fix	skip	-	-	-	-	-	-	只服务后台恢复流程。本地没有该流程：结果不明时租约自行到期，本地有效期不变，也不收费。
 sub2api	4d9ac3e482	2026-10-13	chore: sync VERSION to 0.2.16 [skip ci]	-	misc	skip	-	-	-	-	-	-	F 版本/赞助/文档/CI 资产，不对应应用功能; Sub2API version bump only.
 sub2api	89ad4c2caa	2026-10-13	fix(gemini): Vertex 共享容量不足的 429 不冷却账号，改为同号退避重试	#8060	fix	ported	-	c8443a0de1	-	record	-	-	A Vertex shared-capacity 429 does not cool the provider; the request retries or switches.
 sub2api	9d5e63a598	2026-10-13	合并 main 并解决 PR #7828 的测试文件冲突	-	merge	skip	-	-	-	-	-	-	无production变更；本地有model scope规则，source显式Gemini缓存API未采用。
@@ -786,7 +786,7 @@ sub2api	d5dbb5c36b	2026-10-20	perf(gateway): 单 antigravity 账号分组判定�
 sub2api	e8d71b932e	2026-10-20	fix(accounts): show local Antigravity usage statistics	#8245	fix	have	-	-	-	record	-	-	Local usage totals are attached to the Antigravity quota windows.
 sub2api	0cceee50e0	2026-10-21	fix(frontend): keep long quota labels clear of progress bars	#8254	fix	ported	-	fde5234b93	-	local	-	-	-
 sub2api	4c940c3cb7	2026-10-21	fix(ci): synchronize Go patch version checks	#8267	fix	have	-	-	-	static	-	-	F 版本/赞助/文档/CI 资产，不对应应用功能; Go version checks in their CI.
-sub2api	53002f677c	2026-10-21	perf(scheduler): 调度快照解码结果常驻进程内存	#8251	perf	todo	-	-	-	-	调度 bucket 的已解码快照常驻内存、active/revision 失效及最长复用边界缺失；性能收益未验证。	-	GetSnapshot 仍每次 MGET metadata/last_used 并逐项 codec.Decode；本地 Redis 分块/管线不是进程内解码结果复用。
+sub2api	53002f677c	2026-10-21	perf(scheduler): 调度快照解码结果常驻进程内存	#8251	perf	deferred	-	-	-	-	出现选路变慢时加进程内快照缓存	-	调度快照已用一次 pipeline 读取元数据和最近使用时间；进程内缓存和合并加载只在单个分组有大量提供商、并发很高时才有收益，目前没有这种负载。出现选路变慢时再做
 sub2api	59100d324e	2026-10-21	fix(build): 对齐上游 Go 1.27.3 镜像版本	#8275	fix	have	-	-	-	record	-	-	We already build with Go 1.27.5 (Dockerfile:8 uses the same version).
 sub2api	67dca9687e	2026-10-21	perf(billing): 账号配额累加按已设置的周期维度选择语句	#8269	perf	skip	-	-	-	-	-	-	每秒数百笔扣费才有收益，当前规模不需要
 sub2api	7da09cab4e	2026-10-21	chore: update sponsors	-	misc	skip	-	-	-	-	-	-	F 版本/赞助/文档/CI 资产，不对应应用功能; Sub2API sponsor list only.
@@ -856,7 +856,7 @@ sub2api	5965ac4e93	2026-10-27	feat(settings): 系统设置保存按钮改为底�
 sub2api	64e6c260cc	2026-10-27	fix(billing): exempt GPT-6.1 Terra subscriptions from long-context surcharge	#8365	fix	ported	-	fc04114bd8	-	local	-	-	-
 sub2api	7bce2cfb45	2026-10-27	fix(claude): match JavaScript UTF-16 billing fingerprint semantics	#8377	fix	ported	-	9c37db3a8d	#6	local	-	曾拒绝：现有归因字段的 JavaScript UTF-16 编码兼容。后来已做并合入	已迁现有归因字段的JavaScript UTF-16采样/UTF-8编码一致性修复，中文/emoji/代理项/NUL共11组独立Node参考值，字符串/文本块22组及同步幂等/原消息保留通过；Anthropic完整包、lint和架构通过。原将普通编码兼容判为不可做的说明撤回。
 sub2api	a0c827e97b	2026-10-27	Merge upstream main and retain Kimi and Terra pricing	-	merge	have	-	-	-	static	-	-	标准 API 名称 kimi-k3.1-pro 与 kimi-k3.1-pro-highspeed 已有非零价；套餐内的裸名按目录记零价，要收费需设价格配置
-sub2api	a207412375	2026-10-27	fix(gemini): 绑定显式缓存的请求在池模式上游网关账号上按配置同账号重试	#8369	fix	todo	-	-	-	-	绑定显式缓存的池模式上游网关请求，按配置同账号重试 429/5xx、耗尽后透传且不惩罚本账号的行为缺失。	-	当前普通 retry/failover 存在，但没有 cachedContents 资源绑定状态和 boundCacheUpstreamPassthroughError 对应策略；缓存只能留在原账号的约束未交付。
+sub2api	a207412375	2026-10-27	fix(gemini): 绑定显式缓存的请求在池模式上游网关账号上按配置同账号重试	#8369	fix	skip	-	-	-	-	-	-	只针对自建网关上游账号，本地不允许这类账号持有显式缓存。
 sub2api	b2b1bcf260	2026-10-27	fix(models): 模型列表刷新进入 singleflight 后复查缓存，避免并发冷启动重复请求上游	#8373	fix	skip	-	-	-	-	-	-	No cached upstream model list here
 sub2api	ba5b218794	2026-10-27	fix(gateway): 修复 OpenCode 转发 DeepSeek 的角色兼容	#8376	fix	ported	-	af3816aa13	-	record	-	-	The same conversion covers DeepSeek models behind OpenCode.
 sub2api	bea67f4124	2026-10-27	fix(openai): use the official Codex descriptor for GPT-6.1 Terra	#8365	fix	have	-	-	-	record	-	-	GPT-6.1 Terra is listed with its own entry
@@ -1090,7 +1090,7 @@ sub2api	f1394a1ab4	2026-11-14	fix(web): stop caching settings-injected HTML	#877
 sub2api	2101f4f940	2026-11-15	perf(billing): 同一用户的扣费按用户通道合并结算，消除余额热点行排队	#8816	perf	skip	-	-	-	-	-	-	每秒数百笔扣费才有收益，当前规模不需要
 sub2api	27a61be4c9	2026-11-15	fix(gemini): preserve final snapshots of fragmented tool calls	#8828	fix	have	-	-	-	record	-	-	Cumulative and final argument snapshots are merged.
 sub2api	68071ddde1	2026-11-15	feat(gemini): Vertex 多区域端点按实际请求区域加价 10%	#8827	feature	ported	-	3fb97f2e14	-	record	-	-	Default prices are multiplied by 1.1 on the us and eu Vertex endpoints (price change).
-sub2api	9c32800986	2026-11-15	perf(scheduler): 调度快照加载与数据库回源按 bucket 合并，减少大分组选号的整组复制	#8833	perf	todo	-	-	-	-	部分已做，还缺：按 bucket 合并请求期快照加载/DB miss 回源、stale grace、短时 last_used 复用及减少整组复制尚缺。	-	当前 rebuild 批次有查询复用、Redis 分块/pipeline，但 ListSchedulableProviders miss 仍直接 loadProvidersFromDB，不等于源请求热点 singleflight；未验证大池延迟/RSS。
+sub2api	9c32800986	2026-11-15	perf(scheduler): 调度快照加载与数据库回源按 bucket 合并，减少大分组选号的整组复制	#8833	perf	deferred	-	-	-	-	出现选路变慢时合并同一分组的并发读取	-	调度快照已用一次 pipeline 读取元数据和最近使用时间；进程内缓存和合并加载只在单个分组有大量提供商、并发很高时才有收益，目前没有这种负载。出现选路变慢时再做
 sub2api	ade20f4e47	2026-11-15	perf(gateway): 请求体热点路径改用零拷贝读取，减少整段解码与复制	#8816	perf	todo	-	-	-	-	部分已做，还缺：OpenAI/Bedrock 热点的借用 JSON 视图、转义预筛、缺字段不重复复制仍未逐路径完整覆盖；缺等价性/内存证据。	-	本地已有 RequestBodyRef/ParseView 和多个快速路径，不能按源文件改名宣布缺失；但兼容链仍有全对象解码和多次改写，未证明源各热点目标全部达到。
 sub2api	b0d60a8c86	2026-11-15	fix(gemini): separate same-name parallel tool calls in streams	#8828	fix	have	-	-	-	record	-	-	Parallel calls with the same name are kept apart in streams.
 sub2api	b32ad6dfe1	2026-11-15	feat(gemini): Vertex 账号支持 us/eu 多区域端点并按模型降级 global	#8827	feature	ported	-	78458a2c21	-	record	-	-	us and eu use the rep.googleapis.com host; models without multi-region service use global; not tested live.
@@ -1423,7 +1423,7 @@ sub2api	a53c95d402	2026-12-06	docs(deploy): document the request-body timeout or
 sub2api	a70cfcdc22	2026-12-06	fix(openai): preserve terminal streams after a reader panic	#9284	fix	ported	-	a4015e6df9	-	record	-	-	A panic in an SSE reader goroutine becomes a read error of that stream.
 sub2api	a92eb29684	2026-12-06	fix(gemini): harden Responses state persistence, tool replay, and annotation state	#9278	fix	skip	-	-	-	-	-	-	PDF 工具结果和搜索结果映射已有。只差服务端保存 previous_response_id 历史：这要把完整对话写入 Redis，与本站不留存用户正文的约定不符，现在明确返回 400，客户端改发完整历史
 sub2api	cad3805f16	2026-12-06	fix(openai): recover panics in the SSE reader goroutine	#9284	fix	have	-	-	-	-	-	-	recoverSSEReader turns a panic in the OpenAI SSE reader goroutines into a stream error.
-sub2api	d0d143afad	2026-12-06	fix(composite, billing): 修复跨平台账号池与 Ollama Cloud 合入后的计费、降级及路由回归	#9274	fix	todo	-	-	-	-	先查清：跨组 fallback 后计费模型/分组映射/配额重验、混合池 WS 候选及 Ollama 计费回归的完整对应	-	交付基线 origin/main 704eecf09b。源生产差异涉及多 handler 的 request-model 递推、billing channel mapping、selected platform quota 与 WS 候选重算。本地统一 route plan 有相近职责，但本次静态对照不足以证明每项多轮 fallback 不变量，且 Ollama 独立平台链仍缺；不能沿用“架构不存在”整体结案。
+sub2api	d0d143afad	2026-12-06	fix(composite, billing): 修复跨平台账号池与 Ollama Cloud 合入后的计费、降级及路由回归	#9274	fix	have	-	-	-	static	-	-	客户端降级到其他分组时，目标分组重新授权、检查资金并整体替换计费身份，计费与选路用同一分组；未配价的带标签型号直接拒绝，没有 gpt-5.4 兜底价。gateway/httpapi/client_group_fallback.go
 sub2api	586fb9d83f	2026-12-07	fix(composite): reconcile native Gemini routing with reasoning policies	-	merge	skip	-	-	-	-	-	-	当前分组 effort 策略覆盖全部平台，是明确现有合同。没有仅因平台为 native Gemini 就跳过管理员策略的需求。
 sub2api	9e7d776df8	2026-12-07	ci: filter cla-check issue comments at job level	-	misc	skip	-	-	-	-	-	-	F 版本/赞助/文档/CI 资产，不对应应用功能; Sub2API's own CI and release setup.
 sub2api	9f8b77a34e	2026-12-07	fix(observability): report the effective same-account retry budget	#9287	fix	have	-	-	-	static	-	-	同提供商重试始终受次数上限约束，截止时间只会更早结束，日志里的上限与实际执行一致。
