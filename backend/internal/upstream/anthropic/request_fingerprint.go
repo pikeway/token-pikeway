@@ -24,19 +24,19 @@ import (
 // request_fingerprint.go maintains provider fingerprints and rewrites OAuth
 // metadata identities and masked sessions.
 // OAuth requests can reuse one provider fingerprint even when client headers
-// change between requests. User-Agent acceptance precedes persistence so
-// malformed local-build versions and implausible Claude CLI major versions
-// cannot direct the normal upgrade path.
+// change between requests. Fingerprint admission requires a well-formed Claude
+// CLI User-Agent without third-party Claude markers, plus a JavaScript or absent
+// Stainless language, so other products and SDKs do not claim account identity.
 //
-// Cached identity is repaired when invalid, upgraded for acceptable newer
-// versions of the same product, and lazily written after the renewal interval.
-// Missing SDK headers keep cached values during merging. Metadata rewriting
-// combines the cached device, provider account, and provider-scoped session
-// seed, then selects its wire format from the fingerprint User-Agent. Optional
-// masking reuses a provider session value and renews its cache expiry. Cache
-// reads, writes, and metadata edits are best effort where documented, and
-// separate cache operations do not serialize concurrent creation or masking
-// decisions.
+// Cached identity is repaired when unacceptable, raised to the runtime CLI
+// version floor on create, heal, and cache hit, upgraded for acceptable newer
+// client versions, and lazily written after the renewal interval. Repairs work
+// on copies and retain ClientID. Missing SDK headers keep cached values during
+// merging, while third-party sanitizers replace a marked User-Agent with its
+// Claude CLI version and standard CLI suffix or a supplied fallback. Metadata
+// rewriting combines the cached device, provider account, and provider-scoped
+// session seed, then selects its wire format from the fingerprint User-Agent.
+// Cache operations remain separate and do not serialize concurrent decisions.
 
 const (
 	// ClaudeCLIUserAgentProduct identifies the product whose cached UA also
@@ -60,6 +60,9 @@ var (
 	// version parts followed by whitespace or end-of-input before a UA can be
 	// cached.
 	FingerprintUserAgentPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+/\d+\.\d+\.\d+(\s|$)`)
+
+	claudeCLIUAVersionPrefixRegex  = regexp.MustCompile(`(?i)^(claude-cli)/\d+\.\d+\.\d+`)
+	claudeCLIThirdPartyMarkerRegex = regexp.MustCompile(`(?i)\bclaude-(?:[a-z0-9]+-)+3p\b`)
 
 	// DefaultFingerprint supplies the accepted default UA and SDK values used
 	// when client creation inputs are missing; upgrades retain omitted cached
@@ -136,11 +139,13 @@ type RequestFingerprint struct {
 	cache FingerprintCache
 }
 
-// IsAcceptableFingerprintUserAgent reports whether a trimmed User-Agent is
-// eligible for provider identity caching. It requires the configured byte limit
-// and product/version shape. Claude CLI values also parse their version and
-// stay within the current major-version window; other products use the shape
-// and length checks.
+// IsAcceptableFingerprintUserAgent reports whether a User-Agent is eligible
+// for OAuth provider identity caching. It requires clean header bytes, the
+// configured byte limit, a claude-cli/<major>.<minor>.<patch> leading shape with
+// no third-party claude-*-3p marker, and a major version within the current CLI
+// version window. Other products are rejected because the cached UA overwrites
+// real Claude Code requests.
+// @project-doc docs/interfaces/anthropic_upstream.md#claude_billing_fingerprint
 func IsAcceptableFingerprintUserAgent(userAgent string) bool {
 	if !pikewayFingerprintHeaderValid(userAgent) { // Pikeway: validate before whitespace removal.
 		return false
@@ -153,11 +158,11 @@ func IsAcceptableFingerprintUserAgent(userAgent string) bool {
 	if !FingerprintUserAgentPattern.MatchString(userAgent) {
 		return false
 	}
-	// The Claude major-version window applies to that product's cached
-	// identity. Other products stop after the leading version shape and trimmed
-	// length are accepted.
+	if hasClaudeCLIThirdPartyMarker(userAgent) {
+		return false
+	}
 	if ExtractProduct(userAgent) != ClaudeCLIUserAgentProduct {
-		return true
+		return false
 	}
 	major, _, _, ok := ParseUserAgentVersion(userAgent)
 	if !ok {
@@ -183,42 +188,48 @@ func NewRequestFingerprint(cache FingerprintCache) *RequestFingerprint {
 	return &RequestFingerprint{cache: cache}
 }
 
-// GetOrCreateFingerprint selects a cached, repaired, upgraded, or newly created
-// provider fingerprint. Cache read failure or an absent value creates identity
-// from client headers and defaults with a generated ClientID. Handled cache
-// failures return the selected fingerprint with a nil error; failed writes are
-// logged while that identity remains usable.
+// GetOrCreateFingerprint selects a cached, repaired, floored, upgraded, or newly
+// created provider fingerprint. Cache read failure or an absent value creates
+// identity from Claude Code client headers and defaults with a generated
+// ClientID. Other products, third-party Claude markers, and non-JavaScript SDK
+// languages select defaults instead. Handled cache failures return the selected
+// fingerprint with a nil error; failed writes are logged while that identity
+// remains usable.
 //
-// An invalid cached User-Agent is repaired before renewal; an acceptable newer
-// version of the same product merges supplied SDK headers. Otherwise the cached
-// fields remain until a lazy write is due. The method copies the borrowed
-// cache value before repair or renewal and logs persistence failures. Cache
-// operations remain separate, so callers cannot infer atomic selection across
-// concurrent requests from this method.
+// An unacceptable cached fingerprint is repaired before renewal, and a valid
+// newer client version merges supplied SDK headers. After either branch, a
+// claude-cli version below CLIVersion is raised to that floor and persisted in
+// the same single write, preserving ClientID and X-Stainless merge semantics. The
+// method copies borrowed cache values before changes so failed writes never
+// mutate cache-owned memory. Cache operations remain separate and non-atomic.
 func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, providerID int64, headers http.Header) (*Fingerprint, error) {
-	// Use the same UA validation for creation, upgrades, and cached-value
-	// repair.
+	// Use the same admission rule for creation, upgrades, and cached-value repair.
 	clientUA := headers.Get("User-Agent") // Pikeway: retain raw bytes for admission.
-	uaAcceptable := IsAcceptableFingerprintUserAgent(clientUA)
+	uaAcceptable := IsAcceptableFingerprintUserAgent(clientUA) && !isAnotherClientFingerprint(clientUA, headers.Get("X-Stainless-Lang"))
 
 	cached, err := s.cache.GetFingerprint(ctx, providerID)
 	if err == nil && cached != nil {
 		cached = pikewayCloneFingerprint(cached) // Pikeway: repairs cannot mutate cache-owned values.
 		needWrite := false
 
-		// Log invalid client versions only when they would otherwise upgrade
-		// the cache.
-		if !uaAcceptable && clientUA != "" && IsNewerVersion(clientUA, cached.UserAgent) {
+		// Log rejected client versions only when they would otherwise upgrade
+		// the cache; expected third-party traffic does not need per-request logs.
+		if !uaAcceptable && clientUA != "" && !hasClaudeCLIThirdPartyMarker(clientUA) && IsNewerVersion(clientUA, cached.UserAgent) {
 			logger.LegacyPrintf("service.identity",
-				"Rejected fingerprint user-agent for provider %d: %q (malformed or implausible version)",
+				"Rejected fingerprint user-agent for provider %d: %q (malformed, third-party, not Claude Code, or implausible version)",
 				providerID, clientUA)
 		}
 
-		if !IsAcceptableFingerprintUserAgent(cached.UserAgent) {
-			// Repair an invalid cached UA before checking lazy renewal so
-			// continued traffic cannot keep selecting the poisoned value solely
-			// by updating its timestamp.
+		ofAnotherClient := isAnotherClientFingerprint(cached.UserAgent, cached.StainlessLang)
+		if ofAnotherClient || !IsAcceptableFingerprintUserAgent(cached.UserAgent) {
+			// Repair unacceptable cached identity before checking lazy renewal so
+			// continued traffic cannot keep a poisoned value solely by renewing.
 			poisonedUA := cached.UserAgent
+			if ofAnotherClient {
+				clientID := cached.ClientID
+				*cached = pikewayDefaultFingerprint()
+				cached.ClientID = clientID
+			}
 			if uaAcceptable {
 				MergeHeadersIntoFingerprint(cached, headers)
 			} else {
@@ -226,7 +237,7 @@ func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, provide
 			}
 			needWrite = true
 			logger.LegacyPrintf("service.identity",
-				"Replaced malformed cached fingerprint for provider %d: %q -> %q",
+				"Replaced unacceptable cached fingerprint for provider %d: %q -> %q",
 				providerID, poisonedUA, cached.UserAgent)
 		} else if uaAcceptable && IsNewerVersion(clientUA, cached.UserAgent) {
 			// A version upgrade merges the client's supplied SDK fields into
@@ -235,6 +246,14 @@ func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, provide
 			MergeHeadersIntoFingerprint(cached, headers)
 			needWrite = true
 			logger.LegacyPrintf("service.identity", "Updated fingerprint for provider %d: %s (merge update)", providerID, clientUA)
+		}
+
+		// Shared postcondition for heal, upgrade, and healthy cache hits so the
+		// first persisted result never carries a version below the runtime floor.
+		if flooredUA, changed := floorClaudeCLIUserAgentVersion(cached.UserAgent); changed {
+			cached.UserAgent = flooredUA
+			needWrite = true
+			logger.LegacyPrintf("service.identity", "Floored cached fingerprint claude-cli version for provider %d: %s", providerID, flooredUA)
 		}
 
 		if !needWrite && time.Since(time.Unix(cached.UpdatedAt, 0)) > 24*time.Hour {
@@ -260,7 +279,7 @@ func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, provide
 	// availability is degraded.
 	if !uaAcceptable && clientUA != "" {
 		logger.LegacyPrintf("service.identity",
-			"Rejected fingerprint user-agent for provider %d: %q (malformed or implausible version)",
+			"Rejected fingerprint user-agent for provider %d: %q (malformed, third-party, not Claude Code, or implausible version)",
 			providerID, clientUA)
 	}
 	fp := s.createFingerprintFromHeaders(headers)
@@ -279,19 +298,20 @@ func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, provide
 	return fp, nil
 }
 
-// createFingerprintFromHeaders returns a fingerprint with accepted client UA
-// and supplied SDK fields. Rejected or absent UA uses DefaultFingerprint, and
-// empty SDK header values use its defaults. ClientID and UpdatedAt are assigned
-// by GetOrCreateFingerprint after this header preparation.
+// createFingerprintFromHeaders returns a fingerprint with accepted Claude Code
+// UA (raised to the runtime CLI version floor) and supplied SDK fields. Another
+// client or a rejected or absent UA returns the default fingerprint. ClientID
+// and UpdatedAt are assigned by GetOrCreateFingerprint after this preparation.
 func (s *RequestFingerprint) createFingerprintFromHeaders(headers http.Header) *Fingerprint {
-	fp := &Fingerprint{}
 	defaults := pikewayDefaultFingerprint() // Pikeway: one runtime version for this new fingerprint.
+	ua := strings.TrimSpace(headers.Get("User-Agent"))
+	if isAnotherClientFingerprint(ua, headers.Get("X-Stainless-Lang")) {
+		return &defaults
+	}
+	fp := &Fingerprint{}
 
-	// An unacceptable client UA selects the package default during creation.
-	// Only admitted version text can become the client's contribution to this
-	// provider fingerprint.
-	if ua := headers.Get("User-Agent"); IsAcceptableFingerprintUserAgent(ua) { // Pikeway: check raw input first.
-		fp.UserAgent = strings.TrimSpace(ua)
+	if IsAcceptableFingerprintUserAgent(headers.Get("User-Agent")) { // Pikeway: check raw input first.
+		fp.UserAgent, _ = floorClaudeCLIUserAgentVersion(ua)
 	} else {
 		fp.UserAgent = defaults.UserAgent
 	}
@@ -306,13 +326,78 @@ func (s *RequestFingerprint) createFingerprintFromHeaders(headers http.Header) *
 	return fp
 }
 
-// MergeHeadersIntoFingerprint copies nonempty client UA and SDK values into fp.
-// Missing values keep their cached fields. Callers provide nonnil fp and
-// validate the User-Agent before using this merge for cached identity upgrades
-// or repair.
+// isAnotherClientFingerprint reports whether ua or stainlessLang belongs to a
+// client other than Claude Code. Such a client must contribute neither its
+// User-Agent nor its SDK headers to an OAuth account fingerprint.
+func isAnotherClientFingerprint(ua, stainlessLang string) bool {
+	return ExtractProduct(strings.TrimSpace(ua)) != ClaudeCLIUserAgentProduct || (stainlessLang != "" && stainlessLang != "js")
+}
+
+// floorClaudeCLIUserAgentVersion raises a claude-cli User-Agent's leading
+// version to CLIVersion when it is lower. Only the version segment is replaced;
+// higher versions, non-CLI products, and unparseable versions return unchanged.
+func floorClaudeCLIUserAgentVersion(ua string) (string, bool) {
+	trimmed := strings.TrimSpace(ua)
+	if ExtractProduct(trimmed) != ClaudeCLIUserAgentProduct {
+		return ua, false
+	}
+	floorVersion := CLIVersion()
+	floorUA := ClaudeCLIUserAgentProduct + "/" + floorVersion
+	if !IsNewerVersion(floorUA, trimmed) {
+		return ua, false
+	}
+	floored := claudeCLIUAVersionPrefixRegex.ReplaceAllString(trimmed, "${1}/"+floorVersion)
+	if floored == trimmed {
+		return ua, false
+	}
+	return floored, true
+}
+
+// hasClaudeCLIThirdPartyMarker reports whether ua carries a claude-*-3p marker
+// such as claude-desktop-3p.
+func hasClaudeCLIThirdPartyMarker(ua string) bool {
+	return claudeCLIThirdPartyMarkerRegex.MatchString(strings.TrimSpace(ua))
+}
+
+// sanitizeClaudeOAuthUserAgent removes third-party Claude markers from an OAuth
+// User-Agent, falling back to the runtime default User-Agent when the marked
+// version cannot form an acceptable claude-cli User-Agent.
+func sanitizeClaudeOAuthUserAgent(ua string) string {
+	fallbackUA := pikewayDefaultHeaders()["User-Agent"]
+	sanitized, _ := sanitizeClaudeOAuthUserAgentWithFallback(ua, fallbackUA)
+	return sanitized
+}
+
+// sanitizeClaudeOAuthUserAgentWithFallback rewrites a third-party marked UA to
+// claude-cli/<version> (external, cli) when that candidate is admissible. When
+// the UA has no marker it is returned unchanged; otherwise an unusable version
+// selects fallbackUA (or the runtime default UA when fallbackUA is empty), with
+// usedFallback reporting that fallback selection.
+func sanitizeClaudeOAuthUserAgentWithFallback(ua, fallbackUA string) (sanitized string, usedFallback bool) {
+	trimmed := strings.TrimSpace(ua)
+	if !hasClaudeCLIThirdPartyMarker(trimmed) {
+		return ua, false
+	}
+	if FingerprintUserAgentPattern.MatchString(trimmed) {
+		if version := clientmeta.ExtractClaudeCLIVersion(trimmed); version != "" {
+			candidate := ClaudeCLIUserAgentProduct + "/" + version + " (external, cli)"
+			if IsAcceptableFingerprintUserAgent(candidate) {
+				return candidate, false
+			}
+		}
+	}
+	if fallbackUA != "" {
+		return fallbackUA, true
+	}
+	return pikewayDefaultHeaders()["User-Agent"], true
+}
+
+// MergeHeadersIntoFingerprint copies nonempty trimmed client UA and SDK values
+// into fp. Missing values keep their cached fields. Callers provide nonnil fp
+// and validate the User-Agent before using this merge for upgrades or repair.
 func MergeHeadersIntoFingerprint(fp *Fingerprint, headers http.Header) {
 	if ua := headers.Get("User-Agent"); ua != "" {
-		fp.UserAgent = ua
+		fp.UserAgent = strings.TrimSpace(ua)
 	}
 	MergeHeader(headers, "X-Stainless-Lang", &fp.StainlessLang)
 	MergeHeader(headers, "X-Stainless-Package-Version", &fp.StainlessPackageVersion)

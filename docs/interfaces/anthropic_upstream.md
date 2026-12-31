@@ -156,8 +156,10 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 
 校验与出站指纹同步规则：
 
-- 基线版本与跨信号一致性：生产默认 CLI 版本与手动覆盖最低兼容版本独立维护。OAuth 用量查询优先使用提供商指纹，缺失时跟随运行时 CLI 版本。`User-Agent` 子形态与 `cc_entrypoint` 同时给出明确类别但不一致时判为伪造；`cc_entrypoint=unknown` 时由 `User-Agent` 决定形态。
-- 缓存指纹格式净化：OAuth 提供商缓存指纹仅接受 `<product>/<major>.<minor>.<patch>`，拒绝本地构建后缀、超长值与主版本异常的哨兵值；原始 UA 的控制字节在 trim 前拒绝。历史非法缓存值在独立副本中修正并保留原 `ClientID`，写失败不修改缓存持有对象；合法旧版本与来源后缀保持原值。
+- 基线版本与跨信号一致性：生产默认 CLI 版本与手动覆盖最低兼容版本独立维护。OAuth 用量查询优先使用提供商指纹并净化 `claude-*-3p` 标记 UA（不写回缓存），缺失时跟随运行时 CLI 版本。`User-Agent` 子形态与 `cc_entrypoint` 明确类别不一致时判为伪造；`cc_entrypoint=unknown` 时由 UA 决定形态。
+- 缓存指纹准入：OAuth 提供商缓存指纹只接受 `claude-cli/<major>.<minor>.<patch>` 形态、无 `claude-*-3p` 标记且主版本不超过当前 `CLIVersion()` 主版本 +2 的 UA；拒绝本地构建后缀、超长值、控制字节及其他产品。调用方 `X-Stainless-Lang` 非空且非 `js` 时按其他客户端处理。
+- 缓存指纹修复与版本下限：创建、健康缓存读取与自愈路径都把低于 `CLIVersion()` 的 `claude-cli` 版本抬到该下限并写回，只替换版本号段，不改动合并后的 `X-Stainless-*`。其他产品、非 `js` SDK 语言、`claude-*-3p` 或畸形缓存 UA 在独立副本上修复并保留 `ClientID`；其他客户端整项重置为默认指纹，写失败不修改缓存持有对象。
+- OAuth 第三方标记净化：OAuth 出站请求头与已有计费块的 `cc_entrypoint` 不转发 `claude-desktop-3p` 等 `claude-*-3p` 标记（含最终 Header 覆盖后同步）。合法且未超窗口的版本保留版本号并改写为 `(external, cli)`，畸形版本回退运行时默认 UA；非计费块提示词不改，`claude-vscode` 等第一方入口保留，API Key 请求保留客户端来源标记。
 - 无计费块系统提示词：客户端设 `CLAUDE_CODE_ATTRIBUTION_HEADER=0` 省略计费归因块时，校验器除匹配官方短提示词模板外，还识别多段官方系统提示词的固定首段前缀。
 - Auto mode 安全监视器：兼容旧版 `## HARD BLOCK` 标题布局与带 `<category>` 标签的 `**HARD BLOCK**` 布局，扫描全部文本 `system` 块校验固定前缀、最小长度与全套结构标记，允许前后附带独立会话上下文块。
 - `cc_version` 与后缀同步：Messages 和 CountTokens 的 OAuth 出站归因字段须与最终 UA 一致。提供商 Header 覆盖完成后再次对齐已有归因字段，捕获正文、HTTP reader、ContentLength 和 GetBody 重放共用最终字节，不改用户消息。
@@ -187,10 +189,10 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 ## 平台执行边界
 
 - 协议与转换归属：Anthropic 报文、Beta 常量与 thinking/tool 字节修复归 `protocol/anthropic`；跨协议转换与原生信封解封归 `protocol/convert` 与 `protocol/codec/*`；客户端 UA 解析归 `gateway/clientmeta`。
-- 平台与凭据归属：`provider.anthropic.claude_cli_version`（进程初始化解析一次）、默认 Header、指纹常量、Beta 白名单与请求构造归 `upstream/anthropic`；Claude 令牌读写与刷新协调归 `provider`。启动覆盖同时更新 Header 与新建/修复缓存的默认指纹 UA，合法调用方版本保持原值。
+- 平台与凭据归属：`provider.anthropic.claude_cli_version`（进程初始化解析一次）、默认 Header、指纹常量、Beta 白名单与请求构造归 `upstream/anthropic`；Claude 令牌读写与刷新协调归 `provider`。启动覆盖更新默认 Header 与默认指纹 UA；指纹版本下限取请求时的 `CLIVersion()`，不低于下限的合法 `claude-cli` 版本保持原值。
 - 在线版本默认值：管理员 `GET/PUT /api/v1/admin/client-version/claude` 配置固定版本和自动同步，复用 `claude_code_client_version`、`claude_code_client_version_synced`、`claude_code_version_auto_sync_enabled` 三键；同步值只读。固定值优先，其次不低于部署默认的同步值，再回退启动值。
 - 自动同步：启动后与每小时读取官方稳定发布，latest 失败或不适用时检查最近 30 条；过滤草稿、预发布和非法版本，只向前推进。存储读失败不写入，远端查询后在设置更新锁内重检开关/版本，写成功才发布不可变快照。启动临时读失败记录告警并保留部署默认值，不阻止应用启动；取消启动仍返回取消。关停取消并等待任务。
-- 运行期隔离：版本更新不修改共享 Header map；默认 Header、探针和新建/修复默认指纹读取快照，Messages/count_tokens 最终 Header 与正文同步。合法缓存调用方版本不由同步任务强行抬升。
+- 运行期隔离：版本更新不修改共享 Header map；默认 Header、探针和新建/修复默认指纹读取快照，Messages/count_tokens 最终 Header 与正文同步。版本同步任务本身只发布快照而不扫描改写缓存，低于当前 `CLIVersion()` 的缓存版本在请求读取时抬升。
 - Bedrock 隔离：签名、区域与 AWS EventStream 隔离在 `upstream/bedrock`，与 `upstream/anthropic` 互不引用。
 - 直通与标准恢复分离：API Key 直通路径与标准路径的恢复策略独立，API Key 直通不做 400 请求体降级，也不触发上游接受回调。
 - 指纹存储兼容：Redis 的 `fingerprint:` 与 `masked_session:` 键格式、TTL、UA 升级与遮罩规则保持向后兼容。

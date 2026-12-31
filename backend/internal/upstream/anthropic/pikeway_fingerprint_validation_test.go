@@ -34,7 +34,7 @@ func TestPikewayFingerprintRejectsRawControlBytes(t *testing.T) {
 		require.Equal(t, DefaultFingerprint.UserAgent, fp.UserAgent)
 		require.Equal(t, DefaultFingerprint.UserAgent, cache.lastSet.UserAgent)
 	}
-	const caller = "claude-cli/2.1.22 (external, claude-desktop-3p)"
+	const caller = "claude-cli/2.9.0 (external, claude-vscode)"
 	require.True(t, IsAcceptableFingerprintUserAgent(caller))
 	cache := &stubIdentityCache{}
 	fp, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(t.Context(), 11, http.Header{"User-Agent": {caller}})

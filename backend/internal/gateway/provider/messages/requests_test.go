@@ -1466,3 +1466,76 @@ func TestAttemptPrepareNativeReplaySetsFlagAndBuildRequestSkipsSecondPass(t *tes
 	require.NoError(t, err)
 	require.True(t, fresh.NativeReplayPrepared)
 }
+
+func TestBuildOAuthRequestSanitizesThirdPartyDesktopMarkers(t *testing.T) {
+	const desktop3pUA = "claude-cli/2.1.330 (external, claude-desktop-3p, agent-sdk/0.3.330)"
+	const rawBody = `{"model":"claude-sonnet-4-5","system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.330.abc; cc_entrypoint=claude-desktop-3p; cch=00000;"},{"type":"text","text":"Keep claude-desktop-3p in prompt"}],"messages":[{"role":"user","content":"hello"}]}`
+
+	build := func(t *testing.T, svc *Runtime, endpoint string, provider *gatewayprovider.ExecutionProvider, tokenType, ua string) (*http.Request, []byte) {
+		t.Helper()
+		c := &requestBoundaryFixture{}
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		c.Request.Header.Set("User-Agent", ua)
+		svc.dependencies.Fingerprint = anthropic.NewRequestFingerprint(&stubIdentityCache{})
+		var req *http.Request
+		var wireBody []byte
+		var err error
+		if endpoint == "messages" {
+			req, wireBody, err = svc.buildRequest(context.Background(), c, &AttemptState{}, provider, []byte(rawBody), "test-token", tokenType, "claude-sonnet-4-5", false, false)
+		} else {
+			req, wireBody, err = svc.buildCountRequest(context.Background(), c, &AttemptState{}, provider, []byte(rawBody), "test-token", tokenType, "claude-sonnet-4-5", false, false)
+		}
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, req.Body.Close()) })
+		return req, wireBody
+	}
+
+	oauthProvider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 1, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth}}
+	for _, endpoint := range []string{"messages", "count_tokens"} {
+		for _, disableFP := range []bool{false, true} {
+			name := endpoint + "/fp_enabled"
+			if disableFP {
+				name = endpoint + "/fp_disabled"
+			}
+			t.Run(name, func(t *testing.T) {
+				svc := NewRuntime(Dependencies{}, Options{Configured: true})
+				if disableFP {
+					svc.dependencies.Settings = newBetaRuntime(map[string]string{
+						gateway.SettingKeyEnableFingerprintUnification: "false",
+					})
+				}
+				req, wireBody := build(t, svc, endpoint, oauthProvider, "oauth", desktop3pUA)
+				gotUA := anthropic.GetHeaderRaw(req.Header, "User-Agent")
+				require.NotContains(t, gotUA, "claude-desktop-3p")
+				if disableFP {
+					require.Equal(t, "claude-cli/2.1.330 (external, cli)", gotUA)
+				}
+				version := clientmeta.ExtractClaudeCLIVersion(gotUA)
+				require.Contains(t, gjson.GetBytes(wireBody, "system.0.text").String(),
+					"cc_version="+version+"."+anthropic.ComputeClaudeCodeFingerprint(wireBody, version)+";")
+				require.Contains(t, gjson.GetBytes(wireBody, "system.0.text").String(), "cc_entrypoint=cli;")
+				require.Equal(t, "Keep claude-desktop-3p in prompt", gjson.GetBytes(wireBody, "system.1.text").String())
+			})
+		}
+	}
+
+	t.Run("oauth_keeps_first_party_vscode_entrypoint", func(t *testing.T) {
+		svc := NewRuntime(Dependencies{}, Options{Configured: true})
+		c := &requestBoundaryFixture{Request: httptest.NewRequest(http.MethodPost, "/v1/messages", nil)}
+		c.Request.Header.Set("User-Agent", "claude-cli/2.9.0 (external, claude-vscode)")
+		body := []byte(`{"model":"claude-sonnet-4-5","system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.330.abc; cc_entrypoint=claude-vscode;"}],"messages":[{"role":"user","content":"hello"}]}`)
+		req, wireBody, err := svc.buildRequest(context.Background(), c, &AttemptState{}, oauthProvider, body, "test-token", "oauth", "claude-sonnet-4-5", false, false)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, req.Body.Close()) }()
+		require.Equal(t, "claude-cli/2.9.0 (external, claude-vscode)", anthropic.GetHeaderRaw(req.Header, "User-Agent"))
+		require.Contains(t, gjson.GetBytes(wireBody, "system.0.text").String(), "cc_entrypoint=claude-vscode;")
+	})
+
+	t.Run("apikey_preserves_third_party_markers", func(t *testing.T) {
+		svc := NewRuntime(Dependencies{}, Options{Configured: true})
+		apiKeyProvider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 2, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeAPIKey}}
+		req, wireBody := build(t, svc, "messages", apiKeyProvider, "apikey", desktop3pUA)
+		require.Equal(t, desktop3pUA, anthropic.GetHeaderRaw(req.Header, "User-Agent"))
+		require.Contains(t, gjson.GetBytes(wireBody, "system.0.text").String(), "cc_entrypoint=claude-desktop-3p;")
+	})
+}
