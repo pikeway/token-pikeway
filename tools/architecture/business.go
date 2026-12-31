@@ -213,7 +213,7 @@ var (
 			Tests:      "billing egress ops protocol/grok upstream/grok",
 		},
 		"gateway/provider/generatecontent": {
-			Production: `egress ops protocol protocol/codec/generatecontent protocol/convert protocol/gemini protocol/google protocol/ir provider
+			Production: `egress ops protocol protocol/codec/generatecontent protocol/convert protocol/gemini protocol/google protocol/ir protocol/wirejson provider
 				provider/provider routing upstream upstream/anthropic upstream/antigravity upstream/gemini upstream/gemini/codeassist upstream/vertex`,
 			Tests: "apikey billing modelcatalog protocol/sse protocol/testkit settings",
 		},

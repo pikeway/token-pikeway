@@ -66,6 +66,32 @@ func TestStreamDecoderQuirksPreNameArgsAndReasoningPrecedence(t *testing.T) {
 	require.Equal(t, "connection reset by peer", evBatch[len(evBatch)-1].Err.Message)
 }
 
+// TestOllamaThinkingIsReasoning reads the member Ollama uses for reasoning text
+// and ignores the object other servers put there.
+func TestOllamaThinkingIsReasoning(t *testing.T) {
+	chunk := func(delta string) []byte {
+		return []byte(`data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":` + delta + `,"finish_reason":"stop"}]}` + "\n\n")
+	}
+	for _, tc := range []struct{ fields, want string }{
+		{`"thinking":"plan"`, "plan"},
+		{`"reasoning":"","thinking":"plan"`, "plan"},
+		{`"reasoning":"first","thinking":"plan"`, "first"},
+		{`"thinking":{"type":"enabled"}`, ""},
+	} {
+		streamed, err := ir.Accumulate(decodeFullSSEStream(t, chunk(`{"role":"assistant","content":"done",`+tc.fields+`}`)))
+		require.NoError(t, err)
+		buffered, err := DecodeResponse([]byte(`{"id":"c","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"done",` + tc.fields + `},"finish_reason":"stop"}]}`))
+		require.NoError(t, err)
+		for _, resp := range []*ir.Response{streamed, buffered} {
+			got := ""
+			if resp.Parts[0].Kind == ir.PartReasoning {
+				got = resp.Parts[0].Reasoning.Segments[0]
+			}
+			require.Equal(t, tc.want, got, tc.fields)
+		}
+	}
+}
+
 // TestStreamDecoderRejectsInvalidOrDuplicateKeyToolArgumentsOnNormalFinish
 // verifies that streams ending with finish_reason and [DONE] after truncated or
 // duplicate-key tool_call arguments mark the call Incomplete and emit EventError.

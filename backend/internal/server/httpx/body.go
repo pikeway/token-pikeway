@@ -37,6 +37,9 @@ const (
 	requestBodyReadInitCap    = 512
 	requestBodyReadMaxInitCap = 1 << 20
 
+	// requestBodyReadMaxChunk bounds every later chunk of a longer body.
+	requestBodyReadMaxChunk = 1 << 20
+
 	// maxDecompressedBodySize bounds decoded bytes from compression readers.
 	maxDecompressedBodySize = 64 << 20
 
@@ -67,25 +70,10 @@ func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, 
 		maxInitCap = requestBodyReadInitCap
 	}
 
-	// Treat ContentLength as an allocation hint within caller-supplied initial bounds.
-	// Large declared lengths grow storage only as io.Copy actually consumes bytes.
-	capHint := requestBodyReadInitCap
-	if req.ContentLength > 0 {
-		switch {
-		case req.ContentLength < int64(requestBodyReadInitCap):
-			capHint = requestBodyReadInitCap
-		case req.ContentLength > int64(maxInitCap):
-			capHint = maxInitCap
-		default:
-			capHint = int(req.ContentLength)
-		}
-	}
-
-	buf := bytes.NewBuffer(make([]byte, 0, capHint))
-	if _, err := io.Copy(buf, req.Body); err != nil {
+	raw, err := readBodyChunks(req.Body, req.ContentLength, maxInitCap)
+	if err != nil {
 		return nil, false, err
 	}
-	raw := buf.Bytes()
 
 	enc := strings.ToLower(strings.TrimSpace(req.Header.Get("Content-Encoding")))
 	if enc == "" || enc == "identity" {
@@ -104,6 +92,54 @@ func ReadRequestBodyWithMaxPrealloc(req *http.Request, maxInitCap int) ([]byte, 
 	req.ContentLength = int64(len(decoded))
 
 	return decoded, true, nil
+}
+
+// readBodyChunks reads all of body without growing a buffer by copying it. A
+// declared length up to maxInitCap is read into one allocation of that size; the
+// spare byte lets the read reach EOF without another allocation. Longer or
+// undeclared bodies are read into chunks and joined once, so a declared length
+// never allocates more than maxInitCap before its bytes arrive. An empty body
+// returns a non-nil empty slice.
+func readBodyChunks(body io.Reader, declared int64, maxInitCap int) ([]byte, error) {
+	capacity := requestBodyReadInitCap
+	if declared >= int64(capacity) {
+		capacity = int(min(declared+1, int64(maxInitCap)))
+	}
+
+	var chunks [][]byte
+	total := 0
+	for {
+		chunk := make([]byte, capacity)
+		n := 0
+		var err error
+		for n < len(chunk) && err == nil {
+			var read int
+			read, err = body.Read(chunk[n:])
+			n += read
+		}
+		chunks = append(chunks, chunk[:n])
+		total += n
+		// io.ReadFull would report a normal end as io.ErrUnexpectedEOF, which
+		// net/http also returns for a body its client cut short.
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		capacity = min(max(capacity, total), requestBodyReadMaxChunk)
+		if remaining := declared - int64(total); remaining >= 0 {
+			capacity = int(min(remaining+1, int64(capacity)))
+		}
+	}
+	if len(chunks) == 1 {
+		return chunks[0], nil
+	}
+	joined := make([]byte, 0, total)
+	for _, chunk := range chunks {
+		joined = append(joined, chunk...)
+	}
+	return joined, nil
 }
 
 // decompressRequestBody decodes buffered bytes in the named supported compression

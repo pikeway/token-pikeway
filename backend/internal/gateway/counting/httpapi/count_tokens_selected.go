@@ -21,6 +21,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	gemininative "github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
 )
@@ -180,7 +181,7 @@ func wrapGeminiCountTokensRequestBytes(geminiBody []byte, upstreamModel string) 
 		key string         // decoded member name
 		val jsontext.Value // cloned raw JSON value
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(geminiBody), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(geminiBody)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return nil, nil, errors.New("gemini count_tokens payload must be a JSON object")

@@ -961,6 +961,21 @@ func TestIsOllamaCloudRawChatCompletionsProvider(t *testing.T) {
 	})
 }
 
+// TestOllamaReasoningFollowsTheChatAddress covers providers of other platforms
+// whose Chat address is Ollama Cloud.
+func TestOllamaReasoningFollowsTheChatAddress(t *testing.T) {
+	body := []byte(`{"messages":[{"role":"assistant","reasoning_content":"plan"}]}`)
+	rewritten := func(platform, base string) bool {
+		target := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+			Platform: platform, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"api_key": "k", "base_url": base},
+		}}
+		return gjson.GetBytes(chat.ApplyOllamaCloudRawChatCompletionsRequest(target, body), "messages.0.reasoning").String() == "plan"
+	}
+	require.True(t, rewritten(capability.PlatformDeepseek, "https://ollama.com/v1"))
+	require.False(t, rewritten(capability.PlatformDeepseek, "https://api.deepseek.com"))
+	require.False(t, rewritten(capability.PlatformDeepseek, "https://ollama.com.example/v1"))
+}
+
 // TestNormalizeOllamaCloudChatCompletionsResponseJSON compares
 // reasoning/thinking aliases with existing, empty and tool-only fields. It
 // checks added reasoning_content and retention of existing or unrelated

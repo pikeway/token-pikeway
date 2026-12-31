@@ -1135,7 +1135,7 @@ func needsRawChatPayloadInspect(eventHeader string, trimmed []byte, sawFinishRea
 // root object return an invalid summary with any fields already visited before
 // the syntax error.
 func inspectRawChatPayload(payload []byte) rawChatPayloadInfo {
-	dec := jsontext.NewDecoder(bytes.NewReader(payload), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(payload)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return rawChatPayloadInfo{}

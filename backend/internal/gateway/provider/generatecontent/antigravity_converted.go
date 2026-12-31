@@ -29,6 +29,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
@@ -717,7 +718,7 @@ func replaceGeminiThoughtSignaturesLossless(body []byte, placeholder string) ([]
 	if len(body) == 0 {
 		return body, 0
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	var out bytes.Buffer
 	var count int
 	enc := jsontext.NewEncoder(&out, jsontext.AllowInvalidUTF8(true))

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { loadProviderTestModels } from '../providerTestModels'
 
+// providerTestModels.spec.ts checks which catalog the test pickers offer: the
+// configured one, or the live upstream one for OpenAI without a whitelist.
+
 const { getAvailableModels, syncUpstreamModels } = vi.hoisted(() => ({
   getAvailableModels: vi.fn(),
   syncUpstreamModels: vi.fn(),

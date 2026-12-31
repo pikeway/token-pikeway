@@ -66,6 +66,7 @@ OpenCode 提供商固定为 `platform=opencode`、`type=apikey`，凭据存在 `
 - UA 优先级：User-Agent 按「合法客户端 UA > 合法提供商配置 > `TokenRouter`」选取；原始控制字节在 trim 前拒绝，非法调用方值可回退有效配置，最终只保留一个大小写规范化 Header。
 - 会话头透传：按 `x-opencode-session`、`session-id`、`session_id`、`conversation_id`、`x-session-affinity`、`x-session-id` 顺序读取并转发为 `X-OpenCode-Session`，缺失时不生成随机 ID。
 - 第三方同域复用：其他 API Key 提供商指向 `https://opencode.ai` 时沿用相同会话头规则，认证方式保持不变。
+- Command Code：API Key 提供商指向 `https://api.commandcode.ai` 时必须带 `CommandCode-Session-Id`。依次取提供商配置的值、客户端同名头和会话 ID，都没有时生成随机值。
 - 平台身份与限制：OpenCode 身份贯穿使用记录、错误策略与运行监控（错误处理按实际失败提供商身份）。SystemOne 拒绝 `stream=true`；Messages `count_tokens` 与 Gemini `:countTokens` 使用本地估算；能否调用具体模型仍受账户权限与服务限制约束。
 - Gemini 编码错误处理：普通失败走外层重试与换号；`429` 用共享健康策略与 Retry-After（不走 Google 日重置），同提供商重试等待上限 8 秒，提供商冷却记录完整 Retry-After。协议签名修复有界执行并响应取消；响应头超时算提供商失败，仅调用者 Context 取消/过期才记为调用者取消。
 - 原生 Responses：转发客户端 `max_output_tokens`，保留 `store` 与 `previous_response_id`；续接请求仍校验响应归属与来源提供商绑定，不可移动的 HTTP 续接不切往另一套上游凭据（上游持久性以实际响应为准，未通过真实账户验证）。
