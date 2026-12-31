@@ -769,6 +769,7 @@ func ApplyModelAttributeParameters(body []byte, result modelrules.Resolution) ([
 	// profile reference_model alias. Pass a nonnil empty effort set when controls
 	// are known but absent, preserving that configured distinction.
 	if glmOptions := thinkingRequestOptionsForResolution(&result, result.Target.Model); glmOptions.GLM {
+		glmOptions.Ceiling = result.EffortCeiling
 		if result.Attributes.ReasoningOptions != nil {
 			glmOptions.Efforts = append([]string{}, result.Attributes.Efforts()...)
 		}

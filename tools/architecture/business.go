@@ -45,7 +45,7 @@ var (
 		"settings/composite": settingsParticipants,
 
 		// Execution flows own their dependencies independently of the gateway root.
-		"gateway/admission":      "apikey billing routing scheduler",
+		"gateway/admission":      "apikey billing provider routing scheduler",
 		"gateway/audio":          "provider",
 		"gateway/completion":     "billing routing usage",
 		"gateway/conversation":   "provider scheduler",

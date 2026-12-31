@@ -387,6 +387,7 @@ onBeforeUnmount(() => {
           :page="page"
           :page-size="pageSize"
           :show-ip-geo-toolbar="false"
+          summary-first
           @openErrorDetail="emit('openErrorDetail', $event)"
           @sort="onSort"
           @update:page="page = $event"

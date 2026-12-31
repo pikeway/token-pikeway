@@ -31,3 +31,19 @@ func TestInsertResponsesLeadingDeveloperGuardBytes_InsertsAfterLeadingDevelopers
 	require.False(t, okAgain)
 	require.Equal(t, inserted, again)
 }
+
+// A configuration update applies to the items after it. The guard goes behind
+// leading updates and tool declarations, also when developer messages surround
+// them, and never behind the first conversation item.
+func TestInsertResponsesLeadingDeveloperGuardBytes_KeepsSetupItemsFirst(t *testing.T) {
+	const update = `{"type":"configuration_update","reasoning":{"effort":"high"}}`
+	const tools = `{"type":"additional_tools","role":"developer","tools":[]}`
+	const developer = `{"type":"message","role":"developer","content":"custom"}`
+	const user = `{"type":"message","role":"user","content":"hi"}`
+	const guard = `{"type":"message","role":"developer","content":[{"type":"input_text","text":"guard"}]}`
+	for _, setup := range []string{update, tools + "," + update, update + "," + developer, developer + "," + update} {
+		out, ok := InsertResponsesLeadingDeveloperGuardBytes([]byte(`{"input":[`+setup+`,`+user+`,`+update+`]}`), "guard", "guard")
+		require.True(t, ok)
+		require.JSONEq(t, `{"input":[`+setup+`,`+guard+`,`+user+`,`+update+`]}`, string(out))
+	}
+}

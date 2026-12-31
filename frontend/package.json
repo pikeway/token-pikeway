@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "vite --config vite.config.ts",
-    "build": "vue-tsc -b && vite build --config vite.config.ts",
+    "build": "pnpm run check:i18n && vue-tsc -b && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts",
     "lint": "pnpm run format:check && eslint . --fix && pnpm run check:comments && pnpm run check:imports && pnpm run check:ui",
     "lint:check": "pnpm run format:check && eslint . && pnpm run check:comments && pnpm run check:imports && pnpm run check:ui",
@@ -19,6 +19,7 @@
     "format": "prettier --write \"**/*.{vue,ts,tsx,js,jsx,mjs,cjs,css,html,json,yaml,yml}\"",
     "format:check": "prettier --check \"**/*.{vue,ts,tsx,js,jsx,mjs,cjs,css,html,json,yaml,yml}\"",
     "check:comments": "node scripts/check-comments.mjs",
+    "check:i18n": "vitest run src/i18n/__tests__/localeKeyCompleteness.spec.ts",
     "check:imports": "node scripts/check-imports.mjs",
     "test:tools": "node --test scripts/*.test.mjs"
   },

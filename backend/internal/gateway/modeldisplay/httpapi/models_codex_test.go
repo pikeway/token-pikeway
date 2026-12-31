@@ -100,14 +100,16 @@ func TestCodexCatalogWire(t *testing.T) {
 		require.JSONEq(t, `["Coding","alias","review"]`, body.Get("models.#.display_name").Raw)
 		require.JSONEq(t, `[0,1,2]`, body.Get("models.#.priority").Raw)
 		entry := body.Get("models.0")
-		require.Len(t, entry.Map(), 15)
-		for _, name := range []string{"slug", "display_name", "priority", "visibility", "supported_in_api", "shell_type", "supported_reasoning_levels", "support_verbosity", "truncation_policy", "experimental_supported_tools", "model_messages", "apply_patch_tool_type", "input_modalities", "context_window", "default_reasoning_level"} {
+		require.Len(t, entry.Map(), 17)
+		for _, name := range []string{"slug", "display_name", "priority", "visibility", "supported_in_api", "shell_type", "supported_reasoning_levels", "support_verbosity", "truncation_policy", "experimental_supported_tools", "model_messages", "apply_patch_tool_type", "input_modalities", "context_window", "max_context_window", "service_tiers", "default_reasoning_level"} {
 			require.True(t, entry.Get(name).Exists(), name)
 		}
 		require.Equal(t, "medium", entry.Get("default_reasoning_level").String())
 		require.JSONEq(t, `["medium","high"]`, entry.Get("supported_reasoning_levels.#.effort").Raw)
 		require.JSONEq(t, `["text","image","audio"]`, entry.Get("input_modalities").Raw)
 		require.Equal(t, int64(60000), entry.Get("context_window").Int())
+		require.Equal(t, int64(60000), entry.Get("max_context_window").Int())
+		require.Equal(t, "[]", entry.Get("service_tiers").Raw)
 		require.Equal(t, "freeform", entry.Get("apply_patch_tool_type").String())
 		require.Equal(t, "[]", entry.Get("experimental_supported_tools").Raw)
 		require.Len(t, entry.Get("model_messages").Map(), 1)
@@ -319,5 +321,48 @@ func TestCodexCatalogClaudeContextWindow(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, ok, name)
 		require.Equal(t, 200_000, entry.Context, name)
+	}
+}
+
+// TestCodexCatalogWindowAndSpeed supplies OpenAI and mixed routes. It checks the
+// official initial window stays below the selectable maximum, and a speed is
+// offered only when every route accepts it.
+func TestCodexCatalogWindowAndSpeed(t *testing.T) {
+	attributes := func(name string) modelcatalog.Attributes {
+		attrs := codingAttributes(name)
+		attrs.Context, attrs.InputLimit = new(1_050_000), new(922_000)
+		if name != "gpt-6.2-sol" {
+			attrs.ServiceTiers = new([]string{"flex", "priority"})
+		}
+		return attrs
+	}
+	service := &routing.ModelAttributeService{Catalog: routing.ModelAttributeCatalog{Lookup: attributes}}
+	ctx := routing.WithModelAttributes(t.Context(), service)
+	for _, tc := range []struct {
+		targets []string // models of the reachable routes
+		window  int      // expected initial window
+		tiers   []string // expected selectable speeds
+	}{
+		{[]string{"gpt-5.6-sol"}, 272_000, []string{"priority"}},
+		{[]string{"gpt-6.1-sol"}, 500_000, []string{"priority"}},
+		{[]string{"gpt-6.1-sol", "gpt-6.3-astra"}, 272_000, []string{"priority"}},
+		{[]string{"gpt-6.1-sol", "gpt-6.2-sol"}, 500_000, nil},
+		{[]string{"unrelated"}, 922_000, []string{"priority"}},
+	} {
+		model := routing.RequestableModel{ID: "public"}
+		for _, name := range tc.targets {
+			model.Routes = append(model.Routes, routing.RequestableRoute{Target: codingTarget(name)})
+		}
+		entry, ok, err := codexModelForRequest(ctx, prefaceKey().Group, "public", model)
+		require.NoError(t, err)
+		require.True(t, ok)
+		require.Equal(t, tc.window, entry.Context, tc.targets)
+		require.Equal(t, 922_000, entry.MaxContext, tc.targets)
+		var tiers []string
+		for _, tier := range entry.ServiceTiers {
+			tiers = append(tiers, tier.ID)
+		}
+		require.Equal(t, tc.tiers, tiers, tc.targets)
+		require.NotNil(t, entry.ServiceTiers)
 	}
 }

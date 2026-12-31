@@ -185,18 +185,29 @@ func openAIResponsesBodyMayContainUnsupportedRegex(body []byte) bool {
 }
 
 // hasUnsupportedRegex reports a regex the upstream refuses: lookaround, a
-// (?<name>) group, or a letter escape unknown to Python's re, such as \p or \R.
+// (?<name>) or (?'name') group, a letter escape unknown to Python's re, such as
+// \p or \R, or a trailing backslash. Inside a character class these group
+// spellings are ordinary characters.
 func hasUnsupportedRegex(pattern string) bool {
-	if strings.Contains(pattern, "(?=") || strings.Contains(pattern, "(?!") || strings.Contains(pattern, "(?<") {
-		return true
-	}
-	for i := 0; i+1 < len(pattern); i++ {
-		if pattern[i] != '\\' {
-			continue
-		}
-		i++
-		if letter := pattern[i]; (letter|0x20 >= 'a' && letter|0x20 <= 'z') && !strings.ContainsRune("AbBdDsSwWZafnrtvxuUN", rune(letter)) {
-			return true
+	inClass := false
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '[':
+			inClass = true
+		case ']':
+			inClass = false
+		case '(':
+			if rest := pattern[i+1:]; !inClass && len(rest) > 1 && rest[0] == '?' && strings.IndexByte("=!<'", rest[1]) >= 0 {
+				return true
+			}
+		case '\\':
+			i++
+			if i == len(pattern) {
+				return true
+			}
+			if letter := pattern[i]; (letter|0x20 >= 'a' && letter|0x20 <= 'z') && !strings.ContainsRune("AbBdDsSwWZafnrtvxuUN", rune(letter)) {
+				return true
+			}
 		}
 	}
 	return false

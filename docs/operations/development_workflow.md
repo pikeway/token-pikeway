@@ -431,6 +431,7 @@ make security
 - 风格规则：2 空格、单引号、无分号、100 列、尾逗号、LF；Vue `script`/`style` 保持块内缩进，HTML 用 CSS 空白规则，Vue 用 strict 规则。项目 Prettier HTML 插件格式化 `script`/`style` 并关闭块内字符串嵌入格式化，独立脚本直接关闭嵌入格式化。
 - 覆盖范围：包含手写 Vue、TS/JS（含模块与 JSX）、CSS、HTML、JSON、YAML、手写 `.d.ts` 及本地适配图标；资源、许可证、锁文件、缓存、构建产物和生成文件由 `.prettierignore` 排除。
 - 静态检查：`lint:check` 依次执行格式、ESLint、`check:comments`（英文注释与文件名总览）、`check:imports`（API、组件与页面私有模块依赖方向）和 UI token；`make lint-frontend` 随后执行类型检查。
+- 词条检查：`check:i18n` 要求中英文键一致，且源码里写明的键都存在；`pnpm run build` 会先执行它。运行时拼接的键不在检查范围内。
 - 脚本测试：`test:tools` 通过 Node 测试运行器验证检查脚本，由 `make test-frontend` 和推送前快检执行。
 
 ### Go 格式化

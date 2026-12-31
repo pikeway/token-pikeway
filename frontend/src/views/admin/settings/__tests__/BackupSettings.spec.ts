@@ -22,6 +22,7 @@ const {
   getContentConfig,
   getSchedule,
   listBackups,
+  deleteBackup,
   getDownloadURL,
   downloadBackupFile,
   showError,
@@ -33,6 +34,7 @@ const {
   getContentConfig: vi.fn(),
   getSchedule: vi.fn(),
   listBackups: vi.fn(),
+  deleteBackup: vi.fn(),
   getDownloadURL: vi.fn(),
   downloadBackupFile: vi.fn(),
   showError: vi.fn(),
@@ -54,7 +56,7 @@ vi.mock('@/api/admin', () => ({
       createBackup: vi.fn(),
       listBackups,
       getBackup: vi.fn(),
-      deleteBackup: vi.fn(),
+      deleteBackup,
       getDownloadURL,
       downloadBackupFile,
       restoreBackup: vi.fn(),
@@ -273,6 +275,26 @@ describe('admin BackupSettings 分卷备份', () => {
 
     expect(showError).toHaveBeenCalledWith('admin.backup.actions.downloadFailed')
   })
+
+  // An archive uses its own warning and must send the explicit removal flag.
+  it('删除月度归档时提交明确许可', async () => {
+    listBackups.mockResolvedValue({
+      items: [
+        { ...baseRecord('archive'), monthly_archive: { dates: ['2026-08-01'], retain_count: 0 } },
+      ],
+    })
+    deleteBackup.mockResolvedValue(undefined)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    const wrapper = mountBackupSettings()
+    await flushPromises()
+    expect(wrapper.text()).toContain('2026-08-01')
+    await wrapper.get('tbody .btn-danger').trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalledWith('admin.backup.archive.deleteConfirm')
+    expect(deleteBackup).toHaveBeenCalledWith('archive', true)
+  })
 })
 
 // Storage, content, and schedule register separate dirty snapshots so the
@@ -316,5 +338,38 @@ describe('admin BackupSettings 保存', () => {
     expect(updateStorageConfig).not.toHaveBeenCalled()
     expect(updateContentConfig).not.toHaveBeenCalled()
     expect(saveRegistry.dirty.value).toBe(false)
+  })
+
+  // Stored zero retention means no limit and must survive loading, while archive
+  // dates chosen in the picker are saved in calendar order.
+  it('保留 0 值并提交月度归档日期', async () => {
+    getSchedule.mockResolvedValue({
+      enabled: true,
+      cron_expr: '0 2 * * *',
+      retain_days: 0,
+      retain_count: 0,
+      monthly_archive: { enabled: true, days: [15], include_month_end: false, retain_count: 6 },
+    })
+    const saveRegistry = createSettingsSaveRegistry()
+    const wrapper = mount(BackupSettings, {
+      global: {
+        stubs: { TotpStepUpDialog: true, transition: false },
+        provide: { [settingsSaveRegistryKey as symbol]: saveRegistry.registry },
+      },
+    })
+    await flushPromises()
+
+    const firstDay = wrapper.findAll('[aria-pressed]').find((button) => button.text() === '1')
+    await firstDay!.trigger('click')
+    await wrapper.get('[data-testid="archive-month-end"]').trigger('click')
+    await expect(saveRegistry.saveDirty()).resolves.toBe(true)
+
+    expect(updateSchedule).toHaveBeenCalledWith({
+      enabled: true,
+      cron_expr: '0 2 * * *',
+      retain_days: 0,
+      retain_count: 0,
+      monthly_archive: { enabled: true, days: [1, 15], include_month_end: true, retain_count: 6 },
+    })
   })
 })

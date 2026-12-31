@@ -314,7 +314,8 @@ func trimRunes(text string, max int) string {
 // excludes all image units. Original item indexes remain attached to selected
 // images and text, so a flagged image can be mapped back to its review item
 // even after other units were excluded. Joined text separators are added after
-// budget consumption.
+// budget consumption. Image data pasted into text is removed before the budget
+// is spent.
 func contentModerationAuditInput(input ContentModerationInput, cfg *ContentModerationConfig) ContentModerationInput {
 	if cfg == nil {
 		return input
@@ -338,7 +339,7 @@ func contentModerationAuditInput(input ContentModerationInput, cfg *ContentModer
 			}
 			remaining = &toolRemaining
 		}
-		text, consumed := contentModerationRunePrefix(item.Text, *remaining)
+		text, consumed := contentModerationRunePrefix(omitInlineImages(item.Text), *remaining)
 		*remaining -= consumed
 		if strings.TrimSpace(text) == "" {
 			continue

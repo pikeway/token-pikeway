@@ -784,6 +784,25 @@ func TestSanitizeToolSchemasNullRequired(t *testing.T) {
 	}
 }
 
+// Python's re decides which group and escape spellings are valid. Group
+// spellings inside a character class are ordinary characters.
+func TestHasUnsupportedRegex(t *testing.T) {
+	for pattern, want := range map[string]bool{
+		`(?'word'[a-z]+)`:   true,
+		`(?<word>[a-z]+)`:   true,
+		`(?!bad)`:           true,
+		`\p{L}`:             true,
+		`[a-z]+\`:           true,
+		`(?P<word>[a-z]+)$`: false,
+		`(?:a|b)\d`:         false,
+		`[(?=]+`:            false,
+		`\(?=`:              false,
+		`^\\p$`:             false,
+	} {
+		require.Equal(t, want, hasUnsupportedRegex(pattern), pattern)
+	}
+}
+
 // TestSanitizeToolSchemasUnsupportedRegex drops regexes Python's re refuses.
 // Properties a dropped patternProperties key allowed must stay allowed, also
 // when an edit inside additionalProperties becomes moot.

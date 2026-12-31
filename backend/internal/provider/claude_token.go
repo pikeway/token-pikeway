@@ -175,7 +175,7 @@ func GetClaudeAccessToken(ctx context.Context, provider *Record, options ClaudeT
 			options.debug("claude_token_cache_hit", "provider_id", provider.ID)
 			return token, nil
 		} else if err != nil {
-			options.warn("claude_token_cache_get_failed", "provider_id", provider.ID, "error", err)
+			options.cacheFailed(err, "claude_token_cache_get_failed", "provider_id", provider.ID, "error", err)
 		}
 	}
 
@@ -220,7 +220,7 @@ func GetClaudeAccessToken(ctx context.Context, provider *Record, options ClaudeT
 		if lockErr == nil && locked {
 			defer func() { _ = options.Cache.ReleaseRefreshLock(ctx, cacheKey) }()
 		} else if lockErr != nil {
-			options.warn("claude_token_lock_failed", "provider_id", provider.ID, "error", lockErr)
+			options.cacheFailed(lockErr, "claude_token_lock_failed", "provider_id", provider.ID, "error", lockErr)
 		} else {
 			// A peer may publish during this fixed wait. Cancellation does not wake
 			// the sleep, and a missed reread still permits the credential token below.
@@ -274,7 +274,7 @@ func GetClaudeAccessToken(ctx context.Context, provider *Record, options ClaudeT
 			// Cache publication is best effort: its failure does not discard the
 			// usable credential token already selected for this upstream request.
 			if err := options.Cache.SetAccessToken(ctx, cacheKey, accessToken, ttl); err != nil {
-				options.warn("claude_token_cache_set_failed", "provider_id", provider.ID, "error", err)
+				options.cacheFailed(err, "claude_token_cache_set_failed", "provider_id", provider.ID, "error", err)
 			}
 		}
 	}
@@ -289,6 +289,16 @@ func (o ClaudeTokenOptions) debug(message string, args ...any) {
 	if o.Debug != nil {
 		o.Debug(message, args...)
 	}
+}
+
+// cacheFailed records a token cache failure. A request the client canceled also
+// cancels its cache call, which says nothing about the cache's health.
+func (o ClaudeTokenOptions) cacheFailed(err error, message string, args ...any) {
+	if errors.Is(err, context.Canceled) {
+		o.debug(message, args...)
+		return
+	}
+	o.warn(message, args...)
 }
 
 // warn forwards token-cache and refresh failures to the optional warning

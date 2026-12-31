@@ -234,6 +234,8 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 3. 将分组允许集合与最终原厂型号的目录 `service_tier` 声明取交集，未声明时维持中继与价格兼容行为；未允许时：`block` 返回 403 / WS `policy_violation`，`filter` 移除 `service_tier`，`downgrade` 将 `ultrafast` 降为已允许的 `priority`（否则移除）并结束。
 4. 其余情况再应用 Key 策略。Key 的 `force_on` 保留分组强制的 Ultrafast，`force_ultrafast` 需要 OpenAI 上游和声明 Ultrafast 的模型价格。Key 新引入的档位同样执行分组与模型交集检查。明确不支持时按分组策略处理，价格倍率无法覆盖能力限制。
 
+上游响应声明了更低的档位时，按响应的档位收费。Codex OAuth 总是回 `default`，这个值不作依据。第三方 API Key 中转可以在提供商设置里开启同样的处理，开关保存中转的主机名（`openai_default_tier_relay_host`），更换 Base URL 主机后自动失效；官方 `api.openai.com` 不能开启。
+
 公开分组接口不暴露这些管理字段。模型广场复用同一判定，自动隐藏分组禁用的加速档报价。认证快照缓存与失效见[提供商调度与缓存一致性](../architecture/provider_scheduling_and_cache.md)。
 
 ### 推理档位上限
@@ -295,6 +297,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 
 - TTFT 统计：HTTP/SSE、Chat/Messages/Gemini 转换和文本 WS 使用全局 `ttft_mode`（首包取首个非心跳事件，首字取首个有效内容），不影响 HTTP 提交、首输出超时与重试判定，也不为非流式、图片或纯 usage 终态补造时间。
 - 默认 `instructions` 按提供商映射和 Compact 覆盖后的最终型号选择。Compact 重试换模型时只替换网关补入的指令，保留客户端原文。匹配时忽略供应商路径前缀，识别有效日期、推理档位和 `-openai-compact` 后缀，出站模型 ID、计费与能力查询仍用完整名称。
+- GPT-6.2 与 6.3 的顶层 `instructions` 按未缓存输入计费。客户端没有提供指令时，默认指令改为 `input` 开头的 developer 消息，排在工具和配置项之后，顶层字段留空。续接请求和自带 developer 或 system 开头的对话不补；Compact 仍用顶层字段。
 - GPT-6 与 5.6 提示词匹配：GPT-6.3 Astra、6.2 Astra/Sol、6.1 Sol/Terra 和 6 Astra/Sol/Luna 各自读专属模板（`gpt-6` 用初代 Astra）；GPT-5.6 Sol/Terra/Luna 共用模板。
 - [模型清单](model_catalog_and_marketplace.md#codex_model_catalog)、上游转发和连接测试共用一份型号表。规范化后精确匹配，已登记的旧版 Codex 型号共用编码模板，GPT-5.1、5.2、5.5 各有模板。未知型号或空模板使用中性编码指令，名称包含 `codex` 不代表已登记。
 - OAuth 透传是否校验指令由同表独立声明。已登记的 Codex、GPT-5.6 与 GPT-6 型号（含无模板的 `gpt-6-terra`）及尚未登记的数字小版本 `gpt-6.x` 要求校验。省略时可自动补齐，非空字符串原样保留，空白或非字符串在本地拒绝。

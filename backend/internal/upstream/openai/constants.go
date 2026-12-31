@@ -13,9 +13,17 @@ import (
 // probes. Only the final model name selects a template. Routing, billing and
 // logging keep the original identifier.
 
-// NeutralCodingInstructions avoids attributing an unknown or mixed route
-// to a specific model or vendor.
-const NeutralCodingInstructions = "You are a coding assistant. Follow the user's instructions and repository guidelines. Inspect relevant files before editing, preserve unrelated changes, and verify your work. Explain changes and any verification limits clearly."
+// Neutral guidance and the initial Codex context windows.
+const (
+	// NeutralCodingInstructions avoids attributing an unknown or mixed route
+	// to a specific model or vendor.
+	NeutralCodingInstructions = "You are a coding assistant. Follow the user's instructions and repository guidelines. Inspect relevant files before editing, preserve unrelated changes, and verify your work. Explain changes and any verification limits clearly."
+
+	// Default windows in the official Codex model metadata. Their catalog maximum
+	// is larger, and a user can opt in to it with model_context_window.
+	codexStandardWindow = 272_000 // most GPT models
+	codexExtendedWindow = 500_000 // GPT-6.1 Sol and Terra, GPT-6.2 Sol
+)
 
 // These prompts come from openai/codex rust-v0.177.4. The first three files
 // store codex-rs/core/gpt_{5_codex,5_1,5_2}_prompt.md. The remaining files
@@ -80,20 +88,20 @@ var (
 		"gpt-5.2":             {template: instructionsGPT52},
 		"gpt-5.2-chat-latest": {template: instructionsGPT52},
 		"gpt-5.2-pro":         {template: instructionsGPT52},
-		"gpt-5.5":             {template: instructionsGPT55},
-		"gpt-5.6-sol":         {template: instructionsGPT56, requireOnPassthrough: true},
-		"gpt-5.6-terra":       {template: instructionsGPT56, requireOnPassthrough: true},
-		"gpt-5.6-luna":        {template: instructionsGPT56, requireOnPassthrough: true},
+		"gpt-5.5":             {template: instructionsGPT55, defaultContext: codexStandardWindow},
+		"gpt-5.6-sol":         {template: instructionsGPT56, requireOnPassthrough: true, defaultContext: codexStandardWindow},
+		"gpt-5.6-terra":       {template: instructionsGPT56, requireOnPassthrough: true, defaultContext: codexStandardWindow},
+		"gpt-5.6-luna":        {template: instructionsGPT56, requireOnPassthrough: true, defaultContext: codexStandardWindow},
 
 		"gpt-6":         {template: instructionsGPT6Astra, requireOnPassthrough: true},
 		"gpt-6-astra":   {template: instructionsGPT6Astra, requireOnPassthrough: true},
-		"gpt-6-sol":     {template: instructionsGPT6Sol, requireOnPassthrough: true},
-		"gpt-6-luna":    {template: instructionsGPT6Luna, requireOnPassthrough: true},
-		"gpt-6.1-sol":   {template: instructionsGPT61Sol, requireOnPassthrough: true},
-		"gpt-6.1-terra": {template: instructionsGPT61Terra, requireOnPassthrough: true},
-		"gpt-6.2-astra": {template: instructionsGPT62Astra, requireOnPassthrough: true},
-		"gpt-6.2-sol":   {template: instructionsGPT62Sol, requireOnPassthrough: true},
-		"gpt-6.3-astra": {template: instructionsGPT63Astra, requireOnPassthrough: true},
+		"gpt-6-sol":     {template: instructionsGPT6Sol, requireOnPassthrough: true, defaultContext: codexStandardWindow},
+		"gpt-6-luna":    {template: instructionsGPT6Luna, requireOnPassthrough: true, defaultContext: codexStandardWindow},
+		"gpt-6.1-sol":   {template: instructionsGPT61Sol, requireOnPassthrough: true, defaultContext: codexExtendedWindow},
+		"gpt-6.1-terra": {template: instructionsGPT61Terra, requireOnPassthrough: true, defaultContext: codexExtendedWindow},
+		"gpt-6.2-astra": {template: instructionsGPT62Astra, requireOnPassthrough: true, defaultContext: codexStandardWindow},
+		"gpt-6.2-sol":   {template: instructionsGPT62Sol, requireOnPassthrough: true, defaultContext: codexExtendedWindow},
+		"gpt-6.3-astra": {template: instructionsGPT63Astra, requireOnPassthrough: true, defaultContext: codexStandardWindow},
 		"gpt-6-terra":   {requireOnPassthrough: true},
 	}
 
@@ -106,6 +114,13 @@ var (
 type codexInstructionProfile struct {
 	template             string // unmodified embedded instructions
 	requireOnPassthrough bool   // validate or supply OAuth instructions
+	defaultContext       int    // initial Codex window, zero when unregistered
+}
+
+// CodexDefaultContextWindow returns the official initial window for a model, or
+// zero when none is registered.
+func CodexDefaultContextWindow(model string) int {
+	return codexInstructionProfiles[codexPromptModelID(model)].defaultContext
 }
 
 // CodexBaseInstructionsForModel returns the registered template verbatim.
