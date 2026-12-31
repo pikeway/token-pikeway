@@ -898,12 +898,12 @@ export default {
     claudeConsole: 'Claude Console',
     bedrockLabel: 'AWS Bedrock',
     bedrockDesc: 'SigV4 / API Key',
-    vertexLabel: 'Vertex',
+    vertexLabel: 'Agent Platform (Vertex)',
     vertexDesc: 'Service Account',
     vertexAnthropicHint:
-      'Use a Google Cloud Service Account JSON to call Anthropic Claude via Vertex AI. It is recommended to configure provider model mapping to map client Claude model names to Vertex model IDs.',
+      'Use a Google Cloud Service Account JSON to call Anthropic Claude via Agent Platform (Vertex). It is recommended to configure provider model mapping to map client Claude model names to Vertex model IDs.',
     vertexGeminiHint:
-      'Use a Google Cloud Service Account JSON or Vertex API key to access Vertex AI Gemini. It is recommended to place Vertex providers in a separate group to avoid mixing with AI Studio/Gemini OAuth on the same models.',
+      'Use a Google Cloud Service Account JSON or Vertex API key to access Gemini on Agent Platform (Vertex). It is recommended to place Vertex providers in a separate group to avoid mixing with AI Studio/Gemini OAuth on the same models.',
     ...pikewayVertexMessages, // Pikeway
     vertexSaJsonLabel: 'Service Account JSON',
     vertexSaJsonLoaded: 'Service Account JSON loaded',
@@ -1898,7 +1898,7 @@ export default {
         docs: {
           codeAssist: 'Code Assist Quotas',
           aiStudio: 'AI Studio Pricing',
-          vertex: 'Vertex AI Quotas',
+          vertex: 'Agent Platform (Vertex) Quotas',
         },
         simulatedNote: 'Simulated quota, for reference only',
         rows: {

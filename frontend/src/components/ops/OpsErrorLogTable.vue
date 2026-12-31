@@ -306,12 +306,18 @@ const allColumns = computed<Column[]>(() => [
 ])
 
 // columns filters the standard column list when visibleColumnKeys is supplied,
-// preserving standard order and allowing an empty selection.
-const columns = computed<Column[]>(() =>
-  props.visibleColumnKeys
+// allowing an empty selection. Standard order applies unless the summary leads.
+const columns = computed<Column[]>(() => {
+  const visible = props.visibleColumnKeys
     ? allColumns.value.filter((c) => props.visibleColumnKeys!.includes(c.key))
-    : allColumns.value,
-)
+    : allColumns.value
+  if (!props.summaryFirst) return visible
+  const summary = ['created_at', 'message']
+  return [
+    ...summary.flatMap((key) => visible.filter((c) => c.key === key)),
+    ...visible.filter((c) => !summary.includes(c.key)),
+  ]
+})
 
 // isUpstreamRow requires both the upstream phase and provider ownership for
 // classification.
@@ -428,6 +434,9 @@ interface Props {
   // visibleColumnKeys filters columns in their standard order when supplied;
   // omission shows all columns and an empty array shows none.
   visibleColumnKeys?: string[]
+  // summaryFirst moves the time and message columns to the front of the default
+  // order, so a narrow dialog shows them without horizontal scrolling.
+  summaryFirst?: boolean
   // flat suppresses the table card appearance when an enclosing component
   // already provides the surrounding surface and spacing.
   flat?: boolean

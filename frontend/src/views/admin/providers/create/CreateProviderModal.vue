@@ -181,7 +181,7 @@
                   :accent="form.platform"
                   :selected="providerCategory === 'service_account'"
                   icon="cloud"
-                  title="Vertex"
+                  :title="t('admin.providers.vertexLabel')"
                   description="Service Account"
                   @click="providerCategory = 'service_account'"
                 />
@@ -368,7 +368,7 @@
                     :accent="form.platform"
                     :selected="providerCategory === 'service_account'"
                     icon="cloud"
-                    title="Vertex"
+                    :title="t('admin.providers.vertexLabel')"
                     description="Service Account"
                     @click="providerCategory = 'service_account'"
                   />

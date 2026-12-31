@@ -956,12 +956,12 @@ export default {
     claudeConsole: 'Claude Console',
     bedrockLabel: 'AWS Bedrock',
     bedrockDesc: 'SigV4 / API Key',
-    vertexLabel: 'Vertex',
+    vertexLabel: 'Agent Platform (Vertex)',
     vertexDesc: 'Service Account',
     vertexAnthropicHint:
-      '使用 Google Cloud Service Account JSON 通过 Vertex AI 调用 Anthropic Claude。建议配置提供商模型映射，将客户端 Claude 模型名映射到 Vertex 模型 ID。',
+      '使用 Google Cloud Service Account JSON 通过 Agent Platform (Vertex) 调用 Anthropic Claude。建议配置提供商模型映射，将客户端 Claude 模型名映射到 Vertex 模型 ID。',
     vertexGeminiHint:
-      '使用 Google Cloud Service Account JSON 或 Vertex API Key 访问 Vertex AI Gemini。建议将 Vertex 提供商放入独立分组，避免和 AI Studio/Gemini OAuth 同模型混调。',
+      '使用 Google Cloud Service Account JSON 或 Vertex API Key 访问 Agent Platform (Vertex) 的 Gemini。建议将 Vertex 提供商放入独立分组，避免和 AI Studio/Gemini OAuth 同模型混调。',
     ...pikewayVertexMessages, // Pikeway
     vertexSaJsonLabel: 'Service Account JSON',
     vertexSaJsonLoaded: '已读取 Service Account JSON',
@@ -1890,7 +1890,7 @@ export default {
         docs: {
           codeAssist: 'Code Assist 配额',
           aiStudio: 'AI Studio 定价',
-          vertex: 'Vertex AI 配额',
+          vertex: 'Agent Platform (Vertex) 配额',
         },
         simulatedNote: '本地模拟配额，仅供参考',
         rows: {
