@@ -293,7 +293,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-09-19	1a9d49e16f	-	skip	-	no-independent-runtime-change	sub2api_skip_recheck.md	F 版本/赞助/文档/CI 资产，不对应应用功能; Sub2API version bump only.
 2026-09-19	1bfe0d3728	#7387	skip	-	implemented-verified-local	backend/internal/moderation/pikeway_engines.go;backend/internal/moderation/pikeway_typesafe.go;backend/migrations/9050_pikeway_moderation_engine_meta.sql	Independent OpenAI/TypeSafe moderation profiles and draft credential status are implemented. TypeSafe is text-only with explicit image coverage limits, independent thresholds and metadata; real PostgreSQL and Redis tests pass.
 2026-09-19	26c09b7de6	#7366	ported	f45bece401	previously-covered	f45bece401	Reimplemented: fix(users): persist cleared custom attribute hints
-2026-09-19	2d37088bd9	#7349	refused	-	pending-config-validation-review	backend/internal/gateway/client_settings.go;backend/internal/upstream/openai/codex_identity.go	当前没有源端独立版本同步链；原始UA控制字符校验与TrimSpace顺序仍需回归，不能继续按整类禁止结案。
+2026-09-19	2d37088bd9	#7349	refused	-	partly-implemented-verified-local	backend/internal/gateway/pikeway_client_settings.go;backend/internal/gateway/pikeway_client_settings_test.go;backend/internal/gateway/admin_settings.go	已补原始UA控制字节的保存前校验，非法值不生成更新；正常空白、清空和字段省略回归通过。本站只有完整UA设置，没有源端独立版本值，未引入该双设置同步机制。
 2026-09-19	3b0bb60ea3	#7367	ported	88f7e6e683	previously-covered	88f7e6e683	Reimplemented: fix(groups): require integer RPM overrides before adding
 2026-09-19	4ccdead2a2	#7342	ported	8074986cb3	previously-covered	8074986cb3	A disabled proxy is no longer accepted as backup.
 2026-09-19	4d5a4ab0e5	#7365	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	Channel monitor templates do not exist here.
@@ -1166,7 +1166,7 @@ date	source_commit	source_pr	previous_result	previous_implementation	review_resu
 2026-11-20	fe5e7fa404	#8982	ported	d07b7c826b	previously-covered	d07b7c826b	A tool-level search 403 no longer cools the provider.
 2026-11-21	03aa05fd9f	#9008	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	The upstream billing probe between Sub2API servers does not exist here.
 2026-11-21	14f949cbe2	#8244	ported	e77611ee0b	previously-covered	e77611ee0b	Tests of the decimal usage added.
-2026-11-21	30fe563b1f	#9012	refused	-	pending-structured-tool-stream-verification	backend/internal/upstream/anthropic/tool_rewrite.go;backend/internal/upstream/anthropic/response_converted.go	合法工具名映射的跨delta还原可迁；当前只还原结构字段并保留普通文本，源还替换正文。需验证结构分片和终态，不引入全局文本替换。
+2026-11-21	30fe563b1f	#9012	refused	-	contract-difference-verified-local	backend/internal/upstream/anthropic/pikeway_tool_stream_scenario_test.go;backend/internal/upstream/anthropic/tool_rewrite.go	已验证Chat/Responses各流式与缓冲路径：别名每个切分位置均能还原结构化工具名，正文及参数不改。源补丁缓冲并替换正文/参数中的别名，本站不采用该全局替换；原生Messages终态及其他分片矩阵未在此新增场景覆盖。
 2026-11-21	a95c9e2631	#9008	not-applicable	-	retained-decision-see-recheck	sub2api_architecture_recheck.md	The upstream billing probe between Sub2API servers does not exist here.
 2026-11-21	bff0f1554f	#9001	have	-	previously-covered	-	No comment heartbeat reaches Gemini clients; old js-genai skips leading blank lines.
 2026-11-23	2b74378321	#9045	have	-	previously-covered	-	Request-scoped errors keep the upstream body and code, and administrator error rules are applied first

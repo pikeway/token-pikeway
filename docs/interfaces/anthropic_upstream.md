@@ -194,7 +194,7 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 - 流缓冲与重试窗口：流处理池化复用 64 KiB Scanner 缓冲，提取 usage 前归一化兼容 `cached_tokens` 别名；输出层分别记录 HTTP 提交与正文交付，仅发心跳时保留重试窗口（见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
 - 关停排空：进程停止时等待在途同步尝试释放响应体，超时时不报告已排空。
 - Thinking 协议族分类：模型按路由解析结果（含 `reference_model` 继承的编码规则与目标家族）分为官方严格校验（预过滤时 `thinking` 校验非空 `signature`、`redacted_thinking` 校验非空 `data`）、第三方原样回传与未知模型保守处理三支。
-- OAuth 工具名还原：响应与 SSE 侧仅对非空映射的 `tool_use.name` 还原混淆名称，保持 `thinking` 与 `signature` 字节原样不变。
+- OAuth 工具名还原：响应与 SSE 侧仅还原映射内的 `tool_use.name` 与结构化 `tool_reference.tool_name`。Chat/Responses 的流式和缓冲转换均在解码前执行；普通文本、分片工具参数、`thinking` 与 `signature` 保持原值，不做全局别名替换。
 - Vertex 与执行回报：Vertex 交换使用 `upstream/vertex` 与 `upstream/internal/googleauth`，缓存协调见[Vertex 服务账号与对象流](gemini_upstream.md#vertex_service_account_execution)。
 - 执行结果语义：单次执行独立上报已观测用量（含明确零值）、语义输出、终态与旧版 TTFT，结算资格由完成器按入口规则判断。
 

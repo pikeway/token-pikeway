@@ -33,6 +33,8 @@
 | `d5743eeacf` | 静默使用保存规则自身 scope，并支持空平台的全局规则；旧 schema 已由 351 修复，不重复加入源历史迁移 |
 | `729156503a` | Chat 转直连 Anthropic API Key 的显式会话 metadata 兜底，真实入口提供已认证 Key ID；保留已有身份及 OAuth/Responses 边界 |
 | `271009b045` | Messages 默认 JSON HTTP 400 回传已知结构化错误码，消息前缀不推断，管理员规则及已提交 SSE 优先 |
+| `2d37088bd9` | 补原始 UA 控制字节的保存前校验，非法值不生成更新；正常空白、清空和字段省略通过配置参与者回归。本站没有源端独立版本值，未引入双设置同步 |
+| `30fe563b1f` | 新增 64 个 Chat/Responses、流式/缓冲、别名切分回归，结构化工具名正确还原且正文/参数不变；未采用源端正文与参数全局替换，原生 Messages 终态矩阵不在此新增覆盖内 |
 
 Codex 能力标记的依据是[官方提供商实现](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs)及[官方扩展测试](https://github.com/openai/codex/blob/main/codex-rs/core/tests/suite/responses_lite.rs)。认证继续使用提供商 Bearer，不把静态能力标记当作凭据。
 
