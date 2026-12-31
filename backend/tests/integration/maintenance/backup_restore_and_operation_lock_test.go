@@ -28,8 +28,8 @@ import (
 // A reclaimed maintenance lease has a new owner, so renewal and completion
 // compare the current acquisition identity. Restore scenarios check selected
 // rows after SQL errors, cancellation and reader failure, then verify a local
-// archive round trip against isolated PostgreSQL containers. Local psql and
-// pg_dump binaries execute the SQL; archive storage and settings are fixtures.
+// archive round trip against isolated PostgreSQL containers. The local psql and
+// the server's pg_dump execute the SQL; archive storage and settings are fixtures.
 
 // brokenSQLReader injects a later input failure after emitting a SQL fragment.
 type brokenSQLReader struct {
@@ -157,6 +157,7 @@ func TestRestoreSQLFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	postgrescontainer.UseServerDump(t, pg.GetContainerID())
 	host, err := pg.Host(ctx)
 	if err != nil {
 		t.Fatal(err)
