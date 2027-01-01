@@ -57,6 +57,9 @@ func (api *OAuthRefreshAPI) RefreshImported(ctx context.Context, value *Record, 
 		return nil
 	}
 	defer release()
+	if recovered, err := api.pikewaySaveUnsaved(ctx, value.ID, key); err != nil || recovered { // Pikeway
+		return err
+	}
 	// Reread under the shared lock before exchange so imported source identity
 	// can be compared against administrator updates that occurred after
 	// selection.
@@ -83,6 +86,6 @@ func (api *OAuthRefreshAPI) RefreshImported(ctx context.Context, value *Record, 
 	}
 	// The exchange already happened upstream, so its result is saved even when
 	// the caller has gone. Newer credentials in the row still win.
-	_, _, err = api.persistRefreshedCredentials(ctx, key, attempted, CloneValues(credentials))
+	_, _, err = api.pikewayPersist(ctx, key, attempted, CloneValues(credentials))
 	return err
 }

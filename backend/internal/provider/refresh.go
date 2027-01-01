@@ -251,6 +251,11 @@ func (api *OAuthRefreshAPI) refreshIfNeeded(
 	}
 	defer release()
 
+	recovered, err := api.pikewaySaveUnsaved(ctx, provider.ID, cacheKey) // Pikeway
+	if err != nil {
+		return nil, err
+	}
+
 	// Reread under local ownership so expiry and credentials reflect a prior
 	// completed exchange; the selected input cannot safely supply the token
 	// alone.
@@ -298,6 +303,9 @@ func (api *OAuthRefreshAPI) refreshIfNeeded(
 	// Return its current state as an unperformed exchange for the caller's skip
 	// policy.
 	if !executor.NeedsRefresh(freshProvider, refreshWindow) {
+		if recovered {
+			return &OAuthRefreshResult{Refreshed: true, NewCredentials: CloneValues(freshProvider.Credentials), Provider: freshProvider}, nil
+		}
 		return &OAuthRefreshResult{
 			Provider: freshProvider,
 		}, nil
@@ -363,7 +371,7 @@ func (api *OAuthRefreshAPI) refreshIfNeeded(
 		cloned["_token_version"] = api.options.Now().UnixMilli()
 		newCredentials = cloned
 
-		saved, applied, err := api.persistRefreshedCredentials(ctx, cacheKey, attemptedProvider, newCredentials)
+		saved, applied, err := api.pikewayPersist(ctx, cacheKey, attemptedProvider, newCredentials)
 		if err != nil {
 			return nil, err
 		}
