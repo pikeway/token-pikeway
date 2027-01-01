@@ -6,7 +6,7 @@ magpie	cap-04	2027-01-01	断流后接着续写	-	feature	todo	-	-	-	static	先�
 magpie	cap-05	2027-01-01	思考后被过滤时换号接着答	-	feature	todo	-	-	-	static	已输出思考、尚无正文时允许换号	-	Magpie gateway/refusal_handover.go。failover/request_filtered.go 只覆盖指定中转，且要求还没有输出
 magpie	cap-06	2027-01-01	识别 200 里的固定拒答文案	-	fix	todo	-	-	-	static	整段等于已知拒答文案时按失败换号	-	Magpie gateway/canned_refusal.go。已有静默拒答处理，没有文案识别
 magpie	cap-07	2027-01-01	只有思考没有正文时加大上限重试	-	fix	todo	-	-	-	static	输出上限全被思考用完时，同一模型加大上限重试一次，不能超过用户和模型上限	-	Magpie gateway/void_more.go。本库没有
-magpie	cap-08	2027-01-01	长时间限额让客户端立即停下	-	fix	doing	magpie-20270102	-	-	static	等待超过 5 分钟时发 X-Should-Retry: false，并按协议写明额度用完，使 Codex、Claude Code 结束本轮	-	Magpie gateway/far_reset.go。gateway/httpapi/selection_error.go 把 Retry-After 限到 5 分钟，客户端仍会反复重试
+magpie	cap-08	2027-01-01	长时间限额让客户端立即停下	-	fix	ported	-	ddce36897e	#49	local	用真实 Codex 验证	-	Magpie gateway/far_reset.go。gateway/httpapi/pikeway_long_wait.go；测试 TestLongWait*。上游的 Retry-After 保留原值，已开始的流不改写
 magpie	cap-09	2027-01-01	修复工具调用 ID 和缺失的结束事件	-	fix	todo	-	-	-	static	没有名字的调用、重复 ID、上游漏发的 output_item.done；不能补全被截断的调用	-	Magpie gateway/distinct_call_ids.go、nameless_calls.go、unended.go。protocol/convert/tool_call_ids.go 已改写跨协议时不合规的 ID
 magpie	cap-10	2027-01-01	坏图、图片过多过大的处理	-	fix	todo	-	-	-	static	损坏、超数量、超尺寸的历史图片按上游限制处理，保留最新图片	-	Magpie gateway/broken_image.go、image_cap.go、image_shrink.go。本库没有
 magpie	cap-11	2027-01-01	给不支持图片的模型描述图片	-	feature	todo	-	-	-	static	扩展到其他模型，描述要缓存并计费	-	Magpie gateway/vision.go、vision_cache.go。只有 Grok Composer 有 DescribeComposerImage
@@ -15,7 +15,7 @@ magpie	cap-13	2027-01-01	接近额度上限时逐个放行	-	feature	todo	-	-	-	
 magpie	cap-14	2027-01-01	用量不得超过时间进度	-	feature	todo	-	-	-	static	可选开关；滚动窗口和重置时间未知时不启用	-	Magpie provider/cap_pace.go。本库没有
 magpie	cap-15	2027-01-01	定时预热 5 小时窗口	-	feature	todo	-	-	-	static	按设定时间或重置后发一次最小请求，默认关闭	-	Magpie provider/claude_warmup.go、codex_warmup.go、warmup_daily.go。本库没有
 magpie	cap-16	2027-01-01	刚限流过的号排后面	-	feature	todo	-	-	-	static	有余额但刚被 429 的号排到其他号之后	-	Magpie gateway/sink.go。高级调度按错误率降级
-magpie	cap-17	2027-01-01	重置卡快过期时自动使用	-	feature	doing	magpie-20270102	-	-	static	过期前约半小时，窗口用过才使用；和现有阈值触发共用防重复机制	-	Magpie provider/codex_expiring.go。pikeway/codex_auto_reset.go 只按用量阈值触发
+magpie	cap-17	2027-01-01	重置卡快过期时自动使用	-	feature	ported	-	2c7f29e156	#49	local	用真实账号验证	-	Magpie provider/codex_expiring.go。pikeway/codex_auto_reset.go，开关 pikeway_auto_reset_credit_before_expiry 默认关闭；测试 TestCodexAutoReset*Expir*
 magpie	cap-18	2027-01-01	429 没说明范围时先只停该模型	-	fix	todo	-	-	-	static	第二个模型也被拒时再停整个号	-	Magpie gateway/unsaid_limit.go。Claude 短时 429 已按 Retry-After 处理，通用中转未核实
 magpie	cap-19	2027-01-01	记住拒绝过某会话的号	-	feature	todo	-	-	-	static	同一会话后续请求不再发给以内容为由拒绝过它的号	-	Magpie gateway/refused_conv.go。本库没有
 magpie	cap-20	2027-01-01	本机断网时不冷却账号	-	fix	todo	-	-	-	static	多个上游同时连不上时判为本机网络问题	-	Magpie gateway/offline.go。infra/httpclient/failure_classification.go 能分类网络错误，没有跨上游判断
@@ -46,7 +46,7 @@ magpie	cap-44	2027-01-01	搜索合并、读网页和搜索 MCP	-	feature	todo	-	
 magpie	cap-45	2027-01-01	请求和回复的插件钩子	-	feature	have	-	-	#39	static	-	-	Magpie internal/middleware、gateway/middleware.go。PR #39 提供请求、回复和流钩子，默认关闭
 magpie	cap-46	2027-01-01	更新时不断开在途请求	-	feature	todo	-	-	-	static	先查清 Magpie 停机排空的实际行为，其文档前后矛盾；限流计数不随端口移交	-	Magpie gateway/handover.go。部署时替换容器
 magpie	cap-47	2027-01-01	学习上游不认的字段并重试	-	fix	todo	-	-	-	static	按提供商和接口记住被拒绝的 beta、思考档位和采样参数，只认明确指名的拒绝	-	Magpie gateway/betas.go、effort_clamp.go、only_sampling.go。upstream/openai/rejected_field_retry.go 只有固定清单
-magpie	cap-48	2027-01-01	Vertex Claude token 计数	-	fix	doing	magpie-20270102	-	-	static	调用 publishers/anthropic/models/count-tokens:rawPredict，模型放正文	-	Magpie gateway/vertex.go、provider/vertex.go。gateway/provider/messages/count_tokens.go 对 service_account 返回 404
+magpie	cap-48	2027-01-01	Vertex Claude token 计数	-	fix	ported	-	94619c12ac	#49	local	用真实 Vertex 账号验证	-	Magpie gateway/vertex.go、provider/vertex.go。upstream/vertex/request.go CountTokens；测试 TestBuildCountRequest_VertexServiceAccount
 magpie	cap-49	2027-01-01	智谱 200 里包着的失败	-	fix	todo	-	-	-	static	对话响应中 success:false 按 401 或 429 处理	-	Magpie provider/zhipu_envelope.go。upstream/zhipu/usage.go 只处理用量查询
 magpie	cap-50	2027-01-01	修正中转重复计算的缓存 token	-	fix	todo	-	-	-	static	识别把缓存计入 input_tokens 的中转，只改记账	-	Magpie gateway/cache_in_input.go。protocol/codec/messages/usage.go 按不重叠处理
 magpie	cap-51	2027-01-01	补回客户端丢掉的思考内容	-	fix	todo	-	-	-	static	按用户和会话隔离并限制容量	-	Magpie gateway/reasoning_recall.go。本库没有
@@ -72,13 +72,13 @@ magpie	cap-70	2027-01-01	按缓存价值决定是否换号	-	feature	todo	-	-	-	
 magpie	cap-71	2027-01-01	共用钱包只算一次余额	-	feature	todo	-	-	-	static	按账号身份或历史判断，不能只看余额相等	-	Magpie provider/balance_shared.go。本库没有
 magpie	cap-72	2027-01-01	额度查询限并发并错开时间	-	perf	todo	-	-	-	static	按厂商域名限并发，排队时间不计入超时	-	Magpie provider/usage_slots.go、usage_pace.go。有批次并发和全局槽位
 magpie	cap-73	2027-01-01	账号定时停用和恢复	-	feature	todo	-	-	-	static	管理员设截止时间，到期自动启用	-	Magpie provider/login_off_until.go。只有自动冷却
-magpie	cap-74	2027-01-01	重定向时不外泄凭据	-	security	doing	magpie-20270102	-	-	static	普通上游的重定向只允许同源或同主机升级到 HTTPS；Go 只在跨域时移除 Authorization 和 Cookie，x-api-key 会带走	-	Magpie redirect/redirect.go。gateway/provider/transport/http.go 普通策略不检查
+magpie	cap-74	2027-01-01	重定向时不外泄凭据	-	security	ported	-	8e9de42652	#49	local	余额查询等不经过网关传输层的客户端还没有此规则	-	Magpie redirect/redirect.go。gateway/provider/transport/pikeway_redirect.go；测试 TestPikewayRedirect*
 magpie	cap-75	2027-01-01	下载时固定已校验的 IP	-	security	todo	-	-	-	static	连接校验过的地址，防止 DNS 重绑定	-	Magpie gateway/image_fetch_guard.go。moderation/provider/media.go 已固定，其他下载没有
 magpie	cap-76	2027-01-01	大请求分流和上传卡死检测	-	perf	todo	-	-	-	static	大上传独立连接，写入停滞时放弃该流	-	Magpie gateway/upstream_stall.go、netproxy/lanes.go。共享 HTTP/2 连接，有 PING
 magpie	cap-77	2027-01-01	代理连不上时自动换备用	-	feature	todo	-	-	-	static	只在建立连接失败时切换，已发出的请求不重发	-	Magpie netproxy/group.go。egress/proxy_fallback.go 只在到期时切换
 magpie	cap-78	2027-01-01	网关套网关防回环	-	feature	todo	-	-	-	static	用标识链和跳数上限拒绝回环	-	Magpie gateway/remote_loop.go。本库没有
 magpie	cap-79	2027-01-01	发布包签名和来源校验	-	security	todo	-	-	-	static	校验签名和构建来源	-	Magpie update/signed.go、attest.go。有校验和
-magpie	cap-80	2027-01-01	续期后保存失败时保留新令牌	-	fix	doing	magpie-20270102	-	-	static	保留已换到的令牌并重试保存，不再用旧令牌刷新	-	Magpie plugin/renew_unsaved_test.go。provider/refresh.go persistRefreshedCredentials 写库出错即丢弃
+magpie	cap-80	2027-01-01	续期后保存失败时保留新令牌	-	fix	ported	-	aaac9a283a	#49	local	管理员手动刷新（WithManagedRefresh）自己换到的凭据写库失败时还没有保留	-	Magpie plugin/renew_unsaved_test.go。provider/pikeway_refresh_unsaved.go；测试 TestRefreshUnsaved*。只存内存，进程退出会丢
 magpie	cap-81	2027-01-01	所有日志统一脱敏	-	security	todo	-	-	-	static	统一出口去除密钥、签名地址和控制字符	-	Magpie applog/applog.go。pkg/logredact 只在部分位置使用
 magpie	cap-82	2027-01-01	内存上限按容器自动算	-	perf	todo	-	-	-	static	未显式设置时按 cgroup 计算	-	Magpie cli/softlimit.go。deploy/docker-compose.yml 固定 8GiB
 magpie	cap-83	2027-01-01	在线查看内存、CPU 和协程	-	feature	todo	-	-	-	static	仅管理员，CPU 采样一次一个且可取消	-	Magpie gateway/heap.go、cpu.go、goroutines.go。本库没有
