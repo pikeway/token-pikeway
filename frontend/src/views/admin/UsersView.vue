@@ -13,10 +13,14 @@
             />
             <FilterDropdown
               :active-count="activeFilterCount"
-              @open="loadAllGroups"
+              @open="loadFilterOptions"
               @reset="resetFilters"
             >
-              <FilterField :label="t('admin.users.columns.role')" icon="user">
+              <FilterField
+                v-if="can('users.roles.get')"
+                :label="t('admin.users.columns.role')"
+                icon="user"
+              >
                 <FilterOptions
                   v-model="filters.role"
                   :options="roleOptions"
@@ -159,6 +163,7 @@
               </div>
 
               <button
+                v-if="can('user_attributes.update')"
                 @click="showAttributesModal = true"
                 class="btn btn-secondary shrink-0 btn-icon"
                 :title="t('admin.users.attributes.configButton')"
@@ -169,6 +174,7 @@
             </div>
 
             <PikewayBulkDeleteUsers
+              v-if="canBulkDelete"
               :selected-ids="selectedIds"
               @completed="
                 (ids) => pikewayUserDeletionCompleted(ids, selectedIds, setSelectedIds, loadUsers)
@@ -176,16 +182,7 @@
             />
             <!-- Pikeway -->
             <button
-              v-if="selectedCount > 0"
-              class="btn btn-secondary flex-none whitespace-nowrap px-3 md:flex-initial"
-              data-test="bulk-edit-limits"
-              @click="showBulkEditModal = true"
-            >
-              <Icon name="users" size="sm" class="mr-2" />
-              {{ t('admin.users.bulkLimits.action', { count: selectedCount }) }}
-            </button>
-
-            <button
+              v-if="can('users.create')"
               @click="showCreateModal = true"
               class="btn btn-primary flex-none whitespace-nowrap px-3 md:flex-initial"
             >
@@ -194,6 +191,25 @@
             </button>
           </div>
         </div>
+        <TableSelectionBar
+          v-if="canSelectUsers"
+          :count="selectedCount"
+          :summary="t('admin.users.bulkLimits.selectedCount', { count: selectedCount })"
+          :page-disabled="loading || !users.length"
+          @select-page="selectVisible"
+          @clear="clearSelection"
+        >
+          <button
+            v-if="canSetLimits"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-test="bulk-edit-limits"
+            @click="showBulkEditModal = true"
+          >
+            <Icon name="users" size="sm" />
+            {{ t('admin.users.bulkLimits.action') }}
+          </button>
+        </TableSelectionBar>
       </template>
 
       <template #table>
@@ -203,16 +219,16 @@
           :data="users"
           :loading="loading"
           row-key="id"
-          selectable
+          :selectable="canSelectUsers"
           :selected-keys="selectedIds"
           :selection-label="getUserSelectionLabel"
-          :actions-count="7"
+          :actions-count="3"
           :server-side-sort="true"
           default-sort-key="created_at"
           default-sort-order="desc"
           :sort-storage-key="USER_SORT_STORAGE_KEY"
           @sort="handleSort"
-          @update:selected-keys="handleSelectedKeysUpdate"
+          @update:selected-keys="setSelectedIds"
         >
           <template #loading-email>
             <div class="flex min-w-0 items-center gap-2">
@@ -230,8 +246,7 @@
                 size-class="h-8 w-8"
               />
 
-              <!-- The 32-pixel line matches the avatar height while the email baseline remains available for mobile-card label alignment. -->
-              <span class="self-baseline font-medium leading-8 text-gray-900 dark:text-white">{{
+              <span class="min-w-0 self-baseline break-all font-medium leading-8 text-ink">{{
                 value
               }}</span>
             </div>
@@ -270,10 +285,30 @@
             </div>
           </template>
 
-          <template #cell-role="{ value }">
-            <span :class="['badge', value === 'admin' ? 'badge-purple' : 'badge-gray']">
-              {{ t('admin.users.roles.' + value) }}
-            </span>
+          <template #cell-role="{ row }">
+            <div
+              class="flex max-w-xs flex-wrap items-center gap-1"
+              :title="row.admin_role_names?.join(' · ')"
+            >
+              <UserRoleBadge v-if="row.role === 'admin'" kind="admin">
+                {{ t('admin.users.roles.admin') }}
+              </UserRoleBadge>
+              <UserRoleBadge v-else-if="!row.admin_role_names?.length" kind="user">
+                {{ t('admin.users.roles.user') }}
+              </UserRoleBadge>
+              <UserRoleBadge
+                v-for="name in row.admin_role_names?.slice(0, 2)"
+                :key="name"
+                kind="custom"
+              >
+                <span class="max-w-36 truncate">{{ name }}</span>
+              </UserRoleBadge>
+              <span
+                v-if="row.admin_role_names?.length > 2"
+                class="badge badge-gray ring-1 ring-inset ring-black/10 dark:ring-dark-500"
+                >+{{ row.admin_role_names.length - 2 }}</span
+              >
+            </div>
           </template>
 
           <template #cell-groups="{ row }">
@@ -322,7 +357,7 @@
                     v-for="g in getUserGroups(row).exclusive"
                     :key="g.id"
                     class="dropdown-item-sm hover:bg-surface-hover hover:text-gray-900 dark:text-dark-200 dark:hover:text-white"
-                    @click.stop="openGroupReplace(row, g)"
+                    @click.stop="can('users.replace_group.create') && openGroupReplace(row, g)"
                   >
                     <Icon name="swap" size="xs" class="h-3.5 w-3.5 flex-shrink-0 opacity-50" />
                     <span class="flex-1">{{ g.name }}</span>
@@ -391,7 +426,12 @@
           <template #cell-balance="{ value, row }">
             <div class="flex items-center gap-2">
               <div class="group relative">
-                <button class="font-medium text-link" @click="handleBalanceHistory(row)">
+                <button
+                  class="font-medium"
+                  :class="{ 'text-link': can('users.balance_history.list') }"
+                  :disabled="!can('users.balance_history.list')"
+                  @click="handleBalanceHistory(row)"
+                >
                   {{ formatBalanceAmount(value) }}
                 </button>
 
@@ -405,6 +445,7 @@
                 </div>
               </div>
               <button
+                v-if="can('users.balance.create')"
                 @click.stop="handleDeposit(row)"
                 class="rounded-compact px-2 py-0.5 text-xs font-medium text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/20"
                 :title="t('admin.users.deposit')"
@@ -574,6 +615,14 @@
           <template #cell-actions="{ row }">
             <div class="flex items-center gap-1">
               <button
+                v-if="can('users.notes.update') && !can('users.update')"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                @click="editNote(row)"
+                >{{ t('admin.roles.notes') }}</button
+              >
+              <button
+                v-if="can('users.update')"
                 @click="handleEdit(row)"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-surface-hover hover:text-gray-900 dark:hover:text-white"
               >
@@ -582,7 +631,7 @@
               </button>
 
               <button
-                v-if="row.role !== 'admin'"
+                v-if="can('users.update') && row.role !== 'admin'"
                 @click="handleToggleStatus(row)"
                 :class="[
                   'flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors',
@@ -599,6 +648,7 @@
               </button>
 
               <button
+                v-if="hasAccountActions || hasBalanceActions || canDeleteUser(row)"
                 @click="openActionMenu(row, $event)"
                 class="action-menu-trigger flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-surface-hover hover:text-gray-900 dark:hover:text-white"
                 :class="{
@@ -617,7 +667,7 @@
               v-else
               :title="t('admin.users.noUsersYet')"
               :description="t('admin.users.createFirstUser')"
-              :action-text="t('admin.users.createUser')"
+              :action-text="can('users.create') ? t('admin.users.createUser') : undefined"
               @action="showCreateModal = true"
             />
           </template>
@@ -640,12 +690,26 @@
       <MotionTransition name="dropdown-fade">
         <div
           v-if="activeMenuId !== null && menuPosition"
-          class="action-menu action-menu-content w-48 overflow-hidden"
-          :style="{ top: menuPosition.top + 'px', left: menuPosition.left + 'px' }"
+          class="action-menu action-menu-content overflow-y-auto"
+          :style="menuPosition"
         >
           <template v-for="user in users" :key="user.id">
             <template v-if="user.id === activeMenuId">
               <button
+                v-if="can('users.roles.update')"
+                type="button"
+                class="dropdown-item"
+                @click="
+                  roleUser = user;
+                  closeActionMenu();
+                "
+              >
+                <Icon name="shieldCheck" size="sm" class="text-gray-400" />
+                {{ t('admin.roles.assign') }}
+              </button>
+
+              <button
+                v-if="can('users.api_keys.list')"
                 @click="
                   handleViewApiKeys(user);
                   closeActionMenu();
@@ -657,6 +721,7 @@
               </button>
 
               <button
+                v-if="can('users.update')"
                 @click="
                   handleAllowedGroups(user);
                   closeActionMenu();
@@ -667,9 +732,13 @@
                 {{ t('admin.users.groups') }}
               </button>
 
-              <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
+              <div
+                v-if="hasAccountActions && hasBalanceActions"
+                class="my-1 border-t border-gray-100 dark:border-dark-700"
+              ></div>
 
               <button
+                v-if="can('users.balance.create')"
                 @click="
                   handleDeposit(user);
                   closeActionMenu();
@@ -681,6 +750,7 @@
               </button>
 
               <button
+                v-if="can('users.balance.create')"
                 @click="
                   handleWithdraw(user);
                   closeActionMenu();
@@ -692,6 +762,7 @@
               </button>
 
               <button
+                v-if="can('users.balance_history.list')"
                 @click="
                   handleBalanceHistory(user);
                   closeActionMenu();
@@ -702,10 +773,13 @@
                 {{ t('admin.users.balanceHistory') }}
               </button>
 
-              <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
+              <div
+                v-if="canDeleteUser(user) && (hasAccountActions || hasBalanceActions)"
+                class="my-1 border-t border-gray-100 dark:border-dark-700"
+              ></div>
 
               <button
-                v-if="user.role !== 'admin'"
+                v-if="canDeleteUser(user)"
                 @click="
                   handleDelete(user);
                   closeActionMenu();
@@ -729,6 +803,27 @@
       @confirm="confirmDelete"
       @cancel="showDeleteDialog = false"
     />
+    <UserRolesDialog
+      v-if="roleUser"
+      :user="roleUser"
+      :key="roleUser.id"
+      @saved="loadUsers"
+      @close="roleUser = null"
+    />
+    <BaseDialog
+      :show="!!noteUser"
+      :title="t('admin.roles.notes')"
+      :subtitle="noteUser?.email"
+      @close="noteUser = null"
+    >
+      <textarea v-model="noteText" class="input" rows="4" :aria-label="t('admin.users.notes')" />
+      <template #footer>
+        <button class="btn btn-secondary" @click="noteUser = null">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" :disabled="noteSaving" @click="saveNote">{{
+          t('common.save')
+        }}</button>
+      </template>
+    </BaseDialog>
     <UserCreateModal
       :show="showCreateModal"
       @close="showCreateModal = false"
@@ -743,6 +838,7 @@
     <BulkEditUserModal
       :show="showBulkEditModal"
       :selected-ids="selectedIds"
+      :can-edit-rate="can('users.update')"
       @close="showBulkEditModal = false"
       @success="handleBulkLimitsSuccess"
     />
@@ -763,6 +859,7 @@
       @success="handleBalanceSuccess"
     />
     <UserBalanceHistoryModal
+      :hide-actions="!can('users.balance.create')"
       :show="showBalanceHistoryModal"
       :user="balanceHistoryUser"
       :refresh-key="balanceHistoryRefreshKey"
@@ -783,11 +880,16 @@
 </template>
 
 <script setup lang="ts">
+import { useAdminPermission } from '@/composables/useAdminPermission'
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getRoleDirectory, updateUserNotes } from '@/api/admin/roles'
+import UserRolesDialog from '@/components/admin/user/UserRolesDialog.vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useAppStore } from '@/stores/app'
 import { useAnchoredPanel } from '@/composables/useAnchoredPanel'
+import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 import { normalizeTablePageSize } from '@/utils/tablePreferences'
 import { usePersistedTableColumns } from '@/composables/usePersistedTableColumns'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
@@ -804,7 +906,7 @@ import type { AdminGroup } from '@/api/groups.types'
 import type { UserAttributeDefinition } from '@/api/admin/userAttributes.types'
 import type { BatchUserUsageStats } from '@/api/admin/dashboard'
 import type { Column } from '@/components/common/table/types'
-import type { UserRole } from '@/api/identity.types'
+import type { AdminRole } from '@/api/admin/roles.types'
 import type { FilterOption } from '@/components/common/filterPanel'
 import { SEARCH_DEBOUNCE_MS } from '@/constants/ui'
 import { useTimeoutFn } from '@vueuse/core'
@@ -812,11 +914,13 @@ import LoadErrorState from '@/components/common/LoadErrorState.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/table/DataTable.vue'
+import TableSelectionBar from '@/components/common/table/TableSelectionBar.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
+import UserRoleBadge from '@/components/common/UserRoleBadge.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import SearchInput from '@/components/common/SearchInput.vue'
 import FilterDropdown from '@/components/common/FilterDropdown.vue'
@@ -856,11 +960,38 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 
 // The translation function supplies user-table labels and operation messages throughout
 // this administrator page and its dialogs.
+// can checks each administrative operation against the current session.
+const can = useAdminPermission()
+
 const { t } = useI18n()
 
 // Application notifications and balance-unit formatting support list failures, account
 // actions, and displayed monetary values on the page.
 const appStore = useAppStore()
+// Dialog targets are captured separately from the transient row menu.
+const roleUser = ref<AdminUser | null>(null)
+const noteUser = ref<AdminUser | null>(null)
+const noteText = ref('')
+const noteSaving = ref(false)
+
+function editNote(row: AdminUser) {
+  noteUser.value = row
+  noteText.value = row.notes ?? ''
+}
+async function saveNote() {
+  if (noteSaving.value || !noteUser.value) return
+  noteSaving.value = true
+  try {
+    await updateUserNotes(noteUser.value.id, noteText.value)
+    noteUser.value = null
+    appStore.showSuccess(t('common.success'))
+    await loadUsers()
+  } catch (e) {
+    appStore.showError((e as Error).message || t('admin.roles.failed'))
+  } finally {
+    noteSaving.value = false
+  }
+}
 const { formatBalanceAmount } = useBalanceDisplay()
 
 // attributeColumns exposes each enabled custom definition as a nonsortable column using
@@ -921,7 +1052,9 @@ const allColumns = computed<Column[]>(() => [
   { key: 'username', label: t('admin.users.columns.username'), sortable: true },
   { key: 'notes', label: t('admin.users.columns.notes'), sortable: false },
   ...attributeColumns.value,
-  { key: 'role', label: t('admin.users.columns.role'), sortable: true },
+  ...(can('users.roles.get')
+    ? [{ key: 'role', label: t('admin.users.columns.role'), sortable: true }]
+    : []),
   { key: 'groups', label: t('admin.users.columns.groups'), sortable: false },
   { key: 'subscriptions', label: t('admin.users.columns.subscriptions'), sortable: false },
   { key: 'balance', label: t('admin.users.columns.balance'), sortable: true },
@@ -1107,6 +1240,7 @@ const groupCatalog = ref<AdminGroup[] | null>(null)
 const allGroups = computed(() => (groupCatalog.value ?? []).filter((g) => g.status === 'active'))
 let loadingGroups = false
 async function loadAllGroups() {
+  if (!can('groups.all.list')) return
   if (groupCatalog.value || loadingGroups) return
   loadingGroups = true
   try {
@@ -1149,11 +1283,33 @@ const { panelStyle: columnPanelStyle } = useAnchoredPanel(columnDropdownRef, sho
   widthRem: 12,
 })
 
-// Role and status use the empty string when the checked row is selected again.
+// Load role choices only when the super administrator opens the filter panel.
+const roleChoices = ref<AdminRole[]>([])
+async function loadFilterOptions() {
+  void loadAllGroups()
+  if (!can('users.roles.get')) return
+  try {
+    roleChoices.value = (await getRoleDirectory()).roles
+    if (filters.role && !roleChoices.value.some((role) => role.id === filters.role)) {
+      filters.role = ''
+      applyFilter()
+    }
+  } catch {
+    appStore.showError(t('admin.roles.failed'))
+  }
+}
 const roleOptions = computed<FilterOption[]>(() => [
   { value: '', label: t('admin.users.allRoles') },
-  { value: 'admin', label: t('admin.users.admin'), icon: 'shield' },
-  { value: 'user', label: t('admin.users.user'), icon: 'user' },
+  ...roleChoices.value.map((role): FilterOption => ({
+    value: role.id,
+    label:
+      role.builtin === 'user'
+        ? t('admin.roles.baseOnly')
+        : role.builtin
+          ? t('admin.users.roles.' + role.builtin)
+          : role.name,
+    icon: role.builtin === 'user' ? 'user' : 'shield',
+  })),
 ])
 const statusOptions = computed<FilterOption[]>(() => [
   { value: '', label: t('admin.users.allStatus') },
@@ -1186,7 +1342,7 @@ const apiKeyGroupFilterOptions = computed(() =>
 const FILTER_VALUES_KEY = 'user-filter-values'
 function emptyFilters() {
   return {
-    role: '' as UserRole | '',
+    role: '' as number | '',
     status: '' as 'active' | 'disabled' | '',
     group: '',
     apiKeyGroup: null as number | null,
@@ -1216,7 +1372,8 @@ function loadSavedFilters() {
   try {
     const saved = JSON.parse(localStorage.getItem(FILTER_VALUES_KEY) || 'null')
     if (!saved) return
-    if (saved.role === 'admin' || saved.role === 'user') filters.role = saved.role
+    if (can('users.roles.get') && Number.isSafeInteger(saved.role) && saved.role > 0)
+      filters.role = saved.role
     if (saved.status === 'active' || saved.status === 'disabled') filters.status = saved.status
     if (typeof saved.group === 'string') filters.group = saved.group
     if (Number.isSafeInteger(saved.apiKeyGroup) && saved.apiKeyGroup > 0)
@@ -1337,23 +1494,23 @@ const toggleUsageSortMenu = (key: string) => {
   openUsageSortMenu.value = openUsageSortMenu.value === key ? null : key
 }
 
+// Each bulk action requires its own permission, and either one enables selection.
+const canSetLimits = computed(() => can('users.batch_limits.create'))
+const canBulkDelete = computed(() => can('users.delete')) // Pikeway
+const canSelectUsers = computed(() => canSetLimits.value || canBulkDelete.value)
+
 // The selection composable retains user identifiers across page changes and clears them
 // explicitly after successful bulk updates.
 const {
   selectedIds,
   selectedCount,
+  selectVisible,
   setSelectedIds,
   clear: clearSelection,
 } = useTableSelection<AdminUser>({
   rows: users,
   getId: (user) => user.id,
 })
-
-// handleSelectedKeysUpdate retains numeric identifiers from table selection events and
-// stores them.
-const handleSelectedKeysUpdate = (keys: Array<string | number>) => {
-  setSelectedIds(keys.filter((key): key is number => typeof key === 'number'))
-}
 
 // getUserSelectionLabel formats the accessible bulk-selection label using the user's
 // email.
@@ -1403,7 +1560,7 @@ const loadUsersSecondaryData = async (
 
   const tasks: Promise<void>[] = []
 
-  if (hasVisibleUsageColumn.value) {
+  if (hasVisibleUsageColumn.value && can('dashboard.users_usage.create')) {
     usageStatus.value = 'pending'
     tasks.push(
       (async () => {
@@ -1432,7 +1589,11 @@ const loadUsersSecondaryData = async (
     )
   }
 
-  if (attributeDefinitions.value.length > 0 && hasVisibleAttributeColumns.value) {
+  if (
+    can('user_attributes.batch.create') &&
+    attributeDefinitions.value.length > 0 &&
+    hasVisibleAttributeColumns.value
+  ) {
     tasks.push(
       (async () => {
         try {
@@ -1476,73 +1637,40 @@ const refreshCurrentPageSecondaryData = () => {
   void loadUsersSecondaryData(userIds, undefined, seq)
 }
 
-// The active menu identifier and viewport coordinates describe one floating user-action
-// menu at a time.
+// The trigger and dividers follow the same permissions as the visible menu items.
+const canDeleteUser = (user: AdminUser) => user.role !== 'admin' && can('users.delete')
+const hasAccountActions = computed(
+  () => can('users.roles.update') || can('users.api_keys.list') || can('users.update'),
+)
+const hasBalanceActions = computed(
+  () => can('users.balance.create') || can('users.balance_history.list'),
+)
+
 const activeMenuId = ref<number | null>(null)
-const menuPosition = ref<{
-  top: number // viewport top pixels
-  left: number // viewport left pixels
-} | null>(null)
+const menuPosition = ref<Record<string, string> | null>(null)
 
-// openActionMenu toggles a user action menu using the row trigger and viewport. Narrow
-// screens center around the trigger with vertical flipping, while wider screens
-// position near the pointer and clamp to available space.
-const openActionMenu = (user: AdminUser, e: MouseEvent) => {
-  if (activeMenuId.value === user.id) {
+// Anchor to the trigger for both keyboard and pointer activation. The number
+// of available actions varies by account, so constrain the actual menu height.
+const openActionMenu = (user: AdminUser, event: MouseEvent) => {
+  const trigger = event.currentTarget
+  if (activeMenuId.value === user.id || !(trigger instanceof HTMLElement)) {
     closeActionMenu()
-  } else {
-    const target = e.currentTarget as HTMLElement
-    if (!target) {
-      closeActionMenu()
-      return
-    }
-
-    const rect = target.getBoundingClientRect()
-    // The position calculation reserves the menu footprint and viewport padding
-    // before clamping the floating action panel around its trigger.
-    const menuWidth = 200
-    const menuHeight = 240
-    const padding = 8
-    const viewportWidth = window.innerWidth
-    const viewportHeight = window.innerHeight
-
-    let left, top
-
-    // Below the desktop breakpoint, anchor around the trigger and flip vertically
-    // when necessary so the action panel stays within the viewport.
-    if (viewportWidth < 768) {
-      left = Math.max(
-        padding,
-        Math.min(rect.left + rect.width / 2 - menuWidth / 2, viewportWidth - menuWidth - padding),
-      )
-
-      top = rect.bottom + 4
-
-      // When the preferred placement exceeds available height, adjust the panel
-      // before publishing coordinates so its actions remain reachable inside the
-      // viewport.
-      if (top + menuHeight > viewportHeight - padding) {
-        top = rect.top - menuHeight - 4
-        // If neither vertical side fits, clamp to the viewport inset so the panel
-        // begins at a visible coordinate.
-        if (top < padding) {
-          top = padding
-        }
-      }
-    } else {
-      left = Math.max(padding, Math.min(e.clientX - menuWidth, viewportWidth - menuWidth - padding))
-      top = e.clientY
-      // When the preferred placement exceeds available height, adjust the panel
-      // before publishing coordinates so its actions remain reachable inside the
-      // viewport.
-      if (top + menuHeight > viewportHeight - padding) {
-        top = viewportHeight - menuHeight - padding
-      }
-    }
-
-    menuPosition.value = { top, left }
-    activeMenuId.value = user.id
+    return
   }
+  const position = getFloatingPanelPosition(
+    trigger.getBoundingClientRect(),
+    window.innerWidth,
+    window.innerHeight,
+    { maxWidth: 192, viewportPadding: 8, gap: 4 },
+  )
+  menuPosition.value = {
+    top: position.top === null ? 'auto' : `${position.top}px`,
+    bottom: position.bottom === null ? 'auto' : `${position.bottom}px`,
+    left: `${position.left}px`,
+    width: `${position.width}px`,
+    maxHeight: `${position.maxHeight}px`,
+  }
+  activeMenuId.value = user.id
 }
 
 // closeActionMenu clears the active user action menu and its coordinates.
@@ -1628,6 +1756,7 @@ const getDaysRemaining = (expiresAt: string): number => {
 // Failures are logged while current definitions remain available, allowing the user
 // table to continue loading its primary rows independently.
 const loadAttributeDefinitions = async () => {
+  if (!can('user_attributes.list')) return
   try {
     const definitions = await adminAPI.userAttributes.listEnabledDefinitions()
     attributeDefinitions.value = definitions.filter((def) => def.enabled)
@@ -1673,16 +1802,19 @@ const loadUsers = async () => {
       pagination.page,
       pagination.page_size,
       {
-        role: filters.role || undefined,
+        role_id: (can('users.roles.get') && filters.role) || undefined,
         status: filters.status || undefined,
         search: searchQuery.value || undefined,
         group_name: filters.group || undefined,
         api_key_group_id: filters.apiKeyGroup ?? undefined,
         attributes: Object.keys(attributes).length ? attributes : undefined,
         include_subscriptions: true,
+        include_admin_roles: can('users.roles.get'),
         sort_by: usageSort.value
           ? `${usageSort.value.key}_${usageSort.value.metric}`
-          : sortState.sort_by,
+          : sortState.sort_by === 'role' && can('users.roles.get')
+            ? 'admin_roles'
+            : sortState.sort_by,
         sort_order: usageSort.value?.order ?? sortState.sort_order,
       },
       { signal },
@@ -1975,9 +2107,9 @@ const handleWithdrawFromHistory = () => {
   }
 }
 
-// handleScroll closes the floating user menu when captured scrolling changes its
-// position.
-const handleScroll = () => {
+// Scrolling inside a short menu must not dismiss it before the last item is reachable.
+const handleScroll = (event: Event) => {
+  if (event.target instanceof Element && event.target.closest('.action-menu-content')) return
   closeActionMenu()
 }
 
@@ -1993,6 +2125,7 @@ onMounted(async () => {
   // removes these same function references and scroll capture mode.
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('scroll', handleScroll, true)
+  window.addEventListener('resize', closeActionMenu)
 })
 
 // Remove global listeners and cancel search/list work during teardown so detached
@@ -2000,6 +2133,7 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('scroll', handleScroll, true)
+  window.removeEventListener('resize', closeActionMenu)
   abortController?.abort()
 })
 </script>

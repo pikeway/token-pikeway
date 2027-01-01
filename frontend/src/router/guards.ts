@@ -1,4 +1,5 @@
 import { pikewaySubscriptionRouteDisabled } from '@/utils/pikewaySiteBillingMode' // Pikeway
+import { adminStart, canVisitAdmin, hasAdminAccess } from '@/utils/adminAccess'
 import type { Router } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -111,6 +112,9 @@ export function installRouteGuards(router: Router): void {
     applyDocumentTitle(to)
     const requiresAuth = to.meta.requiresAuth !== false // Default to true
     const requiresAdmin = to.meta.requiresAdmin === true
+    const staff = hasAdminAccess(authStore.user)
+    const home = authStore.isAdmin ? '/admin/dashboard' : adminStart(authStore.user)
+    const unavailable = staff && !authStore.isAdmin ? '/admin/access' : '/dashboard'
 
     if (to.path === '/setup') {
       try {
@@ -128,11 +132,11 @@ export function installRouteGuards(router: Router): void {
       if (authStore.isAuthenticated && (to.path === '/login' || to.path === '/register')) {
         // Backend mode blocks non-administrator dashboards, so allowing the login page
         // here prevents authenticated users from entering a redirect loop.
-        if (appStore.backendModeEnabled && !authStore.isAdmin) {
+        if (appStore.backendModeEnabled && !authStore.isAdmin && !staff) {
           next()
           return
         }
-        next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+        next(home)
         return
       }
       if (appStore.backendModeEnabled && !authStore.isAuthenticated) {
@@ -152,8 +156,8 @@ export function installRouteGuards(router: Router): void {
       })
       return
     }
-    if (requiresAdmin && !authStore.isAdmin) {
-      next('/dashboard')
+    if (requiresAdmin && !authStore.isAdmin && !canVisitAdmin(authStore.user, to.path)) {
+      next(home)
       return
     }
     // Initial navigation can precede the shell settings read, so feature routes await
@@ -181,7 +185,7 @@ export function installRouteGuards(router: Router): void {
     } // Pikeway
     const failClose = { loaded: appStore.publicSettingsLoaded, defaultWhenUnloaded: false }
     if (to.meta.requiresPayment && !resolveFeatureEnabled(settings?.payment_enabled, failOpen)) {
-      next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/dashboard' : unavailable)
       return
     }
 
@@ -189,12 +193,12 @@ export function installRouteGuards(router: Router): void {
       to.meta.requiresRiskControl &&
       !resolveFeatureEnabled(settings?.risk_control_enabled, failOpen)
     ) {
-      next(authStore.isAdmin ? '/admin/settings' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/settings' : unavailable)
       return
     }
 
     if (to.meta.requiresTeam && !resolveFeatureEnabled(settings?.team_enabled, failOpen)) {
-      next(authStore.isAdmin ? '/admin/settings' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/settings' : unavailable)
       return
     }
 
@@ -202,12 +206,12 @@ export function installRouteGuards(router: Router): void {
       to.meta.requiresUsageRanking &&
       !resolveFeatureEnabled(settings?.usage_ranking_enabled, failOpen)
     ) {
-      next(authStore.isAdmin ? '/admin/settings' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/settings' : unavailable)
       return
     }
 
     if (to.meta.requiresCreative && !resolveFeatureEnabled(settings?.creative_enabled, failOpen)) {
-      next(authStore.isAdmin ? '/admin/settings' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/settings' : unavailable)
       return
     }
 
@@ -215,10 +219,15 @@ export function installRouteGuards(router: Router): void {
       to.meta.requiresAffiliate &&
       !resolveFeatureEnabled(settings?.affiliate_enabled, failClose)
     ) {
-      next(authStore.isAdmin ? '/admin/settings' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/settings' : unavailable)
       return
     }
     if (appStore.backendModeEnabled) {
+      if (staff && !authStore.isAdmin) {
+        if (requiresAdmin) next()
+        else next(home)
+        return
+      }
       if (authStore.isAuthenticated && authStore.isAdmin) {
         next()
         return

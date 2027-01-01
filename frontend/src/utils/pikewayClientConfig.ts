@@ -16,6 +16,8 @@ export function pikewayCodexFeatures(directAuth: boolean, websocket: boolean): s
   return features.length ? `\n\n[features]\n${features.join('\n')}` : ''
 }
 
+// CCSwitch appends Codex paths itself, so the configured address stays as it is. Only the
+// Gemini version is replaced, because Codex never calls it.
 export function pikewayCcSwitchEndpoint(baseUrl: string): string {
-  return baseUrl.replace(/\/+$/, '')
+  return baseUrl.replace(/\/+$/, '').replace(/\/v1beta$/, '/v1')
 }

@@ -1,3 +1,4 @@
+import { gatewayRoot } from './apiEndpoints'
 import { buildClientConfig } from './clientConfig'
 import { pikewayCcSwitchEndpoint } from './pikewayClientConfig' // Pikeway.
 
@@ -7,8 +8,7 @@ import { pikewayCcSwitchEndpoint } from './pikewayClientConfig' // Pikeway.
  * endpoint suffix, while the chosen model and API key remain input data passed
  * to the external client.
  *
- * Usage queries are pinned to the API origin for parseable URLs, with legacy
- * suffix normalization for malformed configuration. The JavaScript script
+ * Usage queries preserve the selected gateway prefix. The JavaScript script
  * escapes embedded string literals, then the deeplink encodes its UTF-8 bytes
  * as base64 before query encoding. That separation preserves non-ASCII script
  * text through the URL round trip. Generated links contain credentials and
@@ -69,11 +69,6 @@ const encodeBase64Utf8 = (value: string) => {
 }
 
 /**
- * stripTrailingV1 removes trailing slashes and one terminal v1 path segment.
- */
-const stripTrailingV1 = (value: string) => value.replace(/\/+$/, '').replace(/\/v1$/, '')
-
-/**
  * toJsStringLiteral builds a quoted value for insertion into the generated
  * CCSwitch JavaScript source. An empty input selects USD, matching the script
  * fallback convention used by its callers.
@@ -95,30 +90,12 @@ const toJsStringLiteral = (value: string) =>
     .replace(/\u2029/g, '\\u2029')
 
 /**
- * resolveCcSwitchUsageUrl builds the usage endpoint from a parseable base URL
- * origin. Invalid URLs use legacy suffix normalization instead, so this helper
- * preserves compatibility rather than validating an import destination.
- */
-const resolveCcSwitchUsageUrl = (baseUrl: string): string => {
-  try {
-    return `${new URL(baseUrl).origin}/v1/usage`
-  } catch {
-    /**
-     * Unparseable legacy configuration retains suffix-based endpoint construction,
-     * leaving destination validation to the caller while preserving the existing
-     * export fallback.
-     */
-    return `${stripTrailingV1(baseUrl)}/v1/usage`
-  }
-}
-
-/**
  * buildCcSwitchUsageScript creates the CCSwitch request and extractor source
  * with a fixed usage endpoint. Endpoint and fallback currency are escaped as
  * literals, while the API key remains a CCSwitch substitution placeholder.
  */
 export function buildCcSwitchUsageScript(baseUrl: string, fallbackUnit: string): string {
-  const usageUrlLiteral = toJsStringLiteral(resolveCcSwitchUsageUrl(baseUrl))
+  const usageUrlLiteral = toJsStringLiteral(gatewayRoot(baseUrl) + '/v1/usage')
   const fallbackUnitLiteral = toJsStringLiteral(fallbackUnit)
 
   return `({
@@ -140,14 +117,6 @@ export function buildCcSwitchUsageScript(baseUrl: string, fallbackUnit: string):
 }
 
 /**
- * withV1Endpoint removes trailing slashes and appends a missing v1 suffix.
- */
-function withV1Endpoint(baseUrl: string): string {
-  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '')
-  return normalizedBaseUrl.endsWith('/v1') ? normalizedBaseUrl : `${normalizedBaseUrl}/v1`
-}
-
-/**
  * resolveCcSwitchImportConfig maps the selected client to its CCSwitch
  * application and endpoint form. Codex preserves the configured endpoint because
  * CCSwitch appends protocol paths; Grok uses a v1 suffix and other clients use
@@ -158,14 +127,15 @@ export function resolveCcSwitchImportConfig(
   baseUrl: string,
   model: string,
 ): CcSwitchImportConfig {
+  const root = gatewayRoot(baseUrl)
   return {
     app: clientType === 'grok' ? 'grokbuild' : clientType,
     endpoint:
       clientType === 'codex'
         ? pikewayCcSwitchEndpoint(baseUrl)
         : clientType === 'grok'
-          ? withV1Endpoint(baseUrl)
-          : stripTrailingV1(baseUrl),
+          ? root + '/v1'
+          : root,
     model,
   }
 }

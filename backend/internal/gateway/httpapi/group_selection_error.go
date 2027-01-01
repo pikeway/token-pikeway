@@ -11,6 +11,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/modeldisplay"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
+	"github.com/TokenFlux/TokenRouter/internal/routing/modelmap"
 )
 
 // group_selection_error.go presents group selection business errors and
@@ -37,6 +38,10 @@ func WriteGroupSelectionBusinessError(c *gin.Context, err error, streamStarted b
 	if refusal, refused := requeststate.RefusalFrom(err); refused { // Pikeway
 		problem := pikewayRefusal(c, refusal)
 		writeError(problem.Status, problem.ErrType, problem.Message, streamStarted)
+		return true
+	}
+	if errors.Is(err, modelmap.ErrConflict) {
+		writeError(http.StatusServiceUnavailable, "model_mapping_conflict", modelmap.ErrConflict.Error(), streamStarted)
 		return true
 	}
 	if errors.Is(err, routing.ErrClaudeCodeOnly) {

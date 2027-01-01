@@ -12,7 +12,7 @@ import (
 // existing administrator middleware and MCP read-operation catalog.
 
 var pikewayProviderErrorsOperation = adminapi.Define(adminapi.Operation{
-	ID: "ops.pikeway_provider_errors.query", Module: "ops", Title: "Provider upstream failure attempts",
+	ID: "ops.pikeway_provider_errors.query", Access: adminapi.SuperOnly, Module: "ops", Title: "Provider upstream failure attempts",
 	Description: "Count retained upstream failure attempts by provider and server-calendar day, including recovered retries and streamed errors with HTTP 200. Excludes final request failures, legacy summaries and count-token probes. This is observed data, not a complete audit. Status observed permits zero counts; disabled monitoring, query failures and timeouts return null counts. Available through read_operation.",
 	TitleZH:     "提供商上游失败尝试", Output: adminapi.JSONResponse((*ops.PikewayProviderErrorResponse)(nil)),
 	Method: "POST", Path: "/api/v1/admin/ops/pikeway/provider-errors", ReadOnly: true, Response: "json", BrowserPath: "/admin/providers",

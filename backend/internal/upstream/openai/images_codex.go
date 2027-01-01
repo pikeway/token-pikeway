@@ -96,22 +96,22 @@ func CodexImagesBody(doc *images.Document, responseFormat, model string) []byte 
 		if format == "" {
 			format = gjson.GetBytes(body, "output_format").String()
 		}
-		body, _ = sjson.SetBytes(body, path+"url", "data:"+OpenAIImageOutputMIMEType(format)+";base64,"+string(item.Encoded))
+		body, _ = sjson.SetBytes(body, path+"url", "data:"+ir.ImageMIME(format)+";base64,"+string(item.Encoded))
 		body, _ = sjson.DeleteBytes(body, path+"b64_json")
 	}
 	return body
 }
 
 // CollectCodexImages reads the finished images of a buffered document.
-func CollectCodexImages(body []byte) ([]OpenAIResponsesImageResult, error) {
+func CollectCodexImages(body []byte) (ir.ImageOutput, error) {
+	var out ir.ImageOutput
 	doc, failure, err := images.DecodeDocument(body)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	if failure != nil {
-		return nil, fmt.Errorf("upstream image error: %s", upstream.ExtractErrorMessage(body))
+		return out, fmt.Errorf("upstream image error: %s", upstream.ExtractErrorMessage(body))
 	}
-	results := make([]OpenAIResponsesImageResult, 0, len(doc.Items))
 	for _, item := range doc.Items {
 		if len(item.Encoded) == 0 {
 			continue
@@ -120,7 +120,9 @@ func CollectCodexImages(body []byte) ([]OpenAIResponsesImageResult, error) {
 		if format == "" {
 			format = gjson.GetBytes(body, "output_format").String()
 		}
-		results = append(results, OpenAIResponsesImageResult{Result: string(item.Encoded), RevisedPrompt: item.RevisedPrompt, OutputFormat: format})
+		out.Parts = append(out.Parts, ir.Part{Kind: ir.PartMedia, Media: &ir.Media{
+			Type: ir.MediaImage, Source: ir.MediaSourceBase64, MIME: ir.ImageMIME(format), Data: string(item.Encoded), RevisedPrompt: item.RevisedPrompt,
+		}})
 	}
-	return results, nil
+	return out, nil
 }

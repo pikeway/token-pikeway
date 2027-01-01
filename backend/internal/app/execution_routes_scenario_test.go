@@ -86,6 +86,18 @@ func assertMatrixTextExchange(t *testing.T, lab *protocolLabRouter, mock *mockup
 	logs := lab.UsageLogs()
 	require.Len(t, logs, 1)
 	require.EqualValues(t, 701, logs[0].ProviderID)
+	client := row.ClientProtocol
+	if client == protocol.ProtocolOpenAICompletions {
+		// Legacy completions are rewritten to Chat Completions before conversion.
+		client = protocol.ProtocolOpenAIChatCompletions
+	}
+	if client != row.UpstreamProtocol {
+		snap := logs[0].ProtocolConversion
+		require.NotNil(t, snap)
+		require.Equal(t, "ir_converted", snap.Mode)
+		require.Equal(t, string(client), snap.ClientProtocol)
+		require.Equal(t, string(row.UpstreamProtocol), snap.UpstreamProtocol)
+	}
 	require.Equal(t, 24, logs[0].InputTokens)
 	require.Equal(t, 12, logs[0].OutputTokens)
 }

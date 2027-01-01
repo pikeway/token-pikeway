@@ -1,3 +1,5 @@
+import { gatewayRoot } from './apiEndpoints'
+import { compileModelMapping, normalizeModelSource } from './modelMappingRules'
 import type { ModelAttributes } from '@/api/modelAttributes.types'
 import type { Group } from '@/api/groups.types'
 import type { ProtocolID } from '@/api/protocols.types'
@@ -14,8 +16,8 @@ import {
  * identify one requestable model.
  *
  * API-key aliases retain their public names but derive protocol and display
- * attributes from a single mapped target. Exact mappings precede the longest
- * wildcard prefix, and targets outside the requestable set are removed.
+ * attributes from a single mapped target. Exact mappings precede the most specific
+ * wildcard, and targets outside the requestable set are removed.
  * Generated configurations then apply client-specific endpoint and quoting
  * rules. OpenCode receives a restricted attribute subset, including explicit
  * false and empty modalities, while other clients receive only their supported
@@ -91,7 +93,7 @@ export function modelsForProtocol(
 
 /**
  * groupForKeyConfig derives the models exposed through a key's one-hop alias
- * mapping. Exact rules override the longest matching wildcard prefix, and only
+ * mapping. Exact rules override more general wildcards, and only
  * targets in the group's requestable set survive.
  *
  * The returned group keeps public source names while copying target protocol
@@ -106,26 +108,18 @@ export function groupForKeyConfig(
 ): Group | undefined {
   if (!group) return undefined
   const requestable = new Set(group.models ?? [])
-  const patterns = Object.keys(mapping)
-    .filter((source) => source.endsWith('*'))
-    .sort((a, b) => b.length - a.length)
-  const candidates = [
-    ...new Set([
-      ...(group.models ?? []),
-      ...Object.keys(mapping).filter((source) => !source.includes('*')),
-    ]),
-  ]
+  const resolve = compileModelMapping(mapping)
+  // Keep the existing group spelling before adding case-equivalent aliases.
+  const names = new Map<string, string>()
+  for (const name of [...requestable, ...Object.keys(mapping).sort()]) {
+    const source = normalizeModelSource(name)
+    if (source && !source.includes('*') && !names.has(source)) names.set(source, name.trim())
+  }
   const modelProtocols: Record<string, ProtocolID[]> = {}
   const modelAttributes: Record<string, ModelAttributes> = {}
-  const models = candidates.filter((model) => {
-    const pattern = patterns.find((source) => model.startsWith(source.slice(0, -1)))
-    /**
-     * Resolve only one mapping hop, preferring exact names over the longest
-     * wildcard prefix, so alias metadata follows the same selected target as
-     * eligibility.
-     */
-    const target = mapping[model] ?? (pattern ? mapping[pattern] : model)
-    if (!requestable.has(target)) return false
+  const models = [...names.values()].filter((model) => {
+    const target = resolve(model)
+    if (target === null || !requestable.has(target)) return false
     if (group.model_protocols) modelProtocols[model] = [...(group.model_protocols[target] ?? [])]
     if (group.model_attributes?.[target]) modelAttributes[model] = group.model_attributes[target]!
     return true
@@ -163,9 +157,6 @@ export function availableClients(protocols: readonly ProtocolID[]): ClientKind[]
  * quote converts a string to the JSON literal used in generated configuration.
  */
 const quote = (value: string) => JSON.stringify(value)
-
-/** gatewayRoot strips an existing API version before constructing provider URLs. */
-const gatewayRoot = (url: string) => url.replace(/\/+$/, '').replace(/\/v1(?:beta)?$/, '')
 
 /** codexCatalogSetting is copied separately so automatic discovery stays the default. */
 export function codexCatalogSetting(baseUrl: string): string {

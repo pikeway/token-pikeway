@@ -38,7 +38,7 @@
           {{ homeHeroSubtitle }}
         </p>
 
-        <div class="mt-8 grid grid-cols-1 gap-3 sm:mx-auto sm:w-fit sm:grid-cols-2 sm:gap-4">
+        <div class="mx-auto mt-8 grid w-fit grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
           <router-link
             :to="isAuthenticated ? dashboardPath : '/login'"
             class="inline-flex min-h-11 min-w-[180px] items-center justify-center gap-2 rounded-control bg-primary-600 px-6 py-2 text-sm font-semibold text-white shadow-none transition hover:bg-primary-700"
@@ -72,16 +72,17 @@
         </div>
       </section>
 
-      <section class="mx-auto mt-12 grid max-w-4xl grid-cols-4 gap-2 sm:gap-4 md:mt-16 md:gap-6">
+      <section
+        class="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-4 sm:grid-cols-4 md:mt-16 md:gap-6"
+      >
         <div v-for="card in homeStatsCards" :key="card.key" class="min-w-0 text-center">
-          <!-- Scale the numbers on wider phones while leaving room for compact values with localized suffixes. -->
           <p
-            class="break-words text-[clamp(0.75rem,calc(5vw_-_0.1875rem),1.5rem)] font-bold leading-tight tabular-nums tracking-tight text-gray-950 dark:text-white sm:text-3xl md:text-4xl"
+            class="break-words text-2xl font-bold leading-tight tabular-nums tracking-tight text-gray-950 dark:text-white sm:text-3xl md:text-4xl"
           >
             {{ card.value }}
           </p>
           <p
-            class="mt-1 break-words text-xs leading-snug text-gray-500 dark:text-dark-400 md:mt-2 md:text-sm"
+            class="mt-1 break-words text-sm leading-snug text-gray-500 dark:text-dark-400 sm:text-xs md:mt-2 md:text-sm"
           >
             {{ card.label }}
           </p>
@@ -275,7 +276,7 @@
         </article>
       </section>
 
-      <section class="mx-auto mt-20 max-w-7xl">
+      <section v-if="homeFeaturedModelIds.length > 0" class="mx-auto mt-20 max-w-7xl">
         <div class="mb-6 flex items-center justify-between gap-4">
           <div class="min-w-0">
             <h2 class="text-base font-medium leading-[1.35] text-gray-950 dark:text-white">
@@ -901,8 +902,8 @@ const totalModelCount = computed(() =>
   marketplaceGroups.value.reduce((total, group) => total + group.models.length, 0),
 )
 
-// homeFeaturedModelIds reads the configured display order from public settings;
-// an absent or non-array value leaves the page using provider-category cards.
+// @project-doc docs/interfaces/configuration.md#home_featured_models
+// homeFeaturedModelIds controls section visibility and card order independently of catalog loading.
 const homeFeaturedModelIds = computed<string[]>(() => {
   const configured = appStore.cachedPublicSettings?.home_featured_models
   return Array.isArray(configured) ? configured : []

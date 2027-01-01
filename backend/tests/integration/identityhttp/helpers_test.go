@@ -987,7 +987,6 @@ func (r *oauthPendingFlowUserRepo) Create(ctx context.Context, user *identitycor
 		SetUsername(user.Username).
 		SetNotes(user.Notes).
 		SetPasswordHash(user.PasswordHash).
-		SetRole(user.Role).
 		SetBalance(user.Balance).
 		SetConcurrency(user.Concurrency).
 		SetStatus(user.Status).
@@ -1058,7 +1057,6 @@ func (r *oauthPendingFlowUserRepo) Update(ctx context.Context, user *identitycor
 		SetUsername(user.Username).
 		SetNotes(user.Notes).
 		SetPasswordHash(user.PasswordHash).
-		SetRole(user.Role).
 		SetBalance(user.Balance).
 		SetConcurrency(user.Concurrency).
 		SetStatus(user.Status).
@@ -1297,7 +1295,7 @@ func (r *oauthPendingFlowUserRepo) BatchAddConcurrency(context.Context, []int64,
 
 // BatchUpdateLimits rejects unsupported batch user limit updates by panicking
 // in this test fixture.
-func (r *oauthPendingFlowUserRepo) BatchUpdateLimits(context.Context, []int64, *int, *int) (int, error) {
+func (r *oauthPendingFlowUserRepo) BatchUpdateLimits(context.Context, []int64, identitycore.UserLimitPatch) (int, error) {
 	panic("unexpected BatchUpdateLimits call")
 }
 
@@ -1459,7 +1457,7 @@ func oauthPendingFlowServiceUser(entity *dbent.User) *identitycore.User {
 		Username:            entity.Username,
 		Notes:               entity.Notes,
 		PasswordHash:        entity.PasswordHash,
-		Role:                entity.Role,
+		Role:                entity.AccountRole(),
 		Balance:             entity.Balance,
 		Concurrency:         entity.Concurrency,
 		Status:              entity.Status,

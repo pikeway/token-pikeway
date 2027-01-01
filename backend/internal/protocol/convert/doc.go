@@ -10,7 +10,9 @@
 // File groups:
 //   - buffer.go, output_meaning.go, registry.go: buffered SSE-to-JSON assembly, semantic/terminal flags, and codec registration.
 //   - carriers.go, markers.go, native_replay.go: trc1 reasoning-envelope carriers, client-marker stripping, and lossless native replay repair.
-//   - images.go: image generation and editing request/response conversion helpers.
+//   - images.go and hosted_images.go: generation, editing and hosted result reconciliation.
+//   - search.go and compact.go: standalone search evidence and encrypted summary replay.
+//   - responses_bridge.go: native input preservation and HTTP bridge controls.
 //   - message_tools.go: tool declarations and removals that clients place inside messages.
 //   - video.go: refusal of video input that the upstream protocol cannot carry.
 //   - tools_*.go: IR tool lowering and raising, serializable ToolMap state, and same-protocol Responses tool adaptation.

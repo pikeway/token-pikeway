@@ -48,10 +48,14 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
+    get apiEndpoints() {
+      return settings.api_endpoints
+    },
     get cachedPublicSettings() {
       return settings
     },
     backendModeEnabled: false,
+    publicSettingsLoaded: true,
     docUrl: '',
   }),
 }))
@@ -188,6 +192,28 @@ afterEach(() => {
 })
 
 describe('GlobalSearchPalette suggestions', () => {
+  // The copy action follows the same ordered site data as the keys toolbar.
+  it('only offers to copy a configured API endpoint', async () => {
+    await mountPalette()
+    await type('endpoint')
+    expect(optionKeys().some((key) => key.startsWith('action:copyApiUrl'))).toBe(false)
+    settings.api_endpoints = [
+      { id: 'east', name: 'East', endpoint: 'https://east.example/v1', description: '' },
+      { id: 'west', name: 'West', endpoint: 'https://west.example/v1', description: '' },
+    ]
+    await nextTick()
+    expect(optionKeys()).toEqual(
+      expect.arrayContaining(['action:copyApiUrl:east', 'action:copyApiUrl:west']),
+    )
+    const west = wrapper!.get('[data-result-key="action:copyApiUrl:west"]')
+    expect(west.text()).toContain('West')
+    expect(west.text()).toContain('https://west.example/v1')
+    await type('west.example')
+    expect(optionKeys()).toEqual(['action:copyApiUrl:west'])
+    await press('Enter')
+    expect(state.copy).toHaveBeenCalledWith('https://west.example/v1')
+  })
+
   // Before typing, the palette lists recent visits, featured models, and common pages.
   // A featured model already listed as recent is not repeated, and the input has focus.
   it('shows recent, featured, and common sections before typing', async () => {
@@ -310,6 +336,28 @@ describe('GlobalSearchPalette scopes by role', () => {
     expect(optionKeys()).not.toContain('action:logout')
     expect(state.getPublic).toHaveBeenCalled()
     expect(state.getAvailable).not.toHaveBeenCalled()
+  })
+
+  it('keeps the studio searchable as a personal page while enabled', async () => {
+    auth.isAdmin = true
+    await mountPalette()
+    await type('creative')
+    expect(wrapper!.get('[data-result-key="page:/creative"]').text()).toContain('nav.myAccount')
+    settings.creative_enabled = false
+    await nextTick()
+    expect(optionKeys()).not.toContain('page:/creative')
+  })
+
+  it('finds authorized destinations by section and previous menu names', async () => {
+    auth.isAdmin = true
+    await mountPalette()
+    await type('nav.sections.payments')
+    expect(optionKeys()).toContain('page:/admin/subscriptions')
+    expect(optionKeys()).not.toContain('page:/admin/orders/plans')
+    await type('模型管理')
+    expect(optionKeys()).toEqual(
+      expect.arrayContaining(['page:/admin/pricing', 'page:/admin/model-attributes']),
+    )
   })
 
   // Administrators see management and personal pages; the area label tells the two
