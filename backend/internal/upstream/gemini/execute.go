@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
 	geminiwire "github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
@@ -190,6 +191,7 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 	response.Stream.Candidates = exchange.CandidateCount
 	response.Stream.Interactions = input.Protocol == protocol.ProtocolGeminiInteractions
 	var modelObserver protocol.ResponseModelObserver
+	var interactionImages interactions.ImageCounter
 	defer func() { result.UpstreamResponseModel = modelObserver.Model() }()
 	priorRaw := response.ObserveRaw
 	groundingQueries := map[string]struct{}{}
@@ -201,7 +203,7 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 			priorRaw(payload)
 		}
 		if response.Stream.Interactions {
-			observeInteraction(ctx, payload, &result, &modelObserver)
+			observeInteraction(ctx, payload, &result, &modelObserver, &interactionImages)
 			return
 		}
 		modelObserver.ObserveGemini(payload)

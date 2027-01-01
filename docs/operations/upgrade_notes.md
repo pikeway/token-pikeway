@@ -42,6 +42,8 @@
 
 - 新增 `POST /v1beta/interactions` 与协议 `gemini_interactions`，无数据库迁移。分组默认不开放，需要管理员在分组协议中勾选。
 - 只有 Gemini API Key 提供商支持。已保存明确原生协议集合的提供商需另行勾选，范围与限制见[无状态子集](../interfaces/gemini_upstream.md#gemini_interactions_review)。
+- 该入口也接受图片请求。已开放 `gemini_interactions` 的分组，只要候选中有支持图片输出的型号，就能在此生成图片，按该型号的图片价格收费。
+- Gemini 按张计价时不再计入思考中的草稿图；单独返回的 SVG 计一张，以前不计。两个 Gemini 入口规则相同，历史账单不重算。
 - 旧程序不认识该协议标识。回退前从分组 `allowed_protocols` 和提供商 `upstream_protocols` 中移除 `gemini_interactions`，否则旧程序保存这些记录时会报告未知协议。
 
 ### Pikeway 历史引用归属检查

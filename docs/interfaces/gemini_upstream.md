@@ -137,7 +137,7 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 <a id="gemini_interactions_review"></a>
 ## Interactions 无状态子集
 
-`POST /v1beta/interactions` 只接受无状态的文本和函数工具请求，支持普通 JSON 与 SSE。分组协议 `gemini_interactions` 默认不开放；提供商须为 Gemini `apikey` 类型，并在原生协议中勾选该项。
+`POST /v1beta/interactions` 只接受无状态的文本、图片和函数工具请求，支持普通 JSON 与 SSE。分组协议 `gemini_interactions` 默认不开放；提供商须为 Gemini `apikey` 类型，并在原生协议中勾选该项。
 
 没有保存原生协议集合的旧提供商视为支持全部原生项，包含此项；保存过明确集合的不会自动加上。该协议不与其他协议互转：步骤和签名在其他协议中没有完整对应物，没有可用提供商时返回错误，不改走 GenerateContent。
 
@@ -151,10 +151,10 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 
 | 字段 | 接受 |
 | --- | --- |
-| `input` | 字符串、文本内容、文本内容数组，或由 `user_input`、`system_input`、`model_output`、`thought`、`function_call`、`function_result` 组成的步骤 |
+| `input` | 字符串、内容块、内容块数组，或由 `user_input`、`system_input`、`model_output`、`thought`、`function_call`、`function_result` 组成的步骤。内容块为文本，或在 `data` 中内嵌的图片；图片只能放在用户输入、模型输出和思考摘要中 |
 | `system_instruction`、`tools` | 文本指令；`type=function` 的工具 |
-| `generation_config` | `temperature`、`top_p`、`seed`、`stop_sequences`、`max_output_tokens`、`tool_choice`、`thinking_level`、`thinking_summaries`、`stream_function_call_arguments` |
-| `response_format` | 一个 `text` 格式，MIME 为 `text/plain` 或 `application/json`，可带 schema |
+| `generation_config` | `temperature`、`top_p`、`seed`、`stop_sequences`、`max_output_tokens`、`tool_choice`、`thinking_level`、`thinking_summaries`、`stream_function_call_arguments`；`image_config` 的 `task`（`svg_layering`、`upscale`）、`aspect_ratio`、`image_size` |
+| `response_format` | 一个 `text` 格式、一个 `image` 格式，或两者各一个的数组。`text` 的 MIME 为 `text/plain` 或 `application/json`，可带 schema；`image` 为 PNG 或 JPEG，可带 `aspect_ratio`、`image_size`、`background` |
 | 其他 | `model`、`stream`、`prompt_cache_key`、`safety_settings`；`store:false`、`background:false`、`cache_control` 关闭、`service_tier:standard` |
 
 其余字段一律返回 400 并指明字段，未知字段也不会被忽略。检查在审核、选号和计费之前完成，不请求上游，不换号，也不影响提供商健康。
@@ -164,25 +164,30 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 | `store:true`、`background:true`、`previous_interaction_id` | 需要持久化的资源归属和后台结算 |
 | 智能体、Webhook、环境等有状态字段 | 同上 |
 | 搜索、地图、代码执行、URL、文件搜索、MCP、计算机操作等服务端工具 | 按次另行收费，或产生无法对应现有价格的 `total_tool_use_tokens` |
-| 图片、音频、视频、文档内容，以及图片、SVG、音视频输出 | 分模态价格与 SVG 预览的计费关系没有证据 |
+| 图片 `uri` | 可能指向其他客户上传的文件，网关无法确认归属 |
+| 音频、视频、文档内容，以及音视频输出 | 分模态价格没有贯通 |
+| `response_format` 与 `image_config` 的 `image_size` 不一致 | 尺寸决定价格 |
 | `flex`、`priority` 服务档位 | 官方价格与标准档不同 |
 | 开启显式缓存 | 见下文缓存写入 |
 
 `GET`、`DELETE /v1beta/interactions/{id}` 与 `POST /v1beta/interactions/{id}/cancel` 返回 404，因为网关不保存任何交互。
 
-候选模型只限文本输出。目录给出输出模态时按目录判断，未知时拒绝名称含 `image`、`tts`、`audio`、`live`、`omni` 等媒体标识的模型。Code Assist、AI Studio OAuth 和 Vertex 提供商不参与该协议。
+候选模型只限文本和图片输出。目录给出输出模态时按目录判断，未知时拒绝名称含 `tts`、`audio`、`live`、`omni` 等媒体标识的模型。明确要求图片时，模型须声明支持图片输出，并占用图片并发名额。Code Assist、AI Studio OAuth 和 Vertex 提供商不参与该协议。
 
 ### 计费
 
-只使用已有的 token 价格，没有新增计费规则。`total_input_tokens` 包含缓存部分，`total_output_tokens` 不含思考。
+使用已有的 token 价格和按张价格，没有新增计费规则。`total_input_tokens` 包含缓存部分，`total_output_tokens` 不含思考。
 
 | 上游用量 | 计费项 |
 | --- | --- |
 | `total_input_tokens` 减 `total_cached_tokens` | 输入 |
 | `total_cached_tokens` | 缓存读取 |
 | `total_output_tokens` 加 `total_thought_tokens` | 输出；思考部分另记为推理 token |
+| `output_tokens_by_modality` 中的 `image` | 图片输出 |
 
 - 流式用量是累计值，以最后一次为准。流在 `interaction.completed` 之前中断时，按已收到的用量结算，并向客户端发送错误事件。
+- 图片张数只在按张计价时影响金额。同一步骤中的 SVG 和位图分别计数，取较大值，因此 SVG 与它的预览算一张，分层按位图层数算。思考中的草稿图不计。GenerateContent 入口按候选使用相同规则。
+- 官方没有给出 SVG 与预览的关联字段。同一步骤中互不相关的 SVG 和位图会少计，不会多收。
 - 负数用量视为无效响应，不会变成较小的账单。
 - 缓存写入：Gemini 4 自 2027-01-12 起按输入价的 1.25 倍收取缓存写入费，但用量中没有写入 token。网关因此固定发送 `cache_control:{"mode":"off"}`，避免无法计入的费用。
 - GenerateContent 入口不关闭缓存写入，写入费按[估算规则](../domains/routing_and_billing.md#gemini_cache_write)计入。
@@ -191,22 +196,23 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 
 - 审核、提示词替换、推理档位策略、会话识别、复合 Key、选号、换号与用量记录和其他文本入口共用同一套流程。入站和上游端点都记为 `/v1beta/interactions`。
 - 错误格式为 `{"error":{"code":"invalid_request","message":"…"}}`，`code` 是字符串，与其他 `/v1beta` 路由的 Google RPC 格式不同。流开始后以 `event: error` 结束。
+- 含图片的步骤和流式增量原样交给客户端，保持与文本的先后顺序。客户端须把它们随历史一起带回。
 - 首个可见内容之前的失败可以换号，之后不再换号。未知的响应步骤原样交给客户端，但客户端下次带回时会被拒绝。
 
 ### 依据
 
-以下为 2026-12-31 查阅的官方文档。没有使用真实付费账号验证，本地测试只使用模拟上游。
+以下为 2026-12-31 与 2027-01-01 查阅的官方文档。没有使用真实付费账号验证，本地测试只使用模拟上游。
 
 - [总览](https://aistudio.google.com/docs/interactions-overview)、[创建接口](https://aistudio.google.com/api-reference/interactions-api/create-interaction)与[流式事件](https://aistudio.google.com/docs/streaming)：字段、事件顺序和用量结构。
 - [迁移说明](https://aistudio.google.com/docs/migrate-to-interactions)与[文本生成](https://aistudio.google.com/docs/text-generation#stateless-conversations)：默认存储，以及 `store=false` 下回传步骤的方式。
+- [图片生成](https://aistudio.google.com/docs/image-generation)：图片格式、分层、预览，以及思考草稿图不收费。
 - [错误](https://aistudio.google.com/docs/api-errors)、[函数调用](https://aistudio.google.com/docs/function-calling)与[思考签名](https://aistudio.google.com/docs/thought-signatures)。
-- [定价](https://aistudio.google.com/docs/pricing)与[缓存](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes)：思考按输出计价，以及缓存写入费的生效日期。
+- [定价](https://aistudio.google.com/docs/pricing)与[缓存](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes)：思考按输出计价，SVG 与图片使用相同的图片输出单价，以及缓存写入费的生效日期。
 
 ### 尚未开放的部分
 
 | 部分 | 开放前需要的证据 |
 | --- | --- |
-| SVG、预览与分层 | 源实现 Sub2API `cc46dee393`、`26bdd3b51d` 按 `max(raster, svg)` 去重，缺少预览关联字段，独立 SVG 与独立 PNG 会被合并。需真实脱敏响应，并分别验证按张和按 token 价卡 |
 | 服务端工具与媒体 | 工具提示 token、搜索与地图次数、分模态和服务档位的价格，须贯通预占、结算、日志和去重 |
 | 有状态资源 | 把上游 ID 绑定到付款人、团队、Key、分组和上游凭据，覆盖凭据轮换、删除和恢复 |
 | 后台执行 | 任务状态机、读取与取消入口，以及幂等的完成结算 |

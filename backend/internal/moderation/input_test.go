@@ -538,4 +538,10 @@ func TestExtractContentModerationInput_Interactions(t *testing.T) {
 		require.Equal(t, want.Text, got.Text, body)
 		require.Equal(t, want.Source, got.Source, body)
 	}
+	got := ExtractContentModerationInput(ContentModerationProtocolGeminiInteractions, []byte(`{"input":[
+		{"type":"model_output","content":[{"type":"image","data":"AA==","mime_type":"image/png"}]},
+		{"type":"user_input","content":[{"type":"image","data":"BB==","mime_type":"image/png"},{"type":"text","text":"Q"}]}]}`))
+	require.Equal(t, []string{"data:image/png;base64,BB=="}, got.Images)
+	got = ExtractContentModerationInput(ContentModerationProtocolGeminiInteractions, []byte(`{"input":{"type":"image","data":"CC==","mime_type":"image/png"}}`))
+	require.Equal(t, []string{"data:image/png;base64,CC=="}, got.Images)
 }

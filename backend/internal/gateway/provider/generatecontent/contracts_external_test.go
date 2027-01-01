@@ -106,6 +106,30 @@ func TestCountGeminiImageOutputs(t *testing.T) {
 			want: 0,
 		},
 
+		{
+			name: "drafts inside thoughts are free",
+
+			payload: geminiImageResponse(`{"thought":true,"inlineData":{"mimeType":"image/png","data":"AA=="}},{"inlineData":{"mimeType":"image/png","data":"BB=="}}`),
+
+			want: 1,
+		},
+
+		{
+			name: "drawing without preview",
+
+			payload: geminiImageResponse(`{"inlineData":{"mimeType":"image/svg+xml","data":"AA=="}}`),
+
+			want: 1,
+		},
+
+		{
+			name: "drawing with preview and layers",
+
+			payload: geminiImageResponse(`{"inlineData":{"mimeType":"image/svg+xml","data":"AA=="}},{"inlineData":{"mimeType":"image/png","data":"BB=="}},{"inlineData":{"mimeType":"image/png","data":"CC=="}}`),
+
+			want: 2,
+		},
+
 		{name: "empty payload", payload: "", want: 0},
 
 		{name: "invalid json", payload: "not-json", want: 0},

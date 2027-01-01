@@ -20,6 +20,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/generatecontent"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -77,9 +78,13 @@ func CheckGenerationCost(ctx context.Context, guard *admission.APICostGuard, pri
 	}
 	onlyImage := target.Capabilities != nil && target.Capabilities.Attributes.OutputOnly("image")
 	switch source {
-	case protocol.ProtocolGeminiGenerateContent:
+	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions:
 		if onlyImage || gatewayprovider.IsImageAttempt(ctx, target) {
-			req, err := generatecontent.DecodeImageRequest(input.Body)
+			decode := generatecontent.DecodeImageRequest
+			if source == protocol.ProtocolGeminiInteractions {
+				decode = interactions.DecodeImageRequest
+			}
+			req, err := decode(input.Body)
 			if err != nil {
 				return rejectImageParameters(err)
 			}
