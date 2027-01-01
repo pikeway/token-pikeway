@@ -238,6 +238,7 @@ internal/upstream internal/upstream/anthropic/... internal/upstream/internal/del
 internal/protocol/convert internal/protocol/gemini
 internal/protocol/google internal/protocol/ir internal/protocol/sse
 internal/protocol/wirejson internal/upstream internal/upstream/antigravity/... internal/upstream/internal/delivery internal/upstream/internal/responsebody`, Tests: "internal/protocol/testkit"},
+		"internal/upstream/ark": {Production: "internal/protocol internal/upstream internal/upstream/ark/..."},
 		"internal/upstream/bedrock": {Production: `internal/provider/modelrules internal/modelcatalog internal/infra/telemetry/... internal/protocol internal/protocol/anthropic internal/upstream
 internal/upstream/bedrock/...`},
 		"internal/upstream/cline": {Production: `internal/upstream internal/upstream/cline/... internal/upstream/internal/usageclient

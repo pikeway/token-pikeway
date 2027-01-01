@@ -168,7 +168,7 @@ func EffectiveAPIKey(c *gin.Context) (*apikey.APIKey, bool) {
 // usage or video task results without passing consumption admission, matching
 // the non-consuming exception for both ordinary and composite API keys.
 func isAPIKeyBillingBypassRequest(method, path string) bool {
-	return IsAPIKeyUsageRequest(method, path) || IsGrokVideoTaskRead(method, path)
+	return IsAPIKeyUsageRequest(method, path) || IsVideoTaskAccess(method, path)
 }
 
 func NewAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscriptionService AuthorizationSubscriptions, options APIKeyAuthorizationOptions) gin.HandlerFunc {

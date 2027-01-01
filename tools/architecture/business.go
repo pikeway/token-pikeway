@@ -83,7 +83,7 @@ var (
 		"gateway/searchtools/httpapi":   {Production: "apikey apikey/httpapi billing moderation protocol/wirejson provider scheduler upstream/grok", Tests: "identity modelcatalog/provider routing"},
 		"gateway/realtime/httpapi":      {Production: "apikey apikey/httpapi egress provider upstream upstream/grok", Tests: "billing routing scheduler"},
 		"gateway/inference/httpapi":     {Production: "apikey apikey/httpapi billing egress protocol/wirejson provider routing", Tests: "identity scheduler"},
-		"gateway/generation/httpapi":    {Production: "apikey apikey/httpapi billing egress moderation protocol protocol/ir provider routing scheduler upstream upstream/grok upstream/openai", Tests: "billing/testkit"},
+		"gateway/generation/httpapi":    {Production: "apikey apikey/httpapi billing egress moderation protocol protocol/ir provider routing scheduler upstream upstream/ark upstream/grok upstream/openai", Tests: "billing/testkit"},
 		"gateway/contextcache/httpapi":  {Production: "apikey apikey/httpapi billing billing/pricing egress protocol protocol/gemini protocol/openai provider routing upstream"},
 		"gateway/deepseektools/httpapi": {Production: "apikey apikey/httpapi billing egress egress/provider infra/httpclient infra/httpclient/tlsfingerprint moderation ops protocol provider provider/provider scheduler upstream upstream/deepseek"},
 		"gateway/audio/httpapi":         {Production: "apikey apikey/httpapi billing egress moderation protocol/wirejson provider", Tests: ""},
@@ -183,7 +183,7 @@ var (
 			Production: `apikey apikey/httpapi billing egress egress/provider infra/httpclient infra/httpclient/tlsfingerprint modelcatalog ops
 				protocol protocol/anthropic protocol/codec/generatecontent protocol/codec/images protocol/convert protocol/google protocol/grok protocol/ir
 				protocol/openai protocol/sse protocol/wirejson provider provider/provider routing scheduler upstream upstream/anthropic
-				upstream/antigravity upstream/deepseek upstream/gemini upstream/grok upstream/openai upstream/qoder`,
+				upstream/antigravity upstream/ark upstream/deepseek upstream/gemini upstream/grok upstream/openai upstream/qoder`,
 			Tests: `billing/testkit identity moderation protocol/testkit settings settings/testkit
 				upstream/grok/testkit upstream/ollama upstream/openai/ws usage`,
 		},

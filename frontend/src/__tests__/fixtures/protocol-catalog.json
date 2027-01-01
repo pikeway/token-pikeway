@@ -167,6 +167,13 @@
       "platforms": ["grok"]
     },
     {
+      "id": "ark_video_tasks",
+      "name": "Ark Video Tasks",
+      "endpoint": "POST /api/v3/contents/generations/tasks",
+      "upstream_only": false,
+      "platforms": ["openai"]
+    },
+    {
       "id": "grok_tts",
       "name": "TTS",
       "endpoint": "POST /v1/tts",
@@ -359,6 +366,7 @@
         "openai_embeddings",
         "openai_images_generations",
         "openai_images_edits",
+        "ark_video_tasks",
         "openai_responses_websocket",
         "openai_responses_compact",
         "openai_alpha_search"
@@ -969,6 +977,7 @@
         "grok_videos_generations",
         "grok_videos_edits",
         "grok_videos_extensions",
+        "ark_video_tasks",
         "grok_tts",
         "grok_stt",
         "grok_custom_voices",
@@ -992,6 +1001,7 @@
           "gemini_generate_content",
           "qoder_chat"
         ],
+        "ark_video_tasks": [],
         "deepseek_asr": [],
         "deepseek_fetch": [],
         "deepseek_ocr": [],
@@ -1077,6 +1087,11 @@
     {
       "operation": "video status/content",
       "protocol": "grok_videos_generations",
+      "authorization": "resource"
+    },
+    {
+      "operation": "Ark video task status/delete",
+      "protocol": "ark_video_tasks",
       "authorization": "resource"
     },
     {

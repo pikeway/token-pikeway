@@ -119,6 +119,7 @@ export default {
       grok_videos_generations: 'Video generation',
       grok_videos_edits: 'Video editing',
       grok_videos_extensions: 'Video extension',
+      ark_video_tasks: 'Ark video tasks',
       grok_tts: 'Text to speech',
       grok_stt: 'Speech to text',
       grok_custom_voices: 'Custom voices',

@@ -181,7 +181,7 @@ func IsCompositeKeyNoModelEndpoint(method, path string) bool {
 	if IsCompositeKeyModelListEndpoint(method, path) || IsAPIKeyUsageRequest(method, path) {
 		return true
 	}
-	return IsGrokVideoTaskRead(method, path)
+	return IsVideoTaskAccess(method, path)
 }
 
 // IsCompositeKeyModelListEndpoint identifies model lists that aggregate composite key mappings.
@@ -208,6 +208,21 @@ func IsGrokVideoTaskRead(method, path string) bool {
 	}
 	cleanPath := strings.TrimSuffix(path, "/")
 	return strings.HasPrefix(cleanPath, "/v1/videos/") || strings.HasPrefix(cleanPath, "/videos/")
+}
+
+// IsArkVideoTaskAccess identifies reads and deletions of an existing Ark video
+// task. Neither starts paid work, and the handler checks who created the task.
+func IsArkVideoTaskAccess(method, path string) bool {
+	if method != http.MethodGet && method != http.MethodDelete {
+		return false
+	}
+	return strings.HasPrefix(stripGatewayRoutePrefix(strings.TrimRight(path, "/"), false), arkTasksRoot+"/")
+}
+
+// IsVideoTaskAccess reports whether task ownership, not a request model or
+// remaining balance, authorizes the request.
+func IsVideoTaskAccess(method, path string) bool {
+	return IsGrokVideoTaskRead(method, path) || IsArkVideoTaskAccess(method, path)
 }
 
 // IsCompositeKeyUnsupportedEndpoint identifies realtime or model-less tool
@@ -653,7 +668,7 @@ func AbortCompositeKeyError(c *gin.Context, err error) {
 func IsOpenAICompositeEndpoint(path string) bool {
 	return strings.Contains(path, "/completions") || strings.Contains(path, "/responses") ||
 		strings.Contains(path, "/embeddings") || strings.Contains(path, "/images/") ||
-		strings.Contains(path, "/videos/") || strings.Contains(path, "/alpha/search") ||
+		strings.Contains(path, "/videos/") || strings.Contains(path, arkTasksRoot) || strings.Contains(path, "/alpha/search") ||
 		strings.Contains(path, "/tools/search") || strings.Contains(path, "/tools/fetch") ||
 		strings.Contains(path, "/tools/ocr") || strings.Contains(path, "/tools/tts") ||
 		strings.Contains(path, "/tools/asr") ||

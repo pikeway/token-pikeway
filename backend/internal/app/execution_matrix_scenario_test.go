@@ -126,6 +126,7 @@ func executionContracts() map[protocol.ProtocolID]executionEvidence {
 		protocol.ProtocolVideosGenerations:     {"video-generation", "JSON/task", "bind at creation", "task: done with URL, seconds", "TestVideoTasksRedisOwnershipAndCompletion"},
 		protocol.ProtocolVideosEdits:           {"video-edit", "JSON/task", "original provider for lookup", "task: done with URL, seconds", "TestGatewayRoutesVideosFollowProtocolAndResourceRules"},
 		protocol.ProtocolVideosExtensions:      {"video-extension", "JSON/task", "original provider for lookup", "task: done with URL, seconds", "TestVideoStatusUsesActualLongDurationAndSavedResolution"},
+		protocol.ProtocolArkVideoTasks:         {"video-generation", "JSON/task", "bind at creation", "task: first success, output tokens", "TestArkVideoTaskLifecycle"},
 		protocol.ProtocolTTS:                   {"synthesis", "JSON/audio", "voice retry budget", "request: characters", "TestVoiceExecuteLocalHTTP"},
 		protocol.ProtocolSTT:                   {"recognition", "multipart/JSON", "voice retry budget", "request: duration", "TestVoiceRetryUsesOriginalFourAttemptBudget"},
 		protocol.ProtocolCustomVoices:          {"voice-resource", "resource/JSON,audio", "resource permission", "no inference units", "TestVoiceExecuteLocalHTTP"},

@@ -459,7 +459,7 @@ func resolveCompositeAPIKeyRequest(c *gin.Context, keys *apikey.APIKeyService, k
 // batch-management, and video reads may qualify, while model-list selection
 // alone does not establish this bypass.
 func isCompositeKeyBillingBypassEndpoint(method, path string) bool {
-	return gatewayhttp.IsAPIKeyUsageRequest(method, path) || gatewayhttp.IsGrokVideoTaskRead(method, path)
+	return gatewayhttp.IsAPIKeyUsageRequest(method, path) || gatewayhttp.IsVideoTaskAccess(method, path)
 }
 
 // compositeMiddlewareTestKey constructs a fresh composite key with one active

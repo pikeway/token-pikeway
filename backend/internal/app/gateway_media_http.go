@@ -67,18 +67,20 @@ func provideGenerationHTTP(
 	op gatewayhttp.Operation, common transportBindings, guard *admission.APICostGuard, prices *billing.PriceResolver,
 	resources *gatewayhttp.OpenAIHTTPResources, prober *provider.GrokQuotaService,
 	cfg *config.Config, grok *gatewayexchange.GrokExecutor, video *gatewayvideo.VideoTasks,
-	images *gatewayexchange.OpenAIImagesExecutor, cache session.GatewayCache,
+	images *gatewayexchange.OpenAIImagesExecutor, inference *gatewayexchange.InferenceExecutor, cache session.GatewayCache,
 ) *generationhttp.Handler {
 	h := &generationhttp.Handler{
 		Operation: op, CostGuard: guard, Prices: prices, VideoTasks: video, EligibilityProber: prober,
 		AcquireImage: resources.AcquireImage, Isolate: messageSessionIsolation(cache),
 		Policy: common.Policy, Diagnoser: common.Diagnoser, UpdateCodexUsage: common.UpdateCodexUsage, ImageConversion: common.Images,
 		ForwardImages:    images.ForwardImages,
+		ForwardArkTask:   inference.ForwardArkTask,
 		ForwardGrokMedia: grok.ForwardGrokMedia, VideoContent: grok.ForwardVideoContent,
 	}
 	if choices := common.Choices; choices != nil {
 		h.SelectImages = choices.SelectProviderWithSchedulerForImages
 		h.BoundVideo = choices.BoundVideo
+		h.BoundArkTask = choices.BoundArkTask
 	}
 	if cfg != nil && cfg.Gateway.Images.NonstreamKeepaliveIntervalSeconds > 0 {
 		h.ImageKeepalive = time.Duration(cfg.Gateway.Images.NonstreamKeepaliveIntervalSeconds) * time.Second
@@ -119,6 +121,7 @@ func provideOperationHTTP(
 	return gatewayhttp.OperationRoutes{
 		Images: generation.Images, GrokVideoGeneration: generation.GrokVideoGeneration, GrokVideoStatus: generation.GrokVideoStatus,
 		GrokVideoContent: generation.GrokVideoContent, GrokVideoEdit: generation.GrokVideoEdit, GrokVideoExtension: generation.GrokVideoExtension,
+		ArkTaskCreate: generation.ArkTaskCreate, ArkTaskStatus: generation.ArkTaskStatus, ArkTaskDelete: generation.ArkTaskDelete,
 		Embeddings: inference.Embeddings, AlphaSearch: inference.AlphaSearch, SystemOne: decisions.SystemOne,
 		GeminiCacheCreate: caches.Create, GeminiCacheList: caches.List, GeminiCacheGet: caches.Get, GeminiCacheUpdate: caches.Update, GeminiCacheDelete: caches.Delete,
 		DeepSeekSearch: tools.DeepSeekSearch, DeepSeekFetch: tools.DeepSeekFetch, DeepSeekASR: tools.DeepSeekASR, DeepSeekTTS: tools.DeepSeekTTS, DeepSeekOCR: tools.DeepSeekOCR,

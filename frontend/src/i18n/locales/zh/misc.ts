@@ -115,6 +115,7 @@ export default {
       grok_videos_generations: '视频生成',
       grok_videos_edits: '视频编辑',
       grok_videos_extensions: '视频扩展',
+      ark_video_tasks: '方舟视频任务',
       grok_tts: '语音合成',
       grok_stt: '语音识别',
       grok_custom_voices: '自定义声音',

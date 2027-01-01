@@ -61,6 +61,7 @@ func buildProtocolCatalog() []Protocol {
 		{ID: protocol.ProtocolVideosGenerations, Name: "Video Generations", Platforms: grok},
 		{ID: protocol.ProtocolVideosEdits, Name: "Video Edits", Platforms: grok},
 		{ID: protocol.ProtocolVideosExtensions, Name: "Video Extensions", Platforms: grok},
+		{ID: protocol.ProtocolArkVideoTasks, Name: "Ark Video Tasks", Platforms: openai},
 		{ID: protocol.ProtocolTTS, Name: "TTS", Platforms: grok},
 		{ID: protocol.ProtocolSTT, Name: "STT", Platforms: grok},
 		{ID: protocol.ProtocolCustomVoices, Name: "Custom Voices", Platforms: grok},
@@ -112,7 +113,7 @@ func NativeProtocolOptions(platform, providerType, authMode string) []protocol.P
 	case PlatformOpenAI:
 		switch providerType {
 		case ProviderTypeAPIKey:
-			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolEmbeddings, protocol.ProtocolImagesGenerations, protocol.ProtocolImagesEdits, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact, protocol.ProtocolAlphaSearch}
+			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolEmbeddings, protocol.ProtocolImagesGenerations, protocol.ProtocolImagesEdits, protocol.ProtocolArkVideoTasks, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact, protocol.ProtocolAlphaSearch}
 		case ProviderTypeOAuth:
 			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact}
 			if authMode != "personalAccessToken" {

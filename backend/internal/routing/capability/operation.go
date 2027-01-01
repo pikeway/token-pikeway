@@ -74,7 +74,7 @@ func operationFor(source protocol.ProtocolID, intent protocol.ImageIntent) Opera
 		return GenerateImage
 	case protocol.ProtocolImagesEdits:
 		return EditImage
-	case protocol.ProtocolVideosGenerations:
+	case protocol.ProtocolVideosGenerations, protocol.ProtocolArkVideoTasks:
 		return GenerateVideo
 	case protocol.ProtocolVideosEdits:
 		return EditVideo

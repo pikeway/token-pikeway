@@ -12,6 +12,7 @@ openai_images_edits	POST /v1/images/edits	edit	JSON,multipart/JSON,SSE	stop at f
 grok_videos_generations	POST /v1/videos/generations	video-generation	JSON/task	bind at creation	task: done with URL, seconds	TestVideoTasksRedisOwnershipAndCompletion
 grok_videos_edits	POST /v1/videos/edits	video-edit	JSON/task	original provider for lookup	task: done with URL, seconds	TestGatewayRoutesVideosFollowProtocolAndResourceRules
 grok_videos_extensions	POST /v1/videos/extensions	video-extension	JSON/task	original provider for lookup	task: done with URL, seconds	TestVideoStatusUsesActualLongDurationAndSavedResolution
+ark_video_tasks	POST /api/v3/contents/generations/tasks	video-generation	JSON/task	bind at creation	task: first success, output tokens	TestArkVideoTaskLifecycle
 grok_tts	POST /v1/tts	synthesis	JSON/audio	voice retry budget	request: characters	TestVoiceExecuteLocalHTTP
 grok_stt	POST /v1/stt	recognition	multipart/JSON	voice retry budget	request: duration	TestVoiceRetryUsesOriginalFourAttemptBudget
 grok_custom_voices	/v1/custom-voices	voice-resource	resource/JSON,audio	resource permission	no inference units	TestVoiceExecuteLocalHTTP
@@ -37,6 +38,7 @@ http_continuation	openai_responses	capability
 responses_image_tools	openai_responses	image_policy
 /models, /usage		local
 video status/content	grok_videos_generations	resource
+Ark video task status/delete	ark_video_tasks	resource
 custom voice read/update/delete/audio	grok_custom_voices	protocol_and_resource
 
 # enabled target in isolation. Unlisted combinations must reject.
@@ -120,6 +122,7 @@ openai	apikey		gemini_generate_content	edit	openai_images_edits	converted
 openai	apikey		openai_embeddings	embedding	openai_embeddings	native
 openai	apikey		openai_images_generations	generate	openai_images_generations	native
 openai	apikey		openai_images_edits	edit	openai_images_edits	native
+openai	apikey		ark_video_tasks	video-generation	ark_video_tasks	native
 openai	apikey		openai_responses_websocket	responses-session	openai_responses	converted
 openai	apikey		openai_responses_websocket	responses-session	openai_responses_websocket	native
 openai	apikey		openai_responses_compact	compact	openai_responses_compact	native
