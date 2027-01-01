@@ -22,6 +22,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	gemininative "github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
 )
@@ -63,7 +64,8 @@ type messagesCountSink struct {
 // forwardSelectedCountTokens dispatches to the selected provider's count path without generation slots or usage
 // submission.
 // Missing target or parsed input returns an error. Qoder and Antigravity write
-// unsupported output with nil error; Grok estimates locally, and other
+// unsupported output with nil error, and other converted platforms answer a
+// thread continuation with thread_not_found; Grok estimates locally, and other
 // compatible platforms use the auxiliary count path. Remaining platforms
 // require their matching bound executor, and missing execution support writes
 // unavailable output with a terminal error.
@@ -74,6 +76,11 @@ func forwardSelectedCountTokens(ctx context.Context, c *gin.Context, target *gat
 	switch platform := target.Record.Platform; {
 	case platform == "qoder" || platform == "antigravity":
 		gatewayhttp.WriteAnthropicError(c, http.StatusNotFound, "not_found_error", "", "count_tokens endpoint is not supported for this provider")
+		return nil
+	case platform != capability.PlatformAnthropic && gatewayhttp.ContinuesThread(parsed.Body.Bytes()):
+		// Only Anthropic can read the thread. Counting the newest messages alone
+		// would report far too little.
+		gatewayhttp.WriteThreadNotFound(c)
 		return nil
 	case platform == "grok":
 		// This provider path supplies a local Messages estimate. Return the same

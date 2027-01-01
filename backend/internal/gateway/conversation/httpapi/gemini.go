@@ -151,8 +151,8 @@ func (b *textSession) convertedPromptCacheKey() string {
 	if b.apiKey != nil {
 		apiKeyID = b.apiKey.ID
 	}
-	if b.sessionHash != "" && GeminiCLITmpDirRegex.Match(b.forwardBody) {
-		return "gem_" + upstream.IsolateSessionID(apiKeyID, b.sessionHash)
+	if b.directoryKey != "" {
+		return "gem_" + upstream.IsolateSessionID(apiKeyID, b.directoryKey)
 	}
 	return ""
 }

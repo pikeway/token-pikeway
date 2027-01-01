@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
@@ -96,8 +97,8 @@ func (o *HistoryOwners) Authorize(ctx context.Context, caller HistoryCaller, cli
 		body = removeField(body, "conversation_id")
 	}
 	if client == protocol.ProtocolAnthropicMessages {
-		for _, path := range []string{"thread.previous_message_id", "previous_message_id"} {
-			if denial := o.checkThread(ctx, caller, root.Get(path)); denial != nil {
+		for _, reference := range anthropic.ThreadReferences(root) {
+			if denial := o.checkThread(ctx, caller, reference); denial != nil {
 				return nil, denial
 			}
 		}
@@ -148,11 +149,8 @@ func (o *HistoryOwners) checkResponse(ctx context.Context, caller HistoryCaller,
 
 // checkThread requires a thread message that the caller received. Clients
 // answer the denial by sending the full conversation.
-func (o *HistoryOwners) checkThread(ctx context.Context, caller HistoryCaller, field gjson.Result) *HistoryDenial {
-	if !filledReference(field) {
-		return nil
-	}
-	owned, err := o.ownsItem(ctx, caller, strings.TrimSpace(field.String()))
+func (o *HistoryOwners) checkThread(ctx context.Context, caller HistoryCaller, reference gjson.Result) *HistoryDenial {
+	owned, err := o.ownsItem(ctx, caller, strings.TrimSpace(reference.String()))
 	if owned {
 		return nil
 	}

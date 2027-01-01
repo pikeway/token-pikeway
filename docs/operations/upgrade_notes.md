@@ -25,6 +25,11 @@
 - 转换后的请求会避开新型号拒绝的写法，例如强制调用工具，见[型号拒绝的请求](../architecture/protocol_conversion.md#model_request_limits)。
 - 没有数据库迁移和新配置。
 
+### Pikeway 声明会话选号与线程续接
+
+- Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按自己声明的会话选号，见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。升级后，这些客户端的现有会话会重选一次提供商，并损失一次提示缓存。没有数据库迁移和新配置。
+- Messages `thread` 续接需要转成其他协议时，由忽略续接改为返回 404 `thread_not_found`。客户端随后重发完整历史。
+
 ### Gemini Interactions 入口
 
 - 新增 `POST /v1beta/interactions` 与协议 `gemini_interactions`，无数据库迁移。分组默认不开放，需要管理员在分组协议中勾选。

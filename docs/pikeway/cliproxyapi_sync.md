@@ -32,10 +32,12 @@
 | Gemini Interactions（16） | 没有该入口。只接无状态的文本和函数工具请求，其余在本地返回 400 | `TestInteractionsBuffered`、`TestInteractionsRefusals`、`TestInteractionsFailover` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
 | 旧 Completions（21） | 没有 `/v1/completions`，旧客户端得到 404 | `TestCompletionsMatchesChat`、`TestCompletionsAccess`、`TestCompletionsRejectsUnsupported` |
+| 声明会话选号（1–2） | 历史压缩改写首条消息后，Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 的会话会换提供商 | `TestSessionInfo_DeclaredSessionRoutes`、`TestSessionInfoDeclaredRouting` |
+| 转换上游的 `thread` 续接 | 网关忽略续接，只转发最新消息，上游回答时缺少历史 | `TestAnthropicThreadsNeedAnAnthropicUpstream` |
 
 旧 Completions 的参数范围与开放方式见[旧版文本补全](../interfaces/protocol_capabilities.md#legacy_completions)。
 
-会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变。
+会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变，改用声明会话的六种客户端除外。
 
 其他规则：
 
@@ -120,9 +122,7 @@
 | 事项 | 选项 | 建议 |
 | --- | --- | --- |
 | `84cdca5a25` 的计费头计数与连续性，`ca3da71e2d` 的指纹取样 | 保持现状；或向上游声明更多客户端计数 | 保持现状。它改变计费归因和客户端身份声明 |
-| 转换到非 Anthropic 上游时的 `thread` 续接 | 保持现状；或返回 404 `thread_not_found` | 返回 404。目标上游没有该线程，继续转发会缺少历史，但这会改变现有接口行为 |
 | Grok 压缩已完成但结果不可用时的用量 | 保持不计；或按上游用量结算 | 只写入运维日志，暂不向用户收费 |
 | 粘性绑定按 API Key 隔离 | 保持按分组共享；或把 API Key 加入键 | 择期切换。目前同组的不同 Key 使用相同会话标识时会绑定到同一提供商，只影响选号，不共享状态。切换会使全部会话重选一次 |
-| Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按声明的会话选号 | 保持内容哈希；或改用声明的标识 | 择期切换。声明的标识在历史压缩后仍稳定，但切换会使这些客户端的现有会话重选一次，损失一次提示缓存 |
 | Muse Code 辅助接口（20） | 不接；或新增 Meta 上游和凭据类型 | 没有 Meta 账号前不接 |
 | OpenAI Live 与 `realtime/calls`（17） | 保持移除；或恢复入口与计费 | 保持移除，当前接口文档已声明返回 404 |

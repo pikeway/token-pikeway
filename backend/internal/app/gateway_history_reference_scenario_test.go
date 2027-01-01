@@ -393,6 +393,43 @@ func TestAnthropicThreadsFollowTheUser(t *testing.T) {
 	}
 }
 
+// TestAnthropicThreadsNeedAnAnthropicUpstream continues the user's own thread on
+// providers that receive a converted request. They cannot read the thread, so the
+// client is told to resend its history and nothing is sent, billed or blamed on
+// the provider.
+func TestAnthropicThreadsNeedAnAnthropicUpstream(t *testing.T) {
+	const head = `{"model":"claude-sonnet-4-5","max_tokens":10,"messages":[{"role":"user","content":"hi"}],`
+	for _, target := range historyTargets() {
+		if target.platform == capability.PlatformAnthropic || slices.Contains(target.protos, protocol.ProtocolResponsesWebSocket) {
+			continue
+		}
+		t.Run(target.name, func(t *testing.T) {
+			up := newHistoryUpstream(t)
+			lab, gw := newHistoryLab(t, up, target)
+			status, reply := postHistory(t, gw, clientLabSyntheticAPIKey, "/v1/messages", head+`"thread":{"type":"create"}}`)
+			require.Equal(t, http.StatusOK, status, reply)
+			id := gjson.Get(reply, "id").String()
+			require.NotEmpty(t, id, reply)
+			up.take()
+			billed := len(lab.UsageLogs())
+			for _, reference := range []string{`"thread":{"type":"continue","previous_message_id":"` + id + `"}}`, `"previous_message_id":"` + id + `"}`} {
+				for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens"} {
+					for _, stream := range []string{"false", "true"} {
+						status, reply = postHistory(t, gw, clientLabSyntheticAPIKey, path, head+`"stream":`+stream+`,`+reference)
+						require.Equal(t, http.StatusNotFound, status, reply)
+						require.JSONEq(t, anthropic.ThreadNotFoundBody, reply)
+					}
+				}
+			}
+			require.Empty(t, up.take())
+			require.Len(t, lab.UsageLogs(), billed)
+
+			status, reply = postHistory(t, gw, clientLabSyntheticAPIKey, "/v1/messages", head+`"thread":{"type":"create"}}`)
+			require.Equal(t, http.StatusOK, status, reply)
+		})
+	}
+}
+
 // TestDiagnosticsMessageIDIsForwarded keeps Messages cache diagnostics working:
 // their previous_message_id compares cache prefixes and loads no history.
 func TestDiagnosticsMessageIDIsForwarded(t *testing.T) {
