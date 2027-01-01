@@ -46,15 +46,16 @@ TABLES = [
     ("users", "id", False, (), "SELECT * FROM users"),
     ("api_keys", "id", False, (), "SELECT * FROM api_keys"),
     # An account that is active in two systems loses its login, because both rotate
-    # the same token. Copies are therefore inactive and carry no token at all: only
-    # the credential fields listed here are copied.
+    # the same token. Copies are therefore never active and carry no token at all: only
+    # the credential fields listed here are copied. A failed account stays failed, so
+    # that the provider list shows its error message.
     ("providers", "id", False, (), """
         SELECT a.id, a.name, a.platform, a.type, a.extra, a.concurrency, a.priority, a.load_factor,
           a.rate_multiplier, a.proxy_id, a.error_message, a.last_used_at, a.expires_at,
           a.auto_pause_on_expired, a.rate_limited_at, a.rate_limit_reset_at, a.overload_until,
           a.session_window_start, a.session_window_end, a.session_window_status,
           a.created_at, a.updated_at, a.deleted_at,
-          'inactive' AS status, false AS schedulable,
+          CASE WHEN a.status = 'error' THEN 'error' ELSE 'inactive' END AS status, false AS schedulable,
           concat_ws(' | ', 'Sub2API: ' || a.status, NULLIF(a.notes, '')) AS notes,
           COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(a.credentials)
             WHERE key IN ('email', 'email_address', 'account_uuid', 'org_uuid', 'plan_type',
