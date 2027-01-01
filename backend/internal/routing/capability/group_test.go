@@ -17,7 +17,7 @@ import (
 // retain their original catalogue order.
 func TestGroupClientProtocolMatrix(t *testing.T) {
 	supported := SupportedGroupClientProtocols("")
-	require.Len(t, supported, 27)
+	require.Len(t, supported, 28)
 	require.Contains(t, supported, protocol.ProtocolDeepSeekSearch)
 	require.Contains(t, supported, protocol.ProtocolDeepSeekFetch)
 	require.Contains(t, supported, protocol.ProtocolDeepSeekOCR)

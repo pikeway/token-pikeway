@@ -4,6 +4,7 @@ openai_responses	POST /v1/responses	conversation	JSON/JSON,SSE	continuation affi
 openai_chat_completions	POST /v1/chat/completions	conversation	JSON/JSON,SSE	before semantic output	request: tokens and tools	TestProtocolLabIRChatUpstreamMatrix
 openai_completions	POST /v1/completions	conversation	JSON/JSON,SSE	before semantic output	request: tokens	TestCompletionsMatchesChat
 gemini_generate_content	POST /v1beta/models/{model}:generateContent / :streamGenerateContent	conversation	JSON/JSON,SSE	before output or image receipt	request: tokens or images	TestProtocolLabIRGeminiUpstreamMatrix
+gemini_interactions	POST /v1beta/interactions	conversation	JSON/JSON,SSE	before semantic output	request: tokens	TestInteractionsFailover
 systemone	POST /v1/systemone	decision	JSON,multipart/JSON	before output	request: valid tokens only	TestSystemOneMissingUsageRetainsSuccessfulRequest
 openai_embeddings	POST /v1/embeddings	embedding	JSON/JSON	before output	request: tokens	TestEmbeddingsOutputClosesRetryWindow
 openai_images_generations	POST /v1/images/generations	generate	JSON/JSON,SSE	stop at first final image	request: images, frames or tokens	TestProtocolLabImageRetryBoundary
@@ -142,6 +143,7 @@ gemini	apikey		openai_completions	conversation	gemini_generate_content	converted
 gemini	apikey		gemini_generate_content	conversation	gemini_generate_content	native
 gemini	apikey		gemini_generate_content	generate	gemini_generate_content	native
 gemini	apikey		gemini_generate_content	edit	gemini_generate_content	native
+gemini	apikey		gemini_interactions	conversation	gemini_interactions	native
 gemini	apikey		openai_images_generations	generate	gemini_generate_content	converted
 gemini	apikey		openai_images_edits	edit	gemini_generate_content	converted
 gemini	service_account		anthropic_messages	conversation	gemini_generate_content	converted

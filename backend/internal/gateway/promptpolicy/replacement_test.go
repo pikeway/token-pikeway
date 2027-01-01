@@ -148,3 +148,21 @@ func TestApplyUserPromptReplacementMessages_MultiHitPreservesLiteralAngleBracket
 	require.Equal(t, 2, strings.Count(string(out), "Asia/Tokyo"))
 	require.Equal(t, 2, strings.Count(string(out), "2026-07-01"))
 }
+
+// TestApplyUserPromptReplacementInteractions replaces user text in every accepted
+// input form and leaves instructions, model steps, and tool results alone.
+func TestApplyUserPromptReplacementInteractions(t *testing.T) {
+	compiled, err := compileUserPromptReplacementConfig(&UserPromptReplacementConfig{Enabled: true, Rules: []UserPromptReplacementRule{{
+		ID: "word", Name: "word", Enabled: true, Pattern: `(old)`, TargetGroup: 1, ReplacementType: UserPromptReplacementTypeStatic, StaticText: "new",
+	}}}, time.Minute)
+	require.NoError(t, err)
+	for body, want := range map[string]string{
+		`{"system_instruction":"old","input":"old"}`:     `{"system_instruction":"old","input":"new"}`,
+		`{"input":{"type":"text","text":"old"}}`:         `{"input":{"type":"text","text":"new"}}`,
+		`{"input":[{"type":"text","text":"a old b"}]}`:   `{"input":[{"type":"text","text":"a new b"}]}`,
+		`{"input":[{"type":"thought","summary":"old"}]}`: `{"input":[{"type":"thought","summary":"old"}]}`,
+		`{"input":[{"type":"user_input","content":[{"type":"text","text":"old"}]},{"type":"model_output","content":[{"type":"text","text":"old"}]},{"type":"function_result","call_id":"c","result":"old"}]}`: `{"input":[{"type":"user_input","content":[{"type":"text","text":"new"}]},{"type":"model_output","content":[{"type":"text","text":"old"}]},{"type":"function_result","call_id":"c","result":"old"}]}`,
+	} {
+		require.JSONEq(t, want, string(applyUserPromptReplacementInteractions([]byte(body), compiled.rules, time.Now())))
+	}
+}

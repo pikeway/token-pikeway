@@ -96,7 +96,7 @@ func writeUserSlotError(c *gin.Context, source protocol.ProtocolID, status int, 
 	switch source {
 	case protocol.ProtocolAnthropicMessages:
 		DefaultOpenAIErrorOutput().writeAnthropicStreamingErrorWithCode(c, status, kind, code, message, started)
-	case protocol.ProtocolGeminiGenerateContent:
+	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions:
 		WriteGoogleError(c, status, message)
 	default:
 		DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, status, kind, code, message, started, false)

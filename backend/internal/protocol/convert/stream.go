@@ -445,6 +445,12 @@ func inspectFrameUsageState(proto protocol.ProtocolID, data []byte) protocol.Usa
 					state = mergeUsageEvidence(state, inspectUsageValueState(nested))
 				}
 			}
+		case "interaction":
+			if proto == protocol.ProtocolGeminiInteractions {
+				if nested, ok := findJSONObjectMember(val, "usage"); ok {
+					state = mergeUsageEvidence(state, inspectUsageValueState(nested))
+				}
+			}
 		case "response":
 			switch proto {
 			case protocol.ProtocolOpenAIResponses:
@@ -530,7 +536,8 @@ func inspectUsageValueState(raw jsontext.Value) protocol.UsageState {
 		case "promptTokenCount", "candidatesTokenCount", "totalTokenCount", "cachedContentTokenCount", "thoughtsTokenCount",
 			"input_tokens", "output_tokens", "total_tokens", "prompt_tokens", "completion_tokens",
 			"cache_creation_input_tokens", "cache_read_input_tokens", "cached_tokens",
-			"prompt_cache_hit_tokens", "prompt_cache_miss_tokens":
+			"prompt_cache_hit_tokens", "prompt_cache_miss_tokens",
+			"total_input_tokens", "total_output_tokens", "total_cached_tokens", "total_thought_tokens", "total_tool_use_tokens":
 			cs := parseUsageCounterState(val)
 			if cs == protocol.UsageInvalid {
 				return protocol.UsageInvalid

@@ -7,6 +7,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/chat"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/generatecontent"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/images"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/interactions"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/messages"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/qoderchat"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/responses"
@@ -59,12 +60,14 @@ var (
 		protocol.ProtocolOpenAIResponses:       responsesCodecAdapter{},
 		protocol.ProtocolOpenAIChatCompletions: chatCodecAdapter{},
 		protocol.ProtocolGeminiGenerateContent: generatecontentCodecAdapter{},
+		protocol.ProtocolGeminiInteractions:    interactionsCodecAdapter{},
 	}
 	upstreamCodecs = map[protocol.ProtocolID]upstreamCodec{
 		protocol.ProtocolAnthropicMessages:     messagesCodecAdapter{},
 		protocol.ProtocolOpenAIResponses:       responsesCodecAdapter{},
 		protocol.ProtocolOpenAIChatCompletions: chatCodecAdapter{},
 		protocol.ProtocolGeminiGenerateContent: generatecontentCodecAdapter{},
+		protocol.ProtocolGeminiInteractions:    interactionsCodecAdapter{},
 		protocol.ProtocolQoderChat:             qoderchatCodecAdapter{},
 	}
 )
@@ -158,6 +161,11 @@ type qoderchatCodecAdapter struct {
 	qoderchat.Codec // embedded stateless Qoder chat upstream codec
 }
 
+// interactionsCodecAdapter bridges interactions.Codec concrete stream types to convert interfaces.
+type interactionsCodecAdapter struct {
+	interactions.Codec // embedded stateless Gemini Interactions codec
+}
+
 // lateToolSignature records a late thoughtSignature revision delivered on an
 // already-closed explicit-ID tool call during upstream SSE decoding.
 type lateToolSignature struct {
@@ -244,6 +252,16 @@ func (generatecontentCodecAdapter) NewStreamEncoder(view ir.ClientView) StreamEn
 	return generatecontent.NewStreamEncoder(view)
 }
 
+// NewStreamDecoder allocates a decoder for one upstream Interactions stream.
+func (interactionsCodecAdapter) NewStreamDecoder() StreamDecoder {
+	return interactions.NewStreamDecoder()
+}
+
+// NewStreamEncoder allocates an encoder for one client Interactions stream.
+func (interactionsCodecAdapter) NewStreamEncoder(view ir.ClientView) StreamEncoder {
+	return interactions.NewStreamEncoder(view)
+}
+
 // NewStreamDecoder allocates a fresh Qoder chat upstream StreamDecoder instance
 // wrapped to satisfy convert.StreamDecoder. Callers must construct an
 // independent decoder for each upstream Qoder SSE stream attempt so buffered
@@ -275,7 +293,8 @@ func (a generatecontentStreamDecoderAdapter) drainLateToolSignatures() []lateToo
 // Lookup returns the converter for a client and upstream pair, or false when
 // the two cannot be connected. Image operations reach only upstreams that can
 // generate images through a text protocol; their native upstreams use
-// EncodeImageRequest instead.
+// EncodeImageRequest instead. Interactions connect only to themselves: their
+// steps and signatures have no complete equivalent in another protocol.
 // @project-doc docs/architecture/protocol_conversion.md#conversion_pipeline
 func Lookup(client, upstream protocol.ProtocolID) (Converter, bool) {
 	_, hasClient := clientCodecs[client]
@@ -284,6 +303,9 @@ func Lookup(client, upstream protocol.ProtocolID) (Converter, bool) {
 		return Converter{}, false
 	}
 	if imageProtocol(client) && upstream != protocol.ProtocolOpenAIResponses && upstream != protocol.ProtocolGeminiGenerateContent {
+		return Converter{}, false
+	}
+	if (client == protocol.ProtocolGeminiInteractions) != (upstream == protocol.ProtocolGeminiInteractions) {
 		return Converter{}, false
 	}
 	converter := Converter{Client: client, Upstream: upstream, Stages: StagesClient | StagesUpstream}

@@ -21,6 +21,7 @@ const (
 	ProtocolOpenAIChatCompletions ProtocolID = "openai_chat_completions"    // OpenAI Chat Completions
 	ProtocolOpenAICompletions     ProtocolID = "openai_completions"         // legacy OpenAI Completions
 	ProtocolGeminiGenerateContent ProtocolID = "gemini_generate_content"    // Gemini content generation
+	ProtocolGeminiInteractions    ProtocolID = "gemini_interactions"        // Gemini Interactions, stateless text subset
 	ProtocolSystemOne             ProtocolID = "systemone"                  // SystemOne decision requests
 	ProtocolEmbeddings            ProtocolID = "openai_embeddings"          // OpenAI embedding requests
 	ProtocolImagesGenerations     ProtocolID = "openai_images_generations"  // new image generation

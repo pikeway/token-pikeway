@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	providererrors "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -60,6 +61,7 @@ const (
 	EndpointWebSearch            = "/v1/web_search"             // Web search endpoint
 	EndpointXSearch              = "/v1/x_search"               // X search endpoint
 	EndpointGeminiModels         = "/v1beta/models"             // Gemini model family
+	EndpointGeminiInteractions   = gemini.InteractionsEndpoint  // Gemini Interactions
 	EndpointGeminiCachedContents = "/v1beta/cachedContents"     // explicit Gemini context caches
 
 	// EndpointAntigravityGenerateContent is Antigravity's native streaming generation endpoint.
@@ -96,6 +98,7 @@ func buildInboundEndpointRules() []inboundEndpointRule {
 		{root: "/responses/compact", canonical: EndpointResponsesCompact},
 		{root: "/responses", canonical: EndpointResponses},
 		{root: "/v1beta/models", canonical: EndpointGeminiModels},
+		{root: EndpointGeminiInteractions, canonical: EndpointGeminiInteractions},
 		{root: "/v1beta/cachedContents", canonical: EndpointGeminiCachedContents},
 		{root: "/videos", canonical: EndpointVideos},
 	}
@@ -190,7 +193,7 @@ func isBareOrSubpathOf(path, root string) bool {
 // OpenAI and Grok default to Responses and retain subpaths such as /compact.
 // Grok Chat execution can override this estimate with its actual endpoint. Media,
 // embeddings, and search keep their endpoints. Anthropic uses Messages; Gemini
-// uses /v1beta/models. Antigravity chooses between them from the inbound endpoint.
+// uses /v1beta/models, or the Interactions path for that entry. Antigravity chooses between them from the inbound endpoint.
 //
 // For Responses families, a raw suffix preserves resource detail that canonical
 // inbound labeling intentionally collapsed. When no raw suffix exists, a Compact
@@ -232,6 +235,9 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 		return EndpointMessages
 
 	case capability.PlatformGemini:
+		if inbound == EndpointGeminiInteractions {
+			return EndpointGeminiInteractions
+		}
 		return EndpointGeminiModels
 
 	case capability.PlatformAntigravity:

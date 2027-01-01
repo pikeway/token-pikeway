@@ -91,7 +91,7 @@ func (h *TextHandler) executeText(c *gin.Context, in *textIngress, key *apikey.A
 	if s.forwardModel == "" {
 		s.forwardModel = s.groupMapping.MappedModel
 	}
-	if s.source == protocol.ProtocolAnthropicMessages || s.source == protocol.ProtocolOpenAIChatCompletions {
+	if s.source == protocol.ProtocolAnthropicMessages || s.source == protocol.ProtocolOpenAIChatCompletions || s.source == protocol.ProtocolGeminiInteractions {
 		s.prepareForwardBody(s.forwardBody)
 	}
 	if s.forwardModel == "" {

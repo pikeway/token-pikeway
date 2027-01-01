@@ -23,6 +23,7 @@ var protocolEndpoints = []ProtocolEndpoint{
 	{ID: protocol.ProtocolOpenAIChatCompletions, Endpoint: "POST /v1/chat/completions"},
 	{ID: protocol.ProtocolOpenAICompletions, Endpoint: "POST /v1/completions"},
 	{ID: protocol.ProtocolGeminiGenerateContent, Endpoint: "POST /v1beta/models/{model}:generateContent / :streamGenerateContent"},
+	{ID: protocol.ProtocolGeminiInteractions, Endpoint: "POST " + EndpointGeminiInteractions},
 	httpProtocol(protocol.ProtocolSystemOne, ProtocolRoute{Method: http.MethodPost, Path: "/systemone"}),
 	httpProtocol(protocol.ProtocolEmbeddings, ProtocolRoute{Method: http.MethodPost, Path: "/embeddings"}),
 	httpProtocol(protocol.ProtocolImagesGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/images/generations"}),

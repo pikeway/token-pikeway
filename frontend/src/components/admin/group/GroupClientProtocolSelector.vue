@@ -75,6 +75,12 @@
           {{ t('admin.protocols.geminiImageFallbackHint') }}
         </p>
         <p
+          v-if="protocol.id === 'gemini_interactions' && isEnabled(protocol.id)"
+          class="mt-2 input-hint"
+        >
+          {{ t('admin.protocols.interactionsHint') }}
+        </p>
+        <p
           v-if="protocol.id === 'openai_completions' && isEnabled(protocol.id)"
           class="mt-2 input-hint"
         >
