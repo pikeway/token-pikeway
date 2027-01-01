@@ -195,6 +195,16 @@ func BuildVertexAnthropicRequestBody(body []byte) ([]byte, error) {
 	return updated.Encode()
 }
 
+// buildVertexAnthropicCountBody sets AnthropicVersion and keeps the rest of a
+// count body, including its model, unchanged.
+func buildVertexAnthropicCountBody(body []byte) ([]byte, error) {
+	payload, err := wirejson.ParseOrderedObject(body)
+	if err != nil {
+		return nil, fmt.Errorf("parse anthropic vertex count body: %w", err)
+	}
+	return payload.SetString("anthropic_version", AnthropicVersion).Encode()
+}
+
 // ExchangeServiceAccountToken delegates RSA assertion signing and exchange to
 // googleauth using a nonnil parsed key and the supplied proxy. Provider
 // orchestration uses its cache duration and owns token caching and refresh
