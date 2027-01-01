@@ -239,12 +239,12 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 		}
 	}
 
-	sessionKey, explicitGeminiCLISession := RouteGeminiSession(c, apiKey.ID, original, body, inspectionBody)
+	sessionKey, directoryKey := RouteGeminiSession(c, apiKey.ID, original, body, inspectionBody)
 	// Release cached validation entries after session parsing finishes so ordinary
 	// SDK requests reuse ingress validation once and streaming retains no memo state.
 	requeststate.ClearBodyValidationMemo(c.Request.Context())
-	if explicitGeminiCLISession {
-		if err := h.Isolate(c.Request.Context(), apiKey, authSubject.UserID, session.SessionIsolationSourceGemini, sessionKey); geminiNativeIsolationError(c, err) {
+	if directoryKey != "" {
+		if err := h.Isolate(c.Request.Context(), apiKey, authSubject.UserID, session.SessionIsolationSourceGemini, directoryKey); geminiNativeIsolationError(c, err) {
 			return
 		}
 	}
@@ -264,7 +264,7 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 
 	request := &textSession{
 		groupMapping: groupMappingRoutePlan.Mapping(), body: original, forwardBody: body, reqModel: reqModel,
-		reqStream: stream, sessionHash: sessionKey,
+		reqStream: stream, sessionHash: sessionKey, directoryKey: directoryKey,
 		forwardModel:      modelName,
 		action:            action,
 		cacheProviderID:   cacheProviderID,
@@ -278,14 +278,16 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 }
 
 // RouteGeminiSession resolves the session of a native Gemini request from the
-// client's original body and returns its affinity key. cli reports that the key
-// comes from the Gemini CLI directory in body. Other clients are keyed by the
-// content of inspected, the request without a wrapping envelope.
-func RouteGeminiSession(c *gin.Context, apiKeyID int64, original, body, inspected []byte) (key string, cli bool) {
+// client's original body and returns its affinity key. directoryKey is the key of
+// the Gemini CLI directory in body, or empty; session ownership and the prompt
+// cache keep using it when a declared session chooses the provider. Clients that
+// name neither are keyed by the content of inspected, the request without a
+// wrapping envelope.
+func RouteGeminiSession(c *gin.Context, apiKeyID int64, original, body, inspected []byte) (key, directoryKey string) {
 	gatewayhttp.ResolveClientSession(c, original)
-	hash := ExtractGeminiCLISessionHash(c, body)
-	cli = hash != ""
-	if !cli {
+	key = scheduler.GeminiSessionKey(ExtractGeminiCLISessionHash(c, body))
+	directoryKey = key
+	if key == "" {
 		// Session parsing is advisory: invalid input can leave no content seed while
 		// execution still receives the request body for its selected native action.
 		parsed, _ := requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRefWithContext(c.Request.Context(), inspected), capability.PlatformGemini)
@@ -296,11 +298,11 @@ func RouteGeminiSession(c *gin.Context, apiKeyID int64, original, body, inspecte
 				APIKeyID:  apiKeyID,
 			}
 		}
-		hash = session.GenerateSessionHash(parsed, slog.Info)
+		key = scheduler.GeminiSessionKey(session.GenerateSessionHash(parsed, slog.Info))
 	}
-	return gatewayhttp.RouteClientSession(c, scheduler.GeminiSessionKey(hash), func(id string) string {
+	return gatewayhttp.RouteClientSession(c, key, func(id string) string {
 		return scheduler.GeminiSessionKey(scheduler.DeriveSessionHash(id))
-	}), cli
+	}), directoryKey
 }
 
 // ExtractGeminiCLISessionHash extracts a session seed from the first Gemini

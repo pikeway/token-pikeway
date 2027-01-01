@@ -55,6 +55,30 @@ func TestSessionInfoForPurpose(t *testing.T) {
 	require.False(t, ok, "an unknown purpose gets nothing")
 }
 
+// TestSessionInfoDeclaredRouting lists what lets a declared session replace the
+// ingress key: a client that keeps one identifier, a declaration and a tenant.
+func TestSessionInfoDeclaredRouting(t *testing.T) {
+	info := SessionInfo{ClientSessionID: "s", IsExplicit: true, CallerScope: "key:7", RoutingKey: "stored"}
+	for _, client := range []string{ClientTypeRoo, ClientTypeCline, ClientTypeHermes, ClientTypeCursor, ClientTypeGeminiCLI, ClientTypeAntigravity} {
+		info.ClientType = client
+		id, ok := info.DeclaredRouting()
+		require.True(t, ok, client)
+		require.Equal(t, "key:7|s", id)
+	}
+	inferred, anonymous := info, info
+	inferred.IsExplicit = false
+	anonymous.CallerScope = ""
+	unlisted := []SessionInfo{inferred, anonymous}
+	for _, client := range []string{ClientTypeClaudeCode, ClientTypeCodex, ClientTypeOpenCode, ClientTypeDSH, ClientTypeGeneric, ""} {
+		info.ClientType = client
+		unlisted = append(unlisted, info)
+	}
+	for _, info := range unlisted {
+		_, ok := info.DeclaredRouting()
+		require.False(t, ok, "%+v", info)
+	}
+}
+
 // TestSessionInfoAffinityHintSeparatesTenants gives two tenants the same opening
 // prompt. Their hints differ although the inferred identifier is equal.
 func TestSessionInfoAffinityHintSeparatesTenants(t *testing.T) {

@@ -250,13 +250,15 @@ Messages、Chat、Responses HTTP 与 WS、Gemini 入口各调用一次 `ResolveC
 | 用途 | 取值 | 隔离 |
 | --- | --- | --- |
 | 用量记录 | 仅客户端声明的会话，不含 `prompt_cache_key`、`previous_response_id` 和内容摘要 | 随用量行的 Key |
-| 选号 | 优先用入口已有的会话哈希，保持现有绑定；没有哈希时用声明的会话 | 分组 |
+| 选号 | 优先用入口已有的会话哈希，保持现有绑定；没有哈希时用声明的会话。下列客户端改用声明的会话 | 分组；改用声明的会话时另加 API Key |
 | 状态读写 | 仅声明的会话，并区分线程和 Agent。用于 Codex 回合状态、WS 执行范围和 Messages 回合状态 | API Key |
 | 亲和提示 | 声明或推断的标识，前缀固定为 API Key | API Key |
 
 亲和提示用于父子会话亲和，以及剔除已被上游拒绝的加密推理。后者只删除相同的密文，不读取任何状态。
 
-`TestSessionInfo_RoutingKeepsStoredBindings` 用接入前的代码算出的 375 个哈希对照选号结果。原来有哈希的请求必须得到相同的值。
+Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 声明了会话时，按声明的会话选号，因为它在历史压缩后仍然不变。标识带 API Key 前缀，不同 Key 使用相同标识也不会共用绑定。入口哈希本来就取自该标识时，沿用现有绑定。没有声明时规则不变。Gemini CLI 的工作目录哈希仍用于会话归属和转换后的提示缓存键。
+
+`TestSessionInfo_RoutingKeepsStoredBindings` 用接入前的代码算出的 375 个哈希对照其他客户端的选号结果。原来有哈希的请求必须得到相同的值。`TestSessionInfo_DeclaredSessionRoutes` 检查上述客户端。
 
 Cyber 会话封禁、会话分组归属和上游提示缓存键仍用各自的取值顺序。改变它们会使已保存的封禁或归属失效，或降低缓存命中。
 
@@ -492,6 +494,8 @@ Qoder 提供商参与普通文本入口的提供商循环，在尚未写出业�
 | `conversation` | 网关没有创建会话的接口，无法确认归属，有 `input` 的请求一律拒绝。其他请求不定义该字段，转发前删除。Compact 自行组装请求，不带该字段 |
 | `conversation_id` | 只作会话提示，读取后从转发内容中删除 |
 | Messages `thread.previous_message_id` 和顶层 `previous_message_id` | 须为已交付给本用户的线程消息 |
+
+线程只有 Anthropic 上游能读取。选中的提供商需要把 Messages 转成其他协议时，对话和 `count_tokens` 同样返回 `404` 和 `thread_not_found`，不再转发缺少历史的内容。`thread` 的 `create` 照常转换。
 
 `diagnostics.previous_message_id` 只比较提示缓存前缀，不加载历史，因此照常转发。
 
