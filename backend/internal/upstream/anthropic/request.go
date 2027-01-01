@@ -151,9 +151,8 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 		fp, err := options.Fingerprint.GetOrCreateFingerprint(ctx, options.ProviderID, clientHeaders)
 		if err != nil {
 			logger.LegacyPrintf("service.gateway", "Warning: failed to get fingerprint for provider %d: %v", options.ProviderID, err)
-			// GetOrCreateFingerprint absorbs cache failures into identity
-			// selection and returns nil error. This guard's client-header path
-			// is inactive for those handled cache failures.
+			// Cache failures leave identity-dependent rewriting inactive. The
+			// remaining request preparation uses existing forwarding/default rules.
 		} else {
 			if enableFP {
 				fingerprint = fp
@@ -244,7 +243,7 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 	// these identity headers follow the provider cache selected for this
 	// request.
 	if fingerprint != nil {
-		options.Fingerprint.ApplyFingerprint(req, fingerprint)
+		pikewayApplyFingerprint(req, fingerprint, options.Fingerprint) // Pikeway: label selected cached field writers.
 	}
 
 	// Allowed client headers may omit protocol defaults. Fill missing JSON and
@@ -289,7 +288,7 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 	// Provider header values are applied after forwarding, cached identity, and
 	// platform defaults. Re-apply group beta drop rules afterward so a provider
 	// anthropic-beta override cannot restore filtered tokens.
-	options.ApplyOverrides(req.Header)
+	pikewayApplyHeaderOverrides(req, options.ApplyOverrides) // Pikeway: label changed provider overrides.
 	if len(effectiveDropSet) > 0 {
 		if stripped := StripBetaTokensWithSet(GetHeaderRaw(req.Header, "anthropic-beta"), effectiveDropSet); stripped != "" {
 			DeleteHeaderAllForms(req.Header, "anthropic-beta")

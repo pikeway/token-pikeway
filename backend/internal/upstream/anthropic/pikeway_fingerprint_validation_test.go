@@ -50,11 +50,12 @@ func TestPikewayFingerprintRepairDoesNotMutateBorrowedCache(t *testing.T) {
 		before := *cached
 		cache := &pikewayBorrowedFingerprintCache{borrowed: cached}
 		fp, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(t.Context(), 11, nil)
-		require.NoError(t, err)
+		// Failed refreshes now report cache failure so builders skip identity
+		// rewriting; the borrowed snapshot must still remain untouched.
+		var cacheErr *FingerprintCacheError
+		require.ErrorAs(t, err, &cacheErr)
+		require.Equal(t, "refresh", cacheErr.Operation)
+		require.Nil(t, fp)
 		require.Equal(t, before, *cache.borrowed, "a failed persistence must leave cache-owned memory unchanged")
-		require.NotSame(t, cached, fp)
-		require.Equal(t, "retained", fp.ClientID)
-		fp.UserAgent = "caller mutation"
-		require.Equal(t, before, *cache.borrowed)
 	}
 }

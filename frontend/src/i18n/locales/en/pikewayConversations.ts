@@ -26,6 +26,9 @@ export default {
     filterConversation: 'One conversation',
     detail: 'Conversation',
     requestHeaders: 'Request headers (credentials hidden)',
+    outboundAttempts: 'Outbound dispatch diagnostics',
+    outboundNote:
+      'Allowlisted software metadata captured before the underlying HTTP transport, not a packet capture. Historical records may have no data.',
     system: 'System prompt',
     reply: 'Reply to this request',
     noReply: 'No reply was recorded',

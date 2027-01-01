@@ -124,7 +124,7 @@ func BuildCountTokensRequestPassthrough(ctx context.Context, body []byte, token 
 	// Provider values apply after forwarded headers, replacement credentials,
 	// and protocol defaults. Re-apply group beta drop rules afterward so a
 	// provider anthropic-beta override cannot restore filtered tokens.
-	options.ApplyOverrides(req.Header)
+	pikewayApplyHeaderOverrides(req, options.ApplyOverrides) // Pikeway: label changed provider overrides.
 	if len(filterSet) > 0 {
 		if stripped := StripBetaTokensWithSet(GetHeaderRaw(req.Header, "anthropic-beta"), filterSet); stripped != "" {
 			DeleteHeaderAllForms(req.Header, "anthropic-beta")
@@ -170,9 +170,8 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	var ctFingerprint *Fingerprint
 	if options.OAuth && options.Fingerprint != nil {
 		fp, err := options.Fingerprint.GetOrCreateFingerprint(ctx, options.ProviderID, clientHeaders)
-		// A cache read failure creates identity and a write failure retains it;
-		// GetOrCreateFingerprint returns nil error for both. This guard accepts
-		// that selected identity for optional metadata and header preparation.
+		// Only a confirmed cached or published identity participates in
+		// metadata and header preparation; cache failure leaves it inactive.
 		if err == nil {
 			ctFingerprint = fp
 			if !ctEnableMPT {
@@ -254,7 +253,7 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	}
 
 	if ctEnableFP && ctFingerprint != nil {
-		options.Fingerprint.ApplyFingerprint(req, ctFingerprint)
+		pikewayApplyFingerprint(req, ctFingerprint, options.Fingerprint) // Pikeway: label selected cached field writers.
 	}
 
 	// Client input can omit the protocol headers. Supply missing content type
@@ -300,7 +299,7 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	// cached fingerprint headers, protocol defaults, and mimic selection.
 	// Re-apply group beta drop rules afterward so provider overrides cannot
 	// restore filtered tokens before Capture.
-	options.ApplyOverrides(req.Header)
+	pikewayApplyHeaderOverrides(req, options.ApplyOverrides) // Pikeway: label changed provider overrides.
 	if len(ctEffectiveDropSet) > 0 {
 		if stripped := StripBetaTokensWithSet(GetHeaderRaw(req.Header, "anthropic-beta"), ctEffectiveDropSet); stripped != "" {
 			DeleteHeaderAllForms(req.Header, "anthropic-beta")

@@ -36,7 +36,7 @@ import (
 // Claude CLI version and standard CLI suffix or a supplied fallback. Metadata
 // rewriting combines the cached device, provider account, and provider-scoped
 // session seed, then selects its wire format from the fingerprint User-Agent.
-// Cache operations remain separate and do not serialize concurrent decisions.
+// Pikeway coordinates publication and confirms persisted identity before use.
 
 const (
 	// ClaudeCLIUserAgentProduct identifies the product whose cached UA also
@@ -110,14 +110,13 @@ type Fingerprint struct {
 // masks. RequestFingerprint performs separate operations, so implementations
 // define persistence failures, expiry, and value ownership.
 type FingerprintCache interface {
-	// GetFingerprint returns the cached fingerprint or a missing/error result.
-	// RequestFingerprint creates identity when the read fails or returns nil,
-	// and copies returned values before repair or renewal. Implementations
-	// coordinate publication and keep borrowed values stable while copied.
+	// GetFingerprint returns a snapshot, (nil, nil), or ErrFingerprintMissing
+	// for confirmed absence. Other errors prevent identity selection. Returned
+	// borrowed values must remain stable while RequestFingerprint copies them.
 	GetFingerprint(ctx context.Context, providerID int64) (*Fingerprint, error)
-	// SetFingerprint stores the selected provider fingerprint and reports
-	// persistence failure. RequestFingerprint can still use the selected value
-	// after an error; the Redis adapter renews its seven-day expiry on success.
+	// SetFingerprint is the legacy publication/refresh operation. Failures
+	// prevent selection. FingerprintAtomicCache provides stronger coordination
+	// for stores shared by multiple processes.
 	SetFingerprint(ctx context.Context, providerID int64, fp *Fingerprint) error
 	// GetMaskedSessionID returns the provider's session mask or an absent/error
 	// result. The Redis adapter returns empty after missing or idle-expired
@@ -188,114 +187,11 @@ func NewRequestFingerprint(cache FingerprintCache) *RequestFingerprint {
 	return &RequestFingerprint{cache: cache}
 }
 
-// GetOrCreateFingerprint selects a cached, repaired, floored, upgraded, or newly
-// created provider fingerprint. Cache read failure or an absent value creates
-// identity from Claude Code client headers and defaults with a generated
-// ClientID. Other products, third-party Claude markers, and non-JavaScript SDK
-// languages select defaults instead. Handled cache failures return the selected
-// fingerprint with a nil error; failed writes are logged while that identity
-// remains usable.
-//
-// An unacceptable cached fingerprint is repaired before renewal, and a valid
-// newer client version merges supplied SDK headers. After either branch, a
-// claude-cli version below CLIVersion is raised to that floor and persisted in
-// the same single write, preserving ClientID and X-Stainless merge semantics. The
-// method copies borrowed cache values before changes so failed writes never
-// mutate cache-owned memory. Cache operations remain separate and non-atomic.
+// GetOrCreateFingerprint returns a confirmed provider identity or a wrapped cache
+// error. Only confirmed absence permits creation; unavailable cache data leaves
+// request builders free to continue without rewriting metadata identity.
 func (s *RequestFingerprint) GetOrCreateFingerprint(ctx context.Context, providerID int64, headers http.Header) (*Fingerprint, error) {
-	// Use the same admission rule for creation, upgrades, and cached-value repair.
-	clientUA := headers.Get("User-Agent") // Pikeway: retain raw bytes for admission.
-	uaAcceptable := IsAcceptableFingerprintUserAgent(clientUA) && !isAnotherClientFingerprint(clientUA, headers.Get("X-Stainless-Lang"))
-
-	cached, err := s.cache.GetFingerprint(ctx, providerID)
-	if err == nil && cached != nil {
-		cached = pikewayCloneFingerprint(cached) // Pikeway: repairs cannot mutate cache-owned values.
-		needWrite := false
-
-		// Log rejected client versions only when they would otherwise upgrade
-		// the cache; expected third-party traffic does not need per-request logs.
-		if !uaAcceptable && clientUA != "" && !hasClaudeCLIThirdPartyMarker(clientUA) && IsNewerVersion(clientUA, cached.UserAgent) {
-			logger.LegacyPrintf("service.identity",
-				"Rejected fingerprint user-agent for provider %d: %q (malformed, third-party, not Claude Code, or implausible version)",
-				providerID, clientUA)
-		}
-
-		ofAnotherClient := isAnotherClientFingerprint(cached.UserAgent, cached.StainlessLang)
-		if ofAnotherClient || !IsAcceptableFingerprintUserAgent(cached.UserAgent) {
-			// Repair unacceptable cached identity before checking lazy renewal so
-			// continued traffic cannot keep a poisoned value solely by renewing.
-			poisonedUA := cached.UserAgent
-			if ofAnotherClient {
-				clientID := cached.ClientID
-				*cached = pikewayDefaultFingerprint()
-				cached.ClientID = clientID
-			}
-			if uaAcceptable {
-				MergeHeadersIntoFingerprint(cached, headers)
-			} else {
-				cached.UserAgent = pikewayDefaultFingerprint().UserAgent
-			}
-			needWrite = true
-			logger.LegacyPrintf("service.identity",
-				"Replaced unacceptable cached fingerprint for provider %d: %q -> %q",
-				providerID, poisonedUA, cached.UserAgent)
-		} else if uaAcceptable && IsNewerVersion(clientUA, cached.UserAgent) {
-			// A version upgrade merges the client's supplied SDK fields into
-			// cached identity. Omitted SDK headers keep their cached values,
-			// maintaining that provider's selected header set.
-			MergeHeadersIntoFingerprint(cached, headers)
-			needWrite = true
-			logger.LegacyPrintf("service.identity", "Updated fingerprint for provider %d: %s (merge update)", providerID, clientUA)
-		}
-
-		// Shared postcondition for heal, upgrade, and healthy cache hits so the
-		// first persisted result never carries a version below the runtime floor.
-		if flooredUA, changed := floorClaudeCLIUserAgentVersion(cached.UserAgent); changed {
-			cached.UserAgent = flooredUA
-			needWrite = true
-			logger.LegacyPrintf("service.identity", "Floored cached fingerprint claude-cli version for provider %d: %s", providerID, flooredUA)
-		}
-
-		if !needWrite && time.Since(time.Unix(cached.UpdatedAt, 0)) > 24*time.Hour {
-			// Renew active fingerprints before their Redis seven-day expiry can
-			// lapse.
-			needWrite = true
-		}
-
-		if needWrite {
-			cached.UpdatedAt = time.Now().Unix()
-			// The repaired or renewed value remains usable for this request
-			// even if the cache write fails. Log that persistence failure while
-			// returning the selected identity.
-			if err := s.cache.SetFingerprint(ctx, providerID, cached); err != nil {
-				logger.LegacyPrintf("service.identity", "Warning: failed to refresh fingerprint for provider %d: %v", providerID, err)
-			}
-		}
-		return cached, nil
-	}
-
-	// A missing cache value or failed read starts creation from accepted client
-	// headers and defaults. This request can select identity even while cache
-	// availability is degraded.
-	if !uaAcceptable && clientUA != "" {
-		logger.LegacyPrintf("service.identity",
-			"Rejected fingerprint user-agent for provider %d: %q (malformed, third-party, not Claude Code, or implausible version)",
-			providerID, clientUA)
-	}
-	fp := s.createFingerprintFromHeaders(headers)
-
-	fp.ClientID = GenerateClientID()
-	fp.UpdatedAt = time.Now().Unix()
-
-	// Creation assigns device identity and a selected write timestamp before
-	// cache publication. A failed write is logged while the new fingerprint is
-	// still returned for preparation.
-	if err := s.cache.SetFingerprint(ctx, providerID, fp); err != nil {
-		logger.LegacyPrintf("service.identity", "Warning: failed to cache fingerprint for provider %d: %v", providerID, err)
-	}
-
-	logger.LegacyPrintf("service.identity", "Created new fingerprint for provider %d with client_id: %s", providerID, fp.ClientID)
-	return fp, nil
+	return s.pikewayGetOrCreateFingerprint(ctx, providerID, headers) // Pikeway: coordinate and confirm identity publication.
 }
 
 // createFingerprintFromHeaders returns a fingerprint with accepted Claude Code

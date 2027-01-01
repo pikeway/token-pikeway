@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/pikeway"
 	"github.com/TokenFlux/TokenRouter/internal/server/clientip"
 )
@@ -48,6 +49,9 @@ func ConversationMiddleware(log *pikeway.ConversationLog, providerID func(*gin.C
 			next(c)
 			return
 		}
+		outbound := telemetry.NewPikewayOutboundLog()
+		c.Request = c.Request.WithContext(telemetry.WithPikewayOutboundLog(c.Request.Context(), outbound))
+		telemetry.PikewayHeaderSources(c.Request, "inbound", "user-agent", "x-stainless-lang", "x-stainless-package-version", "x-stainless-os", "x-stainless-arch", "x-stainless-runtime", "x-stainless-runtime-version")
 		capture := &conversationCapture{log: log, providerID: providerID, headers: conversationHeaders(c.Request)}
 		c.Set(conversationCaptureKey, capture)
 		original := c.Writer
@@ -58,10 +62,12 @@ func ConversationMiddleware(log *pikeway.ConversationLog, providerID func(*gin.C
 			if c.Writer == gin.ResponseWriter(w) {
 				c.Writer = original
 			}
+			snapshot := outbound.Seal()
 			if capture.entry == nil {
 				return
 			}
 			e := capture.entry
+			e.OutboundAttempts, _ = json.Marshal(snapshot)
 			e.At, e.Duration, e.Status = start, time.Since(start), original.Status()
 			e.Response = w.reply.Bytes()
 			e.ProviderID = providerID(c)

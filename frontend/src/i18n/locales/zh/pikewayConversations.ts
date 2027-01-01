@@ -26,6 +26,9 @@ export default {
     filterConversation: '同一个对话',
     detail: '对话详情',
     requestHeaders: '请求 Header（密钥已隐藏）',
+    outboundAttempts: '逐次出站诊断',
+    outboundNote:
+      '仅记录允许的软件环境字段。捕获于底层 HTTP 传输前，不是抓包；历史记录可能没有此数据。',
     system: '系统提示词',
     reply: '本次回答',
     noReply: '没有记录到回答',

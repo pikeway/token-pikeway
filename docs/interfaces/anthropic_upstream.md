@@ -168,6 +168,16 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 - `cc_version` 与后缀同步：Messages 和 CountTokens 的 OAuth 出站归因字段须与最终 UA 一致。提供商 Header 覆盖完成后再次对齐已有归因字段，捕获正文、HTTP reader、ContentLength 和 GetBody 重放共用最终字节，不改用户消息。
 - 指纹后缀重算：同步版本时由版本与首条用户消息幂等重算 3 位十六进制后缀；按 JavaScript UTF-16 码元偏移 4/7/20 采样后连接并编码为 UTF-8，缺位补 ASCII `0`，孤立代理项替为 U+FFFD。构造最终出站正文前完成且不改动用户消息。
 
+<a id="pikeway_fingerprint_cache"></a>
+### 指纹缓存可靠性
+
+指纹仍按本地 provider ID 保存，不等于真实设备资料。进程内按账号协调初始化，Redis 适配器使用 SET NX 发布首个结果，竞争者重新读取已保存结果；跨进程不会使用未获确认的候选 ClientID。
+
+- 仅明确缺失允许初始化。Redis 网络故障、取消、解析错误和无有效 ClientID 的现存数据返回分类错误，不生成替代身份，也不把错误数据当作空缓存覆盖。
+- 刷新以 Lua 原子检查现存 ClientID，相同才更新环境字段及续期。键已过期、损坏或身份已变化时返回错误，不让旧请求复活或替换另一条身份。
+- 兼容旧缓存接口时采用进程内协调，写入报错不返回未经确认的候选身份；跨进程保证仅由原子适配器提供。请求构造沿现有错误分支继续，不使用失败创建的身份改写 metadata。
+- TTL 仍为七天，活跃二十四小时惰性续期；过期或人工删除后仍可能重新初始化。此改动没有新增永久安装身份存储，没有更改准入、模板选择或会话遮罩策略。
+
 ## 配额、调度与错误处理
 
 ### 资格筛选与配额
@@ -206,7 +216,7 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 - 运行期隔离：版本更新不修改共享 Header map；默认 Header、探针和新建/修复默认指纹读取快照，Messages/count_tokens 最终 Header 与正文同步。版本同步任务本身只发布快照而不扫描改写缓存，低于当前 `CLIVersion()` 的缓存版本在请求读取时抬升。
 - Bedrock 隔离：签名、区域与 AWS EventStream 隔离在 `upstream/bedrock`，与 `upstream/anthropic` 互不引用。
 - 直通与标准恢复分离：API Key 直通路径与标准路径的恢复策略独立，API Key 直通不做 400 请求体降级，也不触发上游接受回调。
-- 指纹存储兼容：Redis 的 `fingerprint:` 与 `masked_session:` 键格式、TTL、UA 升级与遮罩规则保持向后兼容。
+- 指纹存储兼容：Redis 的 `fingerprint:` 与 `masked_session:` 键格式、TTL、UA 升级与遮罩规则保持向后兼容。指纹初始化采用进程内按账号协调及 Redis 原子发布；缓存故障不当作缺失，刷新只更新同一 ClientID 的现存记录，详见[缓存可靠性](#pikeway_fingerprint_cache)。
 - 流缓冲与重试窗口：流处理池化复用 64 KiB Scanner 缓冲，提取 usage 前归一化兼容 `cached_tokens` 别名；输出层分别记录 HTTP 提交与正文交付，仅发心跳时保留重试窗口（见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
 - 关停排空：进程停止时等待在途同步尝试释放响应体，超时时不报告已排空。
 - Thinking 协议族分类：模型按路由解析结果（含 `reference_model` 继承的编码规则与目标家族）分为官方严格校验（预过滤时 `thinking` 校验非空 `signature`、`redacted_thinking` 校验非空 `data`）、第三方原样回传与未知模型保守处理三支。
