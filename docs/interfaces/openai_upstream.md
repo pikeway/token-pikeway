@@ -235,6 +235,10 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 3. 将分组允许集合与最终原厂型号的目录 `service_tier` 声明取交集，未声明时维持中继与价格兼容行为；未允许时：`block` 返回 403 / WS `policy_violation`，`filter` 移除 `service_tier`，`downgrade` 将 `ultrafast` 降为已允许的 `priority`（否则移除）并结束。
 4. 其余情况再应用 Key 策略。Key 的 `force_on` 保留分组强制的 Ultrafast，`force_ultrafast` 需要 OpenAI 上游和声明 Ultrafast 的模型价格。Key 新引入的档位同样执行分组与模型交集检查。明确不支持时按分组策略处理，价格倍率无法覆盖能力限制。
 
+GPT-6.2 OAuth / Setup Token 的 Ultrafast 还受账号 `plan_type` 约束：`pro` / `chatgpt_pro` 仅含 `gpt-6.2-sol`，`promax`（含空格、连字符、下划线别名）含 Sol 与 Astra；有套餐资格时即使目录漏配也补出 `ultrafast`，无资格时不从目录能力继承该档位，并按分组未允许动作降级或移除。
+
+账号模型目录或管理员覆盖明确声明的档位优先于套餐默认值，用于企业、团队等单独开通的账号。其他型号不受套餐影响。
+
 上游响应声明了更低的档位时，按响应的档位收费。Codex OAuth 总是回 `default`，这个值不作依据。第三方 API Key 中转可以在提供商设置里开启同样的处理，开关保存中转的主机名（`openai_default_tier_relay_host`），更换 Base URL 主机后自动失效；官方 `api.openai.com` 不能开启。
 
 公开分组接口不暴露这些管理字段。模型广场复用同一判定，自动隐藏分组禁用的加速档报价。认证快照缓存与失效见[提供商调度与缓存一致性](../architecture/provider_scheduling_and_cache.md)。
