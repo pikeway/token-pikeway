@@ -786,6 +786,491 @@ func (*RunTaskResponse) Descriptor() ([]byte, []int) {
 	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{12}
 }
 
+// HookCall identifies one client request with the minimum fields a hook needs.
+type HookCall struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Random identity shared by every hook call of one client request.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Client wire protocol, such as openai_responses or anthropic_messages.
+	Protocol string `protobuf:"bytes,2,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// Requested operation: generate or count_tokens.
+	Operation string `protobuf:"bytes,3,opt,name=operation,proto3" json:"operation,omitempty"`
+	// Model name sent by the client.
+	Model string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	// Whether the client requested a stream.
+	Stream bool `protobuf:"varint,5,opt,name=stream,proto3" json:"stream,omitempty"`
+	// Group that serves the request.
+	GroupId int64 `protobuf:"varint,6,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	// Opaque stable caller handle, different for every plugin and unusable with host capabilities.
+	Caller        string `protobuf:"bytes,7,opt,name=caller,proto3" json:"caller,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookCall) Reset() {
+	*x = HookCall{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookCall) ProtoMessage() {}
+
+func (x *HookCall) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookCall.ProtoReflect.Descriptor instead.
+func (*HookCall) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *HookCall) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *HookCall) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *HookCall) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *HookCall) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *HookCall) GetStream() bool {
+	if x != nil {
+		return x.Stream
+	}
+	return false
+}
+
+func (x *HookCall) GetGroupId() int64 {
+	if x != nil {
+		return x.GroupId
+	}
+	return 0
+}
+
+func (x *HookCall) GetCaller() string {
+	if x != nil {
+		return x.Caller
+	}
+	return ""
+}
+
+// HookRequestRequest carries one client request body.
+type HookRequestRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Identity of the client request.
+	Call *HookCall `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
+	// Request JSON object.
+	Body          []byte `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookRequestRequest) Reset() {
+	*x = HookRequestRequest{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookRequestRequest) ProtoMessage() {}
+
+func (x *HookRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookRequestRequest.ProtoReflect.Descriptor instead.
+func (*HookRequestRequest) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *HookRequestRequest) GetCall() *HookCall {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
+func (x *HookRequestRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+// HookResponseRequest carries one complete response body.
+type HookResponseRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Identity of the client request.
+	Call *HookCall `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
+	// Response JSON object.
+	Body          []byte `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookResponseRequest) Reset() {
+	*x = HookResponseRequest{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookResponseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookResponseRequest) ProtoMessage() {}
+
+func (x *HookResponseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookResponseRequest.ProtoReflect.Descriptor instead.
+func (*HookResponseRequest) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *HookResponseRequest) GetCall() *HookCall {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
+func (x *HookResponseRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+// HookStreamEventRequest carries one stream event.
+type HookStreamEventRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Identity of the client request.
+	Call *HookCall `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
+	// Event name sent beside the payload; empty for protocols without names.
+	Event string `protobuf:"bytes,2,opt,name=event,proto3" json:"event,omitempty"`
+	// Event JSON object.
+	Body []byte `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
+	// Zero-based position among the events delivered to this plugin.
+	Index         int64 `protobuf:"varint,4,opt,name=index,proto3" json:"index,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookStreamEventRequest) Reset() {
+	*x = HookStreamEventRequest{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookStreamEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookStreamEventRequest) ProtoMessage() {}
+
+func (x *HookStreamEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookStreamEventRequest.ProtoReflect.Descriptor instead.
+func (*HookStreamEventRequest) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *HookStreamEventRequest) GetCall() *HookCall {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
+func (x *HookStreamEventRequest) GetEvent() string {
+	if x != nil {
+		return x.Event
+	}
+	return ""
+}
+
+func (x *HookStreamEventRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *HookStreamEventRequest) GetIndex() int64 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+// HookStreamEndRequest names a stream that delivers no further events.
+type HookStreamEndRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Identity of the client request.
+	CallId        string `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookStreamEndRequest) Reset() {
+	*x = HookStreamEndRequest{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookStreamEndRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookStreamEndRequest) ProtoMessage() {}
+
+func (x *HookStreamEndRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookStreamEndRequest.ProtoReflect.Descriptor instead.
+func (*HookStreamEndRequest) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *HookStreamEndRequest) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+// HookStreamEndResponse carries the result of its corresponding plugin protocol operation.
+type HookStreamEndResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookStreamEndResponse) Reset() {
+	*x = HookStreamEndResponse{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookStreamEndResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookStreamEndResponse) ProtoMessage() {}
+
+func (x *HookStreamEndResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookStreamEndResponse.ProtoReflect.Descriptor instead.
+func (*HookStreamEndResponse) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{18}
+}
+
+// HookVerdict keeps, replaces, drops, or rejects the inspected content.
+type HookVerdict struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Replacement JSON object; empty keeps the original bytes.
+	Body []byte `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
+	// Whether a stream event is omitted; only valid for stream events.
+	Drop bool `protobuf:"varint,2,opt,name=drop,proto3" json:"drop,omitempty"`
+	// Refusal of the client request; takes precedence over the other fields.
+	Reject        *HookRejection `protobuf:"bytes,3,opt,name=reject,proto3" json:"reject,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookVerdict) Reset() {
+	*x = HookVerdict{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookVerdict) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookVerdict) ProtoMessage() {}
+
+func (x *HookVerdict) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookVerdict.ProtoReflect.Descriptor instead.
+func (*HookVerdict) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *HookVerdict) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *HookVerdict) GetDrop() bool {
+	if x != nil {
+		return x.Drop
+	}
+	return false
+}
+
+func (x *HookVerdict) GetReject() *HookRejection {
+	if x != nil {
+		return x.Reject
+	}
+	return nil
+}
+
+// HookRejection explains a refusal to the client.
+type HookRejection struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// HTTP client error status between 400 and 499; zero selects 403.
+	Status int32 `protobuf:"varint,1,opt,name=status,proto3" json:"status,omitempty"`
+	// Client-visible explanation, limited to 500 characters.
+	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookRejection) Reset() {
+	*x = HookRejection{}
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookRejection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookRejection) ProtoMessage() {}
+
+func (x *HookRejection) ProtoReflect() protoreflect.Message {
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookRejection.ProtoReflect.Descriptor instead.
+func (*HookRejection) Descriptor() ([]byte, []int) {
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *HookRejection) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *HookRejection) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 // GetSiteInfoRequest carries typed input for the corresponding plugin protocol operation.
 type GetSiteInfoRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -795,7 +1280,7 @@ type GetSiteInfoRequest struct {
 
 func (x *GetSiteInfoRequest) Reset() {
 	*x = GetSiteInfoRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[13]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -807,7 +1292,7 @@ func (x *GetSiteInfoRequest) String() string {
 func (*GetSiteInfoRequest) ProtoMessage() {}
 
 func (x *GetSiteInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[13]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -820,7 +1305,7 @@ func (x *GetSiteInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSiteInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetSiteInfoRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{13}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{21}
 }
 
 // SiteInfo carries the explicitly permitted fields shared across the plugin protocol.
@@ -844,7 +1329,7 @@ type SiteInfo struct {
 
 func (x *SiteInfo) Reset() {
 	*x = SiteInfo{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[14]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +1341,7 @@ func (x *SiteInfo) String() string {
 func (*SiteInfo) ProtoMessage() {}
 
 func (x *SiteInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[14]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +1354,7 @@ func (x *SiteInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SiteInfo.ProtoReflect.Descriptor instead.
 func (*SiteInfo) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{14}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SiteInfo) GetSiteName() string {
@@ -925,7 +1410,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[15]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -937,7 +1422,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[15]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -950,7 +1435,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{15}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetUserRequest) GetUserId() int64 {
@@ -987,7 +1472,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[16]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -999,7 +1484,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[16]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1012,7 +1497,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{16}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *User) GetId() int64 {
@@ -1093,7 +1578,7 @@ type LookupUsersRequest struct {
 
 func (x *LookupUsersRequest) Reset() {
 	*x = LookupUsersRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[17]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1105,7 +1590,7 @@ func (x *LookupUsersRequest) String() string {
 func (*LookupUsersRequest) ProtoMessage() {}
 
 func (x *LookupUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[17]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1118,7 +1603,7 @@ func (x *LookupUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupUsersRequest.ProtoReflect.Descriptor instead.
 func (*LookupUsersRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{17}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *LookupUsersRequest) GetIds() []int64 {
@@ -1153,7 +1638,7 @@ type LookupUsersResponse struct {
 
 func (x *LookupUsersResponse) Reset() {
 	*x = LookupUsersResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[18]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1165,7 +1650,7 @@ func (x *LookupUsersResponse) String() string {
 func (*LookupUsersResponse) ProtoMessage() {}
 
 func (x *LookupUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[18]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1178,7 +1663,7 @@ func (x *LookupUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupUsersResponse.ProtoReflect.Descriptor instead.
 func (*LookupUsersResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{18}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *LookupUsersResponse) GetUsers() []*User {
@@ -1199,7 +1684,7 @@ type ListUserIdentitiesRequest struct {
 
 func (x *ListUserIdentitiesRequest) Reset() {
 	*x = ListUserIdentitiesRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[19]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1211,7 +1696,7 @@ func (x *ListUserIdentitiesRequest) String() string {
 func (*ListUserIdentitiesRequest) ProtoMessage() {}
 
 func (x *ListUserIdentitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[19]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1224,7 +1709,7 @@ func (x *ListUserIdentitiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserIdentitiesRequest.ProtoReflect.Descriptor instead.
 func (*ListUserIdentitiesRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{19}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListUserIdentitiesRequest) GetUserId() int64 {
@@ -1255,7 +1740,7 @@ type UserIdentity struct {
 
 func (x *UserIdentity) Reset() {
 	*x = UserIdentity{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[20]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1267,7 +1752,7 @@ func (x *UserIdentity) String() string {
 func (*UserIdentity) ProtoMessage() {}
 
 func (x *UserIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[20]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1280,7 +1765,7 @@ func (x *UserIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserIdentity.ProtoReflect.Descriptor instead.
 func (*UserIdentity) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{20}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *UserIdentity) GetProviderType() string {
@@ -1336,7 +1821,7 @@ type ListUserIdentitiesResponse struct {
 
 func (x *ListUserIdentitiesResponse) Reset() {
 	*x = ListUserIdentitiesResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[21]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1348,7 +1833,7 @@ func (x *ListUserIdentitiesResponse) String() string {
 func (*ListUserIdentitiesResponse) ProtoMessage() {}
 
 func (x *ListUserIdentitiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[21]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1361,7 +1846,7 @@ func (x *ListUserIdentitiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserIdentitiesResponse.ProtoReflect.Descriptor instead.
 func (*ListUserIdentitiesResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{21}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListUserIdentitiesResponse) GetIdentities() []*UserIdentity {
@@ -1382,7 +1867,7 @@ type GetWalletRequest struct {
 
 func (x *GetWalletRequest) Reset() {
 	*x = GetWalletRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[22]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1879,7 @@ func (x *GetWalletRequest) String() string {
 func (*GetWalletRequest) ProtoMessage() {}
 
 func (x *GetWalletRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[22]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1892,7 @@ func (x *GetWalletRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWalletRequest.ProtoReflect.Descriptor instead.
 func (*GetWalletRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{22}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetWalletRequest) GetUserId() int64 {
@@ -1430,7 +1915,7 @@ type Wallet struct {
 
 func (x *Wallet) Reset() {
 	*x = Wallet{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[23]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1442,7 +1927,7 @@ func (x *Wallet) String() string {
 func (*Wallet) ProtoMessage() {}
 
 func (x *Wallet) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[23]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1455,7 +1940,7 @@ func (x *Wallet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Wallet.ProtoReflect.Descriptor instead.
 func (*Wallet) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{23}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Wallet) GetBalance() string {
@@ -1491,7 +1976,7 @@ type WalletRequest struct {
 
 func (x *WalletRequest) Reset() {
 	*x = WalletRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[24]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1503,7 +1988,7 @@ func (x *WalletRequest) String() string {
 func (*WalletRequest) ProtoMessage() {}
 
 func (x *WalletRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[24]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1516,7 +2001,7 @@ func (x *WalletRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletRequest.ProtoReflect.Descriptor instead.
 func (*WalletRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{24}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *WalletRequest) GetUserId() int64 {
@@ -1569,7 +2054,7 @@ type WalletResponse struct {
 
 func (x *WalletResponse) Reset() {
 	*x = WalletResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[25]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1581,7 +2066,7 @@ func (x *WalletResponse) String() string {
 func (*WalletResponse) ProtoMessage() {}
 
 func (x *WalletResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[25]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1594,7 +2079,7 @@ func (x *WalletResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletResponse.ProtoReflect.Descriptor instead.
 func (*WalletResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{25}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *WalletResponse) GetBalanceBefore() string {
@@ -1641,7 +2126,7 @@ type IssueRedeemCodeRequest struct {
 
 func (x *IssueRedeemCodeRequest) Reset() {
 	*x = IssueRedeemCodeRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[26]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1653,7 +2138,7 @@ func (x *IssueRedeemCodeRequest) String() string {
 func (*IssueRedeemCodeRequest) ProtoMessage() {}
 
 func (x *IssueRedeemCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[26]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1666,7 +2151,7 @@ func (x *IssueRedeemCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueRedeemCodeRequest.ProtoReflect.Descriptor instead.
 func (*IssueRedeemCodeRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{26}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *IssueRedeemCodeRequest) GetType() string {
@@ -1731,7 +2216,7 @@ type IssueRedeemCodeResponse struct {
 
 func (x *IssueRedeemCodeResponse) Reset() {
 	*x = IssueRedeemCodeResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[27]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1743,7 +2228,7 @@ func (x *IssueRedeemCodeResponse) String() string {
 func (*IssueRedeemCodeResponse) ProtoMessage() {}
 
 func (x *IssueRedeemCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[27]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1756,7 +2241,7 @@ func (x *IssueRedeemCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueRedeemCodeResponse.ProtoReflect.Descriptor instead.
 func (*IssueRedeemCodeResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{27}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *IssueRedeemCodeResponse) GetCode() string {
@@ -1782,7 +2267,7 @@ type ListSubscriptionPlansRequest struct {
 
 func (x *ListSubscriptionPlansRequest) Reset() {
 	*x = ListSubscriptionPlansRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[28]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1794,7 +2279,7 @@ func (x *ListSubscriptionPlansRequest) String() string {
 func (*ListSubscriptionPlansRequest) ProtoMessage() {}
 
 func (x *ListSubscriptionPlansRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[28]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1807,7 +2292,7 @@ func (x *ListSubscriptionPlansRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSubscriptionPlansRequest.ProtoReflect.Descriptor instead.
 func (*ListSubscriptionPlansRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{28}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{36}
 }
 
 // SubscriptionPlan carries the explicitly permitted fields shared across the plugin protocol.
@@ -1825,7 +2310,7 @@ type SubscriptionPlan struct {
 
 func (x *SubscriptionPlan) Reset() {
 	*x = SubscriptionPlan{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[29]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1837,7 +2322,7 @@ func (x *SubscriptionPlan) String() string {
 func (*SubscriptionPlan) ProtoMessage() {}
 
 func (x *SubscriptionPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[29]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1850,7 +2335,7 @@ func (x *SubscriptionPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscriptionPlan.ProtoReflect.Descriptor instead.
 func (*SubscriptionPlan) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{29}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SubscriptionPlan) GetId() int64 {
@@ -1885,7 +2370,7 @@ type ListSubscriptionPlansResponse struct {
 
 func (x *ListSubscriptionPlansResponse) Reset() {
 	*x = ListSubscriptionPlansResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[30]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1897,7 +2382,7 @@ func (x *ListSubscriptionPlansResponse) String() string {
 func (*ListSubscriptionPlansResponse) ProtoMessage() {}
 
 func (x *ListSubscriptionPlansResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[30]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1910,7 +2395,7 @@ func (x *ListSubscriptionPlansResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSubscriptionPlansResponse.ProtoReflect.Descriptor instead.
 func (*ListSubscriptionPlansResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{30}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListSubscriptionPlansResponse) GetPlans() []*SubscriptionPlan {
@@ -1933,7 +2418,7 @@ type ListUserSubscriptionsRequest struct {
 
 func (x *ListUserSubscriptionsRequest) Reset() {
 	*x = ListUserSubscriptionsRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[31]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1945,7 +2430,7 @@ func (x *ListUserSubscriptionsRequest) String() string {
 func (*ListUserSubscriptionsRequest) ProtoMessage() {}
 
 func (x *ListUserSubscriptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[31]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1958,7 +2443,7 @@ func (x *ListUserSubscriptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserSubscriptionsRequest.ProtoReflect.Descriptor instead.
 func (*ListUserSubscriptionsRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{31}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListUserSubscriptionsRequest) GetUserId() int64 {
@@ -1996,7 +2481,7 @@ type UserSubscription struct {
 
 func (x *UserSubscription) Reset() {
 	*x = UserSubscription{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[32]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2008,7 +2493,7 @@ func (x *UserSubscription) String() string {
 func (*UserSubscription) ProtoMessage() {}
 
 func (x *UserSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[32]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2021,7 +2506,7 @@ func (x *UserSubscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserSubscription.ProtoReflect.Descriptor instead.
 func (*UserSubscription) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{32}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *UserSubscription) GetId() int64 {
@@ -2077,7 +2562,7 @@ type ListUserSubscriptionsResponse struct {
 
 func (x *ListUserSubscriptionsResponse) Reset() {
 	*x = ListUserSubscriptionsResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[33]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2089,7 +2574,7 @@ func (x *ListUserSubscriptionsResponse) String() string {
 func (*ListUserSubscriptionsResponse) ProtoMessage() {}
 
 func (x *ListUserSubscriptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[33]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2102,7 +2587,7 @@ func (x *ListUserSubscriptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserSubscriptionsResponse.ProtoReflect.Descriptor instead.
 func (*ListUserSubscriptionsResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{33}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListUserSubscriptionsResponse) GetSubscriptions() []*UserSubscription {
@@ -2131,7 +2616,7 @@ type GrantSubscriptionRequest struct {
 
 func (x *GrantSubscriptionRequest) Reset() {
 	*x = GrantSubscriptionRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[34]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2143,7 +2628,7 @@ func (x *GrantSubscriptionRequest) String() string {
 func (*GrantSubscriptionRequest) ProtoMessage() {}
 
 func (x *GrantSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[34]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2156,7 +2641,7 @@ func (x *GrantSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*GrantSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{34}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GrantSubscriptionRequest) GetUserId() int64 {
@@ -2211,7 +2696,7 @@ type GrantSubscriptionResponse struct {
 
 func (x *GrantSubscriptionResponse) Reset() {
 	*x = GrantSubscriptionResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[35]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2223,7 +2708,7 @@ func (x *GrantSubscriptionResponse) String() string {
 func (*GrantSubscriptionResponse) ProtoMessage() {}
 
 func (x *GrantSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[35]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2236,7 +2721,7 @@ func (x *GrantSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*GrantSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{35}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GrantSubscriptionResponse) GetSubscriptionId() int64 {
@@ -2280,7 +2765,7 @@ type GetUsageSummaryRequest struct {
 
 func (x *GetUsageSummaryRequest) Reset() {
 	*x = GetUsageSummaryRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[36]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2292,7 +2777,7 @@ func (x *GetUsageSummaryRequest) String() string {
 func (*GetUsageSummaryRequest) ProtoMessage() {}
 
 func (x *GetUsageSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[36]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2305,7 +2790,7 @@ func (x *GetUsageSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetUsageSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{36}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetUsageSummaryRequest) GetUserId() int64 {
@@ -2343,7 +2828,7 @@ type UsageSummary struct {
 
 func (x *UsageSummary) Reset() {
 	*x = UsageSummary{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[37]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2355,7 +2840,7 @@ func (x *UsageSummary) String() string {
 func (*UsageSummary) ProtoMessage() {}
 
 func (x *UsageSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[37]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2368,7 +2853,7 @@ func (x *UsageSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageSummary.ProtoReflect.Descriptor instead.
 func (*UsageSummary) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{37}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *UsageSummary) GetTodayRequests() int64 {
@@ -2428,7 +2913,7 @@ type GetUsageStatsRequest struct {
 
 func (x *GetUsageStatsRequest) Reset() {
 	*x = GetUsageStatsRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[38]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2440,7 +2925,7 @@ func (x *GetUsageStatsRequest) String() string {
 func (*GetUsageStatsRequest) ProtoMessage() {}
 
 func (x *GetUsageStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[38]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2453,7 +2938,7 @@ func (x *GetUsageStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageStatsRequest.ProtoReflect.Descriptor instead.
 func (*GetUsageStatsRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{38}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetUsageStatsRequest) GetUserIds() []int64 {
@@ -2494,7 +2979,7 @@ type UserUsageStats struct {
 
 func (x *UserUsageStats) Reset() {
 	*x = UserUsageStats{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[39]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2506,7 +2991,7 @@ func (x *UserUsageStats) String() string {
 func (*UserUsageStats) ProtoMessage() {}
 
 func (x *UserUsageStats) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[39]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2519,7 +3004,7 @@ func (x *UserUsageStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserUsageStats.ProtoReflect.Descriptor instead.
 func (*UserUsageStats) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{39}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *UserUsageStats) GetUserId() int64 {
@@ -2561,7 +3046,7 @@ type GetUsageStatsResponse struct {
 
 func (x *GetUsageStatsResponse) Reset() {
 	*x = GetUsageStatsResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[40]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2573,7 +3058,7 @@ func (x *GetUsageStatsResponse) String() string {
 func (*GetUsageStatsResponse) ProtoMessage() {}
 
 func (x *GetUsageStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[40]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2586,7 +3071,7 @@ func (x *GetUsageStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageStatsResponse.ProtoReflect.Descriptor instead.
 func (*GetUsageStatsResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{40}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *GetUsageStatsResponse) GetStats() []*UserUsageStats {
@@ -2613,7 +3098,7 @@ type GetUsageRankingRequest struct {
 
 func (x *GetUsageRankingRequest) Reset() {
 	*x = GetUsageRankingRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[41]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2625,7 +3110,7 @@ func (x *GetUsageRankingRequest) String() string {
 func (*GetUsageRankingRequest) ProtoMessage() {}
 
 func (x *GetUsageRankingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[41]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2638,7 +3123,7 @@ func (x *GetUsageRankingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageRankingRequest.ProtoReflect.Descriptor instead.
 func (*GetUsageRankingRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{41}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *GetUsageRankingRequest) GetStartUnix() int64 {
@@ -2692,7 +3177,7 @@ type UsageRankingRow struct {
 
 func (x *UsageRankingRow) Reset() {
 	*x = UsageRankingRow{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[42]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2704,7 +3189,7 @@ func (x *UsageRankingRow) String() string {
 func (*UsageRankingRow) ProtoMessage() {}
 
 func (x *UsageRankingRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[42]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2717,7 +3202,7 @@ func (x *UsageRankingRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageRankingRow.ProtoReflect.Descriptor instead.
 func (*UsageRankingRow) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{42}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *UsageRankingRow) GetRank() int32 {
@@ -2780,7 +3265,7 @@ type GetUsageRankingResponse struct {
 
 func (x *GetUsageRankingResponse) Reset() {
 	*x = GetUsageRankingResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[43]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2792,7 +3277,7 @@ func (x *GetUsageRankingResponse) String() string {
 func (*GetUsageRankingResponse) ProtoMessage() {}
 
 func (x *GetUsageRankingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[43]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2805,7 +3290,7 @@ func (x *GetUsageRankingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageRankingResponse.ProtoReflect.Descriptor instead.
 func (*GetUsageRankingResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{43}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetUsageRankingResponse) GetRows() []*UsageRankingRow {
@@ -2830,7 +3315,7 @@ type GetRechargeSummaryRequest struct {
 
 func (x *GetRechargeSummaryRequest) Reset() {
 	*x = GetRechargeSummaryRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[44]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2842,7 +3327,7 @@ func (x *GetRechargeSummaryRequest) String() string {
 func (*GetRechargeSummaryRequest) ProtoMessage() {}
 
 func (x *GetRechargeSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[44]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2855,7 +3340,7 @@ func (x *GetRechargeSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRechargeSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetRechargeSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{44}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetRechargeSummaryRequest) GetUserId() int64 {
@@ -2892,7 +3377,7 @@ type RechargeSummary struct {
 
 func (x *RechargeSummary) Reset() {
 	*x = RechargeSummary{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[45]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2904,7 +3389,7 @@ func (x *RechargeSummary) String() string {
 func (*RechargeSummary) ProtoMessage() {}
 
 func (x *RechargeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[45]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2917,7 +3402,7 @@ func (x *RechargeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RechargeSummary.ProtoReflect.Descriptor instead.
 func (*RechargeSummary) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{45}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *RechargeSummary) GetHasRecharged() bool {
@@ -2951,7 +3436,7 @@ type ListUserOrdersRequest struct {
 
 func (x *ListUserOrdersRequest) Reset() {
 	*x = ListUserOrdersRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[46]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2963,7 +3448,7 @@ func (x *ListUserOrdersRequest) String() string {
 func (*ListUserOrdersRequest) ProtoMessage() {}
 
 func (x *ListUserOrdersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[46]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2976,7 +3461,7 @@ func (x *ListUserOrdersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserOrdersRequest.ProtoReflect.Descriptor instead.
 func (*ListUserOrdersRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{46}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListUserOrdersRequest) GetUserId() int64 {
@@ -3030,7 +3515,7 @@ type Order struct {
 
 func (x *Order) Reset() {
 	*x = Order{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[47]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3042,7 +3527,7 @@ func (x *Order) String() string {
 func (*Order) ProtoMessage() {}
 
 func (x *Order) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[47]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3055,7 +3540,7 @@ func (x *Order) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Order.ProtoReflect.Descriptor instead.
 func (*Order) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{47}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *Order) GetId() string {
@@ -3120,7 +3605,7 @@ type ListUserOrdersResponse struct {
 
 func (x *ListUserOrdersResponse) Reset() {
 	*x = ListUserOrdersResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[48]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3132,7 +3617,7 @@ func (x *ListUserOrdersResponse) String() string {
 func (*ListUserOrdersResponse) ProtoMessage() {}
 
 func (x *ListUserOrdersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[48]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3145,7 +3630,7 @@ func (x *ListUserOrdersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserOrdersResponse.ProtoReflect.Descriptor instead.
 func (*ListUserOrdersResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{48}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListUserOrdersResponse) GetOrders() []*Order {
@@ -3171,7 +3656,7 @@ type ListModelsRequest struct {
 
 func (x *ListModelsRequest) Reset() {
 	*x = ListModelsRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[49]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3183,7 +3668,7 @@ func (x *ListModelsRequest) String() string {
 func (*ListModelsRequest) ProtoMessage() {}
 
 func (x *ListModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[49]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3196,7 +3681,7 @@ func (x *ListModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListModelsRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{49}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{57}
 }
 
 // ListModelsResponse carries the result of its corresponding plugin protocol operation.
@@ -3210,7 +3695,7 @@ type ListModelsResponse struct {
 
 func (x *ListModelsResponse) Reset() {
 	*x = ListModelsResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[50]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3222,7 +3707,7 @@ func (x *ListModelsResponse) String() string {
 func (*ListModelsResponse) ProtoMessage() {}
 
 func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[50]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3235,7 +3720,7 @@ func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListModelsResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{50}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListModelsResponse) GetModelsJson() []byte {
@@ -3256,7 +3741,7 @@ type ListUserGroupsRequest struct {
 
 func (x *ListUserGroupsRequest) Reset() {
 	*x = ListUserGroupsRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[51]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3268,7 +3753,7 @@ func (x *ListUserGroupsRequest) String() string {
 func (*ListUserGroupsRequest) ProtoMessage() {}
 
 func (x *ListUserGroupsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[51]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3281,7 +3766,7 @@ func (x *ListUserGroupsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserGroupsRequest.ProtoReflect.Descriptor instead.
 func (*ListUserGroupsRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{51}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListUserGroupsRequest) GetUserId() int64 {
@@ -3310,7 +3795,7 @@ type UserGroup struct {
 
 func (x *UserGroup) Reset() {
 	*x = UserGroup{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[52]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3322,7 +3807,7 @@ func (x *UserGroup) String() string {
 func (*UserGroup) ProtoMessage() {}
 
 func (x *UserGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[52]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3335,7 +3820,7 @@ func (x *UserGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserGroup.ProtoReflect.Descriptor instead.
 func (*UserGroup) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{52}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *UserGroup) GetId() int64 {
@@ -3384,7 +3869,7 @@ type ListUserGroupsResponse struct {
 
 func (x *ListUserGroupsResponse) Reset() {
 	*x = ListUserGroupsResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[53]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3396,7 +3881,7 @@ func (x *ListUserGroupsResponse) String() string {
 func (*ListUserGroupsResponse) ProtoMessage() {}
 
 func (x *ListUserGroupsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[53]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3409,7 +3894,7 @@ func (x *ListUserGroupsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserGroupsResponse.ProtoReflect.Descriptor instead.
 func (*ListUserGroupsResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{53}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ListUserGroupsResponse) GetGroups() []*UserGroup {
@@ -3436,7 +3921,7 @@ type SendEmailRequest struct {
 
 func (x *SendEmailRequest) Reset() {
 	*x = SendEmailRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[54]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3448,7 +3933,7 @@ func (x *SendEmailRequest) String() string {
 func (*SendEmailRequest) ProtoMessage() {}
 
 func (x *SendEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[54]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3461,7 +3946,7 @@ func (x *SendEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendEmailRequest.ProtoReflect.Descriptor instead.
 func (*SendEmailRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{54}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *SendEmailRequest) GetUserId() int64 {
@@ -3505,7 +3990,7 @@ type SendEmailResponse struct {
 
 func (x *SendEmailResponse) Reset() {
 	*x = SendEmailResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[55]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3517,7 +4002,7 @@ func (x *SendEmailResponse) String() string {
 func (*SendEmailResponse) ProtoMessage() {}
 
 func (x *SendEmailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[55]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3530,7 +4015,7 @@ func (x *SendEmailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendEmailResponse.ProtoReflect.Descriptor instead.
 func (*SendEmailResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{55}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *SendEmailResponse) GetDelivered() bool {
@@ -3560,7 +4045,7 @@ type VerifyCaptchaRequest struct {
 
 func (x *VerifyCaptchaRequest) Reset() {
 	*x = VerifyCaptchaRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[56]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3572,7 +4057,7 @@ func (x *VerifyCaptchaRequest) String() string {
 func (*VerifyCaptchaRequest) ProtoMessage() {}
 
 func (x *VerifyCaptchaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[56]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3585,7 +4070,7 @@ func (x *VerifyCaptchaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyCaptchaRequest.ProtoReflect.Descriptor instead.
 func (*VerifyCaptchaRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{56}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *VerifyCaptchaRequest) GetToken() string {
@@ -3615,7 +4100,7 @@ type VerifyCaptchaResponse struct {
 
 func (x *VerifyCaptchaResponse) Reset() {
 	*x = VerifyCaptchaResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[57]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3627,7 +4112,7 @@ func (x *VerifyCaptchaResponse) String() string {
 func (*VerifyCaptchaResponse) ProtoMessage() {}
 
 func (x *VerifyCaptchaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[57]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3640,7 +4125,7 @@ func (x *VerifyCaptchaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyCaptchaResponse.ProtoReflect.Descriptor instead.
 func (*VerifyCaptchaResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{57}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *VerifyCaptchaResponse) GetEnabled() bool {
@@ -3670,7 +4155,7 @@ type KVGetRequest struct {
 
 func (x *KVGetRequest) Reset() {
 	*x = KVGetRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[58]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3682,7 +4167,7 @@ func (x *KVGetRequest) String() string {
 func (*KVGetRequest) ProtoMessage() {}
 
 func (x *KVGetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[58]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3695,7 +4180,7 @@ func (x *KVGetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVGetRequest.ProtoReflect.Descriptor instead.
 func (*KVGetRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{58}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *KVGetRequest) GetCollection() string {
@@ -3727,7 +4212,7 @@ type KVGetResponse struct {
 
 func (x *KVGetResponse) Reset() {
 	*x = KVGetResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[59]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3739,7 +4224,7 @@ func (x *KVGetResponse) String() string {
 func (*KVGetResponse) ProtoMessage() {}
 
 func (x *KVGetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[59]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3752,7 +4237,7 @@ func (x *KVGetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVGetResponse.ProtoReflect.Descriptor instead.
 func (*KVGetResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{59}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *KVGetResponse) GetFound() bool {
@@ -3795,7 +4280,7 @@ type KVPutRequest struct {
 
 func (x *KVPutRequest) Reset() {
 	*x = KVPutRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[60]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3807,7 +4292,7 @@ func (x *KVPutRequest) String() string {
 func (*KVPutRequest) ProtoMessage() {}
 
 func (x *KVPutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[60]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3820,7 +4305,7 @@ func (x *KVPutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVPutRequest.ProtoReflect.Descriptor instead.
 func (*KVPutRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{60}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *KVPutRequest) GetCollection() string {
@@ -3869,7 +4354,7 @@ type KVPutResponse struct {
 
 func (x *KVPutResponse) Reset() {
 	*x = KVPutResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[61]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3881,7 +4366,7 @@ func (x *KVPutResponse) String() string {
 func (*KVPutResponse) ProtoMessage() {}
 
 func (x *KVPutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[61]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3894,7 +4379,7 @@ func (x *KVPutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVPutResponse.ProtoReflect.Descriptor instead.
 func (*KVPutResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{61}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *KVPutResponse) GetVersion() int64 {
@@ -3919,7 +4404,7 @@ type KVDeleteRequest struct {
 
 func (x *KVDeleteRequest) Reset() {
 	*x = KVDeleteRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[62]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3931,7 +4416,7 @@ func (x *KVDeleteRequest) String() string {
 func (*KVDeleteRequest) ProtoMessage() {}
 
 func (x *KVDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[62]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3944,7 +4429,7 @@ func (x *KVDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVDeleteRequest.ProtoReflect.Descriptor instead.
 func (*KVDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{62}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *KVDeleteRequest) GetCollection() string {
@@ -3979,7 +4464,7 @@ type KVDeleteResponse struct {
 
 func (x *KVDeleteResponse) Reset() {
 	*x = KVDeleteResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[63]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3991,7 +4476,7 @@ func (x *KVDeleteResponse) String() string {
 func (*KVDeleteResponse) ProtoMessage() {}
 
 func (x *KVDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[63]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4004,7 +4489,7 @@ func (x *KVDeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVDeleteResponse.ProtoReflect.Descriptor instead.
 func (*KVDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{63}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *KVDeleteResponse) GetDeleted() bool {
@@ -4031,7 +4516,7 @@ type KVListRequest struct {
 
 func (x *KVListRequest) Reset() {
 	*x = KVListRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[64]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4043,7 +4528,7 @@ func (x *KVListRequest) String() string {
 func (*KVListRequest) ProtoMessage() {}
 
 func (x *KVListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[64]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4056,7 +4541,7 @@ func (x *KVListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVListRequest.ProtoReflect.Descriptor instead.
 func (*KVListRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{64}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *KVListRequest) GetCollection() string {
@@ -4102,7 +4587,7 @@ type KVItem struct {
 
 func (x *KVItem) Reset() {
 	*x = KVItem{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[65]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4114,7 +4599,7 @@ func (x *KVItem) String() string {
 func (*KVItem) ProtoMessage() {}
 
 func (x *KVItem) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[65]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4127,7 +4612,7 @@ func (x *KVItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVItem.ProtoReflect.Descriptor instead.
 func (*KVItem) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{65}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *KVItem) GetKey() string {
@@ -4164,7 +4649,7 @@ type KVListResponse struct {
 
 func (x *KVListResponse) Reset() {
 	*x = KVListResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[66]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4176,7 +4661,7 @@ func (x *KVListResponse) String() string {
 func (*KVListResponse) ProtoMessage() {}
 
 func (x *KVListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[66]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4189,7 +4674,7 @@ func (x *KVListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVListResponse.ProtoReflect.Descriptor instead.
 func (*KVListResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{66}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *KVListResponse) GetItems() []*KVItem {
@@ -4223,7 +4708,7 @@ type KVIncrRequest struct {
 
 func (x *KVIncrRequest) Reset() {
 	*x = KVIncrRequest{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[67]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4235,7 +4720,7 @@ func (x *KVIncrRequest) String() string {
 func (*KVIncrRequest) ProtoMessage() {}
 
 func (x *KVIncrRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[67]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4248,7 +4733,7 @@ func (x *KVIncrRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVIncrRequest.ProtoReflect.Descriptor instead.
 func (*KVIncrRequest) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{67}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *KVIncrRequest) GetCollection() string {
@@ -4292,7 +4777,7 @@ type KVIncrResponse struct {
 
 func (x *KVIncrResponse) Reset() {
 	*x = KVIncrResponse{}
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[68]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4304,7 +4789,7 @@ func (x *KVIncrResponse) String() string {
 func (*KVIncrResponse) ProtoMessage() {}
 
 func (x *KVIncrResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[68]
+	mi := &file_tokenrouter_plugin_v1_plugin_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4317,7 +4802,7 @@ func (x *KVIncrResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVIncrResponse.ProtoReflect.Descriptor instead.
 func (*KVIncrResponse) Descriptor() ([]byte, []int) {
-	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{68}
+	return file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *KVIncrResponse) GetValue() int64 {
@@ -4394,7 +4879,36 @@ const file_tokenrouter_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x0eRunTaskRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\x0escheduled_unix\x18\x02 \x01(\x03R\rscheduledUnix\"\x11\n" +
-	"\x0fRunTaskResponse\"\x14\n" +
+	"\x0fRunTaskResponse\"\xb5\x01\n" +
+	"\bHookCall\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
+	"\bprotocol\x18\x02 \x01(\tR\bprotocol\x12\x1c\n" +
+	"\toperation\x18\x03 \x01(\tR\toperation\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12\x16\n" +
+	"\x06stream\x18\x05 \x01(\bR\x06stream\x12\x19\n" +
+	"\bgroup_id\x18\x06 \x01(\x03R\agroupId\x12\x16\n" +
+	"\x06caller\x18\a \x01(\tR\x06caller\"]\n" +
+	"\x12HookRequestRequest\x123\n" +
+	"\x04call\x18\x01 \x01(\v2\x1f.tokenrouter.plugin.v1.HookCallR\x04call\x12\x12\n" +
+	"\x04body\x18\x02 \x01(\fR\x04body\"^\n" +
+	"\x13HookResponseRequest\x123\n" +
+	"\x04call\x18\x01 \x01(\v2\x1f.tokenrouter.plugin.v1.HookCallR\x04call\x12\x12\n" +
+	"\x04body\x18\x02 \x01(\fR\x04body\"\x8d\x01\n" +
+	"\x16HookStreamEventRequest\x123\n" +
+	"\x04call\x18\x01 \x01(\v2\x1f.tokenrouter.plugin.v1.HookCallR\x04call\x12\x14\n" +
+	"\x05event\x18\x02 \x01(\tR\x05event\x12\x12\n" +
+	"\x04body\x18\x03 \x01(\fR\x04body\x12\x14\n" +
+	"\x05index\x18\x04 \x01(\x03R\x05index\"/\n" +
+	"\x14HookStreamEndRequest\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\"\x17\n" +
+	"\x15HookStreamEndResponse\"s\n" +
+	"\vHookVerdict\x12\x12\n" +
+	"\x04body\x18\x01 \x01(\fR\x04body\x12\x12\n" +
+	"\x04drop\x18\x02 \x01(\bR\x04drop\x12<\n" +
+	"\x06reject\x18\x03 \x01(\v2$.tokenrouter.plugin.v1.HookRejectionR\x06reject\"A\n" +
+	"\rHookRejection\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\x05R\x06status\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x14\n" +
 	"\x12GetSiteInfoRequest\"\xe0\x01\n" +
 	"\bSiteInfo\x12\x1b\n" +
 	"\tsite_name\x18\x01 \x01(\tR\bsiteName\x12*\n" +
@@ -4654,7 +5168,12 @@ const file_tokenrouter_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x06Handle\x12\".tokenrouter.plugin.v1.HTTPRequest\x1a#.tokenrouter.plugin.v1.HTTPResponse2b\n" +
 	"\n" +
 	"TaskRunner\x12T\n" +
-	"\x03Run\x12%.tokenrouter.plugin.v1.RunTaskRequest\x1a&.tokenrouter.plugin.v1.RunTaskResponse2\x88\x14\n" +
+	"\x03Run\x12%.tokenrouter.plugin.v1.RunTaskRequest\x1a&.tokenrouter.plugin.v1.RunTaskResponse2\x9d\x03\n" +
+	"\vGatewayHook\x12\\\n" +
+	"\vHookRequest\x12).tokenrouter.plugin.v1.HookRequestRequest\x1a\".tokenrouter.plugin.v1.HookVerdict\x12^\n" +
+	"\fHookResponse\x12*.tokenrouter.plugin.v1.HookResponseRequest\x1a\".tokenrouter.plugin.v1.HookVerdict\x12d\n" +
+	"\x0fHookStreamEvent\x12-.tokenrouter.plugin.v1.HookStreamEventRequest\x1a\".tokenrouter.plugin.v1.HookVerdict\x12j\n" +
+	"\rHookStreamEnd\x12+.tokenrouter.plugin.v1.HookStreamEndRequest\x1a,.tokenrouter.plugin.v1.HookStreamEndResponse2\x88\x14\n" +
 	"\x04Host\x12Y\n" +
 	"\vGetSiteInfo\x12).tokenrouter.plugin.v1.GetSiteInfoRequest\x1a\x1f.tokenrouter.plugin.v1.SiteInfo\x12M\n" +
 	"\aGetUser\x12%.tokenrouter.plugin.v1.GetUserRequest\x1a\x1b.tokenrouter.plugin.v1.User\x12d\n" +
@@ -4695,7 +5214,7 @@ func file_tokenrouter_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_tokenrouter_plugin_v1_plugin_proto_rawDescData
 }
 
-var file_tokenrouter_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
+var file_tokenrouter_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
 var file_tokenrouter_plugin_v1_plugin_proto_goTypes = []any{
 	(*InitRequest)(nil),                   // 0: tokenrouter.plugin.v1.InitRequest
 	(*InitResponse)(nil),                  // 1: tokenrouter.plugin.v1.InitResponse
@@ -4710,145 +5229,165 @@ var file_tokenrouter_plugin_v1_plugin_proto_goTypes = []any{
 	(*HTTPResponse)(nil),                  // 10: tokenrouter.plugin.v1.HTTPResponse
 	(*RunTaskRequest)(nil),                // 11: tokenrouter.plugin.v1.RunTaskRequest
 	(*RunTaskResponse)(nil),               // 12: tokenrouter.plugin.v1.RunTaskResponse
-	(*GetSiteInfoRequest)(nil),            // 13: tokenrouter.plugin.v1.GetSiteInfoRequest
-	(*SiteInfo)(nil),                      // 14: tokenrouter.plugin.v1.SiteInfo
-	(*GetUserRequest)(nil),                // 15: tokenrouter.plugin.v1.GetUserRequest
-	(*User)(nil),                          // 16: tokenrouter.plugin.v1.User
-	(*LookupUsersRequest)(nil),            // 17: tokenrouter.plugin.v1.LookupUsersRequest
-	(*LookupUsersResponse)(nil),           // 18: tokenrouter.plugin.v1.LookupUsersResponse
-	(*ListUserIdentitiesRequest)(nil),     // 19: tokenrouter.plugin.v1.ListUserIdentitiesRequest
-	(*UserIdentity)(nil),                  // 20: tokenrouter.plugin.v1.UserIdentity
-	(*ListUserIdentitiesResponse)(nil),    // 21: tokenrouter.plugin.v1.ListUserIdentitiesResponse
-	(*GetWalletRequest)(nil),              // 22: tokenrouter.plugin.v1.GetWalletRequest
-	(*Wallet)(nil),                        // 23: tokenrouter.plugin.v1.Wallet
-	(*WalletRequest)(nil),                 // 24: tokenrouter.plugin.v1.WalletRequest
-	(*WalletResponse)(nil),                // 25: tokenrouter.plugin.v1.WalletResponse
-	(*IssueRedeemCodeRequest)(nil),        // 26: tokenrouter.plugin.v1.IssueRedeemCodeRequest
-	(*IssueRedeemCodeResponse)(nil),       // 27: tokenrouter.plugin.v1.IssueRedeemCodeResponse
-	(*ListSubscriptionPlansRequest)(nil),  // 28: tokenrouter.plugin.v1.ListSubscriptionPlansRequest
-	(*SubscriptionPlan)(nil),              // 29: tokenrouter.plugin.v1.SubscriptionPlan
-	(*ListSubscriptionPlansResponse)(nil), // 30: tokenrouter.plugin.v1.ListSubscriptionPlansResponse
-	(*ListUserSubscriptionsRequest)(nil),  // 31: tokenrouter.plugin.v1.ListUserSubscriptionsRequest
-	(*UserSubscription)(nil),              // 32: tokenrouter.plugin.v1.UserSubscription
-	(*ListUserSubscriptionsResponse)(nil), // 33: tokenrouter.plugin.v1.ListUserSubscriptionsResponse
-	(*GrantSubscriptionRequest)(nil),      // 34: tokenrouter.plugin.v1.GrantSubscriptionRequest
-	(*GrantSubscriptionResponse)(nil),     // 35: tokenrouter.plugin.v1.GrantSubscriptionResponse
-	(*GetUsageSummaryRequest)(nil),        // 36: tokenrouter.plugin.v1.GetUsageSummaryRequest
-	(*UsageSummary)(nil),                  // 37: tokenrouter.plugin.v1.UsageSummary
-	(*GetUsageStatsRequest)(nil),          // 38: tokenrouter.plugin.v1.GetUsageStatsRequest
-	(*UserUsageStats)(nil),                // 39: tokenrouter.plugin.v1.UserUsageStats
-	(*GetUsageStatsResponse)(nil),         // 40: tokenrouter.plugin.v1.GetUsageStatsResponse
-	(*GetUsageRankingRequest)(nil),        // 41: tokenrouter.plugin.v1.GetUsageRankingRequest
-	(*UsageRankingRow)(nil),               // 42: tokenrouter.plugin.v1.UsageRankingRow
-	(*GetUsageRankingResponse)(nil),       // 43: tokenrouter.plugin.v1.GetUsageRankingResponse
-	(*GetRechargeSummaryRequest)(nil),     // 44: tokenrouter.plugin.v1.GetRechargeSummaryRequest
-	(*RechargeSummary)(nil),               // 45: tokenrouter.plugin.v1.RechargeSummary
-	(*ListUserOrdersRequest)(nil),         // 46: tokenrouter.plugin.v1.ListUserOrdersRequest
-	(*Order)(nil),                         // 47: tokenrouter.plugin.v1.Order
-	(*ListUserOrdersResponse)(nil),        // 48: tokenrouter.plugin.v1.ListUserOrdersResponse
-	(*ListModelsRequest)(nil),             // 49: tokenrouter.plugin.v1.ListModelsRequest
-	(*ListModelsResponse)(nil),            // 50: tokenrouter.plugin.v1.ListModelsResponse
-	(*ListUserGroupsRequest)(nil),         // 51: tokenrouter.plugin.v1.ListUserGroupsRequest
-	(*UserGroup)(nil),                     // 52: tokenrouter.plugin.v1.UserGroup
-	(*ListUserGroupsResponse)(nil),        // 53: tokenrouter.plugin.v1.ListUserGroupsResponse
-	(*SendEmailRequest)(nil),              // 54: tokenrouter.plugin.v1.SendEmailRequest
-	(*SendEmailResponse)(nil),             // 55: tokenrouter.plugin.v1.SendEmailResponse
-	(*VerifyCaptchaRequest)(nil),          // 56: tokenrouter.plugin.v1.VerifyCaptchaRequest
-	(*VerifyCaptchaResponse)(nil),         // 57: tokenrouter.plugin.v1.VerifyCaptchaResponse
-	(*KVGetRequest)(nil),                  // 58: tokenrouter.plugin.v1.KVGetRequest
-	(*KVGetResponse)(nil),                 // 59: tokenrouter.plugin.v1.KVGetResponse
-	(*KVPutRequest)(nil),                  // 60: tokenrouter.plugin.v1.KVPutRequest
-	(*KVPutResponse)(nil),                 // 61: tokenrouter.plugin.v1.KVPutResponse
-	(*KVDeleteRequest)(nil),               // 62: tokenrouter.plugin.v1.KVDeleteRequest
-	(*KVDeleteResponse)(nil),              // 63: tokenrouter.plugin.v1.KVDeleteResponse
-	(*KVListRequest)(nil),                 // 64: tokenrouter.plugin.v1.KVListRequest
-	(*KVItem)(nil),                        // 65: tokenrouter.plugin.v1.KVItem
-	(*KVListResponse)(nil),                // 66: tokenrouter.plugin.v1.KVListResponse
-	(*KVIncrRequest)(nil),                 // 67: tokenrouter.plugin.v1.KVIncrRequest
-	(*KVIncrResponse)(nil),                // 68: tokenrouter.plugin.v1.KVIncrResponse
-	nil,                                   // 69: tokenrouter.plugin.v1.HTTPRequest.HeadersEntry
-	nil,                                   // 70: tokenrouter.plugin.v1.HTTPResponse.HeadersEntry
+	(*HookCall)(nil),                      // 13: tokenrouter.plugin.v1.HookCall
+	(*HookRequestRequest)(nil),            // 14: tokenrouter.plugin.v1.HookRequestRequest
+	(*HookResponseRequest)(nil),           // 15: tokenrouter.plugin.v1.HookResponseRequest
+	(*HookStreamEventRequest)(nil),        // 16: tokenrouter.plugin.v1.HookStreamEventRequest
+	(*HookStreamEndRequest)(nil),          // 17: tokenrouter.plugin.v1.HookStreamEndRequest
+	(*HookStreamEndResponse)(nil),         // 18: tokenrouter.plugin.v1.HookStreamEndResponse
+	(*HookVerdict)(nil),                   // 19: tokenrouter.plugin.v1.HookVerdict
+	(*HookRejection)(nil),                 // 20: tokenrouter.plugin.v1.HookRejection
+	(*GetSiteInfoRequest)(nil),            // 21: tokenrouter.plugin.v1.GetSiteInfoRequest
+	(*SiteInfo)(nil),                      // 22: tokenrouter.plugin.v1.SiteInfo
+	(*GetUserRequest)(nil),                // 23: tokenrouter.plugin.v1.GetUserRequest
+	(*User)(nil),                          // 24: tokenrouter.plugin.v1.User
+	(*LookupUsersRequest)(nil),            // 25: tokenrouter.plugin.v1.LookupUsersRequest
+	(*LookupUsersResponse)(nil),           // 26: tokenrouter.plugin.v1.LookupUsersResponse
+	(*ListUserIdentitiesRequest)(nil),     // 27: tokenrouter.plugin.v1.ListUserIdentitiesRequest
+	(*UserIdentity)(nil),                  // 28: tokenrouter.plugin.v1.UserIdentity
+	(*ListUserIdentitiesResponse)(nil),    // 29: tokenrouter.plugin.v1.ListUserIdentitiesResponse
+	(*GetWalletRequest)(nil),              // 30: tokenrouter.plugin.v1.GetWalletRequest
+	(*Wallet)(nil),                        // 31: tokenrouter.plugin.v1.Wallet
+	(*WalletRequest)(nil),                 // 32: tokenrouter.plugin.v1.WalletRequest
+	(*WalletResponse)(nil),                // 33: tokenrouter.plugin.v1.WalletResponse
+	(*IssueRedeemCodeRequest)(nil),        // 34: tokenrouter.plugin.v1.IssueRedeemCodeRequest
+	(*IssueRedeemCodeResponse)(nil),       // 35: tokenrouter.plugin.v1.IssueRedeemCodeResponse
+	(*ListSubscriptionPlansRequest)(nil),  // 36: tokenrouter.plugin.v1.ListSubscriptionPlansRequest
+	(*SubscriptionPlan)(nil),              // 37: tokenrouter.plugin.v1.SubscriptionPlan
+	(*ListSubscriptionPlansResponse)(nil), // 38: tokenrouter.plugin.v1.ListSubscriptionPlansResponse
+	(*ListUserSubscriptionsRequest)(nil),  // 39: tokenrouter.plugin.v1.ListUserSubscriptionsRequest
+	(*UserSubscription)(nil),              // 40: tokenrouter.plugin.v1.UserSubscription
+	(*ListUserSubscriptionsResponse)(nil), // 41: tokenrouter.plugin.v1.ListUserSubscriptionsResponse
+	(*GrantSubscriptionRequest)(nil),      // 42: tokenrouter.plugin.v1.GrantSubscriptionRequest
+	(*GrantSubscriptionResponse)(nil),     // 43: tokenrouter.plugin.v1.GrantSubscriptionResponse
+	(*GetUsageSummaryRequest)(nil),        // 44: tokenrouter.plugin.v1.GetUsageSummaryRequest
+	(*UsageSummary)(nil),                  // 45: tokenrouter.plugin.v1.UsageSummary
+	(*GetUsageStatsRequest)(nil),          // 46: tokenrouter.plugin.v1.GetUsageStatsRequest
+	(*UserUsageStats)(nil),                // 47: tokenrouter.plugin.v1.UserUsageStats
+	(*GetUsageStatsResponse)(nil),         // 48: tokenrouter.plugin.v1.GetUsageStatsResponse
+	(*GetUsageRankingRequest)(nil),        // 49: tokenrouter.plugin.v1.GetUsageRankingRequest
+	(*UsageRankingRow)(nil),               // 50: tokenrouter.plugin.v1.UsageRankingRow
+	(*GetUsageRankingResponse)(nil),       // 51: tokenrouter.plugin.v1.GetUsageRankingResponse
+	(*GetRechargeSummaryRequest)(nil),     // 52: tokenrouter.plugin.v1.GetRechargeSummaryRequest
+	(*RechargeSummary)(nil),               // 53: tokenrouter.plugin.v1.RechargeSummary
+	(*ListUserOrdersRequest)(nil),         // 54: tokenrouter.plugin.v1.ListUserOrdersRequest
+	(*Order)(nil),                         // 55: tokenrouter.plugin.v1.Order
+	(*ListUserOrdersResponse)(nil),        // 56: tokenrouter.plugin.v1.ListUserOrdersResponse
+	(*ListModelsRequest)(nil),             // 57: tokenrouter.plugin.v1.ListModelsRequest
+	(*ListModelsResponse)(nil),            // 58: tokenrouter.plugin.v1.ListModelsResponse
+	(*ListUserGroupsRequest)(nil),         // 59: tokenrouter.plugin.v1.ListUserGroupsRequest
+	(*UserGroup)(nil),                     // 60: tokenrouter.plugin.v1.UserGroup
+	(*ListUserGroupsResponse)(nil),        // 61: tokenrouter.plugin.v1.ListUserGroupsResponse
+	(*SendEmailRequest)(nil),              // 62: tokenrouter.plugin.v1.SendEmailRequest
+	(*SendEmailResponse)(nil),             // 63: tokenrouter.plugin.v1.SendEmailResponse
+	(*VerifyCaptchaRequest)(nil),          // 64: tokenrouter.plugin.v1.VerifyCaptchaRequest
+	(*VerifyCaptchaResponse)(nil),         // 65: tokenrouter.plugin.v1.VerifyCaptchaResponse
+	(*KVGetRequest)(nil),                  // 66: tokenrouter.plugin.v1.KVGetRequest
+	(*KVGetResponse)(nil),                 // 67: tokenrouter.plugin.v1.KVGetResponse
+	(*KVPutRequest)(nil),                  // 68: tokenrouter.plugin.v1.KVPutRequest
+	(*KVPutResponse)(nil),                 // 69: tokenrouter.plugin.v1.KVPutResponse
+	(*KVDeleteRequest)(nil),               // 70: tokenrouter.plugin.v1.KVDeleteRequest
+	(*KVDeleteResponse)(nil),              // 71: tokenrouter.plugin.v1.KVDeleteResponse
+	(*KVListRequest)(nil),                 // 72: tokenrouter.plugin.v1.KVListRequest
+	(*KVItem)(nil),                        // 73: tokenrouter.plugin.v1.KVItem
+	(*KVListResponse)(nil),                // 74: tokenrouter.plugin.v1.KVListResponse
+	(*KVIncrRequest)(nil),                 // 75: tokenrouter.plugin.v1.KVIncrRequest
+	(*KVIncrResponse)(nil),                // 76: tokenrouter.plugin.v1.KVIncrResponse
+	nil,                                   // 77: tokenrouter.plugin.v1.HTTPRequest.HeadersEntry
+	nil,                                   // 78: tokenrouter.plugin.v1.HTTPResponse.HeadersEntry
 }
 var file_tokenrouter_plugin_v1_plugin_proto_depIdxs = []int32{
-	69, // 0: tokenrouter.plugin.v1.HTTPRequest.headers:type_name -> tokenrouter.plugin.v1.HTTPRequest.HeadersEntry
+	77, // 0: tokenrouter.plugin.v1.HTTPRequest.headers:type_name -> tokenrouter.plugin.v1.HTTPRequest.HeadersEntry
 	8,  // 1: tokenrouter.plugin.v1.HTTPRequest.caller:type_name -> tokenrouter.plugin.v1.Caller
-	70, // 2: tokenrouter.plugin.v1.HTTPResponse.headers:type_name -> tokenrouter.plugin.v1.HTTPResponse.HeadersEntry
-	16, // 3: tokenrouter.plugin.v1.LookupUsersResponse.users:type_name -> tokenrouter.plugin.v1.User
-	20, // 4: tokenrouter.plugin.v1.ListUserIdentitiesResponse.identities:type_name -> tokenrouter.plugin.v1.UserIdentity
-	29, // 5: tokenrouter.plugin.v1.ListSubscriptionPlansResponse.plans:type_name -> tokenrouter.plugin.v1.SubscriptionPlan
-	32, // 6: tokenrouter.plugin.v1.ListUserSubscriptionsResponse.subscriptions:type_name -> tokenrouter.plugin.v1.UserSubscription
-	39, // 7: tokenrouter.plugin.v1.GetUsageStatsResponse.stats:type_name -> tokenrouter.plugin.v1.UserUsageStats
-	42, // 8: tokenrouter.plugin.v1.GetUsageRankingResponse.rows:type_name -> tokenrouter.plugin.v1.UsageRankingRow
-	47, // 9: tokenrouter.plugin.v1.ListUserOrdersResponse.orders:type_name -> tokenrouter.plugin.v1.Order
-	52, // 10: tokenrouter.plugin.v1.ListUserGroupsResponse.groups:type_name -> tokenrouter.plugin.v1.UserGroup
-	65, // 11: tokenrouter.plugin.v1.KVListResponse.items:type_name -> tokenrouter.plugin.v1.KVItem
-	0,  // 12: tokenrouter.plugin.v1.Plugin.Init:input_type -> tokenrouter.plugin.v1.InitRequest
-	2,  // 13: tokenrouter.plugin.v1.Plugin.Health:input_type -> tokenrouter.plugin.v1.HealthRequest
-	4,  // 14: tokenrouter.plugin.v1.Plugin.ConfigChanged:input_type -> tokenrouter.plugin.v1.ConfigChangedRequest
-	6,  // 15: tokenrouter.plugin.v1.Plugin.Shutdown:input_type -> tokenrouter.plugin.v1.ShutdownRequest
-	9,  // 16: tokenrouter.plugin.v1.HTTPHandler.Handle:input_type -> tokenrouter.plugin.v1.HTTPRequest
-	11, // 17: tokenrouter.plugin.v1.TaskRunner.Run:input_type -> tokenrouter.plugin.v1.RunTaskRequest
-	13, // 18: tokenrouter.plugin.v1.Host.GetSiteInfo:input_type -> tokenrouter.plugin.v1.GetSiteInfoRequest
-	15, // 19: tokenrouter.plugin.v1.Host.GetUser:input_type -> tokenrouter.plugin.v1.GetUserRequest
-	17, // 20: tokenrouter.plugin.v1.Host.LookupUsers:input_type -> tokenrouter.plugin.v1.LookupUsersRequest
-	19, // 21: tokenrouter.plugin.v1.Host.ListUserIdentities:input_type -> tokenrouter.plugin.v1.ListUserIdentitiesRequest
-	22, // 22: tokenrouter.plugin.v1.Host.GetWallet:input_type -> tokenrouter.plugin.v1.GetWalletRequest
-	24, // 23: tokenrouter.plugin.v1.Host.WalletCredit:input_type -> tokenrouter.plugin.v1.WalletRequest
-	24, // 24: tokenrouter.plugin.v1.Host.WalletDebit:input_type -> tokenrouter.plugin.v1.WalletRequest
-	26, // 25: tokenrouter.plugin.v1.Host.IssueRedeemCode:input_type -> tokenrouter.plugin.v1.IssueRedeemCodeRequest
-	28, // 26: tokenrouter.plugin.v1.Host.ListSubscriptionPlans:input_type -> tokenrouter.plugin.v1.ListSubscriptionPlansRequest
-	31, // 27: tokenrouter.plugin.v1.Host.ListUserSubscriptions:input_type -> tokenrouter.plugin.v1.ListUserSubscriptionsRequest
-	34, // 28: tokenrouter.plugin.v1.Host.GrantSubscription:input_type -> tokenrouter.plugin.v1.GrantSubscriptionRequest
-	36, // 29: tokenrouter.plugin.v1.Host.GetUsageSummary:input_type -> tokenrouter.plugin.v1.GetUsageSummaryRequest
-	38, // 30: tokenrouter.plugin.v1.Host.GetUsageStats:input_type -> tokenrouter.plugin.v1.GetUsageStatsRequest
-	41, // 31: tokenrouter.plugin.v1.Host.GetUsageRanking:input_type -> tokenrouter.plugin.v1.GetUsageRankingRequest
-	44, // 32: tokenrouter.plugin.v1.Host.GetRechargeSummary:input_type -> tokenrouter.plugin.v1.GetRechargeSummaryRequest
-	46, // 33: tokenrouter.plugin.v1.Host.ListUserOrders:input_type -> tokenrouter.plugin.v1.ListUserOrdersRequest
-	49, // 34: tokenrouter.plugin.v1.Host.ListModels:input_type -> tokenrouter.plugin.v1.ListModelsRequest
-	51, // 35: tokenrouter.plugin.v1.Host.ListUserGroups:input_type -> tokenrouter.plugin.v1.ListUserGroupsRequest
-	54, // 36: tokenrouter.plugin.v1.Host.SendEmail:input_type -> tokenrouter.plugin.v1.SendEmailRequest
-	56, // 37: tokenrouter.plugin.v1.Host.VerifyCaptcha:input_type -> tokenrouter.plugin.v1.VerifyCaptchaRequest
-	58, // 38: tokenrouter.plugin.v1.Host.KVGet:input_type -> tokenrouter.plugin.v1.KVGetRequest
-	60, // 39: tokenrouter.plugin.v1.Host.KVPut:input_type -> tokenrouter.plugin.v1.KVPutRequest
-	62, // 40: tokenrouter.plugin.v1.Host.KVDelete:input_type -> tokenrouter.plugin.v1.KVDeleteRequest
-	64, // 41: tokenrouter.plugin.v1.Host.KVList:input_type -> tokenrouter.plugin.v1.KVListRequest
-	67, // 42: tokenrouter.plugin.v1.Host.KVIncr:input_type -> tokenrouter.plugin.v1.KVIncrRequest
-	1,  // 43: tokenrouter.plugin.v1.Plugin.Init:output_type -> tokenrouter.plugin.v1.InitResponse
-	3,  // 44: tokenrouter.plugin.v1.Plugin.Health:output_type -> tokenrouter.plugin.v1.HealthResponse
-	5,  // 45: tokenrouter.plugin.v1.Plugin.ConfigChanged:output_type -> tokenrouter.plugin.v1.ConfigChangedResponse
-	7,  // 46: tokenrouter.plugin.v1.Plugin.Shutdown:output_type -> tokenrouter.plugin.v1.ShutdownResponse
-	10, // 47: tokenrouter.plugin.v1.HTTPHandler.Handle:output_type -> tokenrouter.plugin.v1.HTTPResponse
-	12, // 48: tokenrouter.plugin.v1.TaskRunner.Run:output_type -> tokenrouter.plugin.v1.RunTaskResponse
-	14, // 49: tokenrouter.plugin.v1.Host.GetSiteInfo:output_type -> tokenrouter.plugin.v1.SiteInfo
-	16, // 50: tokenrouter.plugin.v1.Host.GetUser:output_type -> tokenrouter.plugin.v1.User
-	18, // 51: tokenrouter.plugin.v1.Host.LookupUsers:output_type -> tokenrouter.plugin.v1.LookupUsersResponse
-	21, // 52: tokenrouter.plugin.v1.Host.ListUserIdentities:output_type -> tokenrouter.plugin.v1.ListUserIdentitiesResponse
-	23, // 53: tokenrouter.plugin.v1.Host.GetWallet:output_type -> tokenrouter.plugin.v1.Wallet
-	25, // 54: tokenrouter.plugin.v1.Host.WalletCredit:output_type -> tokenrouter.plugin.v1.WalletResponse
-	25, // 55: tokenrouter.plugin.v1.Host.WalletDebit:output_type -> tokenrouter.plugin.v1.WalletResponse
-	27, // 56: tokenrouter.plugin.v1.Host.IssueRedeemCode:output_type -> tokenrouter.plugin.v1.IssueRedeemCodeResponse
-	30, // 57: tokenrouter.plugin.v1.Host.ListSubscriptionPlans:output_type -> tokenrouter.plugin.v1.ListSubscriptionPlansResponse
-	33, // 58: tokenrouter.plugin.v1.Host.ListUserSubscriptions:output_type -> tokenrouter.plugin.v1.ListUserSubscriptionsResponse
-	35, // 59: tokenrouter.plugin.v1.Host.GrantSubscription:output_type -> tokenrouter.plugin.v1.GrantSubscriptionResponse
-	37, // 60: tokenrouter.plugin.v1.Host.GetUsageSummary:output_type -> tokenrouter.plugin.v1.UsageSummary
-	40, // 61: tokenrouter.plugin.v1.Host.GetUsageStats:output_type -> tokenrouter.plugin.v1.GetUsageStatsResponse
-	43, // 62: tokenrouter.plugin.v1.Host.GetUsageRanking:output_type -> tokenrouter.plugin.v1.GetUsageRankingResponse
-	45, // 63: tokenrouter.plugin.v1.Host.GetRechargeSummary:output_type -> tokenrouter.plugin.v1.RechargeSummary
-	48, // 64: tokenrouter.plugin.v1.Host.ListUserOrders:output_type -> tokenrouter.plugin.v1.ListUserOrdersResponse
-	50, // 65: tokenrouter.plugin.v1.Host.ListModels:output_type -> tokenrouter.plugin.v1.ListModelsResponse
-	53, // 66: tokenrouter.plugin.v1.Host.ListUserGroups:output_type -> tokenrouter.plugin.v1.ListUserGroupsResponse
-	55, // 67: tokenrouter.plugin.v1.Host.SendEmail:output_type -> tokenrouter.plugin.v1.SendEmailResponse
-	57, // 68: tokenrouter.plugin.v1.Host.VerifyCaptcha:output_type -> tokenrouter.plugin.v1.VerifyCaptchaResponse
-	59, // 69: tokenrouter.plugin.v1.Host.KVGet:output_type -> tokenrouter.plugin.v1.KVGetResponse
-	61, // 70: tokenrouter.plugin.v1.Host.KVPut:output_type -> tokenrouter.plugin.v1.KVPutResponse
-	63, // 71: tokenrouter.plugin.v1.Host.KVDelete:output_type -> tokenrouter.plugin.v1.KVDeleteResponse
-	66, // 72: tokenrouter.plugin.v1.Host.KVList:output_type -> tokenrouter.plugin.v1.KVListResponse
-	68, // 73: tokenrouter.plugin.v1.Host.KVIncr:output_type -> tokenrouter.plugin.v1.KVIncrResponse
-	43, // [43:74] is the sub-list for method output_type
-	12, // [12:43] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	78, // 2: tokenrouter.plugin.v1.HTTPResponse.headers:type_name -> tokenrouter.plugin.v1.HTTPResponse.HeadersEntry
+	13, // 3: tokenrouter.plugin.v1.HookRequestRequest.call:type_name -> tokenrouter.plugin.v1.HookCall
+	13, // 4: tokenrouter.plugin.v1.HookResponseRequest.call:type_name -> tokenrouter.plugin.v1.HookCall
+	13, // 5: tokenrouter.plugin.v1.HookStreamEventRequest.call:type_name -> tokenrouter.plugin.v1.HookCall
+	20, // 6: tokenrouter.plugin.v1.HookVerdict.reject:type_name -> tokenrouter.plugin.v1.HookRejection
+	24, // 7: tokenrouter.plugin.v1.LookupUsersResponse.users:type_name -> tokenrouter.plugin.v1.User
+	28, // 8: tokenrouter.plugin.v1.ListUserIdentitiesResponse.identities:type_name -> tokenrouter.plugin.v1.UserIdentity
+	37, // 9: tokenrouter.plugin.v1.ListSubscriptionPlansResponse.plans:type_name -> tokenrouter.plugin.v1.SubscriptionPlan
+	40, // 10: tokenrouter.plugin.v1.ListUserSubscriptionsResponse.subscriptions:type_name -> tokenrouter.plugin.v1.UserSubscription
+	47, // 11: tokenrouter.plugin.v1.GetUsageStatsResponse.stats:type_name -> tokenrouter.plugin.v1.UserUsageStats
+	50, // 12: tokenrouter.plugin.v1.GetUsageRankingResponse.rows:type_name -> tokenrouter.plugin.v1.UsageRankingRow
+	55, // 13: tokenrouter.plugin.v1.ListUserOrdersResponse.orders:type_name -> tokenrouter.plugin.v1.Order
+	60, // 14: tokenrouter.plugin.v1.ListUserGroupsResponse.groups:type_name -> tokenrouter.plugin.v1.UserGroup
+	73, // 15: tokenrouter.plugin.v1.KVListResponse.items:type_name -> tokenrouter.plugin.v1.KVItem
+	0,  // 16: tokenrouter.plugin.v1.Plugin.Init:input_type -> tokenrouter.plugin.v1.InitRequest
+	2,  // 17: tokenrouter.plugin.v1.Plugin.Health:input_type -> tokenrouter.plugin.v1.HealthRequest
+	4,  // 18: tokenrouter.plugin.v1.Plugin.ConfigChanged:input_type -> tokenrouter.plugin.v1.ConfigChangedRequest
+	6,  // 19: tokenrouter.plugin.v1.Plugin.Shutdown:input_type -> tokenrouter.plugin.v1.ShutdownRequest
+	9,  // 20: tokenrouter.plugin.v1.HTTPHandler.Handle:input_type -> tokenrouter.plugin.v1.HTTPRequest
+	11, // 21: tokenrouter.plugin.v1.TaskRunner.Run:input_type -> tokenrouter.plugin.v1.RunTaskRequest
+	14, // 22: tokenrouter.plugin.v1.GatewayHook.HookRequest:input_type -> tokenrouter.plugin.v1.HookRequestRequest
+	15, // 23: tokenrouter.plugin.v1.GatewayHook.HookResponse:input_type -> tokenrouter.plugin.v1.HookResponseRequest
+	16, // 24: tokenrouter.plugin.v1.GatewayHook.HookStreamEvent:input_type -> tokenrouter.plugin.v1.HookStreamEventRequest
+	17, // 25: tokenrouter.plugin.v1.GatewayHook.HookStreamEnd:input_type -> tokenrouter.plugin.v1.HookStreamEndRequest
+	21, // 26: tokenrouter.plugin.v1.Host.GetSiteInfo:input_type -> tokenrouter.plugin.v1.GetSiteInfoRequest
+	23, // 27: tokenrouter.plugin.v1.Host.GetUser:input_type -> tokenrouter.plugin.v1.GetUserRequest
+	25, // 28: tokenrouter.plugin.v1.Host.LookupUsers:input_type -> tokenrouter.plugin.v1.LookupUsersRequest
+	27, // 29: tokenrouter.plugin.v1.Host.ListUserIdentities:input_type -> tokenrouter.plugin.v1.ListUserIdentitiesRequest
+	30, // 30: tokenrouter.plugin.v1.Host.GetWallet:input_type -> tokenrouter.plugin.v1.GetWalletRequest
+	32, // 31: tokenrouter.plugin.v1.Host.WalletCredit:input_type -> tokenrouter.plugin.v1.WalletRequest
+	32, // 32: tokenrouter.plugin.v1.Host.WalletDebit:input_type -> tokenrouter.plugin.v1.WalletRequest
+	34, // 33: tokenrouter.plugin.v1.Host.IssueRedeemCode:input_type -> tokenrouter.plugin.v1.IssueRedeemCodeRequest
+	36, // 34: tokenrouter.plugin.v1.Host.ListSubscriptionPlans:input_type -> tokenrouter.plugin.v1.ListSubscriptionPlansRequest
+	39, // 35: tokenrouter.plugin.v1.Host.ListUserSubscriptions:input_type -> tokenrouter.plugin.v1.ListUserSubscriptionsRequest
+	42, // 36: tokenrouter.plugin.v1.Host.GrantSubscription:input_type -> tokenrouter.plugin.v1.GrantSubscriptionRequest
+	44, // 37: tokenrouter.plugin.v1.Host.GetUsageSummary:input_type -> tokenrouter.plugin.v1.GetUsageSummaryRequest
+	46, // 38: tokenrouter.plugin.v1.Host.GetUsageStats:input_type -> tokenrouter.plugin.v1.GetUsageStatsRequest
+	49, // 39: tokenrouter.plugin.v1.Host.GetUsageRanking:input_type -> tokenrouter.plugin.v1.GetUsageRankingRequest
+	52, // 40: tokenrouter.plugin.v1.Host.GetRechargeSummary:input_type -> tokenrouter.plugin.v1.GetRechargeSummaryRequest
+	54, // 41: tokenrouter.plugin.v1.Host.ListUserOrders:input_type -> tokenrouter.plugin.v1.ListUserOrdersRequest
+	57, // 42: tokenrouter.plugin.v1.Host.ListModels:input_type -> tokenrouter.plugin.v1.ListModelsRequest
+	59, // 43: tokenrouter.plugin.v1.Host.ListUserGroups:input_type -> tokenrouter.plugin.v1.ListUserGroupsRequest
+	62, // 44: tokenrouter.plugin.v1.Host.SendEmail:input_type -> tokenrouter.plugin.v1.SendEmailRequest
+	64, // 45: tokenrouter.plugin.v1.Host.VerifyCaptcha:input_type -> tokenrouter.plugin.v1.VerifyCaptchaRequest
+	66, // 46: tokenrouter.plugin.v1.Host.KVGet:input_type -> tokenrouter.plugin.v1.KVGetRequest
+	68, // 47: tokenrouter.plugin.v1.Host.KVPut:input_type -> tokenrouter.plugin.v1.KVPutRequest
+	70, // 48: tokenrouter.plugin.v1.Host.KVDelete:input_type -> tokenrouter.plugin.v1.KVDeleteRequest
+	72, // 49: tokenrouter.plugin.v1.Host.KVList:input_type -> tokenrouter.plugin.v1.KVListRequest
+	75, // 50: tokenrouter.plugin.v1.Host.KVIncr:input_type -> tokenrouter.plugin.v1.KVIncrRequest
+	1,  // 51: tokenrouter.plugin.v1.Plugin.Init:output_type -> tokenrouter.plugin.v1.InitResponse
+	3,  // 52: tokenrouter.plugin.v1.Plugin.Health:output_type -> tokenrouter.plugin.v1.HealthResponse
+	5,  // 53: tokenrouter.plugin.v1.Plugin.ConfigChanged:output_type -> tokenrouter.plugin.v1.ConfigChangedResponse
+	7,  // 54: tokenrouter.plugin.v1.Plugin.Shutdown:output_type -> tokenrouter.plugin.v1.ShutdownResponse
+	10, // 55: tokenrouter.plugin.v1.HTTPHandler.Handle:output_type -> tokenrouter.plugin.v1.HTTPResponse
+	12, // 56: tokenrouter.plugin.v1.TaskRunner.Run:output_type -> tokenrouter.plugin.v1.RunTaskResponse
+	19, // 57: tokenrouter.plugin.v1.GatewayHook.HookRequest:output_type -> tokenrouter.plugin.v1.HookVerdict
+	19, // 58: tokenrouter.plugin.v1.GatewayHook.HookResponse:output_type -> tokenrouter.plugin.v1.HookVerdict
+	19, // 59: tokenrouter.plugin.v1.GatewayHook.HookStreamEvent:output_type -> tokenrouter.plugin.v1.HookVerdict
+	18, // 60: tokenrouter.plugin.v1.GatewayHook.HookStreamEnd:output_type -> tokenrouter.plugin.v1.HookStreamEndResponse
+	22, // 61: tokenrouter.plugin.v1.Host.GetSiteInfo:output_type -> tokenrouter.plugin.v1.SiteInfo
+	24, // 62: tokenrouter.plugin.v1.Host.GetUser:output_type -> tokenrouter.plugin.v1.User
+	26, // 63: tokenrouter.plugin.v1.Host.LookupUsers:output_type -> tokenrouter.plugin.v1.LookupUsersResponse
+	29, // 64: tokenrouter.plugin.v1.Host.ListUserIdentities:output_type -> tokenrouter.plugin.v1.ListUserIdentitiesResponse
+	31, // 65: tokenrouter.plugin.v1.Host.GetWallet:output_type -> tokenrouter.plugin.v1.Wallet
+	33, // 66: tokenrouter.plugin.v1.Host.WalletCredit:output_type -> tokenrouter.plugin.v1.WalletResponse
+	33, // 67: tokenrouter.plugin.v1.Host.WalletDebit:output_type -> tokenrouter.plugin.v1.WalletResponse
+	35, // 68: tokenrouter.plugin.v1.Host.IssueRedeemCode:output_type -> tokenrouter.plugin.v1.IssueRedeemCodeResponse
+	38, // 69: tokenrouter.plugin.v1.Host.ListSubscriptionPlans:output_type -> tokenrouter.plugin.v1.ListSubscriptionPlansResponse
+	41, // 70: tokenrouter.plugin.v1.Host.ListUserSubscriptions:output_type -> tokenrouter.plugin.v1.ListUserSubscriptionsResponse
+	43, // 71: tokenrouter.plugin.v1.Host.GrantSubscription:output_type -> tokenrouter.plugin.v1.GrantSubscriptionResponse
+	45, // 72: tokenrouter.plugin.v1.Host.GetUsageSummary:output_type -> tokenrouter.plugin.v1.UsageSummary
+	48, // 73: tokenrouter.plugin.v1.Host.GetUsageStats:output_type -> tokenrouter.plugin.v1.GetUsageStatsResponse
+	51, // 74: tokenrouter.plugin.v1.Host.GetUsageRanking:output_type -> tokenrouter.plugin.v1.GetUsageRankingResponse
+	53, // 75: tokenrouter.plugin.v1.Host.GetRechargeSummary:output_type -> tokenrouter.plugin.v1.RechargeSummary
+	56, // 76: tokenrouter.plugin.v1.Host.ListUserOrders:output_type -> tokenrouter.plugin.v1.ListUserOrdersResponse
+	58, // 77: tokenrouter.plugin.v1.Host.ListModels:output_type -> tokenrouter.plugin.v1.ListModelsResponse
+	61, // 78: tokenrouter.plugin.v1.Host.ListUserGroups:output_type -> tokenrouter.plugin.v1.ListUserGroupsResponse
+	63, // 79: tokenrouter.plugin.v1.Host.SendEmail:output_type -> tokenrouter.plugin.v1.SendEmailResponse
+	65, // 80: tokenrouter.plugin.v1.Host.VerifyCaptcha:output_type -> tokenrouter.plugin.v1.VerifyCaptchaResponse
+	67, // 81: tokenrouter.plugin.v1.Host.KVGet:output_type -> tokenrouter.plugin.v1.KVGetResponse
+	69, // 82: tokenrouter.plugin.v1.Host.KVPut:output_type -> tokenrouter.plugin.v1.KVPutResponse
+	71, // 83: tokenrouter.plugin.v1.Host.KVDelete:output_type -> tokenrouter.plugin.v1.KVDeleteResponse
+	74, // 84: tokenrouter.plugin.v1.Host.KVList:output_type -> tokenrouter.plugin.v1.KVListResponse
+	76, // 85: tokenrouter.plugin.v1.Host.KVIncr:output_type -> tokenrouter.plugin.v1.KVIncrResponse
+	51, // [51:86] is the sub-list for method output_type
+	16, // [16:51] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_tokenrouter_plugin_v1_plugin_proto_init() }
@@ -4862,9 +5401,9 @@ func file_tokenrouter_plugin_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tokenrouter_plugin_v1_plugin_proto_rawDesc), len(file_tokenrouter_plugin_v1_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   71,
+			NumMessages:   79,
 			NumExtensions: 0,
-			NumServices:   4,
+			NumServices:   5,
 		},
 		GoTypes:           file_tokenrouter_plugin_v1_plugin_proto_goTypes,
 		DependencyIndexes: file_tokenrouter_plugin_v1_plugin_proto_depIdxs,

@@ -19,6 +19,16 @@ import (
 // contributions cannot acquire different meanings at different distribution
 // stages. File contents and archive limits remain the package validator's job.
 
+const (
+	// Hook permissions open the model traffic of administrator-selected groups; requests and replies are granted separately.
+	PermissionGatewayRequest  = "gateway.request"
+	PermissionGatewayResponse = "gateway.response"
+	// Hook names are the only accepted backend.hooks entries.
+	HookRequest  = "request"
+	HookResponse = "response"
+	HookStream   = "stream"
+)
+
 var (
 	// Declaration patterns keep identities, paths, and semantic versions consistent across host operating systems and publishing tools.
 	idPattern        = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}\.[a-z][a-z0-9-]{1,47}$`)
@@ -39,6 +49,7 @@ func Permissions() []string {
 		"wallet.read", "wallet.credit", "wallet.debit", "redeem.issue",
 		"subscription.read", "subscription.grant", "usage.self", "usage.read",
 		"payment.read", "payment.self", "catalog.read", "notify.email", "captcha.verify",
+		PermissionGatewayRequest, PermissionGatewayResponse,
 	}
 }
 
@@ -101,6 +112,7 @@ func (m *Manifest) Validate() error {
 	}
 	if m.Backend != nil {
 		m.Backend.validate(e)
+		m.Backend.validateHooks(e, seen)
 	}
 	if m.Frontend != nil {
 		m.Frontend.validate(e)
@@ -211,6 +223,26 @@ func (b Backend) validate(e *ValidationError) {
 		}
 		if task.Timeout() < 1 || task.Timeout() > 3600 {
 			e.add(prefix+".timeoutSeconds", "must be between 1 and 3600")
+		}
+	}
+}
+
+// validateHooks requires known unique hooks and the permission each one needs.
+func (b Backend) validateHooks(e *ValidationError, granted map[string]bool) {
+	required := map[string]string{
+		HookRequest:  PermissionGatewayRequest,
+		HookResponse: PermissionGatewayResponse,
+		HookStream:   PermissionGatewayResponse,
+	}
+	for i, hook := range b.Hooks {
+		field := fmt.Sprintf("backend.hooks[%d]", i)
+		permission, known := required[hook]
+		if !known || slices.Contains(b.Hooks[:i], hook) {
+			e.add(field, "must be a unique request, response, or stream hook")
+			continue
+		}
+		if !granted[permission] {
+			e.add(field, "requires the "+permission+" permission")
 		}
 	}
 }

@@ -468,6 +468,236 @@ var TaskRunner_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
+	GatewayHook_HookRequest_FullMethodName     = "/tokenrouter.plugin.v1.GatewayHook/HookRequest"
+	GatewayHook_HookResponse_FullMethodName    = "/tokenrouter.plugin.v1.GatewayHook/HookResponse"
+	GatewayHook_HookStreamEvent_FullMethodName = "/tokenrouter.plugin.v1.GatewayHook/HookStreamEvent"
+	GatewayHook_HookStreamEnd_FullMethodName   = "/tokenrouter.plugin.v1.GatewayHook/HookStreamEnd"
+)
+
+// GatewayHookClient is the client API for GatewayHook service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// GatewayHook inspects, changes, or rejects model traffic of administrator-selected groups.
+// Calls carry no credentials, request headers, account names, or upstream account data.
+type GatewayHookClient interface {
+	// HookRequest receives one accepted client request before the host checks and routes it.
+	HookRequest(ctx context.Context, in *HookRequestRequest, opts ...grpc.CallOption) (*HookVerdict, error)
+	// HookResponse receives one complete successful JSON response before client delivery.
+	HookResponse(ctx context.Context, in *HookResponseRequest, opts ...grpc.CallOption) (*HookVerdict, error)
+	// HookStreamEvent receives one JSON stream event before client delivery.
+	HookStreamEvent(ctx context.Context, in *HookStreamEventRequest, opts ...grpc.CallOption) (*HookVerdict, error)
+	// HookStreamEnd releases plugin state kept for one finished or interrupted stream.
+	HookStreamEnd(ctx context.Context, in *HookStreamEndRequest, opts ...grpc.CallOption) (*HookStreamEndResponse, error)
+}
+
+type gatewayHookClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewGatewayHookClient(cc grpc.ClientConnInterface) GatewayHookClient {
+	return &gatewayHookClient{cc}
+}
+
+func (c *gatewayHookClient) HookRequest(ctx context.Context, in *HookRequestRequest, opts ...grpc.CallOption) (*HookVerdict, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HookVerdict)
+	err := c.cc.Invoke(ctx, GatewayHook_HookRequest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayHookClient) HookResponse(ctx context.Context, in *HookResponseRequest, opts ...grpc.CallOption) (*HookVerdict, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HookVerdict)
+	err := c.cc.Invoke(ctx, GatewayHook_HookResponse_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayHookClient) HookStreamEvent(ctx context.Context, in *HookStreamEventRequest, opts ...grpc.CallOption) (*HookVerdict, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HookVerdict)
+	err := c.cc.Invoke(ctx, GatewayHook_HookStreamEvent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayHookClient) HookStreamEnd(ctx context.Context, in *HookStreamEndRequest, opts ...grpc.CallOption) (*HookStreamEndResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HookStreamEndResponse)
+	err := c.cc.Invoke(ctx, GatewayHook_HookStreamEnd_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// GatewayHookServer is the server API for GatewayHook service.
+// All implementations must embed UnimplementedGatewayHookServer
+// for forward compatibility.
+//
+// GatewayHook inspects, changes, or rejects model traffic of administrator-selected groups.
+// Calls carry no credentials, request headers, account names, or upstream account data.
+type GatewayHookServer interface {
+	// HookRequest receives one accepted client request before the host checks and routes it.
+	HookRequest(context.Context, *HookRequestRequest) (*HookVerdict, error)
+	// HookResponse receives one complete successful JSON response before client delivery.
+	HookResponse(context.Context, *HookResponseRequest) (*HookVerdict, error)
+	// HookStreamEvent receives one JSON stream event before client delivery.
+	HookStreamEvent(context.Context, *HookStreamEventRequest) (*HookVerdict, error)
+	// HookStreamEnd releases plugin state kept for one finished or interrupted stream.
+	HookStreamEnd(context.Context, *HookStreamEndRequest) (*HookStreamEndResponse, error)
+	mustEmbedUnimplementedGatewayHookServer()
+}
+
+// UnimplementedGatewayHookServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedGatewayHookServer struct{}
+
+func (UnimplementedGatewayHookServer) HookRequest(context.Context, *HookRequestRequest) (*HookVerdict, error) {
+	return nil, status.Error(codes.Unimplemented, "method HookRequest not implemented")
+}
+func (UnimplementedGatewayHookServer) HookResponse(context.Context, *HookResponseRequest) (*HookVerdict, error) {
+	return nil, status.Error(codes.Unimplemented, "method HookResponse not implemented")
+}
+func (UnimplementedGatewayHookServer) HookStreamEvent(context.Context, *HookStreamEventRequest) (*HookVerdict, error) {
+	return nil, status.Error(codes.Unimplemented, "method HookStreamEvent not implemented")
+}
+func (UnimplementedGatewayHookServer) HookStreamEnd(context.Context, *HookStreamEndRequest) (*HookStreamEndResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method HookStreamEnd not implemented")
+}
+func (UnimplementedGatewayHookServer) mustEmbedUnimplementedGatewayHookServer() {}
+func (UnimplementedGatewayHookServer) testEmbeddedByValue()                     {}
+
+// UnsafeGatewayHookServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to GatewayHookServer will
+// result in compilation errors.
+type UnsafeGatewayHookServer interface {
+	mustEmbedUnimplementedGatewayHookServer()
+}
+
+func RegisterGatewayHookServer(s grpc.ServiceRegistrar, srv GatewayHookServer) {
+	// If the following call panics, it indicates UnimplementedGatewayHookServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&GatewayHook_ServiceDesc, srv)
+}
+
+func _GatewayHook_HookRequest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HookRequestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayHookServer).HookRequest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayHook_HookRequest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayHookServer).HookRequest(ctx, req.(*HookRequestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayHook_HookResponse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HookResponseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayHookServer).HookResponse(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayHook_HookResponse_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayHookServer).HookResponse(ctx, req.(*HookResponseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayHook_HookStreamEvent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HookStreamEventRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayHookServer).HookStreamEvent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayHook_HookStreamEvent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayHookServer).HookStreamEvent(ctx, req.(*HookStreamEventRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GatewayHook_HookStreamEnd_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HookStreamEndRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayHookServer).HookStreamEnd(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayHook_HookStreamEnd_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayHookServer).HookStreamEnd(ctx, req.(*HookStreamEndRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// GatewayHook_ServiceDesc is the grpc.ServiceDesc for GatewayHook service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var GatewayHook_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "tokenrouter.plugin.v1.GatewayHook",
+	HandlerType: (*GatewayHookServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "HookRequest",
+			Handler:    _GatewayHook_HookRequest_Handler,
+		},
+		{
+			MethodName: "HookResponse",
+			Handler:    _GatewayHook_HookResponse_Handler,
+		},
+		{
+			MethodName: "HookStreamEvent",
+			Handler:    _GatewayHook_HookStreamEvent_Handler,
+		},
+		{
+			MethodName: "HookStreamEnd",
+			Handler:    _GatewayHook_HookStreamEnd_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "tokenrouter/plugin/v1/plugin.proto",
+}
+
+const (
 	Host_GetSiteInfo_FullMethodName           = "/tokenrouter.plugin.v1.Host/GetSiteInfo"
 	Host_GetUser_FullMethodName               = "/tokenrouter.plugin.v1.Host/GetUser"
 	Host_LookupUsers_FullMethodName           = "/tokenrouter.plugin.v1.Host/LookupUsers"

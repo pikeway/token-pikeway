@@ -50,6 +50,22 @@ func TestValidateRejectsEveryManifestRule(t *testing.T) {
 		{"task-duplicate", "backend.tasks[1].name", func(m *Manifest) { m.Backend.Tasks = append(m.Backend.Tasks, m.Backend.Tasks[0]) }},
 		{"task-schedule", "backend.tasks[0].schedule", func(m *Manifest) { m.Backend.Tasks[0].Schedule = "@hourly" }},
 		{"task-timeout", "backend.tasks[0].timeoutSeconds", func(m *Manifest) { m.Backend.Tasks[0].TimeoutSeconds = &large }},
+		{"hook-unknown", "backend.hooks[0]", func(m *Manifest) {
+			m.Permissions = Permissions()
+			m.Backend.Hooks = []string{"executor"}
+		}},
+		{"hook-duplicate", "backend.hooks[1]", func(m *Manifest) {
+			m.Permissions = Permissions()
+			m.Backend.Hooks = []string{"stream", "stream"}
+		}},
+		{"hook-request-permission", "backend.hooks[0]", func(m *Manifest) {
+			m.Permissions = []string{PermissionGatewayResponse}
+			m.Backend.Hooks = []string{"request"}
+		}},
+		{"hook-stream-permission", "backend.hooks[0]", func(m *Manifest) {
+			m.Permissions = []string{PermissionGatewayRequest}
+			m.Backend.Hooks = []string{"stream"}
+		}},
 		{"entry", "frontend.entry", func(m *Manifest) { m.Frontend.Entry = "index.js" }},
 		{"style", "frontend.styles[0]", func(m *Manifest) { m.Frontend.Styles[0] = "frontend/../index.css" }},
 		{"page-id", "frontend.pages[0].id", func(m *Manifest) { m.Frontend.Pages[0].ID = "Bad" }},

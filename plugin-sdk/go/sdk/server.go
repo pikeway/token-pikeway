@@ -41,6 +41,7 @@ type server struct {
 	pluginpb.UnimplementedPluginServer                           // forward-compatible lifecycle RPC defaults
 	pluginpb.UnimplementedHTTPHandlerServer                      // forward-compatible HTTP RPC defaults
 	pluginpb.UnimplementedTaskRunnerServer                       // forward-compatible task RPC defaults
+	pluginpb.UnimplementedGatewayHookServer                      // forward-compatible hook RPC defaults
 	implementation                          Plugin               // author-provided plugin implementation
 	broker                                  *goplugin.GRPCBroker // authenticated host callback broker
 	logger                                  *slog.Logger         // plugin diagnostic logger
@@ -53,6 +54,7 @@ type server struct {
 	active       map[uint64]context.Context // active business call contexts
 	runningTasks map[string]bool            // task names whose author callbacks remain active
 	nextCall     uint64                     // next active-call identity
+	filters      hookFilters                // stream hook state by client request
 }
 
 // newServer creates an uninitialized adapter without opening callback connections.
