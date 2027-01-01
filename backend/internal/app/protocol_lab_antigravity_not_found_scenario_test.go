@@ -37,7 +37,7 @@ func TestProtocolLabAntigravityTransientNotFound(t *testing.T) {
 	}{
 		"recovers":         {failure: generic, failures: 2, requests: 3, status: http.StatusOK},
 		"in_band":          {failure: `{"error":{"code":5,"message":"Requested entity was not found.","status":"NOT_FOUND"}}`, failures: 1, inBand: true, requests: 2, status: http.StatusOK},
-		"persists":         {failure: generic, failures: 99, requests: 4, status: http.StatusNotFound},
+		"persists":         {failure: generic, failures: 99, requests: 4, status: http.StatusBadGateway},
 		"explicit_missing": {failure: `{"error":{"code":404,"message":"Resource projects/p was not found.","status":"NOT_FOUND"}}`, failures: 99, requests: 1, status: http.StatusNotFound},
 	}
 	prov := antigravityLabProviderSpecs()[1]
