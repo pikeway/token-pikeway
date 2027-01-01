@@ -82,7 +82,7 @@ func TestOpenAITextHTTPPreludeErrorOrder(t *testing.T) {
 	})
 	t.Run("owner denial precedes moderation and slot", func(t *testing.T) {
 		p, h, c, w, _ := newOpenAITextEntryProbe(t, `{"model":"gpt-5","previous_response_id":"resp_private","input":"hi"}`)
-		h.bindings.ResponseOwner = nil
+		h.bindings.History = nil
 		h.Responses(c)
 		require.Equal(t, 400, w.Code)
 		require.Contains(t, w.Body.String(), "not available for this user")

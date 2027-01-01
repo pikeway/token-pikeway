@@ -233,6 +233,24 @@ func (s *OpenAIWSStateStore) BindHTTPResponseOwner(ctx context.Context, groupID 
 	return s.cache.SetSessionProviderID(cacheCtx, groupID, openAIHTTPResponseOwnerCacheKey(openAIHTTPResponseOwnerKeyPrefix, id), apiKeyID, ttl)
 }
 
+// RenewHTTPResponseOwner extends a record that the caller has just verified. It
+// writes only when this instance knows less than half of ttl to remain, so a
+// client that names the same IDs on every turn causes few shared writes. A record
+// read from the shared cache is unknown here and therefore renewed.
+func (s *OpenAIWSStateStore) RenewHTTPResponseOwner(ctx context.Context, groupID int64, responseID string, userID, apiKeyID int64, ttl time.Duration) error {
+	if s == nil {
+		return nil
+	}
+	ttl = normalizeOpenAIWSTTL(ttl)
+	s.responseOwnerMu.RLock()
+	binding, ok := s.responseOwners[openAIWSResponseProviderMapKey(groupID, normalizeOpenAIWSResponseID(responseID))]
+	s.responseOwnerMu.RUnlock()
+	if ok && time.Until(binding.expiresAt) >= ttl/2 {
+		return nil
+	}
+	return s.BindHTTPResponseOwner(ctx, groupID, responseID, userID, apiKeyID, ttl)
+}
+
 // GetHTTPResponseOwner returns the positive user/key pair for a trimmed response
 // ID and group. Nil receivers and blank IDs return found=false; live local pairs
 // return immediately. A local miss with no shared cache also returns found=false.

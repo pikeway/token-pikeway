@@ -11,6 +11,7 @@ import (
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/bedrock"
 )
@@ -158,7 +159,7 @@ func (p *errorExchange) presentError(ctx context.Context, models []string) (*gat
 		statusCode, errType, errMsg = http.StatusBadRequest, "invalid_request_error", upstreamMsg
 	}
 	if threadNotFound(status, body) {
-		p.output.RawError(status, []byte(threadNotFoundBody))
+		p.output.RawError(status, []byte(anthropic.ThreadNotFoundBody))
 	} else {
 		p.output.MessageError(statusCode, errType, errMsg)
 	}

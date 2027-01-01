@@ -154,8 +154,10 @@ func ResponsesReasoningHasFollower(items []jsontext.Value, start int) bool {
 //
 // After stripping, the item survives only when hasFollower is true and at least
 // one non-empty plaintext summary or content value remains; otherwise it returns
-// nil, true, false, nil so callers drop empty or dangling reasoning items. When
-// storeFalse is true on a retained item, its synthetic id field is also deleted.
+// nil, true, false, nil so callers drop empty or dangling reasoning items. A
+// retained item loses its id together with its ciphertext, because an id alone
+// makes the upstream load stored reasoning that the gateway did not check. When
+// storeFalse is true, the synthetic id is deleted in every case.
 func StripResponsesReasoningReplayState(
 	elem jsontext.Value,
 	storeFalse bool,
@@ -166,7 +168,8 @@ func StripResponsesReasoningReplayState(
 		return elem, false, false, err
 	}
 	changed := false
-	if _, hasEnc := findRawJSONMember(members, "encrypted_content"); hasEnc {
+	_, hasEnc := findRawJSONMember(members, "encrypted_content")
+	if hasEnc {
 		members = deleteRawJSONMember(members, "encrypted_content")
 		changed = true
 	}
@@ -182,7 +185,7 @@ func StripResponsesReasoningReplayState(
 	if !hasFollower || !reasoningMembersHaveVisibleBody(members) {
 		return nil, true, false, nil
 	}
-	if storeFalse {
+	if storeFalse || hasEnc {
 		members = deleteRawJSONMember(members, "id")
 	}
 	rebuilt, err := encodeOrderedJSONObject(members)

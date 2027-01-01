@@ -77,7 +77,7 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 		return
 	}
 
-	_, ok = authctx.GetAuthSubjectFromContext(c)
+	subject, ok := authctx.GetAuthSubjectFromContext(c)
 	if !ok {
 		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
 		return
@@ -144,6 +144,11 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 		return
 	}
 
+	forward, ok := gatewayhttp.AuthorizeHistory(c, h.backend.History, gatewayhttp.HistoryCaller(apiKey, subject.UserID), protocol.ProtocolAnthropicMessages, reqLog, body)
+	if !ok {
+		return
+	}
+
 	gatewayhttp.SetOpsRequestContext(c, parsedReq.Model, parsedReq.Stream)
 	gatewayhttp.SetOpsEndpointContext(c, "", int16(usage.RequestTypeFromLegacy(parsedReq.Stream, false)))
 
@@ -166,6 +171,11 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 	gatewayhttp.ResolveClientSession(c, body)
 	sessionHash := gatewayhttp.RouteClientSession(c, session.GenerateSessionHash(parsedReq, slog.Info), scheduler.DeriveSessionHash)
 
+	// The session was read above, so its hints can leave the forwarded body.
+	if err := parsedReq.ReplaceBody(forward); err != nil {
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		return
+	}
 	attempt, err := h.backend.Execution(c, apiKey, parsedReq, sessionHash, reqLog)
 	if err != nil {
 		h.errorResponse(c, http.StatusForbidden, "permission_error", err.Error())

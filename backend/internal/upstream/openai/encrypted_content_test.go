@@ -179,7 +179,7 @@ func TestStripOpenAIInvalidEncryptedContentMatchesAcrossCarrierAndBareStates(t *
 	clientPayload, err := json.Marshal(map[string]any{
 		"model": "gpt-5.4",
 		"input": []any{
-			map[string]any{"type": "reasoning", "id": "rs_stale_env", "encrypted_content": staleEnvelope, "summary": []any{}},
+			map[string]any{"type": "reasoning", "id": "rs_stale_env", "encrypted_content": staleEnvelope, "summary": []any{map[string]any{"type": "summary_text", "text": "s"}}},
 			map[string]any{"type": "reasoning", "id": "rs_fresh_env", "encrypted_content": freshEnvelope},
 		},
 	})
@@ -217,7 +217,7 @@ func TestStripOpenAIInvalidEncryptedContentMatchesAcrossCarrierAndBareStates(t *
 		OpenAIEncryptedContentDigest(staleEnvelope): {},
 	}
 	replayItems := []json.RawMessage{
-		json.RawMessage(`{"type":"reasoning","id":"rs_bare","encrypted_content":"` + staleBare + `"}`),
+		json.RawMessage(`{"type":"reasoning","id":"rs_bare","encrypted_content":"` + staleBare + `","summary":[{"type":"summary_text","text":"s"}]}`),
 		json.RawMessage(`{"type":"reasoning","id":"rs_keep","encrypted_content":"` + freshBare + `"}`),
 	}
 	nextReplay, replayStripped := StripOpenAIInvalidEncryptedContentFromReplayItems(replayItems, invalidFromEnvelope)
@@ -252,7 +252,7 @@ func TestRejectedEncryptedDigestsCollectsSupportedItems(t *testing.T) {
 }
 
 // TestStripOpenAIInvalidEncryptedContentItems supplies stale and fresh
-// ciphertext in decoded histories. It protects reasoning-shell retention,
+// ciphertext in decoded histories. It protects readable-reasoning retention,
 // encrypted compaction removal, fresh-item survival, and zero changes when no
 // digest matches.
 func TestStripOpenAIInvalidEncryptedContentItems(t *testing.T) {
@@ -266,7 +266,7 @@ func TestStripOpenAIInvalidEncryptedContentItems(t *testing.T) {
 		t.Parallel()
 		reqBody := map[string]any{
 			"input": []any{
-				map[string]any{"type": "reasoning", "id": "rs_1", "encrypted_content": "stale-cipher", "summary": []any{}},
+				map[string]any{"type": "reasoning", "id": "rs_1", "encrypted_content": "stale-cipher", "summary": []any{map[string]any{"type": "summary_text", "text": "s"}}},
 				map[string]any{"type": "reasoning", "id": "rs_2", "encrypted_content": "fresh-cipher"},
 				map[string]any{"type": "input_text", "text": "hello"},
 			},
@@ -280,7 +280,8 @@ func TestStripOpenAIInvalidEncryptedContentItems(t *testing.T) {
 		require.True(t, ok)
 		_, hasEncrypted := first["encrypted_content"]
 		require.False(t, hasEncrypted, "命中项应剥离 encrypted_content")
-		require.Equal(t, "rs_1", first["id"], "reasoning 骨架应保留")
+		require.NotEmpty(t, first["summary"])
+		require.NotContains(t, first, "id", "an ID without ciphertext names stored reasoning")
 		second, ok := input[1].(map[string]any)
 		require.True(t, ok)
 		require.Equal(t, "fresh-cipher", second["encrypted_content"], "新密文不得误删")
@@ -328,7 +329,7 @@ func TestStripOpenAIInvalidEncryptedContentFromReplayItems(t *testing.T) {
 
 	t.Run("rewrites_hit_items_and_shares_the_rest", func(t *testing.T) {
 		t.Parallel()
-		original := json.RawMessage(`{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher"}`)
+		original := json.RawMessage(`{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher","summary":[{"type":"summary_text","text":"s"}]}`)
 		clean := json.RawMessage(`{"type":"input_text","text":"hello"}`)
 		compaction := json.RawMessage(`{"type":"compaction","encrypted_content":"stale-cipher"}`)
 		items := []json.RawMessage{original, clean, compaction}
@@ -338,7 +339,8 @@ func TestStripOpenAIInvalidEncryptedContentFromReplayItems(t *testing.T) {
 		require.Len(t, next, 2, "compaction 命中项应整项删除")
 		var rewritten map[string]any
 		require.NoError(t, json.Unmarshal(next[0], &rewritten))
-		require.Equal(t, "rs_1", rewritten["id"])
+		require.NotEmpty(t, rewritten["summary"])
+		require.NotContains(t, rewritten, "id", "an ID without ciphertext names stored reasoning")
 		_, hasEncrypted := rewritten["encrypted_content"]
 		require.False(t, hasEncrypted)
 		// Unmatched items share their bodies; changed items receive new bodies.
@@ -365,7 +367,7 @@ func TestStripOpenAIInvalidEncryptedContentRaw(t *testing.T) {
 		OpenAIEncryptedContentDigest("stale-cipher"): {},
 	}
 	payload := []byte(`{"model":"gpt-5","input":[
-		{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher"},
+		{"type":"reasoning","id":"rs_1","encrypted_content":"stale-cipher","summary":[{"type":"summary_text","text":"s"}]},
 		{"type":"reasoning","id":"rs_2","encrypted_content":"fresh-cipher"},
 		{"type":"input_text","text":"hello"}
 	],"stream":true}`)
