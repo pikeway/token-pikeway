@@ -178,6 +178,11 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 		return nil, errors.New("input_audio is not supported by this model")
 	}
 	losses = append(losses, normalizeCrossProtocolToolStrict(req, coords, route)...)
+	losses = append(losses, adaptRequestPhases(req, coords, route)...)
+	if route.Client == protocol.ProtocolOpenAIResponses {
+		losses = append(losses, declareIntegerParameters(req, coords)...)
+		failIncompleteResults(req)
+	}
 	if route.Client == protocol.ProtocolAnthropicMessages &&
 		(route.Upstream == protocol.ProtocolOpenAIResponses || route.Upstream == protocol.ProtocolOpenAIChatCompletions) {
 		// Anthropic metadata.user_id carries long JSON client fingerprints (over 64
@@ -260,7 +265,23 @@ func applyDialectRequestAdjustments(req *ir.Request, coords *sourceCoords, route
 			req.Store = nil
 		}
 	}
+	if route.Upstream == protocol.ProtocolAnthropicMessages || route.Upstream == protocol.ProtocolGeminiGenerateContent {
+		losses = append(losses, adaptToModelLimits(req, coords, route)...)
+	}
 	return losses, nil
+}
+
+// failIncompleteResults marks the results of Responses tools that did not finish
+// as errors. Other protocols have no status on a result, so the model would take
+// partial output for a success.
+func failIncompleteResults(req *ir.Request) {
+	for _, msg := range req.Messages {
+		for _, part := range msg.Parts {
+			if part.Result != nil && part.Result.Incomplete {
+				part.Result.IsError = true
+			}
+		}
+	}
 }
 
 // hasAudio reports whether msg carries an audio clip.

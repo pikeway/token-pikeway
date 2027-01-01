@@ -25,6 +25,13 @@
 - 升级前交付的容器和语音没有登记。升级后首次引用会被拒绝，客户端应改用新容器，或发送语音的文字内容。
 - Alpha Search 的会话 `id` 改为按 API Key 换算后转发。升级前的搜索会话不再延续，客户端重新搜索即可。
 
+### 重新授权核对账号与协议转换调整
+
+- 重新授权 OAuth 提供商时，登录另一个上游账号会返回 `409`，以前会直接替换凭据。要换账号请新建提供商，规则见[重新授权的账号核对](provider_maintenance.md#reauthorization_identity)。
+- 其他 WebSocket 客户端不再收到 Codex 私有事件，Codex 客户端不受影响。Responses WebSocket 空闲时会收到 Ping，间隔沿用现有的心跳配置，设为 `0` 可关闭。
+- 转换后的请求会避开新型号拒绝的写法，例如强制调用工具，见[型号拒绝的请求](../architecture/protocol_conversion.md#model_request_limits)。
+- 没有数据库迁移和新配置。
+
 ### Pikeway 声明会话选号与线程续接
 
 - Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按自己声明的会话选号，见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。升级后，这些客户端的现有会话会重选一次提供商，并损失一次提示缓存。没有数据库迁移和新配置。

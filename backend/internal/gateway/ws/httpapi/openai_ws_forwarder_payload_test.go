@@ -265,3 +265,35 @@ func TestWSOutboundEffortStripPreservesPreStripPayload(t *testing.T) {
 	require.False(t, gjson.GetBytes(wire, "reasoning").Exists(), "StripOutboundEffort must remove reasoning.effort on matched effort rule")
 	require.Equal(t, "high", gjson.GetBytes(prepared, "reasoning.effort").String(), "StripOutboundEffort must not mutate the pre-strip payload slice")
 }
+
+// TestCodexStreamExclusionsReachUpstream forwards the response fields that
+// Codex asks to omit over HTTP, HTTP passthrough, and WS. Usage must stay in
+// the stream, so a client cannot exclude it.
+func TestCodexStreamExclusionsReachUpstream(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	c.Request.Header.Add("x-codex-exclude", " tools,usage.attribution ")
+	c.Request.Header.Add("x-codex-exclude", "usage, service_tier,")
+	c.Request.Header.Set("x-codex-exclude-stream-fields", "delta.sequence_number,reasoning.added.encrypted_content")
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 11, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"chatgpt_account_id": "a"}}}
+	service := newWSFixture(wsFixtureInputs{})
+	body := []byte(`{"model":"gpt-5.6-codex","stream":true}`)
+
+	ws, _, err := service.buildOpenAIWSHeaders(context.Background(), c, provider, "token",
+		egress.OpenAIWSProtocolDecision{Transport: egress.OpenAIUpstreamTransportResponsesWebsocketV2}, true, "", "", "", "", "")
+	require.NoError(t, err)
+	converted, err := service.Requests.Build(context.Background(), c, provider, body, "token", true, "", true)
+	require.NoError(t, err)
+	passthrough, err := service.Requests.BuildPassthrough(context.Background(), c, provider, body, "token")
+	require.NoError(t, err)
+
+	for name, headers := range map[string]http.Header{"ws": ws, "http": converted.Header, "passthrough": passthrough.Header} {
+		require.Equal(t, []string{"tools,usage.attribution"}, headers.Values("x-codex-exclude"), name)
+		require.Equal(t, []string{"delta.sequence_number,reasoning.added.encrypted_content"}, headers.Values("x-codex-exclude-stream-fields"), name)
+	}
+
+	c.Request.Header.Set("x-codex-exclude", "usage")
+	converted, err = service.Requests.Build(context.Background(), c, provider, body, "token", true, "", true)
+	require.NoError(t, err)
+	require.Empty(t, converted.Header.Values("x-codex-exclude"))
+}

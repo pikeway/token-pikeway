@@ -262,6 +262,8 @@ func buildLossDispatch() map[ir.LossKind]lossRecordHandler {
 		ir.LossAnnotationDropped:        recordAnnotationDropped,
 		ir.LossOutputFormatApproximated: recordOutputFormatApproximated,
 		ir.LossClientMarkerDropped:      recordClientMarkerDropped,
+		ir.LossFinalTurnAdded:           recordFinalTurnAdded,
+		ir.LossToolNotAllowed:           recordToolNotAllowed,
 		ir.LossCandidateCountIgnored:    recordCandidateCountIgnored,
 		ir.LossIDRewritten:              recordIDRewritten,
 	}
@@ -488,6 +490,10 @@ func recordExtraDropped(doc *trackedDoc, loss ir.Loss) error {
 	tp, err := locateTrackedPart(doc, steps, false)
 	if err != nil {
 		return err
+	}
+	if loss.Detail == "phase" {
+		tp.part.Phase = ""
+		return nil
 	}
 	tp.part.HasExtra = false
 	return nil
@@ -850,6 +856,28 @@ func recordToolLowered(doc *trackedDoc, loss ir.Loss) error {
 func recordToolChoiceApproximated(doc *trackedDoc, _ ir.Loss) error {
 	doc.toolChoice = nil
 	doc.toolChoiceApproximated = true
+	return nil
+}
+
+// recordFinalTurnAdded appends the user turn whose text loss.Detail names.
+func recordFinalTurnAdded(doc *trackedDoc, loss ir.Loss) error {
+	doc.messages = append(doc.messages, trackedMsg{
+		role:  ir.RoleUser,
+		parts: wrapTrackedParts([]ir.EssencePart{{Kind: ir.PartText, Text: loss.Detail}}),
+	})
+	return nil
+}
+
+// recordToolNotAllowed tombstones the declaration at tools[i].
+func recordToolNotAllowed(doc *trackedDoc, loss ir.Loss) error {
+	steps, err := parseIRPath(loss.Path)
+	if err != nil {
+		return err
+	}
+	if len(steps) != 1 || steps[0].field != "tools" || !steps[0].hasIndex || steps[0].index >= len(doc.tools) {
+		return fmt.Errorf("invalid tool path %q", loss.Path)
+	}
+	doc.tools[steps[0].index].dropped = true
 	return nil
 }
 

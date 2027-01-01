@@ -188,14 +188,19 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 
 	var boundResponsesMu sync.Mutex
 	boundResponses := make(map[string]struct{}, 4)
+	hidePrivateEvents := gatewayexchange.HidesPrivateEvents(c)
 	writeClientMessage := func(message []byte) error {
+		event, respID, _ := protocolopenai.ParseWSEventEnvelope(message)
+		if hidePrivateEvents && openai.IsPrivateResponsesEvent(event) {
+			return nil
+		}
 		writeCtx, cancel := newOpenAIWSDownstreamWriteContext(ctx, hooks, s.openAIWSWriteTimeout())
 		defer cancel()
 		message = protocolopenai.DropWSModelsETag(gatewayhttp.RestoreCodexToolNamesFromContext(c, message))
 		// Publish provider affinity and user ownership before the client receives a
 		// response.id event, preventing an immediate follow-up HTTP or WS continuation
 		// from racing post-turn bookkeeping.
-		if _, respID, _ := protocolopenai.ParseWSEventEnvelope(message); respID != "" {
+		if respID != "" {
 			boundResponsesMu.Lock()
 			_, alreadyBound := boundResponses[respID]
 			if !alreadyBound {

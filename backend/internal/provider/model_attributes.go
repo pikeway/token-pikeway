@@ -44,6 +44,9 @@ func (r *Record) ModelAttributeRoute(model, clientProtocol, upstreamProtocol str
 		return target
 	}
 	target.Platform, target.ProviderType = r.Platform, r.Type
+	if r.IsOpenAIOAuthLike() {
+		target.PlanType = r.GetCredential("plan_type")
+	}
 	target.ProviderMode, target.Site = r.GetCredential("provider_mode"), r.GetCredential("site")
 	target.BaseURL = r.GetCredential("base_url")
 	// Catalogue identity must follow the endpoint used by this protocol. A

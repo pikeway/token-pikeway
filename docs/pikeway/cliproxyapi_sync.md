@@ -58,7 +58,7 @@
 | 范围内的非合并提交 | 1982 |
 | 其中 `fix` 与 `perf` | 1340，1339 个有行，另 1 个只删 README 赞助信息 |
 | 标题不是修复、但含行为修复或与修复相关而有行 | 86 |
-| 有行的提交 | 1425：不移植 825，已有等效实现 462，暂缓 78，已移植 35，待移植 25 |
+| 有行的提交 | 1425：不移植 826，已有等效实现 463，暂缓 79，已移植 57，待移植 0 |
 | 读过 diff 摘录（`check` 为 `static`） | 982 |
 | 只按标题和路径判断（`check` 为 `-`） | 443 |
 
@@ -82,37 +82,83 @@
 | 会思考的图片型号返回草稿图时，转换后的响应失败 | 跳过草稿图 | `TestDraftMediaIsNotPartOfTheAnswer` |
 | Chat 上游的正文是含思考部件的数组时，解码失败 | 思考部件作为推理 | `TestThinkingContentPartsBecomeReasoning` |
 | Gemini 请求的 `role: function` 返回 400 | 按用户轮读取 | `TestDecodeRequestTurnRoles` |
-| Codex 私有事件发给其他 Responses 客户端 | HTTP 流只发给 Codex | `TestPrivateEventsReachOnlyCodex` |
+| Codex 私有事件发给其他 Responses 客户端 | HTTP 流与 WebSocket 都只发给 Codex | `TestPrivateEventsReachOnlyCodex`、`TestWSPrivateEventsReachOnlyCodex` |
 | 视频输入静默丢失 | 目标支持时转换，否则返回 400 | `TestVideoPartRoundTrip` |
 | HTTP 代理的 CONNECT 没有超时 | 30 秒超时，随请求取消 | `TestHTTPProxyDialerSilentProxy` |
 | Grok 拒绝 `web_search` 的部分选项与强制选择形式 | 删除或改写，没有用真实账号确认 | `TestSanitizeGrokResponsesToolsAdaptsWebSearch` |
 | 对话中途新增的工具在转换时丢失 | 并入顶层工具 | `TestToolChangesReachUpstream` |
+| Codex 的过程文字与最终回答连在一起，转往 GPT 时历史也不带阶段 | 消息之间分隔，[阶段](../architecture/protocol_conversion.md#message_phase)按历史补全 | `TestPhasedAnswer`、`TestPhaseHistory` |
+| 新型号拒绝强制工具、结构化输出或以助手轮结尾的转换请求 | 改写为[型号接受的写法](../architecture/protocol_conversion.md#model_request_limits) | `TestForcedToolsBecomeOptional`、`TestConversationEndsWithUserTurn`、`TestTrailingReasoningIsRemoved` |
+| 非 OpenAI 型号给 Codex 的整数参数返回小数 | 声明改为整数 | `TestCodexNumbersBecomeIntegers` |
+| Responses 客户端等待首个事件时，中间代理断开空闲的 WebSocket | 空闲时发 Ping | `TestOpenAIResponsesWebSocketPingsIdleClient` |
+| Claude 的拒答说明在转换后丢失 | Responses 与 Chat 客户端都能看到 | `TestRefusalExplanationReachesClient` |
+| 重新授权时登录另一个账号，原账号的凭据被替换 | 拒绝并提示新建提供商，见[重新授权](../operations/provider_maintenance.md#reauthorization_identity) | `TestReauthorizeKeepsUpstreamAccount` |
 
-另外修复了五项低影响问题，见表中对应行。规则见[协议转换](../architecture/protocol_conversion.md)、[Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
+其余低影响问题见表中对应行。规则见[协议转换](../architecture/protocol_conversion.md)、[Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
 
 <a id="pre_baseline_gaps"></a>
 ### 仍存在的问题
 
-按影响从大到小排列，每项的文件与做法见表中对应行。没有实测过的，修复前先确认上游行为。
+待移植的修复已全部处理。没有移植的两项：
 
-| 级别 | 问题 | CLIProxyAPI 提交 |
+| 提交 | 结论 | 缺少的证据 |
 | --- | --- | --- |
-| 待确认 | 较新的 Claude 拒绝强制工具、Antigravity 响应 schema 与预填充 | `1d45a5f332`、`c016622a6b`、`c813f779ec`、`33ec5502c3` |
-| 待确认 | Gemini 请求以 model 轮结尾、Vertex 的调用 ID、Responses 省略 `strict` | `ceb4397f1e`、`a27183143e`、`5dc428f392`、`eca828559c`、`d01516c120` |
-| 低 | 中途新增工具的 Claude 请求多一次提示缓存写入 | `4f105a70ea` |
-| 低 | Responses 的 `allowed_tools` 转 Claude 时没有限制工具 | `7075ec9eed` |
-| 低 | 助手消息的 `phase` 丢失，过程文字与最终回答混在一起 | `93ee0b4846`、`3d444a02b1`、`531721bfce`、`376015c35f` |
+| `4f105a70ea` | 暂缓。转往 Claude 时，中途新增的工具并入顶层列表，结果正确，只多一次提示缓存写入。测试版头可能使现在正常的兼容中转返回 400 | 真实 Anthropic 账号和兼容中转对该测试版头的反应 |
+| `eca828559c` | 不移植。Google 公布的 Vertex AI 接口定义中，函数调用与结果都有可选的 `id` | 真实 Vertex 账号因该字段报错的记录 |
 
-其余低影响的待移植项直接查表。涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。
+涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。
 
 ## 待移植
 
 | 能力 | 方案 |
 | --- | --- |
 | Gemini Interactions 其余部分（16） | 续接、后台、媒体、服务端工具和 Vertex 需要的证据见[尚未开放的部分](../interfaces/gemini_upstream.md#gemini_interactions_review) |
-| 视频文件上传（17） | 需要临时文件归属、容量上限和过期清理，单独设计存储后再接 `/v1/files` |
+| 视频文件上传（17） | 不只是临时存储，还要把用户视频存进上游账号。见[方案](#codex_video_proposal)，等用户决定 |
 | 协议扩展插件（18） | 先定义插件可见的请求字段和超时行为，再开放请求规范化。流分片拦截最后做 |
 | Decisions（19） | 新增协议标识和分组开关，转发给声明该能力的上游。先确认可用上游与计费单位 |
+
+<a id="codex_video_proposal"></a>
+## Codex 视频上传方案
+
+**结论**：暂不实现，需要用户先决定。CPA 的 `/v1/files` 只是入口，整个功能还会把用户的视频交给新的外部服务，并长期留在上游账号里。
+
+CPA 默认关闭它，标为实验功能，并提醒不要在共享实例上直接开启。一次请求的过程是：
+
+1. 客户端用 `POST /v1/files` 上传 MP4，CPA 只放在内存里，15 分钟过期。
+2. 客户端发送带 `video_read` 工具和 `file_id` 的 Responses 请求。
+3. CPA 把视频传到所选 ChatGPT 账号的文件服务，实际字节写入 Azure Blob 或 `oaiusercontent.com`。
+4. CPA 以 Codex 客户端的身份连接 `chatgpt.com/backend-api/ps/mcp`，调用内部工具截帧，再多次请求模型，最多读取 4 次。
+
+### 为什么不能直接移植
+
+| 问题 | 说明 |
+| --- | --- |
+| 数据留存 | 删除本地文件不会删除上游的副本，CPA 没有上游删除接口。用户的视频会留在站点所有者的 ChatGPT 账号里，留存时间未知 |
+| 外部服务 | 新增文件服务、Azure Blob 和 Codex 应用的 MCP 服务。它们没有公开文档，是否可用取决于账号 |
+| 客户端身份 | 需要声明 `codex-mcp-client` 身份和产品标识 |
+| 计费 | 一次请求包含多次推理。截帧工具是否占用账号额度没有依据 |
+| 验证 | 没有带视频权限的真实账号，无法确认上传和截帧成功 |
+
+目前可用的替代：客户端自行截帧的[视频理解](../interfaces/openai_upstream.md#responses_native_features)（`execution="client"`），以及转往 Chat 和 Gemini 的[视频输入](../architecture/protocol_conversion.md#video_input)。两者都不在网关保存文件。
+
+### 同意后的实现
+
+| 方面 | 做法 |
+| --- | --- |
+| 开关 | 全局设置，默认关闭。关闭时 `POST` 和 `DELETE /v1/files` 返回 404。分组另设开关，只允许专用的 OpenAI OAuth 分组 |
+| 归属 | 与[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)相同，绑定分组、用户和 API Key。别人的文件一律返回 404，查不到归属时拒绝 |
+| 容量 | 单个 32 MiB，每用户 64 MiB，每实例 128 MiB。上传中的字节也计入，超出时返回 429 或 503 |
+| 存留 | 只放内存，15 分钟过期。请求日志和审计不记录文件内容 |
+| 格式 | 只收 MP4，校验文件结构和视频轨道。每个请求一个视频 |
+| 换号 | 上传开始前可以换号，开始后失败直接返回错误，不把视频发给第二个账号 |
+| 计费 | 每次推理的用量相加后结算一次，费用保护按最多 5 次推理估算 |
+| 多实例 | 文件编号只在接收它的实例上有效 |
+
+需要用户回答三个问题：
+
+- 是否接受用户视频长期留在上游账号中，并在服务条款里说明。
+- 是否接受声明 Codex MCP 客户端身份。
+- 能否提供一个带视频权限的 ChatGPT 账号用于验收。
 
 ## 需要用户决定
 
@@ -121,6 +167,6 @@
 | `84cdca5a25` 的计费头计数与连续性，`ca3da71e2d` 的指纹取样 | 保持现状；或向上游声明更多客户端计数 | 保持现状。它改变计费归因和客户端身份声明 |
 | Grok 压缩已完成但结果不可用时的用量 | 保持不计；或按上游用量结算 | 只写入运维日志，暂不向用户收费 |
 | 粘性绑定按 API Key 隔离 | 保持按分组共享；或把 API Key 加入键 | 择期切换。目前同组的不同 Key 使用相同会话标识时会绑定到同一提供商，只影响选号，不共享状态。切换会使全部会话重选一次 |
-| 重新授权时登录了另一个账号 | 保持现状，直接替换凭据；或账号不一致时拒绝 | 拒绝，并提示新建提供商。换成别的账号会沿用原提供商的用量、额度和会话绑定 |
 | Muse Code 辅助接口（20） | 不接；或新增 Meta 上游和凭据类型 | 没有 Meta 账号前不接 |
+| Codex 视频上传（17） | 不接；或按[方案](#codex_video_proposal)实现，默认关闭 | 不接。视频会留在上游账号且无法删除，客户端截帧已经可用 |
 | OpenAI Live 与 `realtime/calls`（17） | 保持移除；或恢复入口与计费 | 保持移除，当前接口文档已声明返回 404 |

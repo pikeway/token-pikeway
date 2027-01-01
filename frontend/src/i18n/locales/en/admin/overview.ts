@@ -1204,7 +1204,7 @@ export default {
       allowPriorityHint: 'Allow the OpenAI Fast tier without affecting standard mode.',
       allowUltrafast: 'Allow Ultra Fast (ultrafast)',
       allowUltrafastHint:
-        'Allow the OpenAI Ultra Fast tier; when disabled, neither requests nor API keys in this group can select it.',
+        'Allow the OpenAI Ultra Fast tier; when disabled, neither requests nor API keys in this group can select it. ChatGPT Pro 200 subscriptions include GPT-6.2 Sol Ultrafast and Pro 500 includes both Sol and Astra; other OAuth plans require an explicit tier grant.',
       disallowedAction: 'When a disallowed tier is requested',
       disallowedActionHint:
         'Applies when at least one accelerated tier is disabled and policy is not Force off. Downgrade lowers Ultra Fast to Fast, or falls back to standard mode when Fast is also disabled.',

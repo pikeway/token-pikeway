@@ -8,7 +8,6 @@ extra	$.client_metadata.x-codex-installation-id
 extra	$.client_metadata.x-codex-turn-metadata
 extra	$.client_metadata.x-codex-window-id
 extra	$.messages[*].parts[*].status
-extra	$.messages[*].phase
 extra	$.messages[*].status
 extra	$.tools[*].execution
 extra	$.tools[*].parameters
@@ -59,7 +58,6 @@ extra	$.client_metadata.turn_id
 extra	$.client_metadata.x-codex-installation-id
 extra	$.client_metadata.x-codex-turn-metadata
 extra	$.client_metadata.x-codex-window-id
-extra	$.messages[5].phase
 extra	$.messages[5].status
 extra	$.messages[6].parts[0].status
 extra	$.tools[8].execution

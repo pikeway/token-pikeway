@@ -14,10 +14,12 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	billingcore "github.com/TokenFlux/TokenRouter/internal/billing"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaytestkit "github.com/TokenFlux/TokenRouter/internal/gateway/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/tierpolicy"
 	gatewayws "github.com/TokenFlux/TokenRouter/internal/gateway/ws"
+	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -479,5 +481,58 @@ func TestDeclaredTiersHTTPAndWS(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestGPT62SubscriptionUltrafastOutboundDefaultTier verifies account plan
+// entitlement on actual HTTP bodies and WS frames when the group forces Ultra
+// Fast, including models whose catalog declaration lists only priority.
+func TestGPT62SubscriptionUltrafastOutboundDefaultTier(t *testing.T) {
+	declaredFast := []string{"priority"}
+	attrs := &routing.ModelAttributeService{Catalog: routing.ModelAttributeCatalog{
+		Lookup: func(string) modelcatalog.Attributes {
+			return modelcatalog.Attributes{ServiceTiers: &declaredFast}
+		},
+	}}
+	svc := &modelinput.ExecutionFastPolicy{Attributes: attrs}
+	group := &routing.Group{
+		ID: 91, Status: billingcore.StatusActive, Hydrated: true,
+		OpenAIFastPolicy: routing.GroupOpenAIFastPolicyForceUltrafast,
+		OpenAIFastAllowedTiers: []string{
+			routing.GroupOpenAIFastTierPriority, routing.GroupOpenAIFastTierUltrafast,
+		},
+	}
+	ctx := requeststate.WithGroup(context.Background(), group)
+
+	for _, tc := range []struct {
+		plan, model, want string
+	}{
+		{"pro", "gpt-6.2-sol", "ultrafast"},
+		{"pro", "gpt-6.2-sol-max", "ultrafast"},
+		{"pro", "gpt-6.2-astra", "priority"},
+		{"chatgpt_pro", "gpt-6.2-sol", "ultrafast"},
+		{"promax", "gpt-6.2-astra", "ultrafast"},
+		{"pro_max", "gpt-6.2-astra-high", "ultrafast"},
+		{"plus", "gpt-6.2-sol", "priority"},
+		{"prolite", "gpt-6.2-sol", "priority"},
+		{"", "gpt-6.2-sol", "priority"},
+		{"plus", "gpt-5.4", "priority"},
+		{"promax", "gpt-5.4", "priority"},
+	} {
+		t.Run(tc.plan+"/"+tc.model, func(t *testing.T) {
+			record := providercore.Record{
+				Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth,
+				Credentials: map[string]any{"plan_type": tc.plan},
+			}
+			target := gatewayprovider.NewExecutionProvider(&record)
+			body, err := tierpolicy.ApplyBody([]byte(`{"model":"`+tc.model+`"}`), svc.Input(ctx, target, tc.model))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, gjson.GetBytes(body, "service_tier").String())
+
+			frame, blocked, err := gatewayws.ApplyServiceTierFrame([]byte(`{"type":"response.create","model":"`+tc.model+`"}`), tc.model, svc.Input(ctx, target, tc.model))
+			require.NoError(t, err)
+			require.Nil(t, blocked)
+			require.Equal(t, tc.want, gjson.GetBytes(frame, "service_tier").String())
+		})
 	}
 }

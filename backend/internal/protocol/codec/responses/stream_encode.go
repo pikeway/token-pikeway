@@ -162,6 +162,7 @@ type StreamEncoder struct {
 	openMsgOutputIdx int                // output_index of open assistant message
 	openMsgID        string             // item.id of open assistant message
 	openMsgExplicit  bool               // whether openMsgID came from an explicit Part.ID
+	openMsgPhase     string             // phase of the open message
 	openMsgContent   []jsontext.Value   // closed content parts inside open message
 	nextContentIdx   int                // next contiguous content_index inside open message
 	openContentIdx   int                // currently open content_index, or -1
@@ -394,6 +395,7 @@ func (e *StreamEncoder) closeOpenMessage(frames *[]sse.Frame) error {
 		Type:    "message",
 		Status:  "completed",
 		Role:    "assistant",
+		Phase:   e.openMsgPhase,
 		Content: content,
 	})
 	if err != nil {
@@ -435,7 +437,7 @@ func (e *StreamEncoder) handlePartStart(ev ir.Event, frames *[]sse.Frame) error 
 
 	switch p.Kind {
 	case ir.PartText, ir.PartRefusal:
-		if e.openMsgActive && p.ID != "" && e.openMsgExplicit && p.ID != e.openMsgID {
+		if e.openMsgActive && (p.ID != "" && e.openMsgExplicit && p.ID != e.openMsgID || p.Phase != e.openMsgPhase) {
 			if err := e.closeOpenMessage(frames); err != nil {
 				return err
 			}
@@ -454,6 +456,7 @@ func (e *StreamEncoder) handlePartStart(ev ir.Event, frames *[]sse.Frame) error 
 				Type:    "message",
 				Status:  "in_progress",
 				Role:    "assistant",
+				Phase:   p.Phase,
 				Content: []jsontext.Value{},
 			})
 			if err != nil {
@@ -470,6 +473,7 @@ func (e *StreamEncoder) handlePartStart(ev ir.Event, frames *[]sse.Frame) error 
 			e.openMsgActive = true
 			e.openMsgOutputIdx = outIdx
 			e.openMsgID = msgID
+			e.openMsgPhase = p.Phase
 			e.openMsgExplicit = explicit
 			e.nextContentIdx = 0
 		}
@@ -812,6 +816,7 @@ func (e *StreamEncoder) handlePartEnd(ev ir.Event, frames *[]sse.Frame, losses *
 			return err
 		}
 		e.openMsgContent = append(e.openMsgContent, completedBlock)
+		e.openMsgPhase = p.Phase
 		e.openContentIdx = -1
 		e.nextContentIdx++
 		e.openPartKind = ""
@@ -1019,6 +1024,8 @@ func (e *StreamEncoder) handleResponseEnd(ev ir.Event, frames *[]sse.Frame) erro
 	var errBody *wireErrorBodyWrite
 	if status == "failed" {
 		errBody = encodeErrorBody(nil)
+	} else if finish.Refusal != (ir.Refusal{}) {
+		errBody = encodeRefusal(finish.Refusal)
 	}
 	env := e.buildEnvelope(status, e.completedOutputs, incDetails, errBody, encodeResponsesUsage(e.usage))
 	e.terminated = true

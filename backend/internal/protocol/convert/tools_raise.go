@@ -114,7 +114,7 @@ func (r *toolStreamRaiser) resetActive() {
 // encoding begins. Unmapped function or hosted tool calls return ev unchanged.
 func (r *toolStreamRaiser) raisePartStart(ev ir.Event) ir.Event {
 	ns := ev.Part.Call.Tool.Namespace
-	name := ev.Part.Call.Tool.Name
+	name := r.tools.declaredCallName(ns, ev.Part.Call.Tool.Name)
 	if orig, ok := r.tools.LookupCustomCall(ns, name); ok {
 		cp := ev.Clone()
 		r.mode = raiseModeCustom
@@ -233,7 +233,7 @@ func raiseSingleToolCallPart(p *ir.Part, tools *ToolMap) {
 		return
 	}
 	ns := p.Call.Tool.Namespace
-	name := p.Call.Tool.Name
+	name := tools.declaredCallName(ns, p.Call.Tool.Name)
 	if orig, ok := tools.LookupCustomCall(ns, name); ok {
 		p.ID = retypeToolCallItemID(p.ID, "custom_tool_call")
 		p.Call.Tool = ir.ToolRef{

@@ -226,6 +226,44 @@ func (m *ToolMap) LookupNamespaceTool(upstreamName string) (NamespacedName, bool
 	return pair, ok
 }
 
+// scopedIdentity returns the namespaced tool that a call without a namespace can
+// only mean: no tool is declared under the bare name and exactly one namespace
+// has a tool of that name. Some clients and models leave the namespace out.
+func (m *ToolMap) scopedIdentity(name string) (NamespacedName, bool) {
+	if m == nil || name == "" || m.FunctionTools[name] || m.CustomTools[name] || m.IsToolSearchProxy(name) {
+		return NamespacedName{}, false
+	}
+	if _, declared := m.CallNames[NamespacedName{Name: name}]; declared {
+		return NamespacedName{}, false
+	}
+	var found NamespacedName
+	for ident := range m.CallNames {
+		if ident.Name != name || ident.Namespace == "" || ident.Namespace == ir.DefaultFunctionsNamespace {
+			continue
+		}
+		if found != (NamespacedName{}) {
+			return NamespacedName{}, false
+		}
+		found = ident
+	}
+	return found, found != NamespacedName{}
+}
+
+// declaredCallName returns the upstream name of a called tool, completing a name
+// whose namespace the model left out. Other names are returned unchanged.
+func (m *ToolMap) declaredCallName(namespace, name string) string {
+	if namespace != "" {
+		return name
+	}
+	if _, known := m.LookupNamespaceTool(name); known {
+		return name
+	}
+	if ident, ok := m.scopedIdentity(strings.TrimSpace(name)); ok {
+		return m.CallNames[ident]
+	}
+	return name
+}
+
 // ResolveCallName resolves (namespace, name) to its upstream executable function
 // name using declared or inherited mappings in m. Bare or default "functions"
 // scope names fall back to name directly, whereas an explicit non-default

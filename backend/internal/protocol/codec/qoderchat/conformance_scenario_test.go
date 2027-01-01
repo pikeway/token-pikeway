@@ -141,6 +141,11 @@ func TestLawsQ4AndQ5_SavedIRRequestGoldens(t *testing.T) {
 				t.Run(f.Path, func(t *testing.T) {
 					var srcReq ir.Request
 					require.NoError(t, json.Unmarshal(f.Data, &srcReq, jsontext.AllowInvalidUTF8(true)))
+					for i := range srcReq.Messages { // convert removes phases before encoding
+						for j := range srcReq.Messages[i].Parts {
+							srcReq.Messages[i].Parts[j].Phase = ""
+						}
+					}
 
 					enc1, losses1, err := qoderchat.EncodeRequest(&srcReq, dialect)
 					require.NoError(t, err)

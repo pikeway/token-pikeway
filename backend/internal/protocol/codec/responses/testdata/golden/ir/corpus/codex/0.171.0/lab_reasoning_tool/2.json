@@ -73,13 +73,13 @@
       "parts": [
         {
           "kind": "text",
-          "text": "Writing marker to result.txt now."
+          "text": "Writing marker to result.txt now.",
+          "phase": "commentary"
         }
       ],
       "extra": {
         "origin": "openai_responses",
         "members": {
-          "phase": "commentary",
           "status": "completed"
         }
       }
