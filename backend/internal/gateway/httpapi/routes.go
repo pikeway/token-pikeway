@@ -60,6 +60,9 @@ type OperationRoutes struct {
 	GrokVideoContent    gin.HandlerFunc
 	GrokVideoEdit       gin.HandlerFunc
 	GrokVideoExtension  gin.HandlerFunc
+	ArkTaskCreate       gin.HandlerFunc
+	ArkTaskStatus       gin.HandlerFunc
+	ArkTaskDelete       gin.HandlerFunc
 
 	SystemOne   gin.HandlerFunc
 	Embeddings  gin.HandlerFunc
@@ -216,6 +219,10 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		gateway.GET("/videos/:request_id", endpoints.GrokVideoStatus)
 		gateway.GET("/videos/:request_id/content", endpoints.GrokVideoContent)
 
+		gateway.POST(arkTasksRoot, endpoints.ArkTaskCreate)
+		gateway.GET(arkTasksRoot+"/:task_id", endpoints.ArkTaskStatus)
+		gateway.DELETE(arkTasksRoot+"/:task_id", endpoints.ArkTaskDelete)
+
 		// xAI Voice requests use the Grok platform for HTTP TTS/STT and realtime WebSocket.
 		gateway.POST("/tts", voiceHandler("tts"))
 		gateway.POST("/audio/speech", voiceHandler("audio/speech"))
@@ -295,6 +302,14 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	r.GET("/videos/extensions/:request_id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.GrokVideoStatus)
 	r.GET("/videos/:request_id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.GrokVideoStatus)
 	r.GET("/videos/:request_id/content", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, endpoints.GrokVideoContent)
+
+	// Ark SDKs append the task path to a base URL ending in /api/v3.
+	for _, prefix := range []string{"/api/v3", "/v3", ""} {
+		tasks := r.Group(prefix+arkTasksRoot, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol)
+		tasks.POST("", endpoints.ArkTaskCreate)
+		tasks.GET("/:task_id", endpoints.ArkTaskStatus)
+		tasks.DELETE("/:task_id", endpoints.ArkTaskDelete)
+	}
 
 	r.POST("/tts", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, voiceHandler("tts"))
 	r.POST("/audio/speech", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, voiceHandler("audio/speech"))

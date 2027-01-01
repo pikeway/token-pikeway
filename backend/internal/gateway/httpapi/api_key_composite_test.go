@@ -254,3 +254,16 @@ func TestCompositeKeysCannotUseContextCaches(t *testing.T) {
 	}
 	require.False(t, IsCompositeKeyUnsupportedEndpoint(http.MethodPost, "/v1beta/models/a:generateContent"))
 }
+
+// TestIsArkVideoTaskAccess checks that only reads and deletions of one task skip
+// the balance check; creation is paid work.
+func TestIsArkVideoTaskAccess(t *testing.T) {
+	const task = "/contents/generations/tasks/cgt-1"
+	for _, prefix := range []string{"", "/v1", "/v3", "/api/v3"} {
+		require.True(t, IsArkVideoTaskAccess(http.MethodGet, prefix+task))
+		require.True(t, IsArkVideoTaskAccess(http.MethodDelete, prefix+task+"/"))
+		require.False(t, IsArkVideoTaskAccess(http.MethodPost, prefix+task))
+		require.False(t, IsArkVideoTaskAccess(http.MethodGet, prefix+"/contents/generations/tasks/"))
+	}
+	require.False(t, IsArkVideoTaskAccess(http.MethodDelete, "/v1/custom-voices/1"))
+}

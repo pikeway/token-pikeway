@@ -1016,6 +1016,9 @@ type protocolLabGatewayCache struct {
 	mu              sync.Mutex       // cache map access lock
 	sessionBindings map[string]int64 // sticky provider IDs by group and hash
 	ownerGroups     map[string]int64 // owning group IDs by user, source, and hash
+
+	pendingVideos map[string][]byte // video creation snapshots by task key
+	billedVideos  map[string]bool   // claimed video tasks by task key
 }
 
 // protocolLabGroupRepo serves cloned snapshots of protocolLabRouter's active
@@ -1443,7 +1446,7 @@ func newGatewayHTTPEndpoints(input gatewayHTTPFixtureInput) *gatewayHTTPEndpoint
 		slots := resources()
 		op := provideOperationAdmission(common, responses, input.Keys, input.Funding, slots, planner, input.Config, nil)
 		op.MaxSwitches = input.MaxSwitches
-		return provideGenerationHTTP(op, common, nil, nil, slots, nil, input.Config, input.Source.Grok, provideGrokVideoTasks(nil, input.Config), images, cache)
+		return provideGenerationHTTP(op, common, nil, nil, slots, nil, input.Config, input.Source.Grok, provideGrokVideoTasks(nil, input.Config), images, input.Source.Inference, cache)
 	}
 	f.textHandler = text
 	f.Responses = func(c *gin.Context) { text().Responses(c) }
@@ -3973,7 +3976,7 @@ func RegisterGatewayRoutes(
 		modelsHTTP = provideModelsHTTP(nil, nil, nil, nil)
 	}
 	op := provideOperationAdmission(commonOpenAI, nil, nil, nil, nil, nil, nil, activity)
-	generation := provideGenerationHTTP(op, commonOpenAI, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	generation := provideGenerationHTTP(op, commonOpenAI, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	operations := provideOperationHTTP(op, commonOpenAI, generation, nil, nil, nil, nil, nil, searchhttp.NewHandler(searchhttp.SearchPorts{}), nil)
 
 	publicUsage := usagehttp.NewPublicUsageHandler(nil, nil, nil, nil, usagehttp.PublicUsageContext{
@@ -4364,7 +4367,43 @@ func newProtocolLabGatewayCache() *protocolLabGatewayCache {
 	return &protocolLabGatewayCache{
 		sessionBindings: make(map[string]int64),
 		ownerGroups:     make(map[string]int64),
+		pendingVideos:   make(map[string][]byte),
+		billedVideos:    make(map[string]bool),
 	}
+}
+
+// SetGrokVideoPendingBilling stores a video creation snapshot.
+func (c *protocolLabGatewayCache) SetGrokVideoPendingBilling(_ context.Context, key string, payload []byte, _ time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pendingVideos[key] = slices.Clone(payload)
+	return nil
+}
+
+// GetGrokVideoPendingBilling returns a saved snapshot or nil.
+func (c *protocolLabGatewayCache) GetGrokVideoPendingBilling(_ context.Context, key string) ([]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.pendingVideos[key]), nil
+}
+
+// ClaimGrokVideoBilled accepts the first claim of a task.
+func (c *protocolLabGatewayCache) ClaimGrokVideoBilled(_ context.Context, key string, _ time.Duration) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.billedVideos[key] {
+		return false, nil
+	}
+	c.billedVideos[key] = true
+	return true, nil
+}
+
+// ReleaseGrokVideoBilled returns a claim after failed recording.
+func (c *protocolLabGatewayCache) ReleaseGrokVideoBilled(_ context.Context, key string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.billedVideos, key)
+	return nil
 }
 
 // GetSessionProviderID looks up the sticky provider ID bound to (groupID, sessionHash)
@@ -5787,7 +5826,7 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 		errorRules, nil, recorders, nil, availability, compatChoices, unified,
 	)
 	op := provideOperationAdmission(commonOpenAI, source.Responses, keys, funding, resources, planner, cfg, activity)
-	generation := provideGenerationHTTP(op, commonOpenAI, nil, nil, resources, nil, cfg, source.Grok, provideGrokVideoTasks(cache, cfg), provideOpenAIImages(source.Text, activity), cache)
+	generation := provideGenerationHTTP(op, commonOpenAI, nil, prices, resources, nil, cfg, source.Grok, provideGrokVideoTasks(cache, cfg), provideOpenAIImages(source.Text, activity), source.Inference, cache)
 	searchHTTP := ProvideGatewaySearchHTTP(&gatewaysearch.GrokSearchExecutor{Transport: transport}, compatChoices, funding, concurrency, keys, nil, nil, cfg, nil, activity, recorders)
 	operations := provideOperationHTTP(op, commonOpenAI, generation,
 		provideSystemOneExecutor(cfg, transport, nil, health, prices, activity),
