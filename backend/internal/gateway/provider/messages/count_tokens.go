@@ -136,13 +136,26 @@ func (p *countAttempt) countTokens(ctx context.Context, parsed *requeststate.Par
 	}
 
 	isClaudeCodeCT := p.IsCountClaudeCode(ctx, parsed.MetadataUserID)
-	shouldMimicClaudeCode := in.OAuth && !isClaudeCodeCT
+	shouldMimicClaudeCode := in.OAuth && claude.ShouldDefaultOAuthCloak(claude.ClaudeCloakPolicyInput{
+		TokenType:            "oauth",
+		ConfirmedClaudeCode:  isClaudeCodeCT,
+		DirectMessages:       true,
+		ProfileClaudeCodeCLI: in.OAuth,
+	})
 
 	// Recognized Claude Code count input retains its existing client
-	// preparation. Other OAuth input is normalized before selecting rewritten
-	// tools or the tools-last breakpoint; CachePolicy below limits the markers.
+	// preparation. Other OAuth input uses the same caller-system placement and
+	// normalization rules as Messages before tools and cache breakpoints; CachePolicy
+	// below limits the markers.
 	if shouldMimicClaudeCode {
-		normalizedBody := p.NormalizeOAuth(body, claude.ClaudeOAuthNormalizeOptions{})
+		if err := replaceBody(p.PrepareCloakSystem(ctx, body, reqModel)); err != nil {
+			return err
+		}
+		normalizeOpts := claude.ClaudeOAuthNormalizeOptions{}
+		if a := p.attempt; a != nil && a.c != nil {
+			normalizeOpts.Entrypoint = claude.ClaudeCloakRequestEntrypoint(body, a.c.RequestHeaders())
+		}
+		normalizedBody := p.NormalizeOAuth(body, normalizeOpts)
 		if err := replaceBody(normalizedBody); err != nil {
 			return err
 		}

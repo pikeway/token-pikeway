@@ -95,6 +95,16 @@ type RequestOptions struct {
 	// after header overrides. The callback is optional and synchronous;
 	// passthrough builders do not invoke it.
 	Capture func(*http.Request, []byte)
+	// CloakSystemPrepared reports that OAuth cloak caller-system placement was
+	// already handled by the caller (with or without official system blocks), so
+	// builders must not relocate top-level system a second time.
+	CloakSystemPrepared bool
+	// CallerScope is an opaque downstream caller namespace for local session date
+	// pinning. It is never written to outbound headers or bodies.
+	CallerScope string
+	// turnCounters optionally supplies an isolated bounded turn counter store;
+	// nil selects the shared process-wide store.
+	turnCounters *claudeCloakTurnCounterStore
 }
 
 // SetAPIKeyAuthHeader writes token with the selected Anthropic API-key scheme.
@@ -127,6 +137,7 @@ func SetAPIKeyAuthHeader(header http.Header, bearer bool, token string) {
 // The request reader and its GetBody snapshots can share prepared input
 // storage. Callers keep those bytes unchanged while the transport can still
 // read them.
+// @project-doc docs/interfaces/anthropic_upstream.md#claude_oauth_cloak_wire
 func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID string, reqStream, mimicClaudeCode bool, options RequestOptions) (*http.Request, []byte, error) {
 	body = StripDeferredToolCacheControl(body)
 	targetURL, err := options.URL()
@@ -182,6 +193,14 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 	// third-party OAuth entrypoints in the same pass.
 	body = syncOAuthBillingHeader(body, tokenType, mimicClaudeCode, fingerprint, clientHeaders.Get("User-Agent"))
 
+	isHelper := IsClaudeCloakMeasuredHelperRequest(clientHeaders, body, false) || ClaudeCloakIsProbeOrHelper(body)
+	claudeCloak := tokenType == "oauth" && mimicClaudeCode
+	var cloakFacts claudeCloakBodyFacts
+	if claudeCloak {
+		body, cloakFacts = prepareClaudeCloakBody(body, modelID, targetURL, false, clientHeaders, options, CLIVersion())
+		isHelper = isHelper || cloakFacts.isHelper
+	}
+
 	// Body feature eligibility depends on the selected beta set. Resolve policy
 	// and model betas before creating the reader that captures the sanitized
 	// wire bytes.
@@ -190,6 +209,10 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 	finalBetaHeader, finalBetaShouldSet := ComputeFinalAnthropicBeta(
 		tokenType, mimicClaudeCode, modelID, clientHeaders, body, effectiveDropSet, options.InjectAPIKeyBeta,
 	)
+	if claudeCloak {
+		finalBetaHeader = mergeClaudeCloakExtraBetas(finalBetaHeader, body, modelID, targetURL, clientHeaders, effectiveDropSet, false, cloakFacts)
+		finalBetaShouldSet = finalBetaHeader != ""
+	}
 
 	// Sanitize against the provider override because it becomes the outbound
 	// beta header; group block and filter policies still govern overridden tokens
@@ -207,6 +230,7 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 		finalBetaHeader = StripBetaTokensWithSet(finalBetaHeader, effectiveDropSet)
 		finalBetaShouldSet = finalBetaHeader != ""
 	}
+	finalBetaHeader = NormalizeClaudeCloakBetaOrder(finalBetaHeader)
 
 	if sanitized, changed := SanitizeAnthropicBodyForBetaTokens(body, finalBetaHeader); changed {
 		body = sanitized
@@ -278,7 +302,10 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 	// Metadata rewriting can change the session component. Align a supplied
 	// session header with the parsed output identity so both locations describe
 	// the same session.
-	if sessionHeader := GetHeaderRaw(req.Header, "X-Claude-Code-Session-Id"); sessionHeader != "" {
+	if claudeCloak {
+		applyClaudeCloakOfficialRequestHeaders(req.Header, body, targetURL, clientHeaders, finalBetaHeader, false, reqStream, cloakFacts)
+		SetHeaderRaw(req.Header, "X-Claude-Code-Session-Id", cloakFacts.sessionID)
+	} else if sessionHeader := GetHeaderRaw(req.Header, "X-Claude-Code-Session-Id"); sessionHeader != "" {
 		if uid := gjson.GetBytes(body, "metadata.user_id").String(); uid != "" {
 			if parsed := wire.ParseMetadataUserID(uid); parsed != nil {
 				SetHeaderRaw(req.Header, "X-Claude-Code-Session-Id", parsed.SessionID)
@@ -299,7 +326,33 @@ func BuildRequest(ctx context.Context, body []byte, token, tokenType, modelID st
 		}
 	}
 
+	if claudeCloak {
+		finalBetaHeader = NormalizeClaudeCloakBetaOrder(GetHeaderRaw(req.Header, "anthropic-beta"))
+		DeleteHeaderAllForms(req.Header, "anthropic-beta")
+		if finalBetaHeader != "" {
+			SetHeaderRaw(req.Header, "anthropic-beta", finalBetaHeader)
+		}
+		if sanitized, changed := SanitizeAnthropicBodyForBetaTokens(body, finalBetaHeader); changed {
+			body = sanitized
+		}
+		SetClaudeCloakPromptIDHeader(req.Header, cloakFacts.promptID)
+		SetHeaderRaw(req.Header, "X-Claude-Code-Session-Id", cloakFacts.sessionID)
+	}
+	if isHelper || claudeCloak {
+		ApplyClaudeHelperRequestID(req, isHelper, clientHeaders)
+	}
+
+	if claudeCloak {
+		if alignedUA := ClaudeCloakUserAgentWithEntrypoint(GetHeaderRaw(req.Header, "User-Agent"), cloakFacts.entrypoint); alignedUA != "" {
+			SetHeaderRaw(req.Header, "User-Agent", alignedUA)
+		}
+	}
 	body = pikewayFinalizeRequestVersion(req, body, tokenType) // Pikeway: final header overrides and captured body must agree.
+	body = AlignClaudeBillingVersionWithUA(body, GetHeaderRaw(req.Header, "User-Agent"))
+	if claudeCloak {
+		body = OrderClaudeCloakTopLevelKeys(body)
+	}
+	syncPikewayRequestBody(req, body)
 	if options.Debug != nil {
 		options.Debug(req, body, map[string]string{"url": req.URL.String(), "token_type": tokenType, "mimic_claude_code": strconv.FormatBool(mimicClaudeCode), "fingerprint_applied": strconv.FormatBool(fingerprint != nil), "enable_fp": strconv.FormatBool(enableFP), "enable_mpt": strconv.FormatBool(enableMPT)})
 	}

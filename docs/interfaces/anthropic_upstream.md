@@ -12,6 +12,7 @@
 - [Claude 提示词缓存策略](#claude_cache_ttl_policy)：分组级缓存断点策略、写入模式、TTL 覆写优先级与计费归属。
 - [Bedrock 模型与来源区域](#bedrock_region_routing)：区域推理 ID 解析、强制全局、GovCloud 与诊断边界。
 - [Claude 请求指纹](#claude_billing_fingerprint)：CLI UA 校验、Auto mode 分类与 `cc_version` 同步。
+- [OAuth 伪装出站线契约](#claude_oauth_cloak_wire)：默认伪装边界、调用方 system 位置、会话日期固定、会话与 prompt 标识、官方 beta/请求头及推理 TLS 指纹。
 - [配额、调度与错误处理](#配额调度与错误处理)：筛选、粘性、等待队列、错误分类与排查线索。
 - [平台执行边界](#anthropic_native_execution)：直通恢复边界、缓存键兼容、缓冲复用与模块归属。
 
@@ -167,6 +168,22 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 - Auto mode 安全监视器：兼容旧版 `## HARD BLOCK` 标题布局与带 `<category>` 标签的 `**HARD BLOCK**` 布局，扫描全部文本 `system` 块校验固定前缀、最小长度与全套结构标记，允许前后附带独立会话上下文块。
 - `cc_version` 与后缀同步：Messages 和 CountTokens 的 OAuth 出站归因字段须与最终 UA 一致。提供商 Header 覆盖完成后再次对齐已有归因字段，捕获正文、HTTP reader、ContentLength 和 GetBody 重放共用最终字节，不改用户消息。
 - 指纹后缀重算：同步版本时由版本与首条用户消息幂等重算 3 位十六进制后缀；按 JavaScript UTF-16 码元偏移 4/7/20 采样后连接并编码为 UTF-8，缺位补 ASCII `0`，孤立代理项替为 U+FFFD。构造最终出站正文前完成且不改动用户消息。
+
+<a id="claude_oauth_cloak_wire"></a>
+### OAuth 伪装出站线契约
+
+OAuth `mimic`（`mimicClaudeCode=true`）对非确认 Claude Code 客户端默认启用（含直连 Messages OAuth）；确认的原生 Claude Code 与实测 helper profile 不伪装、不注入日期提醒、不改写会话。实测 helper 识别包含 2.1.280 标题请求体形状与精确 beta/传输配对，`count_tokens` 不匹配实测 helper profile。
+
+| 阶段 | 出站规则与顺序约束 |
+| --- | --- |
+| 调用方 system 迁移 | 在官方身份块替换顶层 `system` 之前执行 `RelocateOAuthCallerSystem`；过滤 billing 归因与固定 CLI 开场白，advisor 历史保留顶层 `system`，legacy 型号转为首 user 内 `<system-reminder>`，其余型号在首个 user 连续段后插入 `role:system` 消息。Messages 与 count_tokens 共用该步骤；显式关闭 system 注入时保留原顶层 `system` 不迁移 |
+| 会话与 prompt 标识 | 按稳定凭据 scope（provider ID 与账户 UUID，不含临时 token）派生 UUIDv4 `session_id`，同步写入 `metadata.user_id` 与 `X-Claude-Code-Session-Id`；`cc_prompt_id` 与 `x-claude-code-prompt-id` 由同一确定性派生值写入并保持一致 |
+| 日期 pin | 进程级共享有界 store（4096 条、7 天滑动保留）只在 OAuth cloak 路径注入 `currentDate`；key 在剥日期前按调用方 scope、会话 UUID 与 OpenCode 子会话派生。计费指纹提取跳过 `currentDate`/context reminder 块 |
+| 计费与顶层字段 | `WriteTurnFields` 写 `cc_turn_origin` 与确定性 `cc_prompt_id`；一方主请求的非 subagent/helper 另写有界内存 store 追踪的 `cc_prompt_index`/`cc_turn_index`（4096 条、30 分钟滑动 TTL、key 为凭据 scope 与会话 UUID 的 SHA-256），count_tokens/非一方/subagent/helper 省略且不推进，不伪造 `cch`。最终 UA 对齐 `cc_version`；顶层 key 官方排序，`sdk-cli` 空 `tools` 在 `system` 后 |
+| beta 与请求头 | 最终 beta 经 `NormalizeClaudeCloakBetaOrder` 重排；OAuth cloak 在基础 beta 后合入 `ComputeClaudeCloakExtraBetas`，再执行 provider `BetaOverride`、group 过滤/阻断复核与按最终 `anthropic-beta` 的 body 清洗。本地 sanitizer 同时认可 `server-side-fallback` 的 `2026-07-01` 与 `2026-06-01` token |
+| 官方头与请求 ID | `ApplyClaudeCloakOfficialHeaders` 在 `ApplyOverrides` 前应用（`ApplyWireCasing: false`、`PreserveCallerTransport: true`），保留本地较新 Stainless SDK/Node 默认值与传输层 `Accept-Encoding`；group beta drop 在 override 后再次过滤。`ApplyClaudeHelperRequestID` 仅对 helper 或 OAuth cloak 路径生效，非一方 helper 不保留管道合成的假 UUID |
+| 线大小写与顺序 | 标准库 HTTP/2 在 wire 上将字段名转小写且不保留自定义 HPACK 顺序，因此不强改 map 键为小写以免破坏 `Header.Get` 与覆写读取；beta 字符串槽位顺序直接生效 |
+| 推理 TLS 指纹 | Anthropic OAuth 提供商开启 TLS 指纹且未绑定自定义/随机 profile（`DirectProfileID == 0`）时默认使用 Claude Code 2.1.351 inference ClientHello（含 X25519MLKEM768 与 ML-DSA 签名算法、ALPN 仅 `http/1.1`）。显式关闭指纹或绑定 profile 时保持原选择；池按 `SupportsHTTP2=false` 走 HTTP/1.1 |
 
 ## 配额、调度与错误处理
 

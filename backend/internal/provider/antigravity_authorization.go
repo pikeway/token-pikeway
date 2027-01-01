@@ -26,13 +26,15 @@ import (
 // Public operations register separately with activity for shutdown cancellation
 // and waiting.
 
-// AntigravitySessionTTL bounds authorization proof reuse while Get checks age
-// and periodic cleanup removes expired entries.
-const AntigravitySessionTTL = 30 * time.Minute
+const (
+	// AntigravitySessionTTL bounds authorization proof reuse while Get checks age
+	// and periodic cleanup removes expired entries.
+	AntigravitySessionTTL = 30 * time.Minute
 
-// AntigravityTokenExpirySkew is subtracted from the upstream deadline before
-// storage, so refresh starts while the access token still works.
-const AntigravityTokenExpirySkew = 5 * time.Minute
+	// AntigravityTokenExpirySkew is subtracted from the upstream deadline before
+	// storage, so refresh starts while the access token still works.
+	AntigravityTokenExpirySkew = 5 * time.Minute
+)
 
 // AntigravityAuthorizationSession retains temporary OAuth proof, optional
 // project selection, and any cached exchanged token awaiting Project ID completion.
@@ -79,6 +81,24 @@ type antigravityProjectHintClient interface {
 	LoadCodeAssistWithProject(context.Context, string, string) (*google.AntigravityLoadCodeAssistResponse, map[string]any, error)
 	// OnboardUserWithProject submits onboarding with an optional project hint.
 	OnboardUserWithProject(context.Context, string, string, string) (string, error)
+}
+
+// antigravityCredentialMetadataClient supplies OAuth credential metadata (such
+// as Unified client identity or account track) to account clients.
+type antigravityCredentialMetadataClient interface {
+	SetCredentialMetadata(map[string]any)
+}
+
+// antigravityScopedRefreshClient refreshes a token with explicit credential
+// metadata (Unified OAuth client selection and refresh scopes).
+type antigravityScopedRefreshClient interface {
+	RefreshTokenWithMetadata(context.Context, string, map[string]any) (*google.AntigravityTokenResponse, error)
+}
+
+// antigravityDynamicOnboardClient submits onboarding to a validated discovered
+// dynamic base URL before falling back to the daily endpoint.
+type antigravityDynamicOnboardClient interface {
+	OnboardUserWithDynamicEndpoint(context.Context, string, string, string, string) (string, error)
 }
 
 // AntigravityAuthorizationOptions binds PKCE generation, transport selection,
@@ -156,6 +176,7 @@ type AntigravityTokenInfo struct {
 	ProjectIDMissing bool   `json:"-"`
 	PlanType         string `json:"plan_type,omitempty"`    // normalized subscription plan label
 	PrivacyMode      string `json:"privacy_mode,omitempty"` // privacy setup observation marker
+	Scope            string `json:"scope,omitempty"`        // granted or RFC 6749 fallback OAuth scope
 }
 
 // loadCodeAssistResult retains a project, subscription metadata, and any
@@ -164,6 +185,12 @@ type loadCodeAssistResult struct {
 	ProjectID       string                              // discovered project execution identifier
 	Subscription    *AntigravitySubscriptionResult      // latest observed subscription metadata
 	IneligibleTiers []*google.AntigravityIneligibleTier // latest observed ineligible tiers
+}
+
+func setAntigravityClientMetadata(client any, metadata map[string]any) {
+	if mc, ok := client.(antigravityCredentialMetadataClient); ok {
+		mc.SetCredentialMetadata(metadata)
+	}
 }
 
 // NewAntigravityAuthorization copies option callbacks and creates idle session
@@ -286,6 +313,7 @@ func (s *AntigravityAuthorization) exchangeCode(ctx context.Context, input *Anti
 		ExpiresIn:    tokenResp.ExpiresIn,
 		ExpiresAt:    expiresAt,
 		TokenType:    tokenResp.TokenType,
+		Scope:        tokenResp.Scope,
 	}
 
 	userInfo, err := client.GetUserInfo(ctx, tokenResp.AccessToken)
@@ -295,7 +323,7 @@ func (s *AntigravityAuthorization) exchangeCode(ctx context.Context, input *Anti
 		result.Email = userInfo.Email
 	}
 
-	loadResult, loadErr := s.loadProjectIDWithRetry(ctx, tokenResp.AccessToken, proxyURL, effectiveProjectID, 2)
+	loadResult, loadErr := s.loadProjectIDWithRetry(ctx, tokenResp.AccessToken, proxyURL, effectiveProjectID, 2, nil)
 	if loadResult != nil {
 		result.ProjectID = strings.TrimSpace(loadResult.ProjectID)
 		if loadResult.Subscription != nil {
@@ -376,8 +404,10 @@ func waitOAuthRetry(ctx context.Context, delay time.Duration) error {
 }
 
 // refreshToken attempts token renewal at most four times with one-, two-, and
-// four-second waits after failed attempts, which end early with ctx.
-func (s *AntigravityAuthorization) refreshToken(ctx context.Context, refreshToken, proxyURL string) (*AntigravityTokenInfo, error) {
+// four-second waits after failed attempts, which end early with ctx. When the
+// client supports scoped refresh, metadata selects Unified client credentials
+// and explicit refresh scopes.
+func (s *AntigravityAuthorization) refreshToken(ctx context.Context, refreshToken, proxyURL string, metadata map[string]any) (*AntigravityTokenInfo, error) {
 	var lastErr error
 
 	for attempt := range 4 {
@@ -392,7 +422,13 @@ func (s *AntigravityAuthorization) refreshToken(ctx context.Context, refreshToke
 		if err != nil {
 			return nil, fmt.Errorf("create antigravity client failed: %w", err)
 		}
-		tokenResp, err := client.RefreshToken(ctx, refreshToken)
+		setAntigravityClientMetadata(client, metadata)
+		var tokenResp *google.AntigravityTokenResponse
+		if scoped, ok := client.(antigravityScopedRefreshClient); ok {
+			tokenResp, err = scoped.RefreshTokenWithMetadata(ctx, refreshToken, metadata)
+		} else {
+			tokenResp, err = client.RefreshToken(ctx, refreshToken)
+		}
 		if err == nil {
 			now := time.Now()
 			expiresAt := now.Unix() + tokenResp.ExpiresIn - int64(AntigravityTokenExpirySkew/time.Second)
@@ -404,6 +440,7 @@ func (s *AntigravityAuthorization) refreshToken(ctx context.Context, refreshToke
 				ExpiresIn:    tokenResp.ExpiresIn,
 				ExpiresAt:    expiresAt,
 				TokenType:    tokenResp.TokenType,
+				Scope:        tokenResp.Scope,
 			}, nil
 		}
 
@@ -436,7 +473,7 @@ func (s *AntigravityAuthorization) validateRefreshToken(ctx context.Context, ref
 		}
 	}
 
-	tokenInfo, err := s.refreshToken(ctx, refreshToken, proxyURL)
+	tokenInfo, err := s.refreshToken(ctx, refreshToken, proxyURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +489,7 @@ func (s *AntigravityAuthorization) validateRefreshToken(ctx context.Context, ref
 		tokenInfo.Email = userInfo.Email
 	}
 
-	loadResult, loadErr := s.loadProjectIDWithRetry(ctx, tokenInfo.AccessToken, proxyURL, trimmedProject, 2)
+	loadResult, loadErr := s.loadProjectIDWithRetry(ctx, tokenInfo.AccessToken, proxyURL, trimmedProject, 2, nil)
 	if loadResult != nil {
 		tokenInfo.ProjectID = strings.TrimSpace(loadResult.ProjectID)
 		if loadResult.Subscription != nil {
@@ -507,7 +544,7 @@ func (s *AntigravityAuthorization) refreshProviderToken(ctx context.Context, pro
 		}
 	}
 
-	tokenInfo, err := s.refreshToken(ctx, refreshToken, proxyURL)
+	tokenInfo, err := s.refreshToken(ctx, refreshToken, proxyURL, provider.Credentials)
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +555,7 @@ func (s *AntigravityAuthorization) refreshProviderToken(ctx context.Context, pro
 	}
 
 	existingProjectID := strings.TrimSpace(provider.GetCredential("project_id"))
-	loadResult, loadErr := s.loadProjectIDWithRetry(ctx, tokenInfo.AccessToken, proxyURL, existingProjectID, 2)
+	loadResult, loadErr := s.loadProjectIDWithRetry(ctx, tokenInfo.AccessToken, proxyURL, existingProjectID, 2, provider.Credentials)
 
 	if loadErr != nil {
 		tokenInfo.ProjectID = existingProjectID
@@ -547,6 +584,7 @@ func (s *AntigravityAuthorization) loadProjectIDWithRetry(
 	ctx context.Context,
 	accessToken, proxyURL, hintProject string,
 	maxRetries int,
+	metadata map[string]any,
 ) (*loadCodeAssistResult, error) {
 	hintProject = strings.TrimSpace(hintProject)
 	var lastErr error
@@ -575,6 +613,7 @@ func (s *AntigravityAuthorization) loadProjectIDWithRetry(
 		if err != nil {
 			return nil, fmt.Errorf("create antigravity client failed: %w", err)
 		}
+		setAntigravityClientMetadata(client, metadata)
 		loadResp, loadRaw, err := callAntigravityLoadCodeAssist(ctx, client, accessToken, hintProject)
 
 		if loadResp != nil {
@@ -685,7 +724,9 @@ func tryOnboardProjectID(
 
 	var projectID string
 	var err error
-	if hintProject != "" {
+	if dc, ok := client.(antigravityDynamicOnboardClient); ok {
+		projectID, err = dc.OnboardUserWithDynamicEndpoint(ctx, accessToken, tierID, hintProject, discoveredAntigravityEndpoint(loadRaw))
+	} else if hintProject != "" {
 		if hc, ok := client.(antigravityProjectHintClient); ok {
 			projectID, err = hc.OnboardUserWithProject(ctx, accessToken, tierID, hintProject)
 		} else {
@@ -698,6 +739,17 @@ func tryOnboardProjectID(
 		return "", fmt.Errorf("onboardUser failed (tier=%s): %w", tierID, err)
 	}
 	return strings.TrimSpace(projectID), nil
+}
+
+// discoveredAntigravityEndpoint reads endpointUrl or endpoint_url from a raw
+// loadCodeAssist response; Client validates and normalizes it before use.
+func discoveredAntigravityEndpoint(loadRaw map[string]any) string {
+	for _, key := range []string{"endpointUrl", "endpoint_url"} {
+		if raw, ok := loadRaw[key].(string); ok && strings.TrimSpace(raw) != "" {
+			return strings.TrimSpace(raw)
+		}
+	}
+	return ""
 }
 
 // formatAntigravityMissingProjectError builds an actionable diagnostic from
@@ -779,7 +831,7 @@ func (s *AntigravityAuthorization) fillProjectID(ctx context.Context, provider *
 			proxyURL = proxy
 		}
 	}
-	result, err := s.loadProjectIDWithRetry(ctx, accessToken, proxyURL, strings.TrimSpace(provider.GetCredential("project_id")), 2)
+	result, err := s.loadProjectIDWithRetry(ctx, accessToken, proxyURL, strings.TrimSpace(provider.GetCredential("project_id")), 2, provider.Credentials)
 	if result != nil {
 		return result.ProjectID, err
 	}
@@ -806,6 +858,9 @@ func (s *AntigravityAuthorization) BuildProviderCredentials(tokenInfo *Antigravi
 	}
 	if tokenInfo.PlanType != "" {
 		creds["plan_type"] = tokenInfo.PlanType
+	}
+	if tokenInfo.Scope != "" {
+		creds["scope"] = tokenInfo.Scope
 	}
 	return creds
 }

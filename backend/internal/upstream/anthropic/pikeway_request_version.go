@@ -27,10 +27,19 @@ func pikewayFinalizeRequestVersion(req *http.Request, body []byte, tokenType str
 	if bytes.Equal(updated, body) {
 		return body
 	}
-	_ = req.Body.Close()
-	req.Body = io.NopCloser(bytes.NewReader(updated))
-	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(updated)), nil }
-	req.ContentLength = int64(len(updated))
-	DeleteHeaderAllForms(req.Header, "Content-Length")
+	syncPikewayRequestBody(req, updated)
 	return updated
+}
+
+func syncPikewayRequestBody(req *http.Request, body []byte) {
+	if req == nil {
+		return
+	}
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+	req.ContentLength = int64(len(body))
+	DeleteHeaderAllForms(req.Header, "Content-Length")
 }

@@ -25,9 +25,10 @@ import (
 // Those values are isolated separately before credential scoping and optional
 // attempt fingerprints apply. Codex removes the legacy Responses experiment but
 // retains independent beta declarations. Allowed overrides run before final
-// provider authentication/session, beta, routing-hint, and diagnostic callbacks, keeping
-// passthrough policy aligned with the same identity resources used by ordinary
-// Responses requests.
+// provider authentication/session and OAuth cloaking identity alignment, which
+// precede beta, routing-hint, and diagnostic callbacks, keeping passthrough
+// policy aligned with the same identity resources used by ordinary Responses
+// requests.
 
 // PassthroughRequestOptions extends Responses construction with passthrough
 // header and routed-originator rules.
@@ -47,8 +48,9 @@ type PassthroughRequestOptions struct {
 // Codex retains inbound session/conversation values when present, fills their
 // absence from compact or prompt-cache values, then isolates them by API key.
 // User-Agent selection precedes credential scoping, precomputed fingerprints,
-// and official identity pairing. Overrides and final session/beta/routing
-// callbacks follow. Legacy compact acceptance is JSON for both credential
+// and official identity pairing. Overrides and final provider headers follow,
+// then OAuth User-Agent/originator cloaking alignment runs before beta and
+// routing callbacks. Legacy compact acceptance is JSON for both credential
 // forms, so an inbound SSE Accept cannot change its unary response shape.
 func BuildPassthroughRequest(ctx context.Context, body []byte, options PassthroughRequestOptions) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, options.URL, bytes.NewReader(body))
@@ -153,6 +155,12 @@ func BuildPassthroughRequest(ctx context.Context, body []byte, options Passthrou
 
 	options.OverrideHeaders(req.Header)
 	options.FinalizeProviderHeaders(req.Header)
+	// Overrides follow the earlier pairing pass; restore OAuth cloaking identity
+	// alignment before beta negotiation and diagnostics run. API-key requests
+	// never resolve OAuth User-Agent overrides.
+	if options.UsesCodex != nil && options.UsesCodex() {
+		ApplyCodexOAuthCloakIdentity(req.Header, true, ConfiguredOAuthCloakUserAgent(options.OAuthCloakUserAgent))
+	}
 	// Apply beta negotiation after allowed overrides so the final request retains
 	// required protocol feature tokens before its routing hint is generated.
 	options.BetaFeatures(req.Header)

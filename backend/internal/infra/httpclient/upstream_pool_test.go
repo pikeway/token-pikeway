@@ -832,3 +832,17 @@ func TestUpstreamPoolCancelsAttemptBeforeClosingBody(t *testing.T) {
 	require.ErrorIs(t, err, http.ErrBodyReadAfterClose)
 	require.NoError(t, req.Context().Err())
 }
+
+func TestBuildUpstreamTransportClaudeCode21351ProfileUsesHTTP1(t *testing.T) {
+	profile := tlsfingerprint.ClaudeCodeTLSProfile21351()
+	require.False(t, tlsfingerprint.SupportsHTTP2(profile))
+	require.Same(t, profile, tlsfingerprint.HTTP1OnlyProfile(profile))
+
+	rt, err := buildUpstreamTransportWithTLSFingerprint(UpstreamSettings{}, nil, profile, TransportProtocol{HTTP2: true})
+	require.NoError(t, err)
+	tr, ok := rt.(*http.Transport)
+	require.True(t, ok)
+	t.Cleanup(tr.CloseIdleConnections)
+	require.False(t, tr.ForceAttemptHTTP2, "HTTP/1-only ALPN profile must not select HTTP/2 transport")
+	require.NotNil(t, tr.DialTLSContext)
+}

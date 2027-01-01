@@ -78,6 +78,9 @@ type AttemptState struct {
 	// token-path trc1 continuity envelopes so request builders skip rescanning
 	// the payload for literal "trc1:" occurrences.
 	NativeReplayPrepared bool // native replay continuity pass already applied
+	// CloakSystemPrepared records that OAuth cloak caller-system placement already
+	// ran on this attempt's logical body so builders do not relocate it again.
+	CloakSystemPrepared bool // OAuth cloak system placement already applied
 	// MimicApplied and ClientHadCacheControl capture pre-mimic cache marker
 	// presence whenever OAuth mimicry runs so inject_if_missing and top_level
 	// rewrite preserve OAuth mimicry semantics accurately.

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 )
 
@@ -49,6 +51,10 @@ type redirectRoundTripper struct {
 	// concurrent use.
 	transport http.RoundTripper
 }
+
+// clientWiredRoundTripFunc adapts a function to http.RoundTripper for in-process
+// token, discovery, and onboarding assertions without external sockets.
+type clientWiredRoundTripFunc func(*http.Request) (*http.Response, error)
 
 // TestNewAPIRequestWithURL_普通请求 builds a nonstreaming v1internal request with
 // supplied credentials and bytes. Method, route and credential/content headers
@@ -2247,4 +2253,211 @@ func TestClient_AccountResponsesBoundedAndRedacted(t *testing.T) {
 	if !strings.Contains(msg, "...(truncated)") {
 		t.Fatalf("RefreshToken error was not truncated: %s", msg)
 	}
+}
+
+func (f clientWiredRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func clientWiredJSONResponse(status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+func TestClientRefreshTokenWithMetadataUnifiedScopes(t *testing.T) {
+	prevUnifiedID, prevUnifiedSecret := UnifiedClientID, UnifiedClientSecret
+	UnifiedClientID, UnifiedClientSecret = "test-unified-client-id", "test-unified-client-secret"
+	t.Cleanup(func() { UnifiedClientID, UnifiedClientSecret = prevUnifiedID, prevUnifiedSecret })
+	consumerScope := strings.Join(UnifiedConsumerScopes, " ")
+	businessScope := strings.Join(UnifiedBusinessScopes, " ")
+
+	cases := []struct {
+		name         string
+		metadata     map[string]any
+		responseJSON string
+		wantClient   string
+		wantSecret   string
+		wantScope    string
+		wantResult   string
+	}{
+		{
+			name:         "unified consumer defaults to six scopes and RFC fallback",
+			metadata:     map[string]any{"client_id": UnifiedClientID},
+			responseJSON: `{"access_token":"at","expires_in":3600}`,
+			wantClient:   UnifiedClientID,
+			wantSecret:   UnifiedClientSecret,
+			wantScope:    consumerScope,
+			wantResult:   consumerScope,
+		},
+		{
+			name:         "unified business track uses five scopes",
+			metadata:     map[string]any{"oauth_client": "unified", "account_track": "business"},
+			responseJSON: `{"access_token":"at","expires_in":3600}`,
+			wantClient:   UnifiedClientID,
+			wantSecret:   UnifiedClientSecret,
+			wantScope:    businessScope,
+			wantResult:   businessScope,
+		},
+		{
+			name:         "explicit aicode scope refusal uses business scopes and response scope wins",
+			metadata:     map[string]any{"unified": true, "aicode_scope_granted": false},
+			responseJSON: `{"access_token":"at","expires_in":3600,"scope":"granted"}`,
+			wantClient:   UnifiedClientID,
+			wantSecret:   UnifiedClientSecret,
+			wantScope:    businessScope,
+			wantResult:   "granted",
+		},
+		{
+			name:         "legacy credential omits scope and keeps local client auth",
+			metadata:     nil,
+			responseJSON: `{"access_token":"at","expires_in":3600,"scope":"legacy-scope"}`,
+			wantClient:   ClientID,
+			wantSecret:   defaultClientSecret,
+			wantScope:    "",
+			wantResult:   "legacy-scope",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			httpClient := newClientWiredHTTPClient(func(req *http.Request) (*http.Response, error) {
+				raw, err := io.ReadAll(req.Body)
+				require.NoError(t, err)
+				form, err := url.ParseQuery(string(raw))
+				require.NoError(t, err)
+				require.Equal(t, tc.wantClient, form.Get("client_id"))
+				require.Equal(t, tc.wantSecret, form.Get("client_secret"))
+				require.Equal(t, tc.wantScope, form.Get("scope"))
+				require.Equal(t, tc.wantScope != "", form.Has("scope"), "scope key presence")
+				return clientWiredJSONResponse(http.StatusOK, tc.responseJSON), nil
+			})
+			client := &Client{httpClient: httpClient}
+			if tc.metadata != nil {
+				token, err := client.RefreshTokenWithMetadata(context.Background(), "rt", tc.metadata)
+				require.NoError(t, err)
+				require.Equal(t, tc.wantResult, token.Scope)
+				return
+			}
+			token, err := client.RefreshToken(context.Background(), "rt")
+			require.NoError(t, err)
+			require.Equal(t, tc.wantResult, token.Scope)
+		})
+	}
+}
+
+func TestClientAccountTrackOnDiscoveryAndModelProbes(t *testing.T) {
+	prevUnifiedID, prevUnifiedSecret := UnifiedClientID, UnifiedClientSecret
+	UnifiedClientID, UnifiedClientSecret = "test-unified-client-id", "test-unified-client-secret"
+	t.Cleanup(func() { UnifiedClientID, UnifiedClientSecret = prevUnifiedID, prevUnifiedSecret })
+	origBaseURLs := append([]string(nil), BaseURLs...)
+	defer func() { BaseURLs = origBaseURLs }()
+
+	for _, tc := range []struct {
+		name     string
+		metadata map[string]any
+		baseURL  string
+		want     string
+	}{
+		{"unified consumer", map[string]any{"oauth_client": "unified"}, "https://cloudcode-pa.googleapis.com", AccountTrackConsumer},
+		{"unified business", map[string]any{"client_id": UnifiedClientID, "account_track": "business"}, "https://cloudcode-pa.googleapis.com", AccountTrackBusiness},
+		{"legacy omits", map[string]any{"client_id": ClientID}, "https://cloudcode-pa.googleapis.com", ""},
+		{"untrusted custom host omits", map[string]any{"oauth_client": "unified"}, "https://proxy.example.com", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			BaseURLs = []string{tc.baseURL}
+			httpClient := newClientWiredHTTPClient(func(req *http.Request) (*http.Response, error) {
+				require.Equal(t, tc.want, req.Header.Get(AccountTrackHeader))
+				if strings.HasSuffix(req.URL.Path, ":loadCodeAssist") {
+					return clientWiredJSONResponse(http.StatusOK, `{"cloudaicompanionProject":"proj"}`), nil
+				}
+				return clientWiredJSONResponse(http.StatusOK, `{"models":{}}`), nil
+			})
+			hc := &Client{httpClient: httpClient, metadata: tc.metadata}
+			_, _, err := hc.LoadCodeAssistWithProject(context.Background(), "tok", "proj")
+			require.NoError(t, err)
+			_, _, err = hc.FetchAvailableModelsWithOptions(context.Background(), "tok", "proj", FetchAvailableModelsOptions{BodyLimit: defaultFetchAvailableModelsBodyLimit})
+			require.NoError(t, err)
+		})
+	}
+}
+
+func newClientWiredHTTPClient(fn func(*http.Request) (*http.Response, error)) *http.Client {
+	hc, err := NewClient("")
+	if err != nil {
+		return nil
+	}
+	hc.httpClient.Transport = clientWiredRoundTripFunc(fn)
+	return hc.httpClient
+}
+
+func TestClientOnboardDynamicEndpointTrackAndNoRedirect(t *testing.T) {
+	origBaseURLs := append([]string(nil), BaseURLs...)
+	defer func() { BaseURLs = origBaseURLs }()
+
+	t.Run("validated dynamic endpoint receives track on POST and LRO GET", func(t *testing.T) {
+		var urls, tracks []string
+		httpClient := newClientWiredHTTPClient(func(req *http.Request) (*http.Response, error) {
+			urls = append(urls, req.Method+" "+req.URL.String())
+			tracks = append(tracks, req.Header.Get(AccountTrackHeader))
+			if req.Method == http.MethodPost {
+				return clientWiredJSONResponse(http.StatusOK, `{"done":false,"name":"operations/op-1"}`), nil
+			}
+			return clientWiredJSONResponse(http.StatusOK, `{"done":true,"response":{"cloudaicompanionProject":"dyn-proj"}}`), nil
+		})
+		hc, err := NewClientWithOptions("", ClientOptions{
+			HTTPClient:          httpClient,
+			OnboardPollInterval: time.Millisecond,
+			Metadata:            map[string]any{"oauth_client": "unified", "account_track": "business"},
+		})
+		require.NoError(t, err)
+
+		project, err := hc.OnboardUserWithDynamicEndpoint(context.Background(), "tok", "free-tier", "", "https://onboard-discovery.googleapis.com/")
+		require.NoError(t, err)
+		require.Equal(t, "dyn-proj", project)
+		require.Equal(t, "POST https://onboard-discovery.googleapis.com/v1internal:onboardUser", urls[0])
+		require.Equal(t, "GET https://onboard-discovery.googleapis.com/v1internal/operations/op-1", urls[1])
+		require.Equal(t, []string{AccountTrackBusiness, AccountTrackBusiness}, tracks)
+	})
+
+	t.Run("onboarding does not follow redirects", func(t *testing.T) {
+		BaseURLs = []string{"https://cloudcode-pa.googleapis.com"}
+		calls := 0
+		httpClient := newClientWiredHTTPClient(func(req *http.Request) (*http.Response, error) {
+			calls++
+			resp := clientWiredJSONResponse(http.StatusFound, `{}`)
+			resp.Header.Set("Location", "https://other-origin.googleapis.com/v1internal:onboardUser")
+			return resp, nil
+		})
+		hc, err := NewClientWithOptions("", ClientOptions{
+			HTTPClient:          httpClient,
+			OnboardPollInterval: time.Millisecond,
+			Metadata:            map[string]any{"oauth_client": "unified"},
+		})
+		require.NoError(t, err)
+
+		_, err = hc.OnboardUserWithProject(context.Background(), "tok", "free-tier", "")
+		require.Error(t, err)
+		require.Equal(t, 1, calls)
+	})
+
+	t.Run("invalid dynamic endpoint falls back to daily", func(t *testing.T) {
+		var gotURL string
+		httpClient := newClientWiredHTTPClient(func(req *http.Request) (*http.Response, error) {
+			gotURL = req.URL.String()
+			return clientWiredJSONResponse(http.StatusOK, `{"done":true,"response":{"cloudaicompanionProject":"p"}}`), nil
+		})
+		hc, err := NewClientWithOptions("", ClientOptions{
+			HTTPClient:          httpClient,
+			OnboardPollInterval: time.Millisecond,
+			Metadata:            map[string]any{"oauth_client": "unified"},
+		})
+		require.NoError(t, err)
+
+		_, err = hc.OnboardUserWithDynamicEndpoint(context.Background(), "tok", "free-tier", "", "http://insecure.example.com")
+		require.NoError(t, err)
+		require.Equal(t, antigravityDailyBaseURL+"/v1internal:onboardUser", gotURL)
+	})
 }

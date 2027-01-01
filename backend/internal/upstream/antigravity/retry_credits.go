@@ -198,6 +198,10 @@ func (s *RetryAdapter) AttemptCreditsOveragesRetry(
 		return &CreditsOveragesRetryResult{Handled: true}
 	}
 	s.Options.ApplyHeaders(creditsReq)
+	ApplyAccountTrackForEndpoint(creditsReq, p.AccountTrack, p.AccountTrackAdminOrigin)
+	if creditsReq.Header.Get(AICodePromptIDHeader) != "" {
+		SyncAntigravityPromptIDHeader(creditsReq.Header, creditsBody)
+	}
 
 	creditsResp, err := s.Options.Do(creditsReq)
 	if err == nil && creditsResp != nil && creditsResp.StatusCode < 400 {

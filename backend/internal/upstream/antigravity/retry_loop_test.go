@@ -2,7 +2,9 @@ package antigravity
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -624,4 +626,54 @@ func TestAntigravityRetryLoop_ClientCanceledSkipsObserveAndSetError(t *testing.T
 	require.Equal(t, 1, doCalls)
 	require.Zero(t, observeCalls)
 	require.Zero(t, setErrorCalls)
+}
+
+func TestAntigravityRetryLoopAccountTrackAndPromptHeaderSync(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		baseURL     string
+		track       string
+		adminOrigin string
+		wantTrack   string
+	}{
+		{"google host track", "https://cloudcode-pa.googleapis.com", AccountTrackBusiness, "", AccountTrackBusiness},
+		{"custom origin without trust omitted", "https://proxy.example.com", AccountTrackBusiness, "", ""},
+		{"custom origin with admin trust", "https://proxy.example.com", AccountTrackBusiness, "https://proxy.example.com", AccountTrackBusiness},
+		{"empty track omitted", "https://cloudcode-pa.googleapis.com", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotTrack, gotPromptHeader string
+			adapter := &RetryAdapter{Options: RetryOptions{
+				BaseURL: func() string { return tc.baseURL },
+				ApplyHeaders: func(req *http.Request) {
+					req.Header.Set(AICodePromptIDHeader, "stale-id")
+				},
+				Do: func(req *http.Request) (*http.Response, error) {
+					gotTrack = req.Header.Get(AccountTrackHeader)
+					gotPromptHeader = req.Header.Get(AICodePromptIDHeader)
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{},
+						Body:       io.NopCloser(strings.NewReader(`{"response":{}}`)),
+					}, nil
+				},
+				ResetInternal500: func() {},
+			}}
+			res, err := adapter.AntigravityRetryLoop(RetryInput{
+				Ctx:                     context.Background(),
+				Prefix:                  "[test]",
+				ProviderID:              1,
+				Action:                  "streamGenerateContent",
+				AccessToken:             "tok",
+				Body:                    []byte(`{"model":"gemini","request":{"labels":{"prompt_id":"p-body"}}}`),
+				AccountTrack:            tc.track,
+				AccountTrackAdminOrigin: tc.adminOrigin,
+			})
+			require.NoError(t, err)
+			require.NotNil(t, res)
+			require.NoError(t, res.Resp.Body.Close())
+			require.Equal(t, tc.wantTrack, gotTrack)
+			require.Equal(t, "p-body", gotPromptHeader)
+		})
+	}
 }

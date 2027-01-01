@@ -22,7 +22,8 @@ import (
 // namespace, with special unary handling for the legacy compact endpoint and
 // different header selection for a Messages bridge. Provider identity applies
 // before precomputed fingerprints, which can intentionally replace those scoped
-// values. Final allowed overrides precede final provider authentication and session handling, beta
+// values. Final allowed overrides precede final provider authentication and
+// session handling, followed by OAuth cloaking identity alignment, beta
 // features, routing hints, and diagnostics. Request construction uses the
 // prepared body throughout, letting the generated routing hint describe the
 // actual model/tier fields after upstream request preparation.
@@ -50,6 +51,10 @@ type ResponsesRequestOptions struct {
 	APIKeyID                   func() int64               // required caller key-ID reader
 	IsolateSession             func(int64, string) string // required upstream session isolation
 	ApplyUserAgent             func(*http.Request)        // required outgoing User-Agent writer
+	// OAuthCloakUserAgent optionally supplies an explicit OAuth cloaking User-Agent
+	// (such as provider-configured user_agent). Nil or blank values fall back to the
+	// explicit global Codex User-Agent setting. API-key requests never read it.
+	OAuthCloakUserAgent func() string
 	// ApplyProviderIdentity scopes credential IDs, ApplyFingerprint writes attempt
 	// IDs, OverrideHeaders applies provider values, and FinalizeProviderHeaders
 	// installs final authentication and client session identity. BetaFeatures
@@ -72,9 +77,9 @@ type ResponsesRequestOptions struct {
 // compact acceptance is JSON, and its isolated session can be replaced by
 // promptCacheKey when supplied; ordinary Codex acceptance is SSE. Credential
 // identity precedes the attempt fingerprint, then official client pairing runs
-// after User-Agent selection. Allowed overrides, final provider authentication and session handling,
-// beta features, routing hints, and diagnostics run in that order, making later
-// policy callbacks see the prepared outgoing headers.
+// after User-Agent selection. Allowed overrides and final provider authentication
+// and session handling follow, then OAuth cloaking identity is re-aligned before
+// beta features, routing hints, and diagnostics run.
 func BuildResponsesRequest(ctx context.Context, body []byte, promptCacheKey string, options ResponsesRequestOptions) (*http.Request, error) {
 	req, err := newAuthenticatedPostRequest(ctx, options.URL, body, options.Authenticate)
 	if err != nil {
@@ -179,6 +184,12 @@ func BuildResponsesRequest(ctx context.Context, body []byte, promptCacheKey stri
 	// Final provider preparation follows overrides so protocol-specific authentication
 	// headers cannot displace the selected provider credential or caller session identity.
 	options.FinalizeProviderHeaders(req.Header)
+	// Overrides and final provider preparation run after identity pairing, so OAuth
+	// User-Agent and originator are aligned once more before downstream observation.
+	// API-key requests never resolve OAuth User-Agent overrides.
+	if options.UsesCodex != nil && options.UsesCodex() {
+		ApplyCodexOAuthCloakIdentity(req.Header, true, ConfiguredOAuthCloakUserAgent(options.OAuthCloakUserAgent))
+	}
 	// Beta negotiation follows allowed overrides so required feature tokens can
 	// be added to the final header values before routing hints and diagnostic observation.
 	options.BetaFeatures(req.Header)

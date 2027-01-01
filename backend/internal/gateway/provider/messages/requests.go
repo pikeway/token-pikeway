@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	gatewayadapter "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
@@ -304,16 +305,20 @@ func (r *Runtime) prepareNativeMessagesReplay(
 // preparation.
 func (r *Runtime) requestOptions(ctx context.Context, output HTTPBoundary, state *AttemptState, target *gatewayadapter.ExecutionProvider, model, tokenType string, mimic bool) anthropic.RequestOptions {
 	options := anthropic.RequestOptions{
-		InjectAPIKeyBeta: r.options.InjectAPIKeyBeta,
-		ProviderID:       target.Record.ID,
-		OAuth:            target.View().IsOAuth(),
-		AccountUUID:      target.View().GetExtraString("account_uuid"),
-		MaskSession:      target.View().IsSessionIDMaskingEnabled(),
-		APIKeyBearer:     gatewayadapter.ExecutionProtocolRecord(target).GetAnthropicAPIKeyAuthScheme() == provider.AnthropicAPIKeyAuthSchemeAuthorizationBearer,
-		ClientHeaders:    output.RequestHeaders(),
+		InjectAPIKeyBeta:    r.options.InjectAPIKeyBeta,
+		ProviderID:          target.Record.ID,
+		OAuth:               target.View().IsOAuth(),
+		AccountUUID:         target.View().GetExtraString("account_uuid"),
+		MaskSession:         target.View().IsSessionIDMaskingEnabled(),
+		APIKeyBearer:        gatewayadapter.ExecutionProtocolRecord(target).GetAnthropicAPIKeyAuthScheme() == provider.AnthropicAPIKeyAuthSchemeAuthorizationBearer,
+		ClientHeaders:       output.RequestHeaders(),
+		CloakSystemPrepared: state != nil && state.CloakSystemPrepared,
 		ApplyOverrides: func(headers http.Header) {
 			transport.ApplyExecutionHeadersWithModel(ctx, target, model, headers)
 		},
+	}
+	if state != nil && state.APIKeyID != 0 {
+		options.CallerScope = anthropic.ClaudeCloakDatePinCallerScope(strconv.FormatInt(state.APIKeyID, 10))
 	}
 	if r.dependencies.Fingerprint != nil {
 		options.Fingerprint = r.dependencies.Fingerprint

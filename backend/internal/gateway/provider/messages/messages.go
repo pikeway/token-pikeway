@@ -122,19 +122,25 @@ func (p *attempt) forwardMessages(ctx context.Context, parsed *requeststate.Pars
 	// and model-specific compatibility filters still apply to the selected body.
 	isClaudeCode := p.IsClaudeCode(ctx, body, parsed.MetadataUserID)
 
-	shouldMimicClaudeCode := in.OAuth && !isClaudeCode
+	shouldMimicClaudeCode := in.OAuth && claude.ShouldDefaultOAuthCloak(claude.ClaudeCloakPolicyInput{
+		TokenType:            "oauth",
+		ConfirmedClaudeCode:  isClaudeCode,
+		DirectMessages:       true,
+		ProfileClaudeCodeCLI: in.OAuth,
+	})
 
 	if shouldMimicClaudeCode {
-		systemPromptInjectionEnabled, systemPrompt, systemPromptBlocks := p.SystemSettings(ctx)
-		if systemPromptInjectionEnabled {
-			if err := replaceBody(p.RewriteSystem(body, parsed, systemPrompt, systemPromptBlocks)); err != nil {
-				return nil, err
-			}
+		bodyWithCloakSystem := p.PrepareCloakSystem(ctx, body, reqModel)
+		if err := replaceBody(bodyWithCloakSystem); err != nil {
+			return nil, err
 		}
 
 		// System markers survive normalization whether they came from the injected
 		// prompt or the client. CachePolicy later constrains the combined markers.
 		normalizeOpts := claude.ClaudeOAuthNormalizeOptions{}
+		if p.c != nil {
+			normalizeOpts.Entrypoint = claude.ClaudeCloakRequestEntrypoint(body, p.c.RequestHeaders())
+		}
 		if metadata := p.Metadata(ctx, parsed); metadata != "" {
 			normalizeOpts.InjectMetadata = true
 			normalizeOpts.MetadataUserID = metadata

@@ -2,10 +2,6 @@ package anthropic
 
 import (
 	"fmt"
-
-	"github.com/tidwall/gjson"
-
-	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // billing_block.go builds existing billing attribution fields from the CLI
@@ -21,37 +17,12 @@ func ComputeClaudeCodeFingerprint(body []byte, version string) string {
 	return pikewayBillingFingerprint(body, version) // Pikeway: match JavaScript Unicode encoding.
 }
 
-// ExtractFirstUserText reads string content or the first text block in the
-// first user message. It stops at that message even when no text is available
-// and then returns an empty string.
+// ExtractFirstUserText reads string content or the first non-reminder text block
+// in the first user message, skipping leading currentDate and context
+// system-reminder blocks so injected date reminders do not shift fingerprints.
+// It stops at that message and returns an empty string when no text is available.
 func ExtractFirstUserText(body []byte) string {
-	messages := wirejson.ParseView(body).Get("messages")
-	if !messages.IsArray() {
-		return ""
-	}
-	first := ""
-	messages.ForEach(func(_, msg gjson.Result) bool {
-		if msg.Get("role").String() != "user" {
-			return true
-		}
-		content := msg.Get("content")
-		if content.Type == gjson.String {
-			first = content.String()
-			return false
-		}
-		if content.IsArray() {
-			content.ForEach(func(_, block gjson.Result) bool {
-				if block.Get("type").String() == "text" {
-					first = block.Get("text").String()
-					return false
-				}
-				return true
-			})
-			return false
-		}
-		return false
-	})
-	return first
+	return ClaudeCloakFirstUserMessageText(body)
 }
 
 // BuildBillingAttributionText builds a CLI system billing marker using the

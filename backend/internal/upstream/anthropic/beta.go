@@ -199,6 +199,7 @@ func MergeAnthropicBetaDropping(required []string, incoming string, drop map[str
 // default injection requires injectAPIKeyBeta and tools or thinking; that
 // default branch returns its header directly. A true boolean can accompany an
 // empty filtered value, which callers still set before body sanitization.
+// Returned headers are ordered by NormalizeClaudeCloakBetaOrder.
 func ComputeFinalAnthropicBeta(
 	tokenType string,
 	mimicClaudeCode bool,
@@ -219,13 +220,13 @@ func ComputeFinalAnthropicBeta(
 			// so unrelated incoming experiments do not enter this branch's selected Header.
 			// Tokens the forwarded body relies on stay when the client asked for them.
 			requested := requestedBodyBetas(clientBeta)
-			return MergeAnthropicBetaDropping(FullClaudeCodeMimicryBetas(), requested, effectiveDropSet), true
+			return NormalizeClaudeCloakBetaOrder(MergeAnthropicBetaDropping(FullClaudeCodeMimicryBetas(), requested, effectiveDropSet)), true
 		}
-		return StripBetaTokensWithSet(GetBetaHeader(modelID, clientBeta), effectiveDropSet), true
+		return NormalizeClaudeCloakBetaOrder(StripBetaTokensWithSet(GetBetaHeader(modelID, clientBeta), effectiveDropSet)), true
 	}
 
 	if clientBeta != "" {
-		return StripBetaTokensWithSet(clientBeta, effectiveDropSet), true
+		return NormalizeClaudeCloakBetaOrder(StripBetaTokensWithSet(clientBeta, effectiveDropSet)), true
 	}
 	// For API Key requests with no client Header, body features trigger defaults
 	// only when injection is enabled; the selected defaults return directly from
@@ -233,7 +234,7 @@ func ComputeFinalAnthropicBeta(
 	if injectAPIKeyBeta {
 		if RequestNeedsBetaFeatures(body) {
 			if beta := DefaultAPIKeyBetaHeader(body); beta != "" {
-				return beta, true
+				return NormalizeClaudeCloakBetaOrder(beta), true
 			}
 		}
 	}
@@ -261,7 +262,8 @@ func requestedBodyBetas(clientBeta string) string {
 // bypassing effectiveDropSet. API Key handling follows its client-Header or
 // feature-injection rules and does not add a counting token separately. The
 // caller uses the selected value to sanitize beta-dependent body fields before
-// building the request.
+// building the request. Returned headers are ordered by
+// NormalizeClaudeCloakBetaOrder.
 func ComputeFinalCountTokensAnthropicBeta(
 	tokenType string,
 	mimicClaudeCode bool,
@@ -281,20 +283,20 @@ func ComputeFinalCountTokensAnthropicBeta(
 			// Counting combines required capabilities with client tokens before drops apply,
 			// allowing the final body sanitizer to see the same merged set sent upstream.
 			requiredBetas := append(FullClaudeCodeMimicryBetas(), wire.BetaTokenCounting)
-			return MergeAnthropicBetaDropping(requiredBetas, clientBeta, effectiveDropSet), true
+			return NormalizeClaudeCloakBetaOrder(MergeAnthropicBetaDropping(requiredBetas, clientBeta, effectiveDropSet)), true
 		}
 		if clientBeta == "" {
-			return CountTokensBetaHeader, true
+			return NormalizeClaudeCloakBetaOrder(CountTokensBetaHeader), true
 		}
 		beta := GetBetaHeader(modelID, clientBeta)
 		if !strings.Contains(beta, wire.BetaTokenCounting) {
 			beta = beta + "," + wire.BetaTokenCounting
 		}
-		return StripBetaTokensWithSet(beta, effectiveDropSet), true
+		return NormalizeClaudeCloakBetaOrder(StripBetaTokensWithSet(beta, effectiveDropSet)), true
 	}
 
 	if clientBeta != "" {
-		return StripBetaTokensWithSet(clientBeta, effectiveDropSet), true
+		return NormalizeClaudeCloakBetaOrder(StripBetaTokensWithSet(clientBeta, effectiveDropSet)), true
 	}
 	// For API Key requests with no client Header, body features trigger defaults
 	// only when injection is enabled; the selected defaults return directly from
@@ -302,7 +304,7 @@ func ComputeFinalCountTokensAnthropicBeta(
 	if injectAPIKeyBeta {
 		if RequestNeedsBetaFeatures(body) {
 			if beta := DefaultAPIKeyBetaHeader(body); beta != "" {
-				return beta, true
+				return NormalizeClaudeCloakBetaOrder(beta), true
 			}
 		}
 	}

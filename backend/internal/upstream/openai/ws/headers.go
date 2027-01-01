@@ -21,8 +21,8 @@ import (
 //
 // Codex session isolation runs before provider scoping and precomputed attempt
 // fingerprints. Final User-Agent selection precedes originator pairing, and
-// allowed provider overrides run before beta negotiation, routing hints, and
-// diagnostics. The resolved turn state and metadata are written before those
+// allowed provider overrides run before OAuth cloaking identity alignment, beta
+// negotiation, routing hints, and diagnostics. The resolved turn state and metadata are written before those
 // identity transformations. This ordering lets the pool compare the handshake
 // features and fingerprint identity actually sent when deciding whether an
 // existing connection can be reused.
@@ -59,9 +59,10 @@ func (v WSHeaderOptions) GoString() string { return v.String() }
 // Inbound beta features and known device/session headers are retained before
 // key isolation, turn metadata, credential scoping, and attempt fingerprints.
 // Codex account headers and originator follow, then the WS beta marker,
-// User-Agent routing, and official pairing. Overrides precede beta capability
-// negotiation and diagnostics, so connection compatibility can use the final
-// handshake identity and features.
+// User-Agent routing, and official pairing. Overrides are followed by OAuth
+// cloaking identity alignment, which precedes beta capability negotiation and
+// diagnostics so connection compatibility can use the final handshake identity
+// and features.
 func BuildWSHeaders(ctx context.Context, options WSHeaderOptions) (http.Header, error) {
 	headers := make(http.Header)
 	if !options.AgentIdentity {
@@ -143,6 +144,12 @@ func BuildWSHeaders(ctx context.Context, options WSHeaderOptions) (http.Header, 
 	// OpenAI OAuth has no override map; Grok OAuth uses its supported header
 	// policy at the shared gateway binding.
 	options.OverrideHeaders(headers)
+	// Overrides run after identity pairing, so re-align OAuth handshake identity
+	// before beta negotiation and connection compatibility diagnostics. API-key
+	// connections never resolve OAuth User-Agent overrides.
+	if options.UsesCodex != nil && options.UsesCodex() {
+		openai.ApplyCodexOAuthCloakIdentity(headers, true, openai.ConfiguredOAuthCloakUserAgent(options.OAuthCloakUserAgent))
+	}
 	// HTTP and WebSocket share Codex session capability negotiation; the pool uses
 	// these headers to separate incompatible connections.
 	options.BetaFeatures(headers)

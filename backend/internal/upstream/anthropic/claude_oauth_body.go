@@ -70,6 +70,9 @@ type ClaudeOAuthNormalizeOptions struct {
 	// precedence over the supplied candidate.
 	InjectMetadata bool   // identity insertion flag
 	MetadataUserID string // candidate identity text
+	// Entrypoint is the effective OAuth cloak entrypoint; sdk-cli places an absent
+	// empty tools array immediately after system instead of appending it at the end.
+	Entrypoint string
 }
 
 // ClaudeOAuthSystemPromptBlockConfig describes one configurable text template
@@ -320,6 +323,12 @@ func NormalizeClaudeOAuthRequestBody(body []byte, opts ClaudeOAuthNormalizeOptio
 		modified = true
 	}
 
+	if !wirejson.ParseView(out).Get("tools").Exists() && strings.EqualFold(strings.TrimSpace(opts.Entrypoint), pikewayClaudeCloakSDKCLIEPName) {
+		if next := EnsureClaudeCloakSDKCLIEmptyTools(out, opts.Entrypoint); !bytes.Equal(next, out) {
+			out = next
+			modified = true
+		}
+	}
 	if !wirejson.ParseView(out).Get("tools").Exists() {
 		if next, ok := SetJSONRawBytes(out, "tools", []byte("[]")); ok {
 			out = next

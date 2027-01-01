@@ -256,7 +256,7 @@ func TestComputeFinalAnthropicBeta_OAuthMimic_Haiku_IncludesFullClaudeCodeBetas(
 	s := false
 	final, ok := ComputeFinalAnthropicBeta("oauth", true, "claude-haiku-4-5", http.Header{}, []byte(`{}`), nil, s)
 	require.True(t, ok)
-	require.Equal(t, strings.Join(FullClaudeCodeMimicryBetas(), ","), final)
+	require.Equal(t, NormalizeClaudeCloakBetaOrder(strings.Join(FullClaudeCodeMimicryBetas(), ",")), final)
 	for _, beta := range FullClaudeCodeMimicryBetas() {
 		require.Truef(t, AnthropicBetaTokensContains(final, beta),
 			"OAuth mimic Haiku 必须包含完整 Claude Code beta 集合，缺少 %s", beta)

@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/TokenFlux/TokenRouter/internal/gateway/conversation"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	gatewaytestkit "github.com/TokenFlux/TokenRouter/internal/gateway/testkit"
+	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/tlsfingerprint"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -172,4 +175,30 @@ func TestHandleUpstreamTransportError_UpstreamDeadlineStillFailsOver(t *testing.
 	if repo.calls != 0 {
 		t.Fatalf("SetTempUnschedulable called %d times for upstream deadline, want 0", repo.calls)
 	}
+}
+
+func TestRequestTLSClaudeOAuthInferenceProfileDefault(t *testing.T) {
+	s := NewRuntime(Dependencies{}, Options{})
+	oauthProvider := func(extra map[string]any) *gatewayprovider.ExecutionProvider {
+		return &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+			LoadLocation: time.LoadLocation, ID: 71, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth, Extra: extra,
+		}}
+	}
+
+	enabled := s.requestTLS(oauthProvider(map[string]any{"enable_tls_fingerprint": true}))
+	require.NotNil(t, enabled)
+	require.Equal(t, tlsfingerprint.ClaudeCodeTLSProfile21351Name, enabled.Name)
+	require.False(t, tlsfingerprint.SupportsHTTP2(enabled))
+	require.Equal(t, []string{"http/1.1"}, enabled.ALPNProtocols)
+	require.Equal(t, []uint16{0x0905, 0x0906, 0x0904}, enabled.SignatureAlgorithms[:3])
+
+	require.Nil(t, s.requestTLS(oauthProvider(nil)), "explicitly disabled TLS fingerprint stays disabled")
+
+	boundCustom := s.requestTLS(oauthProvider(map[string]any{"enable_tls_fingerprint": true, "tls_fingerprint_profile_id": 42}))
+	require.NotNil(t, boundCustom)
+	require.NotEqual(t, tlsfingerprint.ClaudeCodeTLSProfile21351Name, boundCustom.Name, "bound custom profile ID is not replaced")
+
+	randomBound := s.requestTLS(oauthProvider(map[string]any{"enable_tls_fingerprint": true, "tls_fingerprint_profile_id": -1}))
+	require.NotNil(t, randomBound)
+	require.NotEqual(t, tlsfingerprint.ClaudeCodeTLSProfile21351Name, randomBound.Name, "random custom profile binding is not replaced")
 }

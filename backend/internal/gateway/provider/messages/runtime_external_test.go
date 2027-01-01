@@ -878,22 +878,43 @@ func TestGatewayService_AnthropicOAuthMimic_RewritesSystemWithBillingBlock(t *te
 			require.Equal(t, claude.ClaudeCodeSystemPromptExpansion, arr[2].Get("text").String())
 			require.Equal(t, "ephemeral", arr[2].Get("cache_control.type").String())
 
-			// The client's system prompt moves into the messages
-			// array.
+			// Caller system is relocated out of official top-level system into
+			// conversation messages by source 14dc4e05a0 placement rules.
 			messages := gjson.GetBytes(upstream.lastBody, "messages")
 			require.True(t, messages.IsArray())
 			firstMsg := messages.Array()[0]
 			require.Equal(t, "user", firstMsg.Get("role").String())
-			require.Contains(t, firstMsg.Get("content.0.text").String(), tt.wantOriginalSystem)
-			if tt.wantOriginalSystemCacheTTL != "" {
-				require.Equal(t, "ephemeral", firstMsg.Get("content.0.cache_control.type").String())
-				require.Equal(t, tt.wantOriginalSystemCacheTTL, firstMsg.Get("content.0.cache_control.ttl").String())
-			} else {
-				require.False(t, firstMsg.Get("content.0.cache_control").Exists())
-			}
+			require.Equal(t, "hello", claude.ClaudeCloakFirstUserMessageText(upstream.lastBody))
+			foundCallerSystem := false
+			messages.ForEach(func(_, msg gjson.Result) bool {
+				content := msg.Get("content")
+				checkText := func(text string) {
+					if strings.Contains(text, tt.wantOriginalSystem) && text != tt.wantOriginalSystem {
+						foundCallerSystem = true
+					}
+					if msg.Get("role").String() == "system" && strings.Contains(text, tt.wantOriginalSystem) {
+						foundCallerSystem = true
+					}
+				}
+				if content.Type == gjson.String {
+					checkText(content.String())
+				} else if content.IsArray() {
+					content.ForEach(func(_, block gjson.Result) bool {
+						if block.Get("type").String() == "text" {
+							checkText(block.Get("text").String())
+						}
+						return true
+					})
+				}
+				return !foundCallerSystem
+			})
+			require.True(t, foundCallerSystem, "relocated caller system must be present in conversation messages")
 
 			if tt.wantMetadataUserID != "" {
-				require.Equal(t, tt.wantMetadataUserID, gjson.GetBytes(upstream.lastBody, "metadata.user_id").String())
+				parsedUID := gjson.GetBytes(upstream.lastBody, "metadata.user_id").String()
+				derivedSession := gjson.Get(parsedUID, "session_id").String()
+				require.NotEmpty(t, derivedSession)
+				require.Equal(t, derivedSession, claude.GetHeaderRaw(upstream.lastReq.Header, "X-Claude-Code-Session-Id"))
 				require.True(t, gjson.GetBytes(upstream.lastBody, "context_management").Exists())
 			}
 		})
