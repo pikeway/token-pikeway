@@ -667,6 +667,9 @@ export default {
       codexModelCatalog: 'Codex 模型清单',
       codexModelCatalogHint:
         '让 Codex 自动发现本组可用的编码模型、推理档位和上下文窗口。关闭后仍可手动指定模型。',
+      sharedUpstreamResources: '本组共享的上游资源',
+      sharedUpstreamResourcesHint:
+        '每行一个 ID，例如文件、容器、向量库、Skill 或已保存的提示词。本组所有用户都能在请求中使用这些资源。留空时，用户只能使用网关交付给自己的资源。只有当本组用户彼此信任时才填 *，表示全部共享。',
       showMaxDiscountHint: '在模型广场的分组标题处显示最高优惠，有有效折扣时展示。',
       showRateMultiplier: '向用户显示倍率',
       showRateMultiplierHint:

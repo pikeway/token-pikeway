@@ -54,6 +54,7 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 | 可用提供商 | 官方地址的 AI Studio API Key 和 Vertex 服务账号。OAuth、Vertex API Key 和第三方中继不参与，中继可能把后续请求发到没有该缓存的账号 |
 | 名称 | 客户端只看到网关生成的名称，看不到 Google 的名称和提供商 |
 | 归属 | 只有创建它的 Key 在同一分组里能使用。其他名称一律返回 `403`，包括直接在 Google 创建的缓存 |
+| 内容中的资源 | 文件地址和文件检索库按[上游资源归属](../architecture/gateway_request_lifecycle.md#upstream_resource_ownership)核对，不可用时返回 `400` |
 | 有效期 | 不填为 1 小时，最长 24 小时。修改时从当前时间起算，`updateMask` 只接受 `ttl` 和 `expireTime` |
 | 使用 | 生成和计数请求的 `cachedContent` 会换成 Google 的名称，只发往持有缓存的提供商。该提供商失败时不换号；模型与缓存不一致返回 `400` |
 

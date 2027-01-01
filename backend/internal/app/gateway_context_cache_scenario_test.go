@@ -341,6 +341,10 @@ func TestContextCacheUpstreamFailures(t *testing.T) {
 	require.Zero(t, lab.funds.Calls)
 	lab.send(http.MethodPost, "/v1beta/cachedContents", strings.Replace(contextCacheRequest, "3600s", "90000s", 1), http.StatusBadRequest)
 	lab.send(http.MethodPost, "/v1beta/cachedContents", strings.Replace(contextCacheRequest, "gemini-3.8-flash", "gemini-embedding-001", 1), http.StatusBadRequest)
+	calls := len(lab.google.calls)
+	foreign := strings.Replace(contextCacheRequest, `{"text":"long text"}`, `{"fileData":{"fileUri":"files/victim"}}`, 1)
+	require.Contains(t, lab.send(http.MethodPost, "/v1beta/cachedContents", foreign, http.StatusBadRequest), "file URI is not available for this user")
+	require.Len(t, lab.google.calls, calls)
 	require.Len(t, lab.google.calls, 1)
 
 	status, answer = http.StatusOK, `{"name":"cachedContents/secret-1","usageMetadata":{"totalTokenCount":10000}}`

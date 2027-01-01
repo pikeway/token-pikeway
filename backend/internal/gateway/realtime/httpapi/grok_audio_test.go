@@ -9,8 +9,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
 
 type realtimeDeliverySink struct{ upstream.FrameConn }
@@ -20,6 +22,12 @@ type realtimeDeliverySink struct{ upstream.FrameConn }
 type pendingRealtimeSink struct {
 	upstream.FrameConn
 	delivered, ack chan struct{}
+}
+
+// scriptedFrames sends its frames once and keeps what the other side wrote.
+type scriptedFrames struct {
+	upstream.FrameConn
+	frames, written []string
 }
 
 // Realtime audio billing needs actual observed audio and positive connection
@@ -108,7 +116,7 @@ func TestRealtimeCloseDuringFailureDelivery(t *testing.T) {
 			<-client.delivered
 			return false, nil
 		}
-		adapter := grokRealtimeAdapter{c: c, h: &Handler{RelayRealtime: relay}}
+		adapter := grokRealtimeAdapter{c: c, h: &Handler{RelayRealtime: relay}, apiKey: &apikey.APIKey{ID: 1}}
 		stopped := make(chan error, 1)
 		go func() { _, err := adapter.Relay(t.Context(), client, nil); stopped <- err }()
 		synctest.Wait()
@@ -121,4 +129,35 @@ func TestRealtimeCloseDuringFailureDelivery(t *testing.T) {
 		require.Len(t, events, 1)
 		require.Equal(t, 413, events[0].IntendedStatus)
 	})
+}
+
+func (s *scriptedFrames) ReadFrame(ctx context.Context) (upstream.FrameKind, []byte, error) {
+	if len(s.frames) == 0 {
+		<-ctx.Done()
+		return upstream.FrameText, nil, ctx.Err()
+	}
+	frame := s.frames[0]
+	s.frames = s.frames[1:]
+	return upstream.FrameText, []byte(frame), nil
+}
+
+func (s *scriptedFrames) WriteFrame(_ context.Context, _ upstream.FrameKind, frame []byte) error {
+	s.written = append(s.written, string(frame))
+	return nil
+}
+
+// TestRealtimeStopsAtForeignResource names another user's vector store after
+// sending audio. The event stays local, and the audio before it remains billable.
+func TestRealtimeStopsAtForeignResource(t *testing.T) {
+	const audio = `{"type":"input_audio_buffer.append","audio":"AAAA"}`
+	client := &scriptedFrames{frames: []string{audio, `{"type":"session.update","session":{"tools":[{"type":"file_search","vector_store_ids":["vs_other"]}]}}`}}
+	server := &scriptedFrames{}
+	c, _ := gin.CreateTestContext(nil)
+	adapter := grokRealtimeAdapter{c: c, h: &Handler{RelayRealtime: grok.RelayRealtime}, apiKey: &apikey.APIKey{ID: 1}, userID: 2}
+	observed, err := adapter.Relay(t.Context(), client, server)
+	var denied *resourceDeniedError
+	require.ErrorAs(t, err, &denied)
+	require.Equal(t, "vector_store_ids is not available for this user", denied.Error())
+	require.True(t, observed)
+	require.Equal(t, []string{audio}, server.written)
 }

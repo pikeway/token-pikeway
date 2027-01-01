@@ -128,6 +128,9 @@ func ValidateGroupRoutingPolicy(p accessview.GroupRoutingPolicy) error {
 			return apperror.BadRequest("INVALID_ROUTING_POLICY", "codex_model_catalog must be a boolean")
 		}
 	}
+	if err := validateSharedResources(p); err != nil {
+		return err
+	}
 	switch p.RestrictionModelSource {
 	case "", BillingModelSourceRequested, BillingModelSourceGroupMapped, BillingModelSourceUpstream:
 	default:

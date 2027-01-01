@@ -15,6 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/completion"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/moderation"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -36,6 +37,7 @@ type Operation struct {
 	Selection    OperationSelection
 	Dependencies OpenAIDependencies
 	MaxSwitches  int
+	History      *session.HistoryOwners // ownership of upstream resources
 
 	PlanRoute    func(context.Context, *apikey.APIKey, string) routing.RoutePlan
 	CheckFunding func(context.Context, *apikey.APIKey, *billing.UserSubscription, string, bool) error

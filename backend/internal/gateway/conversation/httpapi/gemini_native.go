@@ -158,6 +158,10 @@ func (h *TextHandler) prepareGemini(c *gin.Context, in *textIngress) {
 		}
 	}
 
+	body, ok := gatewayhttp.AuthorizeResources(c, h.bindings.History, gatewayhttp.HistoryCaller(apiKey, authSubject.UserID), protocol.ProtocolGeminiGenerateContent, reqLog, body)
+	if !ok {
+		return
+	}
 	body, cacheProviderID, ok := h.bindContextCache(c, apiKey, modelName, body, reqLog)
 	if !ok {
 		return

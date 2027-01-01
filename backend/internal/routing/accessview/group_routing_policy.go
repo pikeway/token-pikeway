@@ -76,6 +76,10 @@ func (GroupFeaturesConfig) JSONSchemaDefinition() map[string]any {
 				"type": "boolean", "default": true,
 				"description": "Include eligible coding models from this group in Codex model discovery. Does not change request admission.",
 			},
+			"shared_upstream_resources": map[string]any{
+				"type": "array", "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 512}, "maxItems": 1000,
+				"description": "Exact IDs of upstream files, containers, vector stores, skills and stored prompts that every user of this group may name in requests. Use \"*\" only when all users of the group trust each other. Defaults to none.",
+			},
 			"marketplace_runtime_metrics": map[string]any{
 				"type":        []string{"object", "null"},
 				"description": "Opt-in model runtime performance curves shown on the model marketplace; all metrics default to false.",

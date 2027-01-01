@@ -8,11 +8,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
@@ -136,6 +138,9 @@ func (s *InferenceExecutor) ForwardAlphaSearch(
 		}
 		req, err = s.buildOpenAIAlphaSearchResponsesWebSearchRequest(ctx, c, provider, body, responsesBody, token, tlsRouterMatch...)
 	} else {
+		if body, err = scopeAlphaSearchSession(c, provider, body); err != nil {
+			return nil, err
+		}
 		req, err = s.buildOpenAIAlphaSearchRequest(ctx, c, provider, body, token, tlsRouterMatch...)
 	}
 	if err != nil {
@@ -216,7 +221,10 @@ func (s *InferenceExecutor) forwardDeepSeekAlphaSearch(
 	if err != nil {
 		return nil, fmt.Errorf("sanitize alpha search request body: %w", err)
 	}
-	body = sanitizedBody
+	body, err = scopeAlphaSearchSession(c, provider, sanitizedBody)
+	if err != nil {
+		return nil, err
+	}
 	token, _, err := s.Requests.Credentials.Resolve(ctx, gatewayprovider.ExecutionRecord(provider))
 	if err != nil {
 		return nil, err
@@ -321,6 +329,27 @@ func (s *InferenceExecutor) forwardDeepSeekAlphaSearch(
 		return nil, s.Requests.Failure.Handle(ctx, c, provider, err, true)
 	}
 	return nil, err
+}
+
+// scopeAlphaSearchSession replaces the search session ID with one that belongs to
+// the calling API key at this provider. Clients choose the ID and the upstream
+// keeps the results of earlier searches under it, so an unchanged ID would open
+// the same session for every user of the account. OAuth providers derive the same
+// value for the turn metadata header.
+func scopeAlphaSearchSession(c *gin.Context, provider *gatewayprovider.ExecutionProvider, body []byte) ([]byte, error) {
+	id := strings.TrimSpace(gjson.GetBytes(body, "id").String())
+	if id == "" {
+		return body, nil
+	}
+	namespace := provideradapter.CodexIdentityNamespace(gatewayhttp.CodexIdentityRecord(c, provider.View()))
+	if namespace == "" {
+		namespace = "provider:" + strconv.FormatInt(provider.Record.ID, 10)
+	}
+	scoped, err := sjson.SetBytes(body, "id", openai.ScopeCodexProviderIdentityValue(namespace, gatewayhttp.APIKeyIDFromContext(c), "session", id))
+	if err != nil {
+		return nil, fmt.Errorf("scope alpha search session: %w", err)
+	}
+	return scoped, nil
 }
 
 // alphaRejection shares health and presentation between native and hosted

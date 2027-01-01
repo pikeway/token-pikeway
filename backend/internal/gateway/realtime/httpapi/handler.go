@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -83,7 +84,7 @@ func (h *Handler) GrokRealtime(c *gin.Context) {
 		gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, f.Status, f.Code, f.Message)
 		return
 	}
-	p := &grokRealtimeAdapter{h: h, c: c, apiKey: access, reqLog: log}
+	p := &grokRealtimeAdapter{h: h, c: c, apiKey: access, userID: subject.UserID, reqLog: log}
 	admitted := realtime.OpenRealtime(c.Request.Context(), routingModel, realtime.DefaultRealtimeDialTimeout, h.MaxSwitches, p)
 	if admitted.WaitRejected {
 		return
@@ -115,7 +116,10 @@ func (h *Handler) GrokRealtime(c *gin.Context) {
 		log.Info("grok_realtime.proxy_failed", zap.Error(err))
 		// An unexpected relay failure is terminal before completion. Accepted departure
 		// codes still permit recording observed audio over the measured session interval.
-		if !isExpectedGrokRealtimeClose(err) {
+		// So does a rejected client event, which must not make the audio before it free.
+		if denied, ok := errors.AsType[*resourceDeniedError](err); ok {
+			_ = conn.Close(websocket.StatusPolicyViolation, denied.Error())
+		} else if !isExpectedGrokRealtimeClose(err) {
 			_ = conn.Close(websocket.StatusInternalError, "upstream realtime websocket failed")
 			return
 		}

@@ -95,6 +95,10 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 	defer release()
+	body, ok = gatewayhttp.AuthorizeResources(c, h.History, gatewayhttp.HistoryCaller(r.key, r.subject.UserID), protocol.ProtocolGeminiGenerateContent, r.log, body)
+	if !ok {
+		return
+	}
 	in, err := gemini.ParseCachedContentCreate(body, time.Now(), contextcache.MaxTTL)
 	if err != nil {
 		r.fail(http.StatusBadRequest, err.Error())
