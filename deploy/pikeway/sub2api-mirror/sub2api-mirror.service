@@ -1,0 +1,22 @@
+# Pikeway: installed by install.sh. Lowest priority: the host also serves customers.
+[Unit]
+Description=Live one-way copy of Sub2API into Token Pikeway
+After=docker.service
+Requires=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I /root/token-pikeway/sub2api-mirror/mirror.py --interval 10
+Restart=always
+RestartSec=30
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

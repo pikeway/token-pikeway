@@ -5,6 +5,7 @@
 每个上游一张表：Sub2API 的提交记在 [upstream-ledger.tsv](upstream-ledger.tsv)，CLIProxyAPI 的提交和能力项记在 [cliproxyapi-ledger.tsv](cliproxyapi-ledger.tsv)。两张表的列和取值相同，同一提交只记一行。每个来源看到哪个提交，记在共用的[来源表](upstream-sources.tsv)。
 
 - [CLIProxyAPI 同步审查](cliproxyapi_sync.md)：22 项能力状态、逐提交判定、待移植方案和需要决定的事项。读取时机：继续审查 CLIProxyAPI 新提交或移植其能力时读取。
+- [Sub2API 实时同步](sub2api_mirror.md)：切换前把线上 Sub2API 数据单向复制到本系统的范围、限制和操作。读取时机：修改同步程序、排查两边数据不一致或准备正式切换时读取。
 
 ## 表的列
 
