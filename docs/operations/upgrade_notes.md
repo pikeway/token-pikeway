@@ -18,6 +18,13 @@
 
 ## 未发布与近期升级
 
+### Pikeway 上游资源归属检查
+
+- 请求只能引用网关交付给本用户的文件、容器和语音，其他标识在本地返回 `400`，WS 以 `1008` 关闭，见[上游资源归属](../architecture/gateway_request_lifecycle.md#upstream_resource_ownership)。没有数据库迁移。
+- 升级前检查：用户正在使用由管理员在上游创建的向量库、文件、Skill 或已保存提示词时，先把它们的标识填入分组的[共享上游资源](../domains/gateway_policy_controls.md#group_shared_upstream_resources)，否则升级后请求会被拒绝。整组属于同一团队时可填 `*`。旧版本会忽略该设置。
+- 升级前交付的容器和语音没有登记。升级后首次引用会被拒绝，客户端应改用新容器，或发送语音的文字内容。
+- Alpha Search 的会话 `id` 改为按 API Key 换算后转发。升级前的搜索会话不再延续，客户端重新搜索即可。
+
 ### Pikeway 声明会话选号与线程续接
 
 - Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按自己声明的会话选号，见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。升级后，这些客户端的现有会话会重选一次提供商，并损失一次提示缓存。没有数据库迁移和新配置。

@@ -53,6 +53,9 @@ type HistoryCaller struct {
 	GroupID int64 // effective group that owns the records
 	UserID  int64 // authenticated user
 	KeyID   int64 // authenticated API Key
+	// Shared lists the upstream resources that the group's administrator allows
+	// all its users to name.
+	Shared []string
 	// Connection reports identifiers delivered earlier on the caller's own
 	// WebSocket connection. It is nil for HTTP requests.
 	Connection func(id string) bool
@@ -73,9 +76,9 @@ type itemReference struct {
 	id    string // named item or tool call
 }
 
-// Authorize checks every stored-history reference in a client request. It
-// returns the body to forward, without session hints and without references that
-// the request itself resolves, or the denial to present.
+// Authorize checks every stored-history reference and every upstream resource in
+// a client request. It returns the body to forward, without session hints and
+// without references that the request itself resolves, or the denial to present.
 func (o *HistoryOwners) Authorize(ctx context.Context, caller HistoryCaller, client protocol.ProtocolID, body []byte) ([]byte, *HistoryDenial) {
 	root := wirejson.ParseView(body)
 	responses := client == protocol.ProtocolOpenAIResponses || filledReference(root.Get("input"))
@@ -103,10 +106,14 @@ func (o *HistoryOwners) Authorize(ctx context.Context, caller HistoryCaller, cli
 			}
 		}
 	}
-	return o.checkItems(ctx, caller, root, body)
+	body, denial := o.checkItems(ctx, caller, root, body)
+	if denial != nil {
+		return nil, denial
+	}
+	return o.AuthorizeResources(ctx, caller, body)
 }
 
-// Record remembers that caller received the items or messages in ids. The write
+// Record remembers that caller received the items, messages or resources in ids. The write
 // outlives the request, because clients disconnect as soon as they have an answer.
 func (o *HistoryOwners) Record(ctx context.Context, caller HistoryCaller, ids []string) error {
 	if o == nil || o.Store == nil || caller.UserID <= 0 || caller.KeyID <= 0 {

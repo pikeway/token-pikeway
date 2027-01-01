@@ -29,6 +29,7 @@ import (
 	gatewayvideo "github.com/TokenFlux/TokenRouter/internal/gateway/video"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/moderation"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
@@ -117,6 +118,10 @@ func (h *Handler) Images(c *gin.Context) {
 			status = http.StatusRequestEntityTooLarge
 		}
 		gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, status, "invalid_request_error", err.Error())
+		return
+	}
+	body, ok = gatewayhttp.AuthorizeResources(c, h.History, gatewayhttp.HistoryCaller(access, subject.UserID), parsed.Protocol(), log, body)
+	if !ok {
 		return
 	}
 	if parsed.Model == "" {
@@ -253,6 +258,10 @@ func (h *Handler) GrokMedia(c *gin.Context, endpoint, requestID string) {
 		}
 		if err := grok.ValidateGrokMediaRequest(contentType, body); err != nil {
 			gatewayhttp.DefaultOpenAIErrorOutput().WriteError(c, 400, "invalid_request_error", gatewayhttp.RequestBodyParseErrorMessage(err))
+			return
+		}
+		body, ok = gatewayhttp.AuthorizeResources(c, h.History, gatewayhttp.HistoryCaller(access, subject.UserID), protocol.ProtocolImagesGenerations, log, body)
+		if !ok {
 			return
 		}
 	}

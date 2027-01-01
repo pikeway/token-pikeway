@@ -40,7 +40,7 @@ func provideOperationAdmission(
 ) gatewayhttp.Operation {
 	op := gatewayhttp.Operation{
 		Resources: common.Support, Recorder: common.Recorder, MaxSwitches: 3, PlanRoute: planner.PlanKey,
-		AcquireUser: resources.AcquireUser, CheckFunding: funding.CheckKey,
+		AcquireUser: resources.AcquireUser, CheckFunding: funding.CheckKey, History: provideHistoryOwners(source),
 		Dependencies: gatewayhttp.OpenAIDependencies{
 			Handler: true, Gateway: source != nil, Keys: keys != nil, Funding: funding != nil,
 			Concurrency: resources != nil && resources.Concurrency != nil && resources.Concurrency.Service() != nil,

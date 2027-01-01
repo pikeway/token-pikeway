@@ -20,6 +20,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/capture"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/realtime"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
@@ -34,6 +35,7 @@ type grokRealtimeAdapter struct {
 	h      *Handler       // shared HTTP handler
 	c      *gin.Context   // active HTTP request
 	apiKey *apikey.APIKey // authenticated caller key
+	userID int64          // authenticated user
 	reqLog *zap.Logger    // request diagnostic logger
 	// selection is replaced by SelectRealtime. Later operations require a
 	// successful selection and use its provider rather than snapshot arguments.
@@ -44,6 +46,7 @@ type grokRealtimeAdapter struct {
 // audio observation remain owned by the bidirectional relay.
 type realtimeClient struct {
 	upstream.FrameConn
+	authorize   func(context.Context, []byte) ([]byte, *session.HistoryDenial)
 	rules       *errorpolicy.ErrorPassthroughService
 	mu          sync.Mutex
 	inFlight    sync.WaitGroup // failure writes admitted before teardown
@@ -51,6 +54,12 @@ type realtimeClient struct {
 	turn        int
 	responseIDs [gatewayhttp.MaxOpsStreamErrorsPerRequest]string
 }
+
+// resourceDeniedError ends a relay whose client named an upstream resource that
+// it may not use.
+type resourceDeniedError struct{ denial *session.HistoryDenial }
+
+func (e *resourceDeniedError) Error() string { return e.denial.Message }
 
 // grokRealtimeBillingResult returns a new Realtime billing result from elapsed
 // time and observed audio. Missing audio or nonpositive duration returns nil;
@@ -130,7 +139,11 @@ func (p *grokRealtimeAdapter) RealtimeOpenFailed(ctx context.Context, selected p
 // and audio-observed result.
 func (p *grokRealtimeAdapter) Relay(ctx context.Context, client, server upstream.FrameConn) (bool, error) {
 	gatewayhttp.SetOpenAIClientTransport(p.c, gatewayhttp.OpenAIClientTransportWS)
+	caller := gatewayhttp.HistoryCaller(p.apiKey, p.userID)
 	out := &realtimeClient{FrameConn: client, rules: gatewayhttp.BoundErrorPassthroughService(p.c)}
+	out.authorize = func(ctx context.Context, frame []byte) ([]byte, *session.HistoryDenial) {
+		return p.h.History.AuthorizeResources(ctx, caller, frame)
+	}
 	// The relay returns when either direction ends. Detach the observer
 	// before Gin can recycle the request, without waiting for a blocked read.
 	out.record = func(failure gatewayhttp.OpsStreamError) {
@@ -160,6 +173,20 @@ func (c *realtimeClient) detach() {
 	c.record = nil
 	c.mu.Unlock()
 	c.inFlight.Wait()
+}
+
+// ReadFrame returns the next client event whose upstream resources the user may
+// use. Another resource ends the session before the upstream sees the event.
+func (c *realtimeClient) ReadFrame(ctx context.Context) (upstream.FrameKind, []byte, error) {
+	kind, frame, err := c.FrameConn.ReadFrame(ctx)
+	if err != nil {
+		return kind, frame, err
+	}
+	frame, denial := c.authorize(ctx, frame)
+	if denial != nil {
+		return kind, nil, &resourceDeniedError{denial}
+	}
+	return kind, frame, nil
 }
 
 // WriteFrame records delivered failures, keeping paired error and failed

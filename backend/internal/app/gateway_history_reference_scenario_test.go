@@ -30,6 +30,7 @@ import (
 // numbers its response and message IDs.
 type historyUpstream struct {
 	*httptest.Server
+	reply string // replaces every HTTP answer when set
 
 	mu     sync.Mutex // protects bodies
 	bodies []string   // request bodies and frames since the last take
@@ -104,6 +105,11 @@ func (u *historyUpstream) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := io.ReadAll(r.Body)
 	n := u.record(body)
+	if u.reply != "" {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, u.reply)
+		return
+	}
 	stream := gjson.GetBytes(body, "stream").Bool() || strings.Contains(r.URL.Path, "stream")
 	reply := func(js string, sse string) {
 		if stream {
@@ -184,6 +190,12 @@ func postHistory(t *testing.T, gw *httptest.Server, key, path, body string) (int
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("anthropic-beta", "message-threads-2026-08-12")
+	return doHistory(t, gw, req)
+}
+
+// doHistory sends req and returns the client's status and answer.
+func doHistory(t *testing.T, gw *httptest.Server, req *http.Request) (int, string) {
+	t.Helper()
 	resp, err := gw.Client().Do(req)
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()

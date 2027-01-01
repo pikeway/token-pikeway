@@ -455,7 +455,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 
 - body 和 header 限制、request ID、Ops error logger 和 API Key 错误格式。
 - 普通 Key 与复合 Key 支持、模型提取位置，以及非模型管理入口的资源归属校验。
-- 请求能引用上游已存内容时，转发前调用[历史引用归属](#history_reference_ownership)检查。
+- 请求能引用上游已存内容时，转发前调用[历史引用归属](#history_reference_ownership)检查；没有对话历史但能引用上游资源时，调用[上游资源归属](#upstream_resource_ownership)检查。
 - 选组、Key 重定向、分组映射和提供商映射的一跳顺序，以及模型列表与响应模型恢复同步。
 - 用户和提供商并发、会话隔离、粘性和取消路径的完整槽位释放。
 - 允许同提供商重试或换号的错误边界，以及业务输出开始后不会误入 failover。
@@ -500,11 +500,46 @@ Qoder 提供商参与普通文本入口的提供商循环，在尚未写出业�
 `diagnostics.previous_message_id` 只比较提示缓存前缀，不加载历史，因此照常转发。
 
 - 拒绝方式：HTTP 返回 `400`，WS 以 `1008` 关闭，Messages 线程返回 `404` 和 `thread_not_found`，客户端随后重发完整历史。未知、过期和他人的标识得到相同回答。查询失败时同样拒绝。请求不会到达上游，不换号，不影响提供商健康，也不计费。
-- 条目登记：回答写给客户端之前，登记其中的条目、工具调用和线程消息标识，复用响应归属的存储与有效期。会话继续引用时续期。`store:false`、Compact 和不带 `thread` 的 Messages 不登记。客户端自己发来的标识不能作为归属证据。
+- 条目登记：回答写给客户端之前，登记其中的条目、工具调用和线程消息标识，复用响应归属的存储与有效期。会话继续引用时续期。`store:false`、Compact 和不带 `thread` 的 Messages 不登记条目。客户端自己发来的标识不能作为归属证据。
 - 移除密文：密文失效或属于其他提供商时，网关会从推理条目中删除密文，并同时删除 `id`。否则条目会变成一个未经核对的引用。
 - 其他入口：旧版 Completions 不接受这些字段，返回 `400`。Gemini `cachedContent` 由[显式缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)自行核对归属。
 - [Gemini Interactions](../interfaces/gemini_upstream.md#gemini_interactions_review) 只接无状态请求，`previous_interaction_id` 等未支持字段一律返回 `400`。
 - WS 连接：本连接收到过的响应和条目直接放行，不要求存储记录。上限为 2048 个响应和 8192 个条目。独立转发模式下，`response.create` 以外的事件也要核对。
+
+<a id="upstream_resource_ownership"></a>
+### 上游资源归属
+
+文件、容器、向量库等资源的标识，同样会被共用账号的其他用户解析。`HistoryOwners.Authorize` 在历史引用之后检查整个请求体，不论字段嵌套在消息、工具输出还是工具定义里。没有对话历史的入口调用 `AuthorizeResources`。
+
+| 字段 | 含义 |
+| --- | --- |
+| `file_id`、`file_ids` | 已上传或生成的文件，含图片蒙版、Anthropic `container_upload` 和文件来源 |
+| `container`、`container_id` | Anthropic 与 OpenAI 的代码执行容器 |
+| `vector_store_ids`、`collection_ids`、`fileSearchStoreNames` | 向量库、Grok 资料集与 Gemini 文件检索库 |
+| `skill_id` | 自行上传的 Skill。厂商内置 Skill 不检查 |
+| `prompt`、`audio`、`voice` 对象的 `id` | 已保存的提示词、Chat 生成的语音、自定义声音 |
+| 文件地址 | Gemini Files API 的地址（含 `files/…` 简写）与 Moonshot `ms://`，由上游凭账号凭据读取。公开网址和内联数据不检查 |
+
+可用的资源只有两类：
+
+- 网关交付给本用户的：容器、代码执行写出的文件和 Chat 语音，在回答写给客户端之前登记。存储、有效期、续期和同组同用户跨 Key 的规则与历史条目相同。资源不随 `store:false` 消失，因此这类回答只登记资源，不登记条目。
+- 管理员共享给全组的：见[共享上游资源](../domains/gateway_policy_controls.md#group_shared_upstream_resources)。网关没有上传文件、创建向量库或保存提示词的接口，这些资源只能经此使用。
+
+其余一律按[历史引用](#history_reference_ownership)的方式拒绝：HTTP `400` 与 `unsupported_response_state`，Gemini 为 `INVALID_ARGUMENT`，WS 为 `1008`。未知、过期和他人的资源得到相同回答。文件检索命中的文件不算交付。
+
+客户端会把旧回答连同其中的资源说明一起重放。这些说明不影响上游阅读内容，无归属时只移除说明，请求继续：
+
+- 正文的 `annotations`、`citations` 和代码执行结果中的文件条目：删除该条目。
+- `file_search_call.results` 的 `file_id`：删除该字段，保留命中的文字。
+- `code_interpreter_call`、`shell_call` 的 `container_id`：改为 `cntr_unavailable`，因为该字段必填，而上游可能据此继续使用原容器。
+
+JSON Schema、工具参数、`metadata` 等由用户自定义键名的内容不检查。适用入口：
+
+- 历史引用的全部入口、Gemini 原生生成与计数、显式缓存的创建、Images、Grok 图片与视频，以及 Grok Realtime 的客户端事件。
+- Realtime 事件被拒绝时以 `1008` 关闭连接，此前的语音照常计费。
+- Alpha Search 的会话 `id` 由客户端自行选定，没有交付记录可查。网关按 API Key 和提供商换算成另一个值再转发，不同 Key 的相同 `id` 不会进入同一个上游会话。
+
+尚未覆盖：`gs://` 地址、Vertex 资源名，以及 Ark 的 `asset://` 与 `draft_task`。
 
 ### 观测、风控与平台特性
 
