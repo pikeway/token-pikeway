@@ -54,6 +54,7 @@ type ModelPricing struct {
 	// selected for this request's context and service tier.
 	ImageInputPricePerToken            float64 // USD per image-input token
 	ImageInputPriceExplicit            bool    // image input amount supplied
+	ImageInputPriceConfigured          bool    // image input amount set by an administrator
 	OutputPricePerToken                float64 // USD per text-output token
 	OutputPricePerTokenPriority        float64 // USD per priority-output token
 	CacheCreationPricePerToken         float64 // USD per aggregate cache-write token
@@ -61,7 +62,13 @@ type ModelPricing struct {
 	// CacheCreationPriceExplicit records configured cache-write overrides or a
 	// present catalog zero with provenance. Calculations use the amount and TTL
 	// fields directly.
-	CacheCreationPriceExplicit     bool    // explicit cache-write pricing marker
+	CacheCreationPriceExplicit bool // explicit cache-write pricing marker
+	// CacheWritePriceConfigured marks a cache-write price set by an administrator,
+	// which also applies to estimated writes.
+	CacheWritePriceConfigured bool
+	// EstimatedWriteMultiplier prices estimated cache writes relative to the input
+	// rate. Nil charges them as ordinary input.
+	EstimatedWriteMultiplier       *float64
 	CacheReadPricePerToken         float64 // USD per cache-read token
 	CacheReadPricePerTokenPriority float64 // USD per priority cache-read token
 	CacheCreation5mPrice           float64 // USD per short-TTL cache-write token
@@ -138,6 +145,9 @@ type UsageTokens struct {
 	CacheReadTokens       int // reported cache-read token count
 	CacheCreation5mTokens int // short-TTL cache-creation detail count
 	CacheCreation1hTokens int // hourly cache-creation detail count
+	// CacheWriteEstimated marks cache-creation tokens the gateway derived from the
+	// prompt because the upstream charges writes without reporting them.
+	CacheWriteEstimated bool
 	// ImageOutputTokens identifies separately priced image output. Ordinary token
 	// billing subtracts it from text output; custom statistics adds its amount to
 	// reported output.

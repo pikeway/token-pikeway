@@ -865,6 +865,11 @@ func (h *PricingHandler) GetModelDefaultPricing(c *gin.Context) {
 		}
 		cacheWrite5mPrice = &short
 	}
+	// A saved input price has no write surcharge of its own. Offer the published
+	// write price even before it takes effect, because the card outlives that date.
+	if multiplier := pricing.EstimatedWriteMultiplier; multiplier != nil {
+		cacheWritePrice = pricing.InputPricePerToken * *multiplier
+	}
 	if pricing.SupportsCacheBreakdown {
 		cacheWrite1hPrice = &pricing.CacheCreation1hPrice
 	}

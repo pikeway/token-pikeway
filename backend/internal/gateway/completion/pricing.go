@@ -173,6 +173,10 @@ func (s *Recorder) CalculateImageCost(
 			OutputTokens:         result.Usage.OutputTokens,
 			ImageOutputTokens:    result.Usage.ImageOutputTokens,
 		}
+		if result.Usage.CacheWriteEstimated {
+			// Context ranges of an image card count the whole prompt.
+			tokens.InputTokens += result.Usage.CacheCreationInputTokens
+		}
 		gid := apiKey.Group.ID
 		cost, err := s.billingService.CalculateCostUnified(billing.CostInput{
 			Ctx:     ctx,
@@ -241,6 +245,7 @@ func (s *Recorder) CalculateTokenCost(
 		CacheCreation5mTokens:  result.Usage.CacheCreation5mTokens,
 		CacheCreation1hTokens:  result.Usage.CacheCreation1hTokens,
 		ImageOutputTokens:      result.Usage.ImageOutputTokens,
+		CacheWriteEstimated:    result.Usage.CacheWriteEstimated,
 	}
 
 	var cost *pricing.CostBreakdown

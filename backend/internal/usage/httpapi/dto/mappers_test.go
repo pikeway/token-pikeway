@@ -2,6 +2,7 @@ package dto
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -601,6 +602,23 @@ func TestUsageLogFromService_NormalizesCacheWriteBucketsAndScopesAnomalyToAdmin(
 		require.NotNil(t, dupAdmin.CacheWriteAnomaly)
 		require.Equal(t, "exceeds_total", dupAdmin.CacheWriteAnomaly.Kind)
 	})
+}
+
+// TestUsageLogFromService_MarksEstimatedCacheWrite shows users and
+// administrators that a write count is an estimate, and omits the field when the
+// upstream reported the count.
+func TestUsageLogFromService_MarksEstimatedCacheWrite(t *testing.T) {
+	log := &usage.UsageLog{Model: "gemini-4-neon", CacheCreationTokens: 20000, CacheCreation5mTokens: 20000, CacheWriteEstimated: true}
+	for _, estimated := range []bool{true, false} {
+		log.CacheWriteEstimated = estimated
+		for _, value := range []any{FromUsage(log), FromUsageAdmin(log)} {
+			raw, err := json.Marshal(value)
+			require.NoError(t, err)
+			require.Equal(t, estimated, strings.Contains(string(raw), `"cache_write_estimated":true`))
+			require.Equal(t, estimated, strings.Contains(string(raw), "cache_write_estimated"))
+			require.Contains(t, string(raw), `"cache_creation_tokens":20000`)
+		}
+	}
 }
 
 // TestUsageLogFromService_RedactsManagedCreativeKeySecret verifies that hidden

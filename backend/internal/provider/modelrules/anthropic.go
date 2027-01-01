@@ -108,9 +108,27 @@ func claudeThinkingMode(model string, attrs modelcatalog.Attributes) string {
 // do not think unless asked.
 func ClaudeThinksByDefault(model string) bool {
 	switch canonicalClaudeModelName(model) {
-	case "claude-opus-5", "claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+	case "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6",
+		"claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5",
 		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
 		"claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2":
+		return true
+	default:
+		return false
+	}
+}
+
+// ClaudeHidesThinking reports whether a Claude model leaves the text of its
+// thinking blocks empty unless the request sets thinking.display. Anthropic made
+// this the default with Opus 4.7.
+func ClaudeHidesThinking(model string) bool {
+	family, major, minor := claudeVersion(model)
+	switch family {
+	case "opus":
+		return major > 4 || major == 4 && minor >= 7
+	case "sonnet", "haiku":
+		return major >= 5
+	case "fable", "mythos":
 		return true
 	default:
 		return false

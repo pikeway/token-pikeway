@@ -3,8 +3,10 @@ package provider
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -66,6 +68,30 @@ func (r *Record) UpstreamPriceFactor(model string) float64 {
 		return google.VertexMultiRegionPriceFactor
 	}
 	return 1
+}
+
+// GoogleGenerationSurface returns the Google API that bills text generation of
+// this provider per token, or an empty surface for relays, subscriptions, and
+// other vendors. It reads the configuration; a sent request is more precise.
+func (r *Record) GoogleGenerationSurface() protocol.GoogleSurface {
+	if r == nil {
+		return ""
+	}
+	base := ProtocolTarget{Record: r, Protocol: protocol.ProtocolOpenAIChatCompletions}.BaseURL
+	if r.Platform == capability.PlatformGemini {
+		switch {
+		case r.Type == capability.ProviderTypeServiceAccount:
+			return protocol.GoogleVertex
+		case r.Type == capability.ProviderTypeOAuth && strings.TrimSpace(r.GetCredential("project_id")) != "":
+			return "" // Code Assist subscription
+		}
+		base = ProtocolTarget{Record: r, Protocol: protocol.ProtocolGeminiGenerateContent}.BaseURL
+	}
+	endpoint, err := url.Parse(base())
+	if err != nil {
+		return ""
+	}
+	return protocol.GoogleSurfaceForHost(endpoint.Host)
 }
 
 // VertexServiceAccountJSON returns selected service-account credential bytes

@@ -469,6 +469,11 @@ export default {
     cacheTtlOverriddenLabel: 'TTL Override',
     cacheTtlOverridden5m: 'Billed as 5m',
     cacheTtlOverridden1h: 'Billed as 1h',
+    cacheWriteEstimatedBadge: 'Est.',
+    cacheWriteEstimatedLabel: 'Write count',
+    cacheWriteEstimatedValue: 'Estimated',
+    cacheWriteEstimatedHint:
+      'The upstream charges cache writes but does not report how many tokens it wrote. All uncached input counts as written.',
     totalRequests: 'Total Requests',
     totalTokens: 'Total Tokens',
     summaryUnavailable: 'Usage totals could not be loaded.',

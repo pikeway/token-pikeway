@@ -153,9 +153,18 @@ func SetTopLevelCacheControl(body []byte) []byte {
 	return body
 }
 
+// cacheBreakpointLimit returns how many cache markers body may carry. Anthropic
+// takes one of the MaxCacheControlBlocks breakpoints to continue a thread.
+func cacheBreakpointLimit(body []byte) int {
+	if thread := parseAnthropicBodyView(body).Get("thread"); thread.Exists() && thread.Type != gjson.Null {
+		return MaxCacheControlBlocks - 1
+	}
+	return MaxCacheControlBlocks
+}
+
 // ApplyExplicitCacheBreakpoints injects explicit block-level ephemeral
-// breakpoints into messages, system, and tools within Anthropic's
-// MaxCacheControlBlocks budget without overwriting existing explicit markers.
+// breakpoints into messages, system, and tools within the
+// cacheBreakpointLimit budget without overwriting existing explicit markers.
 // When replaceMessages is true, existing top-level and message markers are
 // stripped before message anchors are rebuilt so growing conversation histories
 // do not retain stale anchors or mixed automatic root markers.
@@ -186,7 +195,7 @@ func ApplyExplicitCacheBreakpoints(body []byte, replaceMessages, uniformTTL bool
 	if hasTopLevel {
 		used++
 	}
-	budget := MaxCacheControlBlocks - used
+	budget := cacheBreakpointLimit(body) - used
 	if budget <= 0 {
 		return body
 	}

@@ -288,6 +288,7 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 		ReasoningPlaceholder: upstream == protocol.ProtocolOpenAIChatCompletions && servedByDeepSeek(routeTarget, platform),
 
 		MessagePhases:      platform == "openai" && upstream == protocol.ProtocolOpenAIResponses && usesMessagePhases(routeTarget.Model),
+		HidesThinking:      modelrules.ClaudeHidesThinking(claudeModel),
 		RejectsForcedTools: modelrules.ClaudeRejectsForcedTools(claudeModel),
 		RejectsFinalModelTurn: modelrules.ClaudeRejectsPrefill(claudeModel) ||
 			upstream == protocol.ProtocolGeminiGenerateContent && rejectsFinalModelTurn(platform, antigravityModel),

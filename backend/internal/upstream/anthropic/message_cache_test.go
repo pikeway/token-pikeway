@@ -200,3 +200,20 @@ func TestSetTopLevelCacheControl(t *testing.T) {
 	existing := []byte(`{"cache_control":{"type":"ephemeral","ttl":"1h"},"messages":[]}`)
 	require.Equal(t, string(existing), string(SetTopLevelCacheControl(existing)))
 }
+
+// TestThreadReservesCacheBreakpoint checks that a request which continues a
+// stored thread keeps at most three markers, since Anthropic takes the fourth
+// breakpoint for the thread itself. A null thread reserves nothing.
+func TestThreadReservesCacheBreakpoint(t *testing.T) {
+	const mark = `"cache_control":{"type":"ephemeral"}`
+	count := func(body []byte) int { return strings.Count(string(body), `"cache_control"`) }
+	for thread, want := range map[string]int{`{"type":"persistent"}`: 3, `null`: 4} {
+		marked := []byte(`{"thread":` + thread + `,"tools":[{"name":"t","input_schema":{},` + mark + `}],"system":[{"type":"text","text":"s",` + mark +
+			`}],"messages":[{"role":"user","content":[{"type":"text","text":"a",` + mark + `},{"type":"text","text":"b",` + mark + `}]}]}`)
+		require.Equal(t, want, count(EnforceCacheControlLimit(marked)), thread)
+
+		plain := []byte(`{"thread":` + thread + `,"tools":[{"name":"t","input_schema":{}}],"system":[{"type":"text","text":"s"}],"messages":[` +
+			`{"role":"user","content":"a"},{"role":"assistant","content":"b"},{"role":"user","content":"c"},{"role":"assistant","content":"d"},{"role":"user","content":"e"}]}`)
+		require.Equal(t, want, count(ApplyExplicitCacheBreakpoints(plain, false, false)), thread)
+	}
+}

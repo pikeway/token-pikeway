@@ -309,15 +309,15 @@ func TestConversionDialectGeminiThinkingDistinguishesUnknownAndEmptyOptions(t *t
 // TestConversionDialectModelLimits checks the request limits that models of each
 // platform impose on converted requests.
 func TestConversionDialectModelLimits(t *testing.T) {
-	type limits struct{ forced, final, phases bool }
+	type limits struct{ forced, final, phases, hidden bool }
 	for _, tc := range []struct {
 		platform, model string
 		upstream        protocol.ProtocolID
 		want            limits
 	}{
-		{"anthropic", "claude-sonnet-5-5", protocol.ProtocolAnthropicMessages, limits{forced: true, final: true}},
+		{"anthropic", "claude-sonnet-5-5", protocol.ProtocolAnthropicMessages, limits{forced: true, final: true, hidden: true}},
 		{"anthropic", "claude-sonnet-4-5", protocol.ProtocolAnthropicMessages, limits{}},
-		{"antigravity", "claude-opus-5-5", protocol.ProtocolGeminiGenerateContent, limits{forced: true, final: true}},
+		{"antigravity", "claude-opus-5-5", protocol.ProtocolGeminiGenerateContent, limits{forced: true, final: true, hidden: true}},
 		{"antigravity", "gemini-2.5-flash", protocol.ProtocolGeminiGenerateContent, limits{final: true}},
 		{"gemini", "gemini-2.5-flash", protocol.ProtocolGeminiGenerateContent, limits{}},
 		{"gemini", "gemini-3.8-flash", protocol.ProtocolGeminiGenerateContent, limits{final: true}},
@@ -327,7 +327,7 @@ func TestConversionDialectModelLimits(t *testing.T) {
 	} {
 		attributes := testkit.OfflineView().Resolve(modelrules.Target{Platform: tc.platform, Model: tc.model}, modelcatalog.Attributes{})
 		dialect := modelinput.ConversionDialect(t.Context(), nil, attributes.ForRequest(modelinput.ModelRequestState([]byte(`{}`))), tc.upstream)
-		require.Equal(t, tc.want, limits{dialect.RejectsForcedTools, dialect.RejectsFinalModelTurn, dialect.MessagePhases}, "%s %s", tc.platform, tc.model)
+		require.Equal(t, tc.want, limits{dialect.RejectsForcedTools, dialect.RejectsFinalModelTurn, dialect.MessagePhases, dialect.HidesThinking}, "%s %s", tc.platform, tc.model)
 	}
 }
 

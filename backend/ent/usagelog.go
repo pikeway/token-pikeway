@@ -96,6 +96,8 @@ type UsageLog struct {
 	ProtocolConversion map[string]interface{} `json:"protocol_conversion,omitempty"`
 	// SessionResolution holds the value of the "session_resolution" field.
 	SessionResolution map[string]interface{} `json:"session_resolution,omitempty"`
+	// CacheWriteEstimated holds the value of the "cache_write_estimated" field.
+	CacheWriteEstimated bool `json:"cache_write_estimated,omitempty"`
 	// InputCost holds the value of the "input_cost" field.
 	InputCost float64 `json:"input_cost,omitempty"`
 	// OutputCost holds the value of the "output_cost" field.
@@ -252,7 +254,7 @@ func (*UsageLog) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case usagelog.FieldSystemUsage, usagelog.FieldImagePricing, usagelog.FieldCacheWriteAnomaly, usagelog.FieldProtocolConversion, usagelog.FieldSessionResolution, usagelog.FieldBillingAllocations, usagelog.FieldTimings, usagelog.FieldImageSizeBreakdown:
 			values[i] = new([]byte)
-		case usagelog.FieldUpstreamModelMismatch, usagelog.FieldLongContextBillingApplied, usagelog.FieldStream, usagelog.FieldCacheTTLOverridden:
+		case usagelog.FieldUpstreamModelMismatch, usagelog.FieldCacheWriteEstimated, usagelog.FieldLongContextBillingApplied, usagelog.FieldStream, usagelog.FieldCacheTTLOverridden:
 			values[i] = new(sql.NullBool)
 		case usagelog.FieldInputCost, usagelog.FieldOutputCost, usagelog.FieldCacheCreationCost, usagelog.FieldCacheReadCost, usagelog.FieldTotalCost, usagelog.FieldActualCost, usagelog.FieldSubscriptionAmountUsd, usagelog.FieldBalanceAmountUsd, usagelog.FieldRateMultiplier, usagelog.FieldProviderRateMultiplier:
 			values[i] = new(sql.NullFloat64)
@@ -519,6 +521,12 @@ func (_m *UsageLog) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.SessionResolution); err != nil {
 					return fmt.Errorf("unmarshal field session_resolution: %w", err)
 				}
+			}
+		case usagelog.FieldCacheWriteEstimated:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field cache_write_estimated", values[i])
+			} else if value.Valid {
+				_m.CacheWriteEstimated = value.Bool
 			}
 		case usagelog.FieldInputCost:
 			if value, ok := values[i].(*sql.NullFloat64); !ok {
@@ -914,6 +922,9 @@ func (_m *UsageLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("session_resolution=")
 	builder.WriteString(fmt.Sprintf("%v", _m.SessionResolution))
+	builder.WriteString(", ")
+	builder.WriteString("cache_write_estimated=")
+	builder.WriteString(fmt.Sprintf("%v", _m.CacheWriteEstimated))
 	builder.WriteString(", ")
 	builder.WriteString("input_cost=")
 	builder.WriteString(fmt.Sprintf("%v", _m.InputCost))

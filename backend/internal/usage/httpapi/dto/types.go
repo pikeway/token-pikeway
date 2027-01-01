@@ -60,6 +60,7 @@ type UsageLog struct {
 	CacheCreation1hTokens  int  `json:"cache_creation_1h_tokens"`            // one hour cache creation tokens
 	CacheCreation30mTokens *int `json:"cache_creation_30m_tokens,omitempty"` // reported thirty-minute writes
 	CacheCreation12hTokens *int `json:"cache_creation_12h_tokens,omitempty"` // reported twelve-hour writes
+	CacheWriteEstimated    bool `json:"cache_write_estimated,omitempty"`     // writes derived by the gateway, not reported upstream
 
 	InputCost             float64 `json:"input_cost"`              // standard input cost USD
 	OutputCost            float64 `json:"output_cost"`             // standard output cost USD

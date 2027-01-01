@@ -174,6 +174,7 @@ func ProjectMessagesCompletionResult(v *gatewayexecution.NativeResult, a *provid
 		ImageSizeSource:             v.ImageSizeSource,
 		ImageSizeBreakdown:          v.ImageSizeBreakdown,
 		SearchCount:                 v.SearchCount,
+		GoogleRequest:               v.GoogleRequest,
 	}
 	captureTokenEvidence(out, v.Usage.Evidence(v.UsageState, protocol.InputDisjoint), a)
 	captureUpstreamPricing(out, a)
@@ -232,6 +233,7 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 		DeepSeekASRHours:            v.DeepSeekASRHours,
 		DeepSeekToolStandalone:      v.DeepSeekToolStandalone,
 		CacheStorageTokenHours:      v.CacheStorageTokenHours,
+		GoogleRequest:               v.GoogleRequest,
 	}
 	captureTokenEvidence(out, v.TokenEvidence(), a)
 	captureUpstreamPricing(out, a)
@@ -260,6 +262,10 @@ func captureUpstreamPricing(out *completion.Result, a *provider.Record) {
 		model = out.Model
 	}
 	out.UpstreamPriceFactor = a.UpstreamPriceFactor(model)
+	if out.GoogleRequest == (protocol.GoogleRequest{}) && a.Platform != capability.PlatformGemini {
+		// Google's OpenAI-compatible endpoint runs the same models at the same prices.
+		out.GoogleRequest = protocol.GoogleRequest{Surface: a.GoogleGenerationSurface(), Model: model}
+	}
 }
 
 // captureTokenEvidence projects the authoritative layout once. In particular,

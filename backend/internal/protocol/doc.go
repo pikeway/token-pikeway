@@ -15,4 +15,5 @@
 //   - context_limit.go recognizes prompts that do not fit the context window.
 //   - image_*.go and multipart.go inspect media and form headers.
 //   - claude_code_client.go recognizes Claude Code requests.
+//   - google_request.go identifies requests that Google itself bills.
 package protocol

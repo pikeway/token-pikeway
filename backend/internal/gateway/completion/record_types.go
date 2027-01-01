@@ -81,6 +81,9 @@ type Result struct {
 	// UpstreamPriceFactor is what the used upstream endpoint charges relative to
 	// the catalogue price. Zero means one. Configured prices ignore it.
 	UpstreamPriceFactor float64
+	// GoogleRequest describes the request when Google itself bills it. Cache writes
+	// that Google charges without reporting them are estimated from it.
+	GoogleRequest protocol.GoogleRequest
 	// CatalogLongContextExempt marks a subscription request whose upstream does
 	// not charge the catalog long-context surcharge. normalizeResult sets it.
 	CatalogLongContextExempt bool
@@ -115,6 +118,8 @@ type Result struct {
 type TokenUsage struct {
 	CacheCreation30mTokens *int // thirty-minute write count
 	CacheCreation12hTokens *int // twelve-hour write count
+	// CacheWriteEstimated marks cache writes derived from the prompt, not reported.
+	CacheWriteEstimated bool
 	// InputTokens, CacheCreationInputTokens, and CacheReadInputTokens overlap for
 	// ordinary OpenAI total-input results; RecordOpenAI subtracts both cache buckets.
 	// Disjoint results already report separate billable input.

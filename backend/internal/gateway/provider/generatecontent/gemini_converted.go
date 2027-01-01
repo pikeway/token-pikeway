@@ -398,6 +398,7 @@ func (s *Gemini) ForwardConverted(
 		ImageSize:             imageSize,
 		ImageInputSize:        imageInputSize,
 		ClientDisconnect:      result.ClientDisconnect,
+		GoogleRequest:         result.GoogleRequest,
 	}, executeErr
 }
 

@@ -318,6 +318,7 @@ func applyConfigImagePriceOverrides(pricing *ModelPricing, chPricing *ModelPrici
 	}
 	pricing.ImageInputPricePerToken = *chPricing.ImageInputPrice
 	pricing.ImageInputPriceExplicit = true
+	pricing.ImageInputPriceConfigured = true
 	if pricing.ImageInputPricePerToken != 0 {
 		return
 	}
@@ -580,6 +581,7 @@ func IntervalToModelPricingWithBase(iv *PricingInterval, supportsCacheBreakdown 
 		priority := ConfigTierOverridePrice(pricing.InputPricePerToken, pricing.InputPricePerTokenPriority, *iv.InputPrice)
 		pricing.InputPricePerToken = *iv.InputPrice
 		pricing.InputPricePerTokenPriority = priority
+		pricing.EstimatedWriteMultiplier = nil
 	} else if iv.InputMultiplier != nil {
 		pricing.InputPricePerToken *= *iv.InputMultiplier
 		pricing.InputPricePerTokenPriority *= *iv.InputMultiplier
@@ -599,6 +601,7 @@ func IntervalToModelPricingWithBase(iv *PricingInterval, supportsCacheBreakdown 
 		pricing.CacheCreation1hPrice *= *iv.CacheWriteMultiplier
 		pricing.CacheCreation30mPrice = MultiplyPricePointer(pricing.CacheCreation30mPrice, *iv.CacheWriteMultiplier)
 		pricing.CacheCreation12hPrice = MultiplyPricePointer(pricing.CacheCreation12hPrice, *iv.CacheWriteMultiplier)
+		pricing.EstimatedWriteMultiplier = intervalWriteMultiplier(pricing.EstimatedWriteMultiplier, iv)
 	}
 	applyCacheWriteCardOverrides(
 		pricing,
@@ -635,6 +638,20 @@ func IntervalToModelPricingWithBase(iv *PricingInterval, supportsCacheBreakdown 
 		CacheWrite30mPrice: iv.CacheWrite30mPrice, CacheWrite12hPrice: iv.CacheWrite12hPrice,
 	})
 	return pricing
+}
+
+// intervalWriteMultiplier applies the interval's cache-write factor to the factor
+// of estimated writes. That one is relative to the input rate, so an input
+// factor of the same interval is taken out again.
+func intervalWriteMultiplier(base *float64, iv *PricingInterval) *float64 {
+	factor := *iv.CacheWriteMultiplier
+	if base != nil {
+		factor *= *base
+	}
+	if iv.InputPrice == nil && iv.InputMultiplier != nil && *iv.InputMultiplier > 0 {
+		factor /= *iv.InputMultiplier
+	}
+	return &factor
 }
 
 // GetRequestTierPriceValue returns the first trimmed, case-insensitive label

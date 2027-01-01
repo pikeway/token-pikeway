@@ -385,6 +385,7 @@ func applySystemCacheWriteSettlement(row *UsageLog, settled purepricing.CacheWri
 		row.CacheCreation12hTokens = new(*settled.Billed12h)
 	}
 	row.CacheWriteAnomaly = CloneCacheWriteAnomaly(settled.Anomaly)
+	row.CacheWriteEstimated = settled.Estimated
 }
 
 // CloneCacheWriteAnomaly returns an independent copy of a cache-write anomaly

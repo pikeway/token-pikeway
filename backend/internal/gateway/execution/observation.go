@@ -53,6 +53,9 @@ type Observation struct {
 	Timings            *timing.Performance           // frozen exchange performance observations
 	ProtocolConversion *telemetry.ProtocolConversion // bounded protocol transformation diagnostics
 	ClientDisconnect   bool                          // observed client disconnect flag
+	// GoogleRequest describes the sent generateContent request; billing derives
+	// unreported cache writes from it. It is zero for other upstreams.
+	GoogleRequest protocolcore.GoogleRequest
 	// UpstreamWarning carries a terminal policy refusal observed after transport
 	// succeeds. Execution and completion decide separately whether that outcome
 	// qualifies for settlement, notification, or scheduling feedback.

@@ -117,6 +117,9 @@ type Dialect struct {
 	// RejectsForcedTools marks Claude models that answer 400 when a request forces a
 	// tool call. Antigravity implements response schemas with such a call.
 	RejectsForcedTools bool
+	// HidesThinking marks Claude models that think but return the text of their
+	// thinking only when the request asks for it.
+	HidesThinking bool
 	// RejectsFinalModelTurn marks models that answer 400 when the conversation
 	// does not end with a user or tool turn.
 	RejectsFinalModelTurn bool
