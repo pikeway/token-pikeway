@@ -62,7 +62,7 @@ func PlanExecution(source, target protocol.ProtocolID, intent protocol.ImageInte
 
 func operationFor(source protocol.ProtocolID, intent protocol.ImageIntent) Operation {
 	switch source {
-	case protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolQoderChat:
+	case protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions, protocol.ProtocolQoderChat:
 		if intent.Explicit {
 			if intent.Edit {
 				return EditImage

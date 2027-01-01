@@ -36,6 +36,10 @@ const (
 	APIKeyCredential         CredentialMode = "apikey"          // API-key authentication
 	OAuthCredential          CredentialMode = "oauth"           // OAuth bearer authentication
 	ServiceAccountCredential CredentialMode = "service_account" // service-account bearer authentication
+
+	// InteractionsAction selects the Interactions endpoint, which takes the model
+	// from the request body and accepts only AI Studio API keys.
+	InteractionsAction = "interactions"
 )
 
 // candidateCountContextKey binds the final wire request's completion expectation.
@@ -113,6 +117,9 @@ func buildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Req
 			action = "streamGenerateContent"
 		}
 	}
+	if action == InteractionsAction && plan.Mode != APIKeyCredential {
+		return nil, "", errors.New("gemini interactions require an AI Studio API key")
+	}
 	var apiKey string
 	var token TokenSnapshot
 	var err error
@@ -164,7 +171,11 @@ func buildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Req
 		if validationErr != nil {
 			return nil, "", validationErr
 		}
-		target, err = BuildGeminiAIStudioModelActionURL(base, plan.Model, action, stream)
+		if action == InteractionsAction {
+			target, err = BuildGeminiInteractionsURL(base)
+		} else {
+			target, err = BuildGeminiAIStudioModelActionURL(base, plan.Model, action, stream)
+		}
 	}
 	if err != nil {
 		return nil, "", err

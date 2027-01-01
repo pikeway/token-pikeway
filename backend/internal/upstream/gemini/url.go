@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	geminiwire "github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -63,4 +64,16 @@ func BuildGeminiAIStudioModelActionURL(baseURL, model, action string, stream boo
 // before constructing a request.
 func IsSafeGeminiModelPathSegment(model string) bool {
 	return upstream.IsSafeUpstreamPathSegment(strings.TrimSpace(model))
+}
+
+// BuildGeminiInteractionsURL returns the Interactions endpoint under a validated
+// base URL, which may already end in the version segment. The model and the
+// stream choice travel in the request body.
+// @project-doc docs/interfaces/gemini_upstream.md#gemini_interactions_review
+func BuildGeminiInteractionsURL(baseURL string) (string, error) {
+	base := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(baseURL), "/"), "/v1beta")
+	if base == "" {
+		return "", errors.New("gemini base url is required")
+	}
+	return base + geminiwire.InteractionsEndpoint, nil
 }

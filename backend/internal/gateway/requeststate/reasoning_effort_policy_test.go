@@ -305,3 +305,16 @@ func TestDisabledThinkingFollowsNoneRule(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, `"disabled"`)
 }
+
+// TestInteractionsEffortPolicy applies a group limit to the level that an
+// Interactions request names.
+func TestInteractionsEffortPolicy(t *testing.T) {
+	source := protocol.ProtocolGeminiInteractions
+	body := []byte(`{"model":"m","input":"hi","generation_config":{"thinking_level":"high","temperature":1}}`)
+	require.Equal(t, "high", ExtractRoutingReasoningEffort(body, source))
+	got, changed, err := ApplyReasoningEffortPolicy(t.Context(), body, source, "gemini", routing.ReasoningEffortPolicy{Max: "medium"})
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "medium", ExtractRoutingReasoningEffort(got, source))
+	require.JSONEq(t, `{"model":"m","input":"hi","generation_config":{"thinking_level":"medium","temperature":1}}`, string(got))
+}

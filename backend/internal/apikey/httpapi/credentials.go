@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	googleapi "github.com/TokenFlux/TokenRouter/internal/server/httpx"
 	"github.com/TokenFlux/TokenRouter/internal/team"
 )
@@ -135,8 +136,14 @@ func AllowGoogleQueryKey(path string) bool {
 
 // AbortGoogleError writes the supplied HTTP status and message in Google's
 // nested error shape and aborts Gin processing. The symbolic Google status is
-// derived from the HTTP code through the shared response helper.
+// derived from the HTTP code through the shared response helper. The Interactions
+// entry receives its own envelope.
 func AbortGoogleError(c *gin.Context, status int, message string) {
+	if c.Request != nil && gemini.IsInteractionsEndpoint(c.Request.URL.Path) {
+		c.Data(status, "application/json; charset=utf-8", gemini.EncodeInteractionsError(gemini.InteractionsErrorCode(status), message))
+		c.Abort()
+		return
+	}
 	c.JSON(status, gin.H{
 		"error": gin.H{
 			"code":    status,

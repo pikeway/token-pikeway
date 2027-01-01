@@ -27,11 +27,16 @@ type GeminiPathParseError struct {
 	message string // client path error
 }
 
-// WriteGoogleError writes a Google JSON error with the selected HTTP status.
+// WriteGoogleError writes a Google JSON error with the selected HTTP status, or
+// the Interactions envelope when that entry received the request.
 // Model-attribute failure state can replace status and message before the
 // shared HTTP-to-Google status mapping chooses the error name.
 func WriteGoogleError(c *gin.Context, status int, message string) {
 	status, message = ModelAttributeError(c, status, message)
+	if InboundIsInteractions(c) {
+		writeInteractionsError(c, status, message)
+		return
+	}
 	body, _ := json.Marshal(gin.H{"error": gin.H{"code": status, "message": message, "status": httpx.HTTPStatusToGoogleStatus(status)}})
 	WriteGoogleErrorBody(c, status, body)
 }
@@ -94,6 +99,10 @@ func BeginGoogleError(c *gin.Context) bool {
 // Deduplication happens before delivery so a failed client write cannot trigger
 // another attempt to present the same terminal from an outer error handler.
 func WriteGoogleErrorBody(c *gin.Context, status int, body []byte) {
+	if InboundIsInteractions(c) {
+		writeInteractionsError(c, status, logredact.SanitizeUpstreamQueries(upstream.ExtractErrorMessage(body)))
+		return
+	}
 	if !BeginGoogleError(c) {
 		return
 	}

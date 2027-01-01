@@ -976,6 +976,10 @@ func ModelRequestState(body []byte) modelrules.RequestState {
 			state.Thinking = &thinking
 		}
 	}
+	// Interactions names the level directly in generation_config.
+	if level := snakeConfig.Get("thinking_level"); level.Type == gjson.String {
+		state = modelrules.StateForEffort(strings.Clone(level.String()))
+	}
 	// Gemini aliases are read after ordinary controls. Their loop order supplies
 	// later-observation precedence when both camel and snake spellings occur in one body.
 	for _, config := range []gjson.Result{camelConfig, snakeConfig} {

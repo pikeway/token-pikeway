@@ -273,7 +273,7 @@ func (r executionRoute) rejectHTTP(t *testing.T, status, override int) {
 	} else if r.UpstreamProtocol == protocol.ProtocolAnthropicMessages {
 		body = `{"type":"error","error":{"type":"request_too_large","message":"Request body too large"}}`
 	}
-	if r.Operation == capability.Conversation {
+	if r.inConversionTable() {
 		row := conversionRouteEntry{ClientProtocol: r.ClientProtocol, Platform: r.platform, ProviderType: r.kind, UpstreamProtocol: r.UpstreamProtocol}
 		checkGatewayErrorMode(t, row, r.mode, true, status, body, rules, want)
 		return

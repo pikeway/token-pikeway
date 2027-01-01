@@ -68,7 +68,7 @@ API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstre
 <a id="public_gateway_protocols"></a>
 ## 公开网关协议
 
-26 个客户端入口由分组 `allowed_protocols` 控制，另 1 个上游专用项仅配在提供商侧，完整清单见[统一协议能力](protocol_capabilities.md#protocol_catalog)。
+28 个客户端入口由分组 `allowed_protocols` 控制，另 1 个上游专用项仅配在提供商侧，完整清单见[统一协议能力](protocol_capabilities.md#protocol_catalog)。
 
 选路优先使用原生协议，其次按自动模式或有序 `protocol_fallbacks` 做单步转换（`[]` 仅走原生）；HTTP 与 SSE 共用控制项，Responses WebSocket 独立。
 
@@ -86,6 +86,7 @@ API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstre
 | DeepSeek 独立工具（`/v1/tools/{search,fetch,ocr,tts,asr}`） | 仅 DeepSeek API Key；无 `model` 参数，复合 Key 直接拒绝；Search/Fetch 按有效调用次数、OCR 按千页、TTS 按万字符、ASR 按小时计费 | [路由与结算](../domains/routing_and_billing.md#deepseek_tools_pricing) |
 | 同步图片生成与编辑 | OpenAI、Grok 与 Gemini，遵循[单步转换规则](protocol_capabilities.md#group_protocol_routes) | [OpenAI 上游](openai_upstream.md)、[Grok 上游](grok_upstream.md) |
 | 视频生成/编辑/扩展/下载 | 新任务仅 Grok；复合 Key 可凭任务绑定查已有任务 | [Grok 上游](grok_upstream.md) |
+| Gemini Interactions（`/v1beta/interactions`） | 默认关闭，分组单独开放；仅 Gemini API Key 原生转发无状态文本与函数工具请求，不转换 | [Interactions 无状态子集](gemini_upstream.md#gemini_interactions_review) |
 | Gemini v1beta（`/v1beta/models/*`） | 除 Jev 外 14 个文本平台支持（Gemini、Antigravity 与 OpenCode 原生，其余平台按分组策略单步转换）；`:countTokens` 在 Anthropic（非 Bedrock）与 OpenAI 走上游计数、兼容平台走本地估算、Bedrock 与 Qoder 返回 404；模型列表 GET 不受开关限制 | [Gemini 上游](gemini_upstream.md)、[Antigravity 上游](antigravity_upstream.md) |
 | Antigravity 专用（`/antigravity/*`） | 在当前分组内额外限定 Antigravity 提供商 | [Antigravity 上游](antigravity_upstream.md) |
 

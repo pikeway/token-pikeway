@@ -71,7 +71,7 @@ func TestProtocolNativeMatrixAndSave(t *testing.T) {
 		{capability.PlatformDeepseek, capability.ProviderTypeAPIKey, "", 9},
 		{capability.PlatformKimi, capability.ProviderTypeAPIKey, "", 3},
 		{capability.PlatformZhipu, capability.ProviderTypeAPIKey, "", 2},
-		{capability.PlatformGemini, capability.ProviderTypeAPIKey, "", 1},
+		{capability.PlatformGemini, capability.ProviderTypeAPIKey, "", 2},
 		{capability.PlatformGemini, capability.ProviderTypeServiceAccount, "", 1},
 		{capability.PlatformGemini, capability.ProviderTypeOAuth, "", 1},
 		{capability.PlatformAntigravity, capability.ProviderTypeOAuth, "", 1},

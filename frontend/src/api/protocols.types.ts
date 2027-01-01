@@ -11,6 +11,7 @@ export type ProtocolID =
   | 'openai_chat_completions'
   | 'openai_completions'
   | 'gemini_generate_content'
+  | 'gemini_interactions'
   | 'systemone'
   | 'openai_embeddings'
   | 'openai_images_generations'
