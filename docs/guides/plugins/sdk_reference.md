@@ -8,6 +8,7 @@ Go 入口是 `sdk.Serve(plugin)`，前端入口是 `definePlugin({pages})`。完
 | --- | --- |
 | `Plugin.Init(ctx, env)` | 接收插件/宿主版本、配置、宿主客户端与状态目录；成功后才可接收调用 |
 | `HTTPPlugin.Handler()` | 提供 manifest 声明的 HTTP 处理器 |
+| `RequestHook`、`ResponseHook`、`StreamHook` | 检查模型请求、完整回复与流事件，见[模型流量钩子](#模型流量钩子) |
 | `TaskPlugin.RunTask(ctx, name, scheduled)` | 处理宿主时区调度的任务；同名任务不重叠 |
 | `ConfigWatcher.ConfigChanged(ctx, cfg)` | 应用已保存的配置；未实现时宿主重启进程 |
 | `HealthChecker.Health(ctx)` | 返回健康状态；应尽快响应取消 |
@@ -35,6 +36,26 @@ Config 提供 String、Float、Int、Bool、Secret 等读取器。secret 在宿�
 ```
 
 各张卡片共享同一份草稿，一次保存全部修改。代码继续用 `cfg.Int("amount")` 读取奖励数量。调整分组时保留原字段键即可。旧版严格解析器会拒绝新增的声明属性，请使用支持分组的宿主与打包工具，并在发布时据实设置 `minHostVersion`。
+
+## 模型流量钩子
+
+在 `plugin.json` 声明 `backend.hooks` 和对应权限，再实现同名接口。只实现而未声明的接口不会被调用，只声明而未实现的接口每次调用都算失败。完整示例见 [`phrase-guard`](../../../plugin-sdk/go/examples/phrase-guard/)，字段规则见[插件契约](../../interfaces/plugin_contracts.md#gateway_hooks)。
+
+```go
+func (p *plugin) HookRequest(ctx context.Context, call sdk.HookCall, body []byte) (sdk.HookVerdict, error) {
+	if p.containsBlocked(body) {
+		return sdk.RejectCall(http.StatusForbidden, "This request is not allowed."), nil
+	}
+	return sdk.KeepOriginal(), nil
+}
+```
+
+- 返回值：`KeepOriginal` 保留，`ReplaceWith` 替换，`DropEvent` 丢弃流事件，`RejectCall` 拒绝。返回 error、panic 或超时按管理员的失败策略处理。
+- 正文使用客户端自己的协议，按 `call.Protocol` 区分格式。JSON 可以用转义写同一段文字，检查内容前应先解码，不要直接匹配原始字节。
+- `HookStream` 为每条流创建一个过滤器，用来保存跨事件的状态。同一过滤器的调用不会重叠。词语可能拆在多个事件中，已经送出的事件无法收回。
+- 插件重启后，进行中的流会得到新的过滤器，首个 `Index` 大于零。空闲 15 分钟的过滤器会被释放。
+- `call.Caller` 只适合在插件内区分调用者，不能用于宿主的用户或钱包接口。
+- 用真实的流测试每个事件的耗时，并覆盖空内容、工具调用、错误和中途断开。
 
 ## 宿主能力
 
