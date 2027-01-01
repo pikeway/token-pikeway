@@ -15,7 +15,7 @@ import (
 
 // TestUsageExportCSVWriterUserColumnsAndFormulaNeutralization streams user-scope
 // usage rows with spring DST timestamps and spreadsheet formula prefixes through
-// usageExportCSVWriter. Output starts with a UTF-8 BOM, renders all 19 localized
+// usageExportCSVWriter. Output starts with a UTF-8 BOM, renders all 20 localized
 // headers in the requested IANA zone, and neutralizes formula cells while keeping
 // the "-" reasoning placeholder intact.
 func TestUsageExportCSVWriterUserColumnsAndFormulaNeutralization(t *testing.T) {
@@ -52,6 +52,7 @@ func TestUsageExportCSVWriterUserColumnsAndFormulaNeutralization(t *testing.T) {
 			ImageCount:          2,
 			InputTokens:         120,
 			OutputTokens:        40,
+			CacheWriteEstimated: true,
 			CacheReadTokens:     10,
 			CacheCreationTokens: 5,
 			RateMultiplier:      1.25,
@@ -69,7 +70,8 @@ func TestUsageExportCSVWriterUserColumnsAndFormulaNeutralization(t *testing.T) {
 	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(raw, utf8BOM))).ReadAll()
 	require.NoError(t, err)
 	require.Len(t, records, 2)
-	require.Len(t, records[0], 19)
+	require.Len(t, records[0], 20)
+	require.Equal(t, "Cache creation estimated", records[0][19])
 	require.Equal(t, "User billed (Credits)", records[0][13])
 
 	row := records[1]
@@ -92,6 +94,7 @@ func TestUsageExportCSVWriterUserColumnsAndFormulaNeutralization(t *testing.T) {
 	require.Equal(t, "First", row[16])
 	require.Equal(t, "1500", row[17])
 	require.Equal(t, "40.0", row[18])
+	require.Equal(t, "Yes", row[19])
 }
 
 // TestExportRateVisibility writes mixed groups through the same row buffer.
@@ -130,7 +133,7 @@ func TestExportRateVisibility(t *testing.T) {
 }
 
 // TestUsageExportCSVWriterAdminColumnsAndDetailedTiming verifies that admin CSV
-// output emits 40 Chinese headers, formats 4-significant-digit multipliers,
+// output emits 41 Chinese headers, formats 4-significant-digit multipliers,
 // serializes Detailed Timing in DTO field order, and suppresses Provider billed
 // when SystemUsage.CostState is unknown.
 func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
@@ -224,7 +227,8 @@ func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
 	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(raw, utf8BOM))).ReadAll()
 	require.NoError(t, err)
 	require.Len(t, records, 3)
-	require.Len(t, records[0], 40)
+	require.Len(t, records[0], 41)
+	require.Equal(t, "缓存创建为估算", records[0][40])
 
 	first := records[1]
 	require.Equal(t, "2026-04-16T08:00:00+08:00", first[0])
@@ -252,6 +256,7 @@ func TestUsageExportCSVWriterAdminColumnsAndDetailedTiming(t *testing.T) {
 	require.Contains(t, first[33], "upstream_request_compression_ms=0ms")
 	require.Contains(t, first[33], "upstream_connection_reused=true")
 	require.Equal(t, "'@malicious-agent", first[38])
+	require.Equal(t, "否", first[40])
 
 	second := records[2]
 	require.Equal(t, "", second[28])

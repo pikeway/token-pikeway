@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
@@ -30,4 +31,26 @@ func TestVertexMultiRegionLocation(t *testing.T) {
 	value.Platform = capability.PlatformAnthropic
 	require.Equal(t, "eu", value.VertexLocation("claude-opus-4-6"))
 	require.Equal(t, 1.0, value.UpstreamPriceFactor("claude-opus-4-6"))
+}
+
+// TestGoogleGenerationSurface checks which providers Google bills per token.
+// Relays, the subscription endpoints, and other vendors have no surface.
+func TestGoogleGenerationSurface(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		record *Record
+		want   google.GenerationSurface
+	}{
+		{"missing", nil, ""},
+		{"API key", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeAPIKey}, google.GeminiAPISurface},
+		{"API key at a relay", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": "https://relay.example.com"}}, ""},
+		{"Vertex", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeServiceAccount, Credentials: map[string]any{"location": "global"}}, google.VertexSurface},
+		{"AI Studio OAuth", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeOAuth}, google.GeminiAPISurface},
+		{"Code Assist OAuth", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"project_id": "p"}}, ""},
+		{"Antigravity", &Record{Platform: capability.PlatformAntigravity, Type: capability.ProviderTypeOAuth}, ""},
+		{"OpenAI-compatible Google endpoint", &Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}}, google.GeminiAPISurface},
+		{"OpenAI", &Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey}, ""},
+	} {
+		require.Equal(t, tc.want, tc.record.GoogleGenerationSurface(), tc.name)
+	}
 }

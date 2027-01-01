@@ -231,6 +231,7 @@ func CheckWSGenerationCost(ctx context.Context, guard *admission.APICostGuard, p
 		return guard.CheckAndHold(ctx, input)
 	}
 	target := *provider
+	input.GoogleRequest = expectedGoogleRequest(ctx, &target, protocol.ProtocolResponsesWebSocket, mapped, input.Body)
 	if input.ResolvedPricing == nil {
 		attr, err := gatewayprovider.ResolveModelAttributes(ctx, &target, mapped, nil)
 		if err != nil {

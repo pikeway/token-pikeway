@@ -156,6 +156,7 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 	}
 	resp := exchange.Response
 	result.CaptureRequestAttempt(resp)
+	result.GoogleRequest = exchange.Generation
 	if resp == nil || resp.Body == nil {
 		return result, errors.New("gemini upstream returned empty response")
 	}

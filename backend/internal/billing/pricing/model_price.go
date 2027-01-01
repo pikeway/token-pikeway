@@ -69,7 +69,12 @@ func ResolveModelPricing(model string, catalogPrice *CatalogModelPricing) (*Mode
 	}
 	price1h := catalogPricing.CacheCreationInputTokenCostAbove1hr
 	enableBreakdown := price1h > 0 && price1h > price5m || catalogPricing.CacheCreation1hPricePresent
+	var estimatedWrite *float64
+	if isGemini4(model) {
+		estimatedWrite = new(geminiCacheWriteMultiplier)
+	}
 	return &ModelPricing{
+		EstimatedWriteMultiplier:           estimatedWrite,
 		FastMultiplier:                     rules.FastMultiplier,
 		ServiceTierPrices:                  rules.ServiceTierPrices,
 		CacheCreation30mPrice:              copyOptional(catalogPricing.CacheCreation30mPrice),

@@ -41,6 +41,7 @@ func (s *Gemini) geminiRequestPlan(ctx context.Context, value *gatewayprovider.E
 			return (providercore.ProtocolTarget{Record: value.View(), Protocol: protocol.ProtocolGeminiGenerateContent}).BaseURL()
 		},
 		ValidateURL: s.validateUpstreamBaseURL,
+		Now:         s.Now,
 		VertexURL: func(action string, stream bool) (string, error) {
 			return provideradapter.BuildVertexGeminiRecordURL(gatewayprovider.ExecutionProtocolRecord(value), model, action, stream) // Pikeway
 		},

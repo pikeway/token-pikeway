@@ -9,6 +9,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
@@ -129,8 +130,10 @@ func EstimateBodyTokens(body []byte) (inputTokens int, declaredMaxOutput int) {
 // EstimateChatRequestCost computes the estimated user charge in site balance
 // units using the shared pricing calculator. Models with positive cache-read
 // pricing blend 70% cache-read and 30% fresh input; other token models price
-// 100% as fresh input. Unpriced, nil, or failed calculations return zero.
-func EstimateChatRequestCost(resolved *pricing.ResolvedPricing, model string, body []byte, rateMultiplier float64, serviceTier, reasoningEffort string, now time.Time) float64 {
+// 100% as fresh input. Fresh input counts as written to the cache when Google
+// charges request for it; the byte estimate is too coarse for the minimum prompt
+// length. Unpriced, nil, or failed calculations return zero.
+func EstimateChatRequestCost(resolved *pricing.ResolvedPricing, model string, body []byte, rateMultiplier float64, serviceTier, reasoningEffort string, request google.GenerationRequest, now time.Time) float64 {
 	if resolved == nil || resolved.IsUnpriced() {
 		return 0
 	}
@@ -155,6 +158,10 @@ func EstimateChatRequestCost(resolved *pricing.ResolvedPricing, model string, bo
 
 	if now.IsZero() {
 		now = time.Now()
+	}
+	if pricing.GeminiChargesCacheWrite(request, now) {
+		tokens.CacheCreationTokens, tokens.CacheCreation5mTokens, tokens.CacheWriteEstimated = tokens.InputTokens, tokens.InputTokens, true
+		tokens.InputTokens = 0
 	}
 	// Resolve configured and catalog schedule timezones from the pricing card's
 	// IANA zone names instead of the host's local timezone, matching

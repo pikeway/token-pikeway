@@ -205,6 +205,11 @@ func CacheCreation12hTokens(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldCacheCreation12hTokens, v))
 }
 
+// CacheWriteEstimated applies equality check predicate on the "cache_write_estimated" field. It's identical to CacheWriteEstimatedEQ.
+func CacheWriteEstimated(v bool) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldCacheWriteEstimated, v))
+}
+
 // InputCost applies equality check predicate on the "input_cost" field. It's identical to InputCostEQ.
 func InputCost(v float64) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldInputCost, v))
@@ -1878,6 +1883,16 @@ func SessionResolutionIsNil() predicate.UsageLog {
 // SessionResolutionNotNil applies the NotNil predicate on the "session_resolution" field.
 func SessionResolutionNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldSessionResolution))
+}
+
+// CacheWriteEstimatedEQ applies the EQ predicate on the "cache_write_estimated" field.
+func CacheWriteEstimatedEQ(v bool) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldCacheWriteEstimated, v))
+}
+
+// CacheWriteEstimatedNEQ applies the NEQ predicate on the "cache_write_estimated" field.
+func CacheWriteEstimatedNEQ(v bool) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldCacheWriteEstimated, v))
 }
 
 // InputCostEQ applies the EQ predicate on the "input_cost" field.

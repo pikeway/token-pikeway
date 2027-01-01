@@ -22,6 +22,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -64,15 +65,8 @@ func priceSelectedTextModel(ctx context.Context, prices *admission.ModelPricing,
 		mapping = plan.Mapping()
 		requested = plan.Models().RequestedModel
 	}
-	policy := gatewayprovider.ExecutionModelPolicy(target).WithContext(ctx)
 	result := &completion.Result{Model: mapped}
-	if target.View().IsOpenAICompatible() {
-		result.BillingModel, result.UpstreamModel = policy.ForwardMappedModels(mapped, compact != nil)
-	} else if target.Record.Platform == capability.PlatformGemini {
-		result.UpstreamModel = policy.Mapped(mapped)
-	} else {
-		result.UpstreamModel = policy.UpstreamModel(ctx, mapped)
-	}
+	result.BillingModel, result.UpstreamModel = attemptModels(ctx, target, mapped, compact != nil)
 	switch source {
 	case protocol.ProtocolResponsesWebSocket:
 		result.BillingModel = ws.EntryBillingModel(nil, mapping, requested, result.UpstreamModel)
@@ -120,6 +114,37 @@ func priceSelectedTextModel(ctx context.Context, prices *admission.ModelPricing,
 		return model, nil, err
 	}
 	return model, resolved, nil
+}
+
+// attemptModels maps the group-routed model through target. The billing model is
+// empty for providers that leave the choice to the completion selector.
+func attemptModels(ctx context.Context, target *gatewayprovider.ExecutionProvider, mapped string, compact bool) (billingModel, upstreamModel string) {
+	policy := gatewayprovider.ExecutionModelPolicy(target).WithContext(ctx)
+	switch {
+	case target.View().IsOpenAICompatible():
+		return policy.ForwardMappedModels(mapped, compact)
+	case target.Record.Platform == capability.PlatformGemini:
+		return "", policy.Mapped(mapped)
+	}
+	return "", policy.UpstreamModel(ctx, mapped)
+}
+
+// expectedGoogleRequest predicts the request that completion will bill as sent to
+// Google. Only native requests can refuse cache writes; conversion drops the field.
+func expectedGoogleRequest(ctx context.Context, target *gatewayprovider.ExecutionProvider, source protocol.ProtocolID, mapped string, body []byte) google.GenerationRequest {
+	if target.Route.Protocol() == protocol.ProtocolGeminiInteractions {
+		return google.GenerationRequest{}
+	}
+	surface := target.Record.GoogleGenerationSurface()
+	if surface == "" {
+		return google.GenerationRequest{}
+	}
+	_, model := attemptModels(ctx, target, mapped, false)
+	return google.GenerationRequest{
+		Surface:       surface,
+		Model:         model,
+		CacheWriteOff: source == protocol.ProtocolGeminiGenerateContent && google.CacheWriteTurnedOff(body),
+	}
 }
 
 // checkPricing validates selected-model output, pricing, and API cost guard
@@ -175,7 +200,7 @@ func (e *UnifiedTextExecutor) checkPricing(c *gin.Context, target *gatewayprovid
 		if resolved != nil {
 			serviceTier = resolveEstimatedServiceTier(reqCtx, key, target, source, c.GetHeader("anthropic-beta"), resolved, billingModel, body)
 		}
-		if err = CheckGenerationCost(reqCtx, e.CostGuard, e.Pricing, target, source, admission.APICostGuardInput{RequestID: gatewayhttp.ErrorRequestID(c), Key: key, Subscription: sub, ResolvedPricing: resolved, BillingModel: billingModel, Body: body, ServiceTier: serviceTier, ReasoningEffort: requeststate.RoutingReasoningEffortFromContext(reqCtx)}); err != nil {
+		if err = CheckGenerationCost(reqCtx, e.CostGuard, e.Pricing, target, source, admission.APICostGuardInput{RequestID: gatewayhttp.ErrorRequestID(c), Key: key, Subscription: sub, ResolvedPricing: resolved, BillingModel: billingModel, Body: body, ServiceTier: serviceTier, ReasoningEffort: requeststate.RoutingReasoningEffortFromContext(reqCtx), GoogleRequest: expectedGoogleRequest(reqCtx, target, source, mapped, body)}); err != nil {
 			if admission.IsAPICostRejected(err) {
 				gatewayhttp.WriteAPICostRejectedError(c, source, err)
 			}

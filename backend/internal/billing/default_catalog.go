@@ -254,7 +254,8 @@ func defaultTokenPrices(base *pricing.ModelPricing, raw *pricing.CatalogModelPri
 	readPresent := base.CacheReadPricePerToken > 0 || raw != nil && raw.CacheReadPricePresent
 	writePresent := base.CacheCreationPricePerToken > 0 || base.SupportsCacheBreakdown || raw != nil && raw.CacheCreationPricePresent
 	addOptional("cache_read", quote(pricing.UsageTokens{CacheReadTokens: 1}).CacheReadCost, readPresent)
-	addOptional("cache_write", quote(pricing.UsageTokens{CacheCreationTokens: 1, CacheCreation5mTokens: 1}).CacheCreationCost, writePresent)
+	_, estimated := base.EstimatedWritePrice(at)
+	addOptional("cache_write", quote(pricing.UsageTokens{CacheCreationTokens: 1, CacheCreation5mTokens: 1, CacheWriteEstimated: estimated}).CacheCreationCost, writePresent || estimated)
 	addOptional("cache_write_1h", quote(pricing.UsageTokens{CacheCreationTokens: 1, CacheCreation1hTokens: 1}).CacheCreationCost, base.SupportsCacheBreakdown)
 	if base.CacheCreation30mPrice != nil || base.CacheCreation12hPrice != nil {
 		addOptional("cache_write_30m", quote(pricing.UsageTokens{CacheCreationTokens: 1, CacheCreation30mTokens: new(1), CacheCreation12hTokens: new(0)}).CacheCreationCost, true)

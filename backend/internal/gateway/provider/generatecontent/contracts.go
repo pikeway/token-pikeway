@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/tidwall/gjson"
 
@@ -242,6 +243,9 @@ type Gemini struct {
 	//
 	// application attempt admission callback
 	Enter func() (func(), error)
+	// Now supplies the sending time that dated upstream prices depend on; nil
+	// uses time.Now.
+	Now func() time.Time
 }
 
 // Antigravity retains shared services and builds platform inputs for each

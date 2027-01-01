@@ -84,6 +84,8 @@ const (
 	FieldProtocolConversion = "protocol_conversion"
 	// FieldSessionResolution holds the string denoting the session_resolution field in the database.
 	FieldSessionResolution = "session_resolution"
+	// FieldCacheWriteEstimated holds the string denoting the cache_write_estimated field in the database.
+	FieldCacheWriteEstimated = "cache_write_estimated"
 	// FieldInputCost holds the string denoting the input_cost field in the database.
 	FieldInputCost = "input_cost"
 	// FieldOutputCost holds the string denoting the output_cost field in the database.
@@ -238,6 +240,7 @@ var Columns = []string{
 	FieldCacheWriteAnomaly,
 	FieldProtocolConversion,
 	FieldSessionResolution,
+	FieldCacheWriteEstimated,
 	FieldInputCost,
 	FieldOutputCost,
 	FieldCacheCreationCost,
@@ -322,6 +325,8 @@ var (
 	DefaultCacheCreation5mTokens int
 	// DefaultCacheCreation1hTokens holds the default value on creation for the "cache_creation_1h_tokens" field.
 	DefaultCacheCreation1hTokens int
+	// DefaultCacheWriteEstimated holds the default value on creation for the "cache_write_estimated" field.
+	DefaultCacheWriteEstimated bool
 	// DefaultInputCost holds the default value on creation for the "input_cost" field.
 	DefaultInputCost float64
 	// DefaultOutputCost holds the default value on creation for the "output_cost" field.
@@ -526,6 +531,11 @@ func ByCacheCreation30mTokens(opts ...sql.OrderTermOption) OrderOption {
 // ByCacheCreation12hTokens orders the results by the cache_creation_12h_tokens field.
 func ByCacheCreation12hTokens(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCacheCreation12hTokens, opts...).ToFunc()
+}
+
+// ByCacheWriteEstimated orders the results by the cache_write_estimated field.
+func ByCacheWriteEstimated(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCacheWriteEstimated, opts...).ToFunc()
 }
 
 // ByInputCost orders the results by the input_cost field.

@@ -249,9 +249,11 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullBool{},
 			"user", []byte(nil), []byte(nil), []byte(nil), []byte(`{"mode":"ir_converted","client_protocol":"anthropic_messages","upstream_protocol":"openai_responses","dialect":"openai","replay_scheme":"openai","loss_counts":{"cache_mark_dropped":2}}`),
 			[]byte(`{"source":"inferred","declared":false,"selection":"new"}`),
+			true, // cache_write_estimated
 		}})
 		require.NoError(t, err)
 		require.Equal(t, 2, log.ImageCount)
+		require.True(t, log.CacheWriteEstimated)
 		require.NotNil(t, log.ProtocolConversion)
 		require.Equal(t, "ir_converted", log.ProtocolConversion.Mode)
 		require.Equal(t, "openai", log.ProtocolConversion.Dialect)
@@ -343,7 +345,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"unknown",        // platform snapshot
 			sql.NullString{},
 			sql.NullBool{},
-			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(`{"source":`),
+			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(`{"source":`), false,
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -416,7 +418,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"unknown",        // platform snapshot
 			sql.NullString{},
 			sql.NullBool{},
-			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(nil),
+			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(nil), false,
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -487,7 +489,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"unknown",        // platform snapshot
 			sql.NullString{},
 			sql.NullBool{},
-			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(nil),
+			"user", []byte(nil), []byte(nil), []byte(nil), []byte(nil), []byte(nil), false,
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)

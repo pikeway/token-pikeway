@@ -185,7 +185,7 @@ Gemini 提供商的「允许 Google Search 与其他工具混用」保存在 `ex
 - 流式用量是累计值，以最后一次为准。流在 `interaction.completed` 之前中断时，按已收到的用量结算，并向客户端发送错误事件。
 - 负数用量视为无效响应，不会变成较小的账单。
 - 缓存写入：Gemini 4 自 2027-01-12 起按输入价的 1.25 倍收取缓存写入费，但用量中没有写入 token。网关因此固定发送 `cache_control:{"mode":"off"}`，避免无法计入的费用。
-- GenerateContent 入口没有这项保护，2027-01-12 之后的 Gemini 4 隐式缓存写入费仍需另行处理。
+- GenerateContent 入口不关闭缓存写入，写入费按[估算规则](../domains/routing_and_billing.md#gemini_cache_write)计入。
 
 ### 流程与错误
 

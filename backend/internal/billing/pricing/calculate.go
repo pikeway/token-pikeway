@@ -234,6 +234,7 @@ func ApplyConfigTokenPriceOverrides(pricing *ModelPricing, configPricing *ModelP
 		priority := ConfigTierOverridePrice(pricing.InputPricePerToken, pricing.InputPricePerTokenPriority, *configPricing.InputPrice)
 		pricing.InputPricePerToken = *configPricing.InputPrice
 		pricing.InputPricePerTokenPriority = priority
+		pricing.EstimatedWriteMultiplier = nil
 	}
 	if configPricing.OutputPrice != nil {
 		priority := ConfigTierOverridePrice(pricing.OutputPricePerToken, pricing.OutputPricePerTokenPriority, *configPricing.OutputPrice)
@@ -439,6 +440,9 @@ func ComputeTokenBreakdownAtWithFamily(
 		cacheCreationPrice = pricing.CacheCreationPricePerToken
 	}
 	cacheSettlement := SettleCacheWrite(modelCacheWriteRates(pricing, cacheCreationPrice), tokens, defaultFamily, cacheCreationMultiplier)
+	if cacheSettlement.Estimated && (!pricing.CacheWritePriceConfigured || cacheSettlement.Cost == 0) {
+		cacheSettlement.Cost = tokens.estimatedWriteCost(pricing, inputPrice, imageInputPrice)
+	}
 	bd.CacheCreationCost = cacheSettlement.Cost
 	bd.CacheWrite = &cacheSettlement
 
@@ -929,7 +933,7 @@ func BuildTokenDisplayPricingAt(pricing *ModelPricing, rateMultiplier float64, a
 	}
 
 	standard := applyCatalogCalendarPricing(pricing, at)
-	cacheWritePrice, _ := CacheCreationDisplayPrices(standard)
+	cacheWritePrice, _ := CacheCreationDisplayPrices(standard, at)
 	displayPricing := ModelDisplayPricing{
 		PricingMode:              "token",
 		PriceStatus:              "priced",
@@ -949,7 +953,7 @@ func BuildTokenDisplayPricingAt(pricing *ModelPricing, rateMultiplier float64, a
 		displayPricing.FastInputPricePerToken = fastPricing.InputPricePerToken * rateMultiplier
 		displayPricing.FastImageInputPricePerToken = fastPricing.ImageInputPricePerToken * rateMultiplier
 		displayPricing.FastOutputPricePerToken = fastPricing.OutputPricePerToken * rateMultiplier
-		fastCacheWritePrice, _ := CacheCreationDisplayPrices(fastPricing)
+		fastCacheWritePrice, _ := CacheCreationDisplayPrices(fastPricing, at)
 		displayPricing.FastCacheWritePricePerToken = fastCacheWritePrice * rateMultiplier
 		displayPricing.FastCacheReadPricePerToken = fastPricing.CacheReadPricePerToken * rateMultiplier
 		displayPricing.FastImageOutputPricePerToken = fastPricing.ImageOutputPricePerToken * rateMultiplier
@@ -960,16 +964,20 @@ func BuildTokenDisplayPricingAt(pricing *ModelPricing, rateMultiplier float64, a
 // CacheCreationDisplayPrices returns the short and hourly cache amounts shown
 // in token price views. Nil pricing returns two zeros. The aggregate creation
 // amount is the initial short price; breakdown support replaces it only when
-// the stored 5m amount is positive.
+// the stored 5m amount is positive. Models whose writes are estimated show the
+// price of the estimate once the upstream charges for writes.
 //
 // Breakdown support also controls whether the stored hourly amount is exposed;
 // otherwise hourly display is zero. A zero 5m field therefore keeps the
 // aggregate short amount, even when the hourly field is available. This helper
 // selects display units while cost calculation separately normalizes reported
 // usage details.
-func CacheCreationDisplayPrices(pricing *ModelPricing) (float64, float64) {
+func CacheCreationDisplayPrices(pricing *ModelPricing, at time.Time) (float64, float64) {
 	if pricing == nil {
 		return 0, 0
+	}
+	if estimated, ok := pricing.EstimatedWritePrice(at); ok {
+		return estimated, 0
 	}
 	short := pricing.CacheCreationPricePerToken
 	// Keep aggregate short pricing when neither explicit 5m pricing nor positive
@@ -1080,7 +1088,7 @@ func HasLongContextDisplayPricing(pricing *ModelPricing) bool {
 // storage stable.
 func ModelPricingDisplayInterval(minTokens int, maxTokens *int, pricing *ModelPricing, rateMultiplier float64, at time.Time) ModelDisplayPricingInterval {
 	standard := applyCatalogCalendarPricing(pricing, at)
-	cacheWritePrice, _ := CacheCreationDisplayPrices(standard)
+	cacheWritePrice, _ := CacheCreationDisplayPrices(standard, at)
 	interval := ModelDisplayPricingInterval{
 		MinTokens:                minTokens,
 		MaxTokens:                maxTokens,
@@ -1100,7 +1108,7 @@ func ModelPricingDisplayInterval(minTokens int, maxTokens *int, pricing *ModelPr
 		interval.FastInputPricePerToken = fastPricing.InputPricePerToken * rateMultiplier
 		interval.FastImageInputPricePerToken = fastPricing.ImageInputPricePerToken * rateMultiplier
 		interval.FastOutputPricePerToken = fastPricing.OutputPricePerToken * rateMultiplier
-		fastCacheWritePrice, _ := CacheCreationDisplayPrices(fastPricing)
+		fastCacheWritePrice, _ := CacheCreationDisplayPrices(fastPricing, at)
 		interval.FastCacheWritePricePerToken = fastCacheWritePrice * rateMultiplier
 		interval.FastCacheReadPricePerToken = fastPricing.CacheReadPricePerToken * rateMultiplier
 		interval.FastImageOutputPricePerToken = fastPricing.ImageOutputPricePerToken * rateMultiplier

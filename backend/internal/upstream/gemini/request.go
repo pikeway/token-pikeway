@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	geminiwire "github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
@@ -44,6 +45,9 @@ const (
 
 // candidateCountContextKey binds the final wire request's completion expectation.
 type candidateCountContextKey struct{}
+
+// generationRequestContextKey binds what billing needs to know about the sent request.
+type generationRequestContextKey struct{}
 
 // CredentialMode selects the credential source and corresponding Gemini upstream request family.
 type CredentialMode string
@@ -91,6 +95,8 @@ type (
 		// location endpoint policy.
 		// service-account model endpoint builder
 		VertexURL func(string, bool) (string, error)
+		// Now supplies the time of sending for dated prices; nil uses time.Now.
+		Now func() time.Time
 	}
 )
 
@@ -193,6 +199,9 @@ func buildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Req
 	if err != nil {
 		return nil, "", err
 	}
+	if action == "generateContent" || action == "streamGenerateContent" {
+		req = req.WithContext(context.WithValue(ctx, generationRequestContextKey{}, plan.generationRequest(req.URL.Host, wire)))
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if plan.Mode == APIKeyCredential {
 		req.Header.Set("x-goog-api-key", apiKey)
@@ -206,6 +215,19 @@ func buildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Req
 		plan.ApplyHeaders(req.Header)
 	}
 	return req, "x-request-id", nil
+}
+
+// generationRequest describes the request sent to host for billing.
+func (plan RequestPlan) generationRequest(host string, wire []byte) google.GenerationRequest {
+	now := time.Now
+	if plan.Now != nil {
+		now = plan.Now
+	}
+	request := google.GenerationRequest{Surface: google.GenerationSurfaceForHost(host), Model: plan.Model, SentAt: now()}
+	if request.Surface != "" {
+		request.CacheWriteOff = google.CacheWriteTurnedOff(wire)
+	}
+	return request
 }
 
 // requestCandidateCount retrieves the completion expectation from a built request.

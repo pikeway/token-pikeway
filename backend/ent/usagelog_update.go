@@ -702,6 +702,20 @@ func (_u *UsageLogUpdate) ClearSessionResolution() *UsageLogUpdate {
 	return _u
 }
 
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (_u *UsageLogUpdate) SetCacheWriteEstimated(v bool) *UsageLogUpdate {
+	_u.mutation.SetCacheWriteEstimated(v)
+	return _u
+}
+
+// SetNillableCacheWriteEstimated sets the "cache_write_estimated" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableCacheWriteEstimated(v *bool) *UsageLogUpdate {
+	if v != nil {
+		_u.SetCacheWriteEstimated(*v)
+	}
+	return _u
+}
+
 // SetInputCost sets the "input_cost" field.
 func (_u *UsageLogUpdate) SetInputCost(v float64) *UsageLogUpdate {
 	_u.mutation.ResetInputCost()
@@ -1640,6 +1654,9 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.SessionResolutionCleared() {
 		_spec.ClearField(usagelog.FieldSessionResolution, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.CacheWriteEstimated(); ok {
+		_spec.SetField(usagelog.FieldCacheWriteEstimated, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)
@@ -2674,6 +2691,20 @@ func (_u *UsageLogUpdateOne) ClearSessionResolution() *UsageLogUpdateOne {
 	return _u
 }
 
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (_u *UsageLogUpdateOne) SetCacheWriteEstimated(v bool) *UsageLogUpdateOne {
+	_u.mutation.SetCacheWriteEstimated(v)
+	return _u
+}
+
+// SetNillableCacheWriteEstimated sets the "cache_write_estimated" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableCacheWriteEstimated(v *bool) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetCacheWriteEstimated(*v)
+	}
+	return _u
+}
+
 // SetInputCost sets the "input_cost" field.
 func (_u *UsageLogUpdateOne) SetInputCost(v float64) *UsageLogUpdateOne {
 	_u.mutation.ResetInputCost()
@@ -3642,6 +3673,9 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	}
 	if _u.mutation.SessionResolutionCleared() {
 		_spec.ClearField(usagelog.FieldSessionResolution, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.CacheWriteEstimated(); ok {
+		_spec.SetField(usagelog.FieldCacheWriteEstimated, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)

@@ -117,6 +117,10 @@ type UsageLog struct {
 	// administrator diagnostics when upstream details differ from the aggregate.
 	// Nil indicates a normal or unrecorded row and is omitted from user responses.
 	CacheWriteAnomaly *pricing.CacheWriteAnomaly // administrator cache-write anomaly diagnostics
+	// CacheWriteEstimated marks cache creation counts that the gateway derived
+	// from uncached input because the upstream charges writes without reporting
+	// them. False means the counts came from the upstream.
+	CacheWriteEstimated bool
 
 	ImageInputTokens     int     // image input token count
 	ImageCacheReadTokens int     // explicit cached image token subset

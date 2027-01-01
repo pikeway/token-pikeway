@@ -303,11 +303,12 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(),
 			nil, // billing_key
 			"user",
-			nil, // no system execution evidence
-			nil, // no cache-write anomaly
-			nil, // no image pricing evidence
-			nil, // no protocol conversion
-			nil, // no session decision
+			nil,   // no system execution evidence
+			nil,   // no cache-write anomaly
+			nil,   // no image pricing evidence
+			nil,   // no protocol conversion
+			nil,   // no session decision
+			false, // no estimated cache write
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(99), createdAt))
 
@@ -418,11 +419,12 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(),
 			nil, // billing_key
 			"user",
-			nil, // no system execution evidence
-			nil, // no cache-write anomaly
-			nil, // no image pricing evidence
-			nil, // no protocol conversion
-			nil, // no session decision
+			nil,   // no system execution evidence
+			nil,   // no cache-write anomaly
+			nil,   // no image pricing evidence
+			nil,   // no protocol conversion
+			nil,   // no session decision
+			false, // no estimated cache write
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(100), createdAt))
 
@@ -633,7 +635,7 @@ func TestBuildUsageLogBatchInsertQuery_UsesConflictDoNothing(t *testing.T) {
 // correlation ID. It checks the nullable session argument and the following
 // timestamp, reasoning, and compaction type positions.
 func TestPrepareUsageLogInsert_SessionIDArgWiring(t *testing.T) {
-	require.Len(t, usageLogInsert.argTypes, 79, "arg-type table must include session_resolution")
+	require.Len(t, usageLogInsert.argTypes, 80, "arg-type table must include cache_write_estimated")
 
 	sessionID := "sess-persisted-123"
 	prepared := prepareUsageLogInsert(newSessionIDUsageLog(&sessionID))
@@ -643,33 +645,38 @@ func TestPrepareUsageLogInsert_SessionIDArgWiring(t *testing.T) {
 
 	// Assert the trailing diagnostic positions from the schema table's end, so
 	// adding a later field exposes a shift in session/timestamp wiring.
-	sessionArg := prepared.args[len(prepared.args)-14]
+	sessionArg := prepared.args[len(prepared.args)-15]
 	ns, ok := sessionArg.(sql.NullString)
 	require.True(t, ok, "session_id arg should be a sql.NullString, got %T", sessionArg)
 	require.True(t, ns.Valid)
 	require.Equal(t, sessionID, ns.String)
 
-	require.Equal(t, "text", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-14],
+	require.Equal(t, "text", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-15],
 		"session_id arg type must be text")
-	require.Equal(t, "timestamptz", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-13],
+	require.Equal(t, "timestamptz", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-14],
 		"created_at arg type must remain timestamptz")
-	require.Equal(t, "text", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-12],
+	require.Equal(t, "text", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-13],
 		"requested reasoning effort arg type must be text")
-	require.Equal(t, "boolean", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-11],
+	require.Equal(t, "boolean", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-12],
 		"native compaction arg type must be boolean")
-	require.Equal(t, "jsonb", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-2],
+	require.Equal(t, "jsonb", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-3],
 		"protocol_conversion arg type must be jsonb")
-	require.Nil(t, prepared.args[len(prepared.args)-2],
+	require.Nil(t, prepared.args[len(prepared.args)-3],
 		"lossless native passthrough usage rows must persist NULL for protocol_conversion")
 
-	require.Equal(t, "jsonb", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-1])
-	require.Nil(t, prepared.args[len(prepared.args)-1], "rows without a session decision must persist NULL")
+	require.Equal(t, "jsonb", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-2])
+	require.Nil(t, prepared.args[len(prepared.args)-2], "rows without a session decision must persist NULL")
 	explained := newSessionIDUsageLog(&sessionID)
 	explained.SessionResolution = &telemetry.SessionResolution{Source: "X-Session-Id", Declared: true, Selection: "sticky"}
 	prepared = prepareUsageLogInsert(explained)
-	raw, ok := prepared.args[len(prepared.args)-1].([]byte)
+	raw, ok := prepared.args[len(prepared.args)-2].([]byte)
 	require.True(t, ok)
 	require.JSONEq(t, `{"source":"X-Session-Id","declared":true,"selection":"sticky"}`, string(raw))
+
+	require.Equal(t, "boolean", usageLogInsert.argTypes[len(usageLogInsert.argTypes)-1])
+	require.Equal(t, false, prepared.args[len(prepared.args)-1])
+	explained.CacheWriteEstimated = true
+	require.Equal(t, true, prepareUsageLogInsert(explained).args[len(prepared.args)-1])
 }
 
 // TestPrepareUsageLogInsert_SessionIDNullWhenAbsent prepares missing and
@@ -677,14 +684,14 @@ func TestPrepareUsageLogInsert_SessionIDArgWiring(t *testing.T) {
 // strings rather than populated empty persistence values.
 func TestPrepareUsageLogInsert_SessionIDNullWhenAbsent(t *testing.T) {
 	prepared := prepareUsageLogInsert(newSessionIDUsageLog(nil))
-	sessionArg := prepared.args[len(prepared.args)-14]
+	sessionArg := prepared.args[len(prepared.args)-15]
 	ns, ok := sessionArg.(sql.NullString)
 	require.True(t, ok, "session_id arg should be a sql.NullString, got %T", sessionArg)
 	require.False(t, ns.Valid, "absent session id must be NULL, not empty string")
 
 	empty := ""
 	preparedEmpty := prepareUsageLogInsert(newSessionIDUsageLog(&empty))
-	nsEmpty := testassert.MustType[sql.NullString](preparedEmpty.args[len(preparedEmpty.args)-14])
+	nsEmpty := testassert.MustType[sql.NullString](preparedEmpty.args[len(preparedEmpty.args)-15])
 	require.False(t, nsEmpty.Valid, "empty session id must also be NULL")
 }
 
@@ -727,7 +734,7 @@ func TestPrepareUsageLogInsert_RequestedReasoningEffortArgWiring(t *testing.T) {
 		UserID: 1, APIKeyID: 2, ProviderID: 3, RequestID: "req-effort", Model: "gpt-5",
 		RequestedReasoningEffort: &requested,
 	})
-	value, ok := prepared.args[len(prepared.args)-12].(sql.NullString)
+	value, ok := prepared.args[len(prepared.args)-13].(sql.NullString)
 	require.True(t, ok)
 	require.True(t, value.Valid)
 	require.Equal(t, requested, value.String)
