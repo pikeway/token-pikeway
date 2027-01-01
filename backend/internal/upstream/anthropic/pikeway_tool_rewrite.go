@@ -12,8 +12,9 @@ import (
 
 // pikeway_tool_rewrite.go applies structured tool-name edits with one body copy.
 // Offsets are collected against immutable source bytes, including nested search
-// references. Unrelated JSON spelling, large numeric values and signed blocks
-// retain their bytes. Cache-breakpoint policy remains a separate final step.
+// references and mid-conversation tool changes. Unrelated JSON spelling, large
+// numeric values and signed blocks retain their bytes. Cache-breakpoint policy
+// remains a separate final step.
 
 type pikewayToolNameEdit struct {
 	start int
@@ -63,6 +64,8 @@ func pikewayRewriteToolNames(body []byte, rw *ToolNameRewrite) []byte {
 			switch block.Get("type").String() {
 			case "tool_use":
 				add(block.Get("name"))
+			case "tool_addition", "tool_removal":
+				add(changedToolName(block))
 			case "tool_result", "tool_search_tool_result":
 				refs := block.Get("content")
 				if !refs.IsArray() {
@@ -101,4 +104,20 @@ func pikewayRewriteToolNames(body []byte, rw *ToolNameRewrite) []byte {
 	}
 	out = append(out, body[pos:]...)
 	return ApplyToolsLastCacheBreakpoint(out)
+}
+
+// changedToolName returns the name in a tool_addition or tool_removal block that
+// has to match the tools list: a reference to a listed tool, or an added
+// definition of a tool that the list may already hold.
+func changedToolName(block gjson.Result) gjson.Result {
+	tool := block.Get("tool")
+	switch tool.Get("type").String() {
+	case "tool_reference":
+		return tool.Get("name")
+	case "tool_definition":
+		if block.Get("type").String() == "tool_addition" && ShouldMimicToolName(tool.Get("definition.type").String()) {
+			return tool.Get("definition.name")
+		}
+	}
+	return gjson.Result{}
 }

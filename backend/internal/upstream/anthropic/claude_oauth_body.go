@@ -865,7 +865,7 @@ func raiseCacheControlTTLOrder(body []byte) []byte {
 }
 
 // limitCacheControlBlocks removes collected thinking markers and reduces other
-// collected block markers toward MaxCacheControlBlocks. It counts message,
+// collected block markers toward cacheBreakpointLimit. It counts message,
 // tool, and system paths alongside any present top-level cache_control marker,
 // because Anthropic counts automatic top-level caching as one of the four
 // allowed breakpoint slots.
@@ -901,12 +901,13 @@ func limitCacheControlBlocks(body []byte) []byte {
 	}
 
 	// Count collected nonthinking block markers together with any top-level
-	// cache_control marker, which occupies one slot of the four-breakpoint limit.
+	// cache_control marker, which occupies one slot of the breakpoint limit.
+	limit := cacheBreakpointLimit(out)
 	count := len(messagePaths) + len(toolPaths) + len(systemPaths)
 	if mayContainCacheControlToken(out) && parseAnthropicBodyView(out).Get("cache_control").Exists() {
 		count++
 	}
-	if count <= MaxCacheControlBlocks {
+	if count <= limit {
 		if modified {
 			return out
 		}
@@ -916,7 +917,7 @@ func limitCacheControlBlocks(body []byte) []byte {
 	// Reduce excess by removing later tool markers, earlier message markers, then
 	// later system markers. Decrement excess only after a successful deletion,
 	// retaining other candidate paths when an edit fails.
-	remaining := count - MaxCacheControlBlocks
+	remaining := count - limit
 	for i := len(toolPaths) - 1; i >= 0 && remaining > 0; i-- {
 		path := toolPaths[i]
 		if !gjson.GetBytes(out, path).Exists() {
