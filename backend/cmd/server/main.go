@@ -103,6 +103,7 @@ func main() {
 // and restarts stop the same serving context; restarter cleanup finishes before
 // the deferred signal-stop call runs at this entry's return.
 func run() (err error) {
+	pikewayConfigureDiagnostics() // Pikeway: retain linker commit in dispatch records.
 	syncOnReturn := true
 	// Keep early-return diagnostics flushable before a server manager exists.
 	// Joining the flush result retains both the selected-path error and cleanup failure.

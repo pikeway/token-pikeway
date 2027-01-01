@@ -62,26 +62,27 @@ type ConversationStatus struct {
 
 // ConversationEntry is one finished gateway request.
 type ConversationEntry struct {
-	At             time.Time
-	UserID         int64
-	APIKeyID       int64
-	GroupID        int64
-	ProviderID     int64
-	RequestID      string
-	Protocol       string
-	Path           string
-	Model          string
-	IP             string
-	UserAgent      string
-	Status         int
-	Duration       time.Duration
-	Request        []byte
-	Response       []byte
-	RequestHeaders string // JSON object of header names to all their values
+	At               time.Time
+	UserID           int64
+	APIKeyID         int64
+	GroupID          int64
+	ProviderID       int64
+	RequestID        string
+	Protocol         string
+	Path             string
+	Model            string
+	IP               string
+	UserAgent        string
+	Status           int
+	Duration         time.Duration
+	Request          []byte
+	Response         []byte
+	RequestHeaders   string          // JSON object of header names to all their values
+	OutboundAttempts json.RawMessage // allowlisted dispatch metadata; never credentials or bodies
 }
 
 func (e *ConversationEntry) size() int64 {
-	return int64(len(e.Request) + len(e.Response) + len(e.RequestHeaders))
+	return int64(len(e.Request) + len(e.Response) + len(e.RequestHeaders) + len(e.OutboundAttempts))
 }
 
 type ConversationFilter struct {
@@ -117,13 +118,14 @@ type ConversationRow struct {
 	Preview      string    `json:"preview"`
 }
 
-// ConversationDetail carries the request as sent (minus cache_control and file
-// data) and the answer: a JSON message when known, otherwise the raw text.
+// ConversationDetail carries the inbound request (minus cache_control and file
+// data), the client-facing reply, and separately captured outbound HTTP metadata.
 type ConversationDetail struct {
 	ConversationRow
-	Request        json.RawMessage `json:"request"`
-	Response       string          `json:"response"`
-	RequestHeaders json.RawMessage `json:"request_headers"` // null for records predating capture
+	Request          json.RawMessage `json:"request"`
+	Response         string          `json:"response"`
+	RequestHeaders   json.RawMessage `json:"request_headers"`   // null for records predating capture
+	OutboundAttempts json.RawMessage `json:"outbound_attempts"` // null for records predating outbound capture
 }
 
 // ConversationStore keeps the entries.

@@ -248,6 +248,7 @@ func (s *UpstreamPool) Do(req *http.Request, opts UpstreamRequestOptions) (respo
 	if opts.PrepareClient != nil {
 		client = opts.PrepareClient(client)
 	}
+	client = pikewayObserveOutbound(client, req, opts) // Pikeway: capture each HTTP dispatch after client preparation.
 	// Cancellation belongs to this attempt alone: the caller's context can be
 	// detached for billing or shared by retries.
 	attemptCtx, cancel := context.WithCancel(req.Context())

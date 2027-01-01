@@ -120,6 +120,7 @@ func DefaultAPIKeyBetaHeader(body []byte) string {
 // Other existing nonempty values found through GetHeaderRaw take precedence, and
 // a nil request produces no writes. Callers initialize Header before calling.
 func ApplyClaudeOAuthHeaderDefaults(req *http.Request, fallbackUA string) {
+	defer pikewayTrackHeaderStage(req, "oauth_default", false)() // Pikeway: label only fields filled here.
 	if req == nil {
 		return
 	}
@@ -409,6 +410,7 @@ func BuildBetaTokenSet(tokens []string) map[string]struct{} {
 // helper marker, and a missing request identifier receives a UUID. Callers
 // initialize Header for each nonnil request before calling.
 func ApplyClaudeCodeMimicHeaders(req *http.Request, isStream bool) {
+	defer pikewayTrackHeaderStage(req, "cc_default", true)() // Pikeway: label explicit default replacements.
 	if req == nil {
 		return
 	}

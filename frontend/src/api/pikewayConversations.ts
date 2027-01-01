@@ -26,6 +26,7 @@ export interface ConversationRow {
 
 export interface ConversationDetail extends ConversationRow {
   request_headers: Record<string, string[]> | null
+  outbound_attempts: unknown | null
   request: unknown
   response: string
 }
