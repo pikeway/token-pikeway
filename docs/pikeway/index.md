@@ -2,7 +2,7 @@
 
 > 上级目录：[工程文档](../index.md)
 
-每个上游一张表：Sub2API 的提交记在 [upstream-ledger.tsv](upstream-ledger.tsv)，CLIProxyAPI 的提交和能力项记在 [cliproxyapi-ledger.tsv](cliproxyapi-ledger.tsv)。两张表的列和取值相同，同一提交只记一行。每个来源看到哪个提交，记在共用的[来源表](upstream-sources.tsv)。
+每个上游一张表：Sub2API 的提交记在 [upstream-ledger.tsv](upstream-ledger.tsv)，CLIProxyAPI 的提交和能力项记在 [cliproxyapi-ledger.tsv](cliproxyapi-ledger.tsv)，TokenRouter 的提交记在 [tokenrouter-ledger.tsv](tokenrouter-ledger.tsv)。三张表的列和取值相同，同一提交只记一行。每个来源看到哪个提交，记在共用的[来源表](upstream-sources.tsv)。
 
 - [CLIProxyAPI 同步审查](cliproxyapi_sync.md)：22 项能力状态、逐提交判定、待移植方案和需要决定的事项。读取时机：继续审查 CLIProxyAPI 新提交或移植其能力时读取。
 - [Sub2API 实时同步](sub2api_mirror.md)：切换前把线上 Sub2API 数据单向复制到本系统的范围、限制和操作。读取时机：修改同步程序、排查两边数据不一致或准备正式切换时读取。
@@ -45,7 +45,8 @@
 ## 规则
 
 - 改代码的 PR 同时改对应的行。开始做之前先填 `owner` 并改成 `doing`，避免两个线程做同一项。
-- 除这两张表外，不另建复查表。一行写不下的说明放进工程文档，在 `note` 里写路径。
+- 除这三张表外，不另建复查表。一行写不下的说明放进工程文档，在 `note` 里写路径。
+- TokenRouter 与本库有共同历史，用 `git merge` 整体合并，不逐个移植。合并前每行是 `todo`，合并后一起改成 `ported`，`our_commit` 填合并提交，`pr` 填 PR。`base` 是建表时已合并到的提交，更早的提交都已在本库历史中，不用列。
 - 没有额外冲突解决的合并提交不列，它们的内容由父提交负责。
 - 审完新提交后更新来源表的 `reviewed_to`。`base` 之后到 `reviewed_to` 的提交每个都要有行。
 - `base` 及更早的提交可以列，只列逐个看过的，审过哪些写在来源的工程文档里。
@@ -55,13 +56,13 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `make check-docs` | 检查两张表的格式、必填项、重复行、放错表的行、本库提交是否存在、归档是否被改 |
-| `python3 tools/check_upstream_ledger.py --source sub2api=<目录>@upstream/main` | 对照源仓库找漏掉的提交，并报告有多少新提交。CLIProxyAPI 用 `cliproxyapi=<目录>@<分支>` |
+| `make check-docs` | 检查三张表的格式、必填项、重复行、放错表的行、本库提交是否存在、归档是否被改 |
+| `python3 tools/check_upstream_ledger.py --source sub2api=<目录>@upstream/main` | 对照源仓库找漏掉的提交，并报告有多少新提交。CLIProxyAPI 用 `cliproxyapi=<目录>@<分支>`，TokenRouter 用 `tokenrouter=.@tokenrouter/main` |
 | `python3 tools/check_upstream_ledger.py --deployed <提交号>` | 列出已写进本库但线上还没有的提交 |
 
 ## 历史归档
 
-`archive/` 是 2026-12-31 之前的复查表和说明，已冻结，只用来查旧证据。旧表之间互相矛盾，当前状态一律以上面两张表为准。逐提交证据按源提交号在 `archive/*.tsv` 中查找。改动归档会使 `make check-docs` 失败。
+`archive/` 是 2026-12-31 之前的复查表和说明，已冻结，只用来查旧证据。旧表之间互相矛盾，当前状态一律以上面三张表为准。逐提交证据按源提交号在 `archive/*.tsv` 中查找。改动归档会使 `make check-docs` 失败。
 
 - [哪些应该做但还没做好](archive/sub2api_required_work_20261231.md)：逐条区分实现欠账、验收、核实、不照搬和助手拒绝，避免把源差异当作必补功能。读取时机：确定剩余工作责任或筛选应该补的条目时读取。
 - [2026-12-31 全范围功能完成度审查](archive/sub2api_function_audit_20261231.md)：全部普通提交与 merge 的独立功能字段、具体未完项和证据限制。读取时机：筛选尚未完成功能或复核旧已搬分类漏项时读取。
