@@ -198,6 +198,14 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	}
 	body = syncOAuthBillingHeader(body, tokenType, mimicClaudeCode, billingFingerprint, clientHeaders.Get("User-Agent"))
 
+	isHelper := IsClaudeCloakMeasuredHelperRequest(clientHeaders, body, true) || ClaudeCloakIsProbeOrHelper(body)
+	claudeCloak := tokenType == "oauth" && mimicClaudeCode
+	var cloakFacts claudeCloakBodyFacts
+	if claudeCloak {
+		body, cloakFacts = prepareClaudeCloakBody(body, modelID, targetURL, true, clientHeaders, options, CLIVersion())
+		isHelper = isHelper || cloakFacts.isHelper
+	}
+
 	// Counting adds its own beta requirements to the selected authentication
 	// path. Resolve that header before optional field removal and
 	// generation-control cleanup capture the outbound body.
@@ -205,6 +213,10 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	finalBetaHeader, finalBetaShouldSet := ComputeFinalCountTokensAnthropicBeta(
 		tokenType, mimicClaudeCode, modelID, clientHeaders, body, ctEffectiveDropSet, options.InjectAPIKeyBeta,
 	)
+	if claudeCloak {
+		finalBetaHeader = mergeClaudeCloakExtraBetas(finalBetaHeader, body, modelID, targetURL, clientHeaders, ctEffectiveDropSet, true, cloakFacts)
+		finalBetaShouldSet = finalBetaHeader != ""
+	}
 
 	// An enabled provider beta override replaces the forwarded header; check
 	// group block and filter rules against that override before body cleanup.
@@ -220,6 +232,7 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 		finalBetaHeader = StripBetaTokensWithSet(finalBetaHeader, ctEffectiveDropSet)
 		finalBetaShouldSet = finalBetaHeader != ""
 	}
+	finalBetaHeader = NormalizeClaudeCloakBetaOrder(finalBetaHeader)
 
 	if sanitized, changed := SanitizeAnthropicBodyForBetaTokens(body, finalBetaHeader); changed {
 		body = sanitized
@@ -288,7 +301,10 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 	// Provider identity rewriting may select another session. Align an existing
 	// session header with the parsed metadata output before provider overrides
 	// apply their final values.
-	if sessionHeader := GetHeaderRaw(req.Header, "X-Claude-Code-Session-Id"); sessionHeader != "" {
+	if claudeCloak {
+		applyClaudeCloakOfficialRequestHeaders(req.Header, body, targetURL, clientHeaders, finalBetaHeader, true, false, cloakFacts)
+		SetHeaderRaw(req.Header, "X-Claude-Code-Session-Id", cloakFacts.sessionID)
+	} else if sessionHeader := GetHeaderRaw(req.Header, "X-Claude-Code-Session-Id"); sessionHeader != "" {
 		if uid := gjson.GetBytes(body, "metadata.user_id").String(); uid != "" {
 			if parsed := wire.ParseMetadataUserID(uid); parsed != nil {
 				SetHeaderRaw(req.Header, "X-Claude-Code-Session-Id", parsed.SessionID)
@@ -310,7 +326,34 @@ func BuildCountTokensRequest(ctx context.Context, body []byte, token, tokenType,
 		}
 	}
 
+	if claudeCloak {
+		finalBetaHeader = NormalizeClaudeCloakBetaOrder(GetHeaderRaw(req.Header, "anthropic-beta"))
+		DeleteHeaderAllForms(req.Header, "anthropic-beta")
+		if finalBetaHeader != "" {
+			SetHeaderRaw(req.Header, "anthropic-beta", finalBetaHeader)
+		}
+		if sanitized, changed := SanitizeAnthropicBodyForBetaTokens(body, finalBetaHeader); changed {
+			body = sanitized
+			body = SanitizeCountTokensRequestBody(body)
+		}
+		SetClaudeCloakPromptIDHeader(req.Header, cloakFacts.promptID)
+		SetHeaderRaw(req.Header, "X-Claude-Code-Session-Id", cloakFacts.sessionID)
+	}
+	if isHelper || claudeCloak {
+		ApplyClaudeHelperRequestID(req, isHelper, clientHeaders)
+	}
+
+	if claudeCloak {
+		if alignedUA := ClaudeCloakUserAgentWithEntrypoint(GetHeaderRaw(req.Header, "User-Agent"), cloakFacts.entrypoint); alignedUA != "" {
+			SetHeaderRaw(req.Header, "User-Agent", alignedUA)
+		}
+	}
 	body = pikewayFinalizeRequestVersion(req, body, tokenType) // Pikeway: counting uses the final outgoing header version.
+	body = AlignClaudeBillingVersionWithUA(body, GetHeaderRaw(req.Header, "User-Agent"))
+	if claudeCloak {
+		body = OrderClaudeCloakTopLevelKeys(body)
+	}
+	syncPikewayRequestBody(req, body)
 	if options.Capture != nil {
 		options.Capture(req, body)
 	}

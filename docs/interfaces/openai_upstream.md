@@ -42,6 +42,8 @@ OpenAI 正式支持 `oauth` 和 `apikey` 两类提供商：
 - 版本管理：Codex CLI 身份与浏览器回退 UA 共用生产版本，管理员覆盖优先。各平台生产身份独立于协议实验室的客户端锁文件，运行时不查询最新发布版本。
 - UA 设置校验：保存前检查原始值，拒绝换行、回车及其他非 HTAB 控制字节；失败时不产生配置更新。合法值才去除首尾空白，显式空值清除覆盖，省略字段保留原设置。旧存储值、发布值及 resolver/候选 UA 同样在 trim 前检查，非法值回退。
 - 默认身份：OAuth 出站 `originator` 须与最终 User-Agent 首段配对。客户端未提供可识别的官方身份或修复失败时，统一回退为 `codex-tui`（PAT、探测、Alpha Search、HTTP 与 WS 一致）。历史 `codex_cli_rs` 仅作兼容识别。
+- OAuth UA 最终对齐：Codex OAuth 的 Responses HTTP/SSE、passthrough 与 WS 握手在覆盖头与最终提供商头之后、beta/路由提示之前再做一次 cloaking 对齐。显式 OAuth UA（`OAuthCloakUserAgent` 回调或管理员非空 `openai_codex_user_agent`，默认回退值不算显式配置）强制作为 User-Agent。
+- 对齐配对边界：显式 UA 可配对时写入配对 `originator`，非官方显式 UA 保持内置官方 `codex-tui`；未显式配置时保留可识别的官方异种产品 UA（如 `codex_vscode`）并配对，非官方 UA 回退内置官方对。`originator` 原本为空（如 Messages 桥）不补写；API Key 账号不读取也不应用该覆盖。
 - 安全边界：Header override、代理、base URL 和 TLS 配置受[上游传输安全](../operations/upstream_transport_security.md)约束，无法覆盖受保护认证头或绕过目标校验。
 - 指纹模式：OAuth 提供商的 `extra.codex_fingerprint_mode` 缺省或无效时按 `off` 处理，手动选项如下：
 

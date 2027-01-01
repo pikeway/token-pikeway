@@ -987,7 +987,7 @@ func TestBuildUpstreamRequest_APIKeyHaikuWithContextManagement_StripsField(t *te
 // default fallbacks value to Haiku OAuth mimic construction. The outgoing body
 // omits fallbacks and its beta while keeping the mimic context-management
 // token.
-func TestBuildUpstreamRequest_OAuthMimicHaiku_StripsFallbacksEndToEnd(t *testing.T) {
+func TestBuildUpstreamRequest_OAuthMimicHaiku_RetainsFallbacksWithCloakBeta(t *testing.T) {
 	c := &requestBoundaryFixture{}
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 
@@ -1013,11 +1013,10 @@ func TestBuildUpstreamRequest_OAuthMimicHaiku_StripsFallbacksEndToEnd(t *testing
 	outBody := readUpstreamBodyForTest(t, req)
 	outBeta := anthropic.GetHeaderRaw(req.Header, "anthropic-beta")
 
-	require.False(t, gjson.GetBytes(outBody, "fallbacks").Exists(),
-		"OAuth mimic 端到端：mimic beta 集合不含 fallback beta → outgoing body 必须没有 fallbacks，"+
-			"否则上游报 fallbacks: Extra inputs are not permitted")
-	require.False(t, anthropic.AnthropicBetaTokensContains(outBeta, protocolanthropic.BetaServerSideFallback),
-		"修复策略是剥字段而非注入 beta：outgoing anthropic-beta 不得含 server-side-fallback beta")
+	require.True(t, gjson.GetBytes(outBody, "fallbacks").Exists(),
+		"OAuth cloak 端到端：body 带 fallbacks 时按官方规则配 server-side-fallback beta 并保留 fallbacks")
+	require.True(t, anthropic.AnthropicBetaTokensContains(outBeta, "server-side-fallback-2026-06-01"),
+		"cloak ExtraBetas 注入源 server-side-fallback-2026-06-01 token，且本地 sanitizer 识别该版本")
 	require.True(t, anthropic.AnthropicBetaTokensContains(outBeta, protocolanthropic.BetaContextManagement),
 		"mimic beta 集合本身不受影响")
 }

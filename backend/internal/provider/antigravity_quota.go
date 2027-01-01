@@ -144,6 +144,7 @@ func (f *AntigravityQuota) FetchQuota(ctx context.Context, provider *Record, pro
 	if err != nil {
 		return nil, fmt.Errorf("create antigravity client failed: %w", err)
 	}
+	setAntigravityClientMetadata(client, provider.Credentials)
 
 	// Apply the configured model-response cap before constructing display data.
 	// Paid Pro and Ultra accounts prefer the daily endpoint pool when FetchPaidModels

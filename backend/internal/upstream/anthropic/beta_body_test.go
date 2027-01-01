@@ -286,3 +286,18 @@ func TestSanitizeAnthropicBodyForBetaTokens_BlockBinding(t *testing.T) {
 	require.True(t, changed)
 	require.Equal(t, `{"thinking":{"type":"adaptive"}}`, string(out))
 }
+
+func TestSanitizeAnthropicBodyForBetaTokensAcceptsBothServerSideFallbackDates(t *testing.T) {
+	body := []byte(`{"model":"claude-sonnet-5","fallbacks":[{"model":"claude-opus-5"}],"fallback_credit_token":"tok_1","messages":[{"role":"user","content":"hi"}]}`)
+	for _, token := range []string{wire.BetaServerSideFallback, claudeCloakBetaServerSideFallback} {
+		header := "oauth-2025-04-20," + token
+		out, changed := SanitizeAnthropicBodyForBetaTokens(body, header)
+		require.False(t, changed)
+		require.True(t, gjson.GetBytes(out, "fallbacks").Exists(), "fallbacks must survive with %s", token)
+		require.True(t, gjson.GetBytes(out, "fallback_credit_token").Exists())
+	}
+	out, changed := SanitizeAnthropicBodyForBetaTokens(body, "oauth-2025-04-20")
+	require.True(t, changed)
+	require.False(t, gjson.GetBytes(out, "fallbacks").Exists())
+	require.False(t, gjson.GetBytes(out, "fallback_credit_token").Exists())
+}

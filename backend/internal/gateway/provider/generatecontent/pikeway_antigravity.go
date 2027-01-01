@@ -1,10 +1,7 @@
 package generatecontent
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -15,6 +12,11 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
+
+var pikewaySessionHeaders = []string{
+	"X-Claude-Code-Session-Id", "session-id", "session_id", "conversation_id",
+	"X-Session-Affinity", "X-Session-Id", "X-OpenCode-Session", "X-Conversation-ID",
+}
 
 // pikeway_antigravity.go is a Pikeway addition: requests of the official
 // Antigravity client go upstream as the client wrote them. The fixes for other
@@ -29,20 +31,28 @@ func (a *geminiExecutionAdapter) pikewayPatch(body []byte, patch func([]byte) ([
 }
 
 // pikewayPrepared makes every dispatch of the attempt carry the client's own
-// request id, when it sent one, and a session id for its conversation.
+// request id, when it sent one, a session id for its conversation, and a
+// credential-scoped prompt_id when the attempt switched accounts.
 func pikewayPrepared(p antigravityRetryLoopParams) func(*antigravity.RetryAdapter, antigravity.RetryInput) (*antigravity.RetryAdapter, antigravity.RetryInput) {
 	fallback := uuid.NewString() // the same for every dispatch of this attempt
 	return func(a *antigravity.RetryAdapter, in antigravity.RetryInput) (*antigravity.RetryAdapter, antigravity.RetryInput) {
 		in.PrepareBody = func(body []byte) []byte {
-			return pikewayIdentify(body, p.provider.Record.ID, p.c.APIKeyID(), p.c.GetHeader, fallback)
+			out := pikewayIdentify(body, p.provider.Record.ID, p.c.APIKeyID(), p.c.GetHeader, fallback)
+			crossAccount := antigravityPromptIDCrossAccount(p.ctx, p.provider.Record.ID)
+			mapped, err := antigravity.ApplyAntigravityPromptIDFailover(out, strconv.FormatInt(p.provider.Record.ID, 10), crossAccount)
+			if err != nil {
+				return out
+			}
+			return mapped
 		}
 		return a, in
 	}
 }
 
 // pikewayIdentify sets requestId and request.sessionId of a v1internal body. The
-// session is a hash of account, API key and conversation, so customers never share
-// one and no id of theirs is passed on that way.
+// session is a signed int64 FNV-1a hash of account, API key and conversation, so
+// customers never share one, signs span Hub's full int64 form, and no id of
+// theirs is passed on that way.
 func pikewayIdentify(body []byte, providerID, keyID int64, header func(string) string, fallback string) []byte {
 	request := gjson.GetBytes(body, "request")
 	if !request.IsObject() {
@@ -58,18 +68,12 @@ func pikewayIdentify(body []byte, providerID, keyID int64, header func(string) s
 	if conversation == "" {
 		conversation = "random:" + fallback
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "pikeway-antigravity-session\x00%d\x00%d\x00%s", providerID, keyID, conversation))
-	// The client's form: a negative int64 in decimal.
-	session := "-" + strconv.FormatUint(binary.BigEndian.Uint64(sum[:8])&math.MaxInt64, 10)
+	seed := fmt.Appendf(nil, "pikeway-antigravity-session\x00%d\x00%d\x00%s", providerID, keyID, conversation)
+	session := antigravity.HashAntigravitySessionID(seed)
 	if set, err := sjson.SetBytes(out, "request.sessionId", session); err == nil {
 		out = set
 	}
 	return out
-}
-
-var pikewaySessionHeaders = []string{
-	"X-Claude-Code-Session-Id", "session-id", "session_id", "conversation_id",
-	"X-Session-Affinity", "X-Session-Id", "X-OpenCode-Session", "X-Conversation-ID",
 }
 
 // pikewayConversation is the best identity of the client's conversation:

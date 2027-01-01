@@ -31,8 +31,11 @@ import (
 // Completed HTTP bodies are consumed and closed before endpoint retries;
 // onboarding polls named operations via GET /v1internal/{name} with cancellable
 // waits and falls back to repeating POST :onboardUser when upstream omits an
-// operation name. Model queries impose a caller-selected body bound and replace
-// redirect policy on a shallow HTTP-client copy, accepting only configured hostnames.
+// operation name, using a no-redirect shallow HTTP-client copy so callers own
+// endpoint fallback. Model queries impose a caller-selected body bound and
+// replace redirect policy on a shallow HTTP-client copy with configured-hostname
+// checks and untrusted Account-Track stripping. Unified OAuth credential
+// metadata supplies the optional X-Aicode-Account-Track header.
 
 const (
 	// clientTimeout supplies the constructed account-client deadline across
@@ -61,7 +64,8 @@ type Client struct {
 	// httpClient is shared by account operations; configure it before use and
 	// keep transport/client settings stable while requests are running.
 	httpClient          *http.Client
-	onboardPollInterval time.Duration // wait between pending onboarding checks
+	onboardPollInterval time.Duration  // wait between pending onboarding checks
+	metadata            map[string]any // optional Unified OAuth metadata for account-track headers
 }
 
 // ClientOptions holds an optional HTTPClient and onboarding poll delay.
@@ -74,6 +78,9 @@ type ClientOptions struct {
 	// OnboardPollInterval overrides the two-second wait between pending
 	// onboarding polls when positive.
 	OnboardPollInterval time.Duration
+	// Metadata optionally supplies OAuth credential metadata used to derive
+	// Account-Track headers on account, model, and onboarding requests.
+	Metadata map[string]any
 }
 
 // FetchAvailableModelsOptions configures response size bounds and endpoint
@@ -186,7 +193,18 @@ func NewClientWithOptions(proxyURL string, options ClientOptions) (*Client, erro
 	if options.OnboardPollInterval > 0 {
 		client.onboardPollInterval = options.OnboardPollInterval
 	}
+	if options.Metadata != nil {
+		client.metadata = options.Metadata
+	}
 	return client, nil
+}
+
+// SetCredentialMetadata sets the OAuth credential metadata used for Account-Track
+// decisions on subsequent requests. Configure before concurrent use.
+func (c *Client) SetCredentialMetadata(metadata map[string]any) {
+	if c != nil {
+		c.metadata = metadata
+	}
 }
 
 // ExchangeCode submits the supplied code and PKCE verifier with cached OAuth
@@ -239,16 +257,40 @@ func (c *Client) ExchangeCode(ctx context.Context, code, codeVerifier string) (*
 // credentials. It consumes and closes the full response, requires status 200,
 // and leaves token-field validation and credential storage to the caller.
 func (c *Client) RefreshToken(ctx context.Context, refreshToken string) (*googlewire.AntigravityTokenResponse, error) {
-	clientSecret, err := getClientSecret()
-	if err != nil {
-		return nil, err
+	return c.RefreshTokenWithMetadata(ctx, refreshToken, nil)
+}
+
+// RefreshTokenWithMetadata refreshes a token using OAuth client credentials
+// matching metadata (metadata client_id/client_secret or configured Unified fallback
+// cross-client refresh is not rejected, legacy ClientID otherwise) and applies
+// the Unified refresh scope set before encoding. When a scoped Unified request
+// returns HTTP 200 with an omitted or blank scope, Scope records the requested
+// scope per RFC 6749 section 5.1. Nil metadata falls back to client metadata.
+func (c *Client) RefreshTokenWithMetadata(ctx context.Context, refreshToken string, metadata map[string]any) (*googlewire.AntigravityTokenResponse, error) {
+	if metadata == nil {
+		metadata = c.metadata
+	}
+	clientID := ClientID
+	var clientSecret string
+	if IsUnifiedOAuthMetadata(metadata) {
+		clientID, clientSecret = UnifiedOAuthClientCredentials(metadata)
+		if clientID == "" || clientSecret == "" {
+			return nil, fmt.Errorf("unified oauth client_id/client_secret not configured for this credential")
+		}
+	} else {
+		secret, err := getClientSecret()
+		if err != nil {
+			return nil, err
+		}
+		clientSecret = secret
 	}
 
 	params := url.Values{}
-	params.Set("client_id", ClientID)
+	params.Set("client_id", clientID)
 	params.Set("client_secret", clientSecret)
 	params.Set("refresh_token", refreshToken)
 	params.Set("grant_type", "refresh_token")
+	ApplyAntigravityRefreshScope(params, metadata)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googlewire.OAuthTokenURL, strings.NewReader(params.Encode()))
 	if err != nil {
@@ -274,6 +316,9 @@ func (c *Client) RefreshToken(ctx context.Context, refreshToken string) (*google
 	var tokenResp googlewire.AntigravityTokenResponse
 	if err := json.Unmarshal(bodyBytes, &tokenResp); err != nil {
 		return nil, fmt.Errorf("parse token response: %w", err)
+	}
+	if scope := AntigravityUnifiedRefreshScopes(metadata); scope != "" {
+		tokenResp.Scope = AntigravityEffectiveRefreshScope(tokenResp.Scope, scope)
 	}
 
 	return &tokenResp, nil
@@ -346,6 +391,11 @@ func (c *Client) LoadCodeAssistWithProject(ctx context.Context, accessToken, pro
 	// Keep configured account-query order instead of availability preference;
 	// previous successes are recorded for other consumers after typed decoding.
 	availableURLs := BaseURLs
+	track := AccountTrackForMetadata(c.metadata)
+	queryClient := c.httpClient
+	if track != "" {
+		queryClient = c.accountTrackHTTPClient()
+	}
 
 	var lastErr error
 	for urlIdx, baseURL := range availableURLs {
@@ -360,8 +410,9 @@ func (c *Client) LoadCodeAssistWithProject(ctx context.Context, accessToken, pro
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", GetUserAgentForContext(ctx))
+		ApplyAccountTrack(req, track)
 
-		resp, err := servertiming.Do(c.httpClient, req)
+		resp, err := servertiming.Do(queryClient, req)
 		if err != nil {
 			lastErr = fmt.Errorf("loadCodeAssist request failed: %w", err)
 			// Connection-shaped failure can advance configured account endpoints
@@ -420,15 +471,28 @@ func (c *Client) OnboardUser(ctx context.Context, accessToken, tierID string) (s
 }
 
 // OnboardUserWithProject submits tier onboarding with optional project hints
-// and returns a trimmed project ID from a completed operation. Non-free tiers
-// receive cloudaicompanionProject alongside metadata.duetProject, while
-// free-tier omits cloudaicompanionProject to satisfy upstream preconditions.
-//
-// Each configured endpoint allows five operation observations: the first sends
-// POST /v1internal:onboardUser with Hub control-plane headers, and pending
-// responses with a valid operation name poll GET /v1internal/{name} on later
-// attempts (or repeat POST :onboardUser when Name is blank).
+// and returns a trimmed project ID from a completed operation. It delegates to
+// OnboardUserWithDynamicEndpoint without a discovered endpoint, keeping the
+// configured BaseURLs order.
 func (c *Client) OnboardUserWithProject(ctx context.Context, accessToken, tierID, projectID string) (string, error) {
+	return c.OnboardUserWithDynamicEndpoint(ctx, accessToken, tierID, projectID, "")
+}
+
+// OnboardUserWithDynamicEndpoint submits tier onboarding with optional project
+// hints and a discovered dynamic endpoint. Non-free tiers receive
+// cloudaicompanionProject alongside metadata.duetProject, while free-tier omits
+// cloudaicompanionProject to satisfy upstream preconditions.
+//
+// A nonblank dynamicEndpoint validated by ValidateAntigravityDynamicBaseURL is
+// tried before the daily endpoint (AntigravityOnboardingBaseURLs) and serves as
+// trustedOrigin for Account-Track on initial POST and LRO GET requests. Each
+// endpoint allows five operation observations and sends through a shallow
+// client copy with AntigravityNoRedirectPolicy so redirects never follow into
+// another origin implicitly.
+func (c *Client) OnboardUserWithDynamicEndpoint(ctx context.Context, accessToken, tierID, projectID, dynamicEndpoint string) (string, error) {
+	if c == nil || c.httpClient == nil {
+		return "", errors.New("antigravity client is not configured")
+	}
 	tierID = strings.TrimSpace(tierID)
 	if tierID == "" {
 		return "", fmt.Errorf("tier_id is required")
@@ -455,9 +519,15 @@ func (c *Client) OnboardUserWithProject(ctx context.Context, accessToken, tierID
 	}
 
 	availableURLs := BaseURLs
+	if strings.TrimSpace(dynamicEndpoint) != "" {
+		availableURLs = AntigravityOnboardingBaseURLs(dynamicEndpoint)
+	}
+	track := AccountTrackForMetadata(c.metadata)
+	onboardClient := c.noRedirectHTTPClient()
 	var lastErr error
 
 	for urlIdx, baseURL := range availableURLs {
+		trustedOrigin, _ := ValidateAntigravityDynamicBaseURL(baseURL)
 		postURL := strings.TrimRight(baseURL, "/") + "/v1internal:onboardUser"
 		var pendingOpName string
 
@@ -483,8 +553,9 @@ func (c *Client) OnboardUserWithProject(ctx context.Context, accessToken, tierID
 			req.Header.Set("Accept", "application/json")
 			req.Header.Set("User-Agent", GetOnboardUserAgentForContext(ctx))
 			req.Header.Set("X-Goog-Api-Client", GoogAPIClientHeader)
+			ApplyAccountTrackForEndpoint(req, track, trustedOrigin)
 
-			resp, err := servertiming.Do(c.httpClient, req)
+			resp, err := servertiming.Do(onboardClient, req)
 			if err != nil {
 				lastErr = fmt.Errorf("onboardUser request failed: %w", err)
 				// Connection-shaped failure can advance configured account endpoints
@@ -613,7 +684,7 @@ func (c *Client) FetchAvailableModels(ctx context.Context, accessToken, projectI
 // Reading one byte beyond BodyLimit distinguishes oversize before status
 // recovery or decoding. A 403 becomes ForbiddenError with captured text, while
 // status 200 and typed decoding precede success recording. A shallow client
-// copy replaces redirect policy with configured-hostname checks.
+// copy applies configured-hostname checks and Account-Track redirect stripping.
 func (c *Client) FetchAvailableModelsWithOptions(ctx context.Context, accessToken, projectID string, options FetchAvailableModelsOptions) (*googlewire.AntigravityFetchAvailableModelsResponse, map[string]any, error) {
 	if c == nil || c.httpClient == nil {
 		return nil, nil, errors.New("antigravity client is not configured")
@@ -636,6 +707,7 @@ func (c *Client) FetchAvailableModelsWithOptions(ctx context.Context, accessToke
 	}
 
 	fetchClient := c.fetchAvailableModelsHTTPClient()
+	track := AccountTrackForMetadata(c.metadata)
 	var lastErr error
 	for urlIdx, baseURL := range availableURLs {
 		apiURL := baseURL + "/v1internal:fetchAvailableModels"
@@ -649,6 +721,7 @@ func (c *Client) FetchAvailableModelsWithOptions(ctx context.Context, accessToke
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", GetUserAgentForContext(ctx))
+		ApplyAccountTrack(req, track)
 
 		resp, err := servertiming.Do(fetchClient, req)
 		if err != nil {
@@ -754,6 +827,7 @@ func (c *Client) RetrieveUserQuotaSummaryWithOptions(ctx context.Context, access
 	}
 
 	fetchClient := c.fetchAvailableModelsHTTPClient()
+	track := AccountTrackForMetadata(c.metadata)
 	var lastErr error
 	for urlIdx, baseURL := range availableURLs {
 		apiURL := baseURL + "/v1internal:retrieveUserQuotaSummary"
@@ -766,6 +840,7 @@ func (c *Client) RetrieveUserQuotaSummaryWithOptions(ctx context.Context, access
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", GetUserAgentForContext(ctx))
+		ApplyAccountTrack(req, track)
 
 		resp, err := servertiming.Do(fetchClient, req)
 		if err != nil {
@@ -822,13 +897,29 @@ func (c *Client) RetrieveUserQuotaSummaryWithOptions(ctx context.Context, access
 }
 
 // fetchAvailableModelsHTTPClient returns a shallow HTTP-client copy using the
-// model-query redirect policy. Callers supply a configured client; transport
-// and jar stay shared, while the copy replaces any supplied CheckRedirect
-// callback.
+// model-query redirect policy wrapped in AccountTrackRedirectPolicy. Callers
+// supply a configured client; transport and jar stay shared, while the copy
+// replaces any supplied CheckRedirect callback.
 func (c *Client) fetchAvailableModelsHTTPClient() *http.Client {
 	fetchClient := *c.httpClient
-	fetchClient.CheckRedirect = checkFetchAvailableModelsRedirect
+	fetchClient.CheckRedirect = AccountTrackRedirectPolicy(checkFetchAvailableModelsRedirect)
 	return &fetchClient
+}
+
+// accountTrackHTTPClient returns a shallow client copy wrapping the existing
+// redirect callback in AccountTrackRedirectPolicy for Unified account queries.
+func (c *Client) accountTrackHTTPClient() *http.Client {
+	trackClient := *c.httpClient
+	trackClient.CheckRedirect = AccountTrackRedirectPolicy(c.httpClient.CheckRedirect)
+	return &trackClient
+}
+
+// noRedirectHTTPClient returns a shallow client copy whose CheckRedirect returns
+// http.ErrUseLastResponse so onboarding never follows redirects automatically.
+func (c *Client) noRedirectHTTPClient() *http.Client {
+	copied := *c.httpClient
+	copied.CheckRedirect = AntigravityNoRedirectPolicy
+	return &copied
 }
 
 // checkFetchAvailableModelsRedirect rejects ten or more prior requests,

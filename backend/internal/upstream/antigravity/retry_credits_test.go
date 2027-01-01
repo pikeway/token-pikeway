@@ -1,8 +1,10 @@
 package antigravity
 
 import (
+	"context"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -142,4 +144,41 @@ func TestInjectEnabledCreditTypes(t *testing.T) {
 		require.Contains(t, string(result), `GOOGLE_ONE_AI`)
 		require.NotContains(t, string(result), `OLD`)
 	})
+}
+
+func TestAttemptCreditsOveragesRetryAppliesAccountTrack(t *testing.T) {
+	for _, tc := range []struct {
+		baseURL string
+		want    string
+	}{
+		{"https://daily-cloudcode-pa.googleapis.com", AccountTrackConsumer},
+		{"https://custom.example.com", ""},
+	} {
+		var gotTrack string
+		adapter := &RetryAdapter{Options: RetryOptions{
+			ApplyHeaders: func(*http.Request) {},
+			Do: func(req *http.Request) (*http.Response, error) {
+				gotTrack = req.Header.Get(AccountTrackHeader)
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{},
+					Body:       io.NopCloser(strings.NewReader(`{"response":{}}`)),
+				}, nil
+			},
+			CreditsModel: func(string) string { return "gemini" },
+			ClearCredits: func() {},
+		}}
+		res := adapter.AttemptCreditsOveragesRetry(RetryInput{
+			Ctx:          context.Background(),
+			Prefix:       "[test]",
+			Action:       "streamGenerateContent",
+			AccessToken:  "tok",
+			Body:         []byte(`{"model":"gemini","request":{}}`),
+			AccountTrack: AccountTrackConsumer,
+		}, tc.baseURL, "gemini", 0, http.StatusTooManyRequests, nil)
+		require.True(t, res.Handled)
+		require.NotNil(t, res.Resp)
+		require.NoError(t, res.Resp.Body.Close())
+		require.Equal(t, tc.want, gotTrack)
+	}
 }

@@ -2,6 +2,9 @@ package messages
 
 import (
 	"context"
+	"encoding/json"
+
+	"github.com/tidwall/gjson"
 
 	gatewayadapter "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
@@ -19,8 +22,8 @@ type mimicAttempt struct {
 	// attempt shares the current conversion state with the mimic wrapper,
 	// so tool rewrites remain available to the same response output.
 	*attempt // current conversion attempt state
-	// systemRaw retains the supplied value for the synchronous rewrite; its
-	// concrete representation is normalized when RewriteMimicSystem runs.
+	// systemRaw retains the supplied caller system fallback when body omits a
+	// top-level system field before cloak system preparation runs.
 	systemRaw any // caller system prompt value
 }
 
@@ -46,17 +49,6 @@ func (r *Runtime) normalizeDateline(ctx context.Context, target *gatewayadapter.
 		return nil, false
 	}
 	return next, true
-}
-
-// RewriteMimicSystem applies model-specific prompt blocks to the retained
-// system value and request body. The system input can be a JSON string or array
-// accepted by NormalizeSystemParam.
-func (a *mimicAttempt) RewriteMimicSystem(body []byte, model, prompt, blocks string) []byte {
-	// Select prompt blocks for the mapped model before system rewriting so
-	// model- specific identity expansion rules apply to the same request
-	// sent upstream.
-	blocks = anthropic.ClaudeOAuthSystemPromptBlocksForModel(model, blocks)
-	return anthropic.RewriteSystemForNonClaudeCodeWithPromptBlocks(body, anthropic.NormalizeSystemParam(a.systemRaw), prompt, blocks)
 }
 
 // MimicMetadata derives missing OAuth metadata after a successful fingerprint
@@ -116,11 +108,18 @@ func (a *mimicAttempt) prepareMimic(ctx context.Context, eligible bool, body []b
 	if !eligible || len(body) == 0 {
 		return body
 	}
-	enabled, prompt, blocks := a.SystemSettings(ctx)
-	if enabled {
-		body = a.RewriteMimicSystem(body, model, prompt, blocks)
+	if a.systemRaw != nil && !gjson.GetBytes(body, "system").Exists() {
+		if raw, err := json.Marshal(a.systemRaw); err == nil {
+			if next, ok := anthropic.SetJSONRawBytes(body, "system", raw); ok {
+				body = next
+			}
+		}
 	}
+	body = a.PrepareCloakSystem(ctx, body, model)
 	options := anthropic.ClaudeOAuthNormalizeOptions{}
+	if a.c != nil {
+		options.Entrypoint = anthropic.ClaudeCloakRequestEntrypoint(body, a.c.RequestHeaders())
+	}
 	if metadata := a.MimicMetadata(ctx, body); metadata != "" {
 		options.InjectMetadata = true
 		options.MetadataUserID = metadata

@@ -75,6 +75,13 @@ type RetryInput struct {
 	// PrepareBody, when set, finishes the wrapped body of every dispatch,
 	// including recoveries that wrap the request again.
 	PrepareBody func([]byte) []byte // Pikeway
+	// AccountTrack optionally declares the Unified OAuth account track
+	// ("consumer" or "business") on trusted Cloud Code requests after
+	// ApplyHeaders completes; empty omits the header.
+	AccountTrack string
+	// AccountTrackAdminOrigin optionally names a validated administrator-configured
+	// custom Cloud Code origin trusted for the initial request only.
+	AccountTrackAdminOrigin string
 }
 
 // RetryObservation carries provider and upstream diagnostic identity for the
@@ -383,6 +390,10 @@ urlFallbackLoop:
 			return nil, &upstream.DispatchError{Preparation: true, Cause: err}
 		}
 		s.Options.ApplyHeaders(upstreamReq)
+		ApplyAccountTrackForEndpoint(upstreamReq, p.AccountTrack, p.AccountTrackAdminOrigin)
+		if upstreamReq.Header.Get(AICodePromptIDHeader) != "" {
+			SyncAntigravityPromptIDHeader(upstreamReq.Header, p.Body)
+		}
 
 		resp, err = s.Options.Do(upstreamReq)
 		if err == nil && resp == nil {

@@ -17,10 +17,11 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
-// transport.go classifies Messages transport failures and applies provider
-// scheduling feedback.
+// transport.go resolves request TLS profiles, classifies Messages transport
+// failures, and applies provider scheduling feedback.
 // Client cancellation returns its source error before Ops recording or health
 // updates; remaining upstream transport errors are recorded before forwarding
 // decides whether the caller should retry. An upstream deadline with a live
@@ -34,16 +35,29 @@ import (
 // the HTTP request ends. A failed update is logged, and the caller still
 // receives the failover error.
 
+const builtInDefaultNodeTLSProfileName = "Built-in Default (Node.js 24.x)"
+
 // requestTLS resolves the selected provider eligibility and profile through the
 // shared egress reader. Nil targets use disabled eligibility, and a missing TLS
-// wrapper follows the delegated resolver handling.
+// wrapper follows the delegated resolver handling. Anthropic OAuth inference
+// providers with TLS fingerprinting enabled and no bound custom profile default to
+// the Claude Code 2.1.351 HTTP/1.1 ClientHello; explicit custom or random profile
+// bindings and disabled eligibility keep their configured selection.
+// @project-doc docs/interfaces/anthropic_upstream.md#claude_oauth_cloak_wire
 func (r *Runtime) requestTLS(target *gatewayadapter.ExecutionProvider) *tlsfingerprint.Profile {
 	selection := egress.TLSSelection{}
 	if target != nil {
 		selection.Enabled = target.View().IsTLSFingerprintEnabled()
 		selection.DirectProfileID = target.View().GetTLSFingerprintProfileID()
 	}
-	return r.dependencies.TLS.ResolveRequestTLS(selection)
+	profile := r.dependencies.TLS.ResolveRequestTLS(selection)
+	if target != nil && selection.Enabled && selection.DirectProfileID == 0 &&
+		target.View().IsOAuth() && target.Record.Platform == capability.PlatformAnthropic {
+		if profile == nil || profile.Name == builtInDefaultNodeTLSProfileName && len(profile.CipherSuites) == 0 {
+			return tlsfingerprint.ClaudeCodeTLSProfile21351()
+		}
+	}
+	return profile
 }
 
 // scheduleActivity queues a last-used update for eligible Ollama Cloud targets.

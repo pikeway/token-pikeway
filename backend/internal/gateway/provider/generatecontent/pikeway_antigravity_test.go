@@ -1,6 +1,8 @@
 package generatecontent
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -41,7 +43,18 @@ func TestPikewayIdentify(t *testing.T) {
 		return `{"systemInstruction":{"parts":[{"text":"x"},{"text":"Conversation ID: ` + id + `"}]},"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
 	}
 	first := session(told(a), 1, 1, none)
-	require.Regexp(t, `^-\d+$`, first)
+	require.Regexp(t, `^-?\d+$`, first)
+	var sawPositive, sawNegative bool
+	for i := range 256 {
+		got := session(fmt.Sprintf(`{"labels":{"cascade_id":"conv-%d"}}`, i), 1, 1, none)
+		require.Regexp(t, `^-?\d+$`, got)
+		if strings.HasPrefix(got, "-") {
+			sawNegative = true
+		} else {
+			sawPositive = true
+		}
+	}
+	require.True(t, sawPositive && sawNegative, "session IDs span both signs of int64")
 	require.Equal(t, first, session(`{"labels":{"cascade_id":"`+a+`"}}`, 1, 1, none), "both client modes agree")
 	require.NotEqual(t, first, session(told(b), 1, 1, none), "same words, another conversation")
 	require.NotEqual(t, first, session(told(a), 2, 1, none), "another account")

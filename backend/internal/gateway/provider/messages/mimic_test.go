@@ -2,6 +2,9 @@ package messages
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,8 +42,8 @@ func TestApplyClaudeCodeOAuthMimicryToBody_HaikuRewritesSystem(t *testing.T) {
 
 // TestApplyClaudeCodeOAuthMimicryToBody_FableOmitsRefusedExpansion converts a
 // Fable OAuth request carrying a client system string. Two identity blocks
-// remain, the expansion is absent, and inserted instruction history precedes
-// the user message.
+// remain, the expansion is absent, and the caller system moves into a role:system
+// message immediately after the first user message run.
 func TestApplyClaudeCodeOAuthMimicryToBody_FableOmitsRefusedExpansion(t *testing.T) {
 	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 406, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth}}
 	body := []byte(`{"model":"claude-fable-5","system":"Project instructions","messages":[{"role":"user","content":"hello"}]}`)
@@ -57,9 +60,9 @@ func TestApplyClaudeCodeOAuthMimicryToBody_FableOmitsRefusedExpansion(t *testing
 	require.Contains(t, system[0].Get("text").String(), "x-anthropic-billing-header:")
 	require.Equal(t, claude.ClaudeCodeSystemPrompt, system[1].Get("text").String())
 	require.NotContains(t, string(out), claude.ClaudeCodeSystemPromptExpansion)
-	require.Contains(t, gjson.GetBytes(out, "messages.0.content.0.text").String(), "Project instructions")
-	require.Equal(t, "Understood. I will follow these instructions.", gjson.GetBytes(out, "messages.1.content.0.text").String())
-	require.Equal(t, "hello", gjson.GetBytes(out, "messages.2.content").String())
+	require.Equal(t, "hello", gjson.GetBytes(out, "messages.0.content").String())
+	require.Equal(t, "system", gjson.GetBytes(out, "messages.1.role").String())
+	require.Contains(t, gjson.GetBytes(out, "messages.1.content.0.text").String(), "Project instructions")
 }
 
 // TestGatewayClientDatelineNormalization_Scope compares provider eligibility
@@ -171,4 +174,72 @@ func TestGatewayClientDatelineNormalization_LeavesUserProseUntouched(t *testing.
 	require.False(t, changed)
 	require.Empty(t, hits)
 	require.Equal(t, body, out)
+}
+
+func TestCloakRuntimeSystemParityAndTitle280HelperRecognition(t *testing.T) {
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{LoadLocation: time.LoadLocation, ID: 951, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeOAuth}}
+	svc := NewRuntime(Dependencies{}, Options{Configured: true})
+
+	uid := `{"device_id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","account_uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","session_id":"11111111-2222-4333-8444-555555555555"}`
+	titleBody := []byte(`{"model":"claude-haiku-4-5-20251001","max_tokens":80,"messages":[{"role":"user","content":"generate title"}],"metadata":{"user_id":` + strconv.Quote(uid) + `},"output_config":{"format":{"type":"json_schema","schema":{"type":"object"}}}}`)
+	titleReq := httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	titleHeaders := map[string]string{
+		"Accept": "application/json", "Accept-Encoding": "gzip, deflate, br, zstd", "Content-Type": "application/json",
+		"User-Agent": "claude-cli/2.1.280 (external, cli)", "X-App": "cli",
+		"Anthropic-Beta":    "oauth-2025-04-20,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,structured-outputs-2025-12-15,server-side-fallback-2026-06-01,fallback-credit-2026-06-01,cache-diagnosis-2026-04-07",
+		"Anthropic-Version": "2023-06-01", "Anthropic-Dangerous-Direct-Browser-Access": "true",
+		"X-Claude-Code-Session-Id": "11111111-2222-4333-8444-555555555555", "X-Client-Request-Id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+		"X-Stainless-Lang": "js", "X-Stainless-Runtime": "node", "X-Stainless-Package-Version": "0.112.1", "X-Stainless-Runtime-Version": "v26.3.0",
+		"X-Stainless-OS": "MacOS", "X-Stainless-Arch": "arm64", "X-Stainless-Retry-Count": "0", "X-Stainless-Timeout": "600",
+	}
+	for k, v := range titleHeaders {
+		titleReq.Header.Set(k, v)
+	}
+	titleBoundary := &requestBoundaryFixture{Request: titleReq}
+	titleAttempt := newAttempt(svc, titleBoundary, provider)
+	require.True(t, titleAttempt.IsClaudeCode(context.Background(), titleBody, uid), "measured 2.1.280 title helper recognized as confirmed native and bypasses cloak")
+
+	// Unconfirmed direct Messages OAuth defaults to cloak via policy helper.
+	rawBody := []byte(`{"model":"claude-opus-5-5","system":"Caller project system","metadata":{"user_id":` + strconv.Quote(uid) + `},"messages":[{"role":"user","content":"first question"}]}`)
+	shouldCloak := claude.ShouldDefaultOAuthCloak(claude.ClaudeCloakPolicyInput{
+		TokenType: "oauth", ConfirmedClaudeCode: false, DirectMessages: true, ProfileClaudeCodeCLI: true,
+	})
+	require.True(t, shouldCloak)
+	require.False(t, claude.ShouldDefaultOAuthCloak(claude.ClaudeCloakPolicyInput{TokenType: "oauth", ConfirmedClaudeCode: true, DirectMessages: true}))
+
+	msgBoundary := &requestBoundaryFixture{Request: httptest.NewRequest(http.MethodPost, "/v1/messages", nil)}
+	msgBoundary.Request.Header.Set("User-Agent", "pi/0.51.0")
+	msgState := &AttemptState{}
+	mBody := svc.mimic(context.Background(), msgBoundary, msgState, provider, rawBody, "Caller project system", "claude-opus-5-5")
+	require.True(t, msgState.CloakSystemPrepared)
+
+	mReq, mWire, err := svc.buildRequest(context.Background(), msgBoundary, msgState, provider, mBody, "tok", "oauth", "claude-opus-5-5", true, true)
+	require.NoError(t, err)
+
+	ctState := &AttemptState{}
+	ctAttempt := newAttempt(svc, msgBoundary, provider)
+	ctAttempt.state = ctState
+	cPrepared := ctAttempt.PrepareCloakSystem(context.Background(), rawBody, "claude-opus-5-5")
+	cPrepared = ctAttempt.NormalizeOAuth(cPrepared, claude.ClaudeOAuthNormalizeOptions{Entrypoint: "cli"})
+	ctReq, cWire, err := svc.buildCountRequest(context.Background(), msgBoundary, ctState, provider, cPrepared, "tok", "oauth", "claude-opus-5-5", true, false)
+	require.NoError(t, err)
+
+	// Messages and count_tokens place the relocated caller system at the same
+	// conversation index with the same derived session UUID and pinned date.
+	require.Equal(t, "system", gjson.GetBytes(mWire, "messages.1.role").String())
+	require.Equal(t, "system", gjson.GetBytes(cWire, "messages.1.role").String())
+	require.Equal(t,
+		gjson.GetBytes(mWire, "messages.1.content.0.text").String(),
+		gjson.GetBytes(cWire, "messages.1.content.0.text").String(),
+	)
+	mUID := gjson.GetBytes(mWire, "metadata.user_id").String()
+	cUID := gjson.GetBytes(cWire, "metadata.user_id").String()
+	require.Equal(t, gjson.Get(mUID, "session_id").String(), gjson.Get(cUID, "session_id").String())
+	require.Equal(t, anthropicHeaderSession(mReq), anthropicHeaderSession(ctReq))
+	require.Equal(t, claude.GetHeaderRaw(mReq.Header, "x-claude-code-prompt-id"), claude.GetHeaderRaw(ctReq.Header, "x-claude-code-prompt-id"))
+	require.NotContains(t, string(mWire), "[System Instructions]")
+}
+
+func anthropicHeaderSession(req *http.Request) string {
+	return claude.GetHeaderRaw(req.Header, "X-Claude-Code-Session-Id")
 }

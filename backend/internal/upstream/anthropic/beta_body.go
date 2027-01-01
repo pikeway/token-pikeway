@@ -18,8 +18,9 @@ import (
 // need their own gate after Header selection, including any provider-specific
 // override.
 //
-// The fallback list requires the server-side token, while its credit value
-// accepts any one of three listed tokens. Independent gates delete only their
+// The fallback list accepts either the 2026-07-01 or 2026-06-01 server-side
+// token, and its credit value also accepts either credit token. Independent
+// gates delete only their
 // corresponding fields, so retaining context management does not retain
 // fallbacks. Successful edits accumulate as the next gate's input; logged
 // deletion failures keep that field and allow later checks to run. The changed
@@ -32,8 +33,9 @@ import (
 // fallback_credit_token, thinking.block_binding, and messages[].output_config
 // each use their own gate.
 //
-// The credit field accepts any of its three listed tokens, while fallbacks
-// requires server-side fallback. Updates accumulate in the returned body, and
+// The credit field accepts any of its four listed tokens, while fallbacks
+// requires either the 2026-07-01 or the 2026-06-01 server-side fallback token.
+// Updates accumulate in the returned body, and
 // the boolean reports at least one successful deletion. Failed deletions are
 // logged and keep the corresponding field, so callers cannot infer complete
 // sanitization from a true flag.
@@ -69,10 +71,10 @@ func SanitizeAnthropicBodyForBetaTokens(body []byte, anthropicBetaHeader string)
 	// The fallback list and credit value have different accepted-token sets;
 	// check each field separately so a credit beta cannot retain an unsupported
 	// fallback list.
-	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "fallbacks", anthropicBetaHeader, wire.BetaServerSideFallback); deleted {
+	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "fallbacks", anthropicBetaHeader, wire.BetaServerSideFallback, claudeCloakBetaServerSideFallback); deleted {
 		updated, changed = b, true
 	}
-	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "fallback_credit_token", anthropicBetaHeader, wire.BetaServerSideFallback, wire.BetaFallbackCredit, wire.BetaFallbackCreditLegacy); deleted {
+	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "fallback_credit_token", anthropicBetaHeader, wire.BetaServerSideFallback, claudeCloakBetaServerSideFallback, wire.BetaFallbackCredit, wire.BetaFallbackCreditLegacy); deleted {
 		updated, changed = b, true
 	}
 	if b, deleted := StripAnthropicBodyFieldUnlessBeta(updated, "thinking.block_binding", anthropicBetaHeader, wire.BetaThinkingBindingControls); deleted {

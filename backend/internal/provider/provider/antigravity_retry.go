@@ -15,6 +15,12 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
 
+// Shared Antigravity quota scopes that cover several concrete Gemini models.
+const (
+	antigravityGeminiLimitKey = "antigravity:gemini"
+	antigravityArgonLimitKey  = "antigravity:gemini:argon"
+)
+
 // antigravity_retry.go binds Antigravity retry decisions to model windows,
 // credit exhaustion, and provider health callbacks. Antigravity retries
 // consult provider model windows using the final forwarded identity and, for
@@ -161,6 +167,8 @@ func (s *AntigravityRetry) Bind(p AntigravityRetryRequest) (*antigravity.RetryAd
 		Ctx: p.Context, Prefix: p.Prefix, ProviderID: value.ID, ProviderName: value.Name,
 		Native: value.Platform == capability.PlatformAntigravity, OveragesEnabled: value.IsOveragesEnabled(),
 		AccessToken: p.AccessToken, Action: p.Action, Body: p.Body, RequestedModel: p.RequestedModel,
+		AccountTrack:            antigravity.AccountTrackForMetadata(value.Credentials),
+		AccountTrackAdminOrigin: antigravityAccountTrackAdminOrigin(value),
 		CreditsExhausted: func() bool {
 			reset := value.ModelRateLimitResetAt(provider.CreditsExhaustedKey)
 			return reset != nil && time.Now().Before(*reset)
@@ -200,15 +208,21 @@ func (s *AntigravityRetry) Bind(p AntigravityRetryRequest) (*antigravity.RetryAd
 		BaseURL:  baseURL,
 		BaseURLs: baseURLs,
 		Do: func(req *http.Request) (*http.Response, error) {
-			if p.Do != nil {
-				return p.Do(req)
-			}
-			return s.Do(req, p.ProxyURL, value.ID, value.Concurrency)
+			return antigravitySendWithAccountTrackRedirects(func(target *http.Request) (*http.Response, error) {
+				if p.Do != nil {
+					return p.Do(target)
+				}
+				return s.Do(target, p.ProxyURL, value.ID, value.Concurrency)
+			}, req)
 		},
 		ApplyHeaders: func(req *http.Request) {
-			if agent := strings.TrimSpace(p.UserAgent); req != nil && agent != "" {
+			if req == nil {
+				return
+			}
+			if agent := strings.TrimSpace(p.UserAgent); agent != "" {
 				req.Header.Set("User-Agent", agent)
 			}
+			ApplyProviderHeaderOverrides(value, req.Header)
 		},
 		TruncateForLog: logredact.TruncateLine, SafeURL: s.SafeURL,
 		ReadErrorBody: func(resp *http.Response) []byte {
@@ -383,12 +397,6 @@ func (s *AntigravityRetry) creditsFailure(p AntigravityRetryRequest, model strin
 func antigravityRequestLimitKeys(value *provider.Record, model, effort string, thinking *bool) []string {
 	return AntigravityModelLimitKeys(value, FinalAntigravityModelForEffort(value, model, effort, thinking))
 }
-
-// Shared Antigravity quota scopes that cover several concrete Gemini models.
-const (
-	antigravityGeminiLimitKey = "antigravity:gemini"
-	antigravityArgonLimitKey  = "antigravity:gemini:argon"
-)
 
 // AntigravityModelLimitKeys returns the trimmed exact identity and any shared
 // quota scope of value.

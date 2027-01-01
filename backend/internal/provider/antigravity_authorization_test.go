@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
 // antigravity_authorization_test.go exercises Antigravity OAuth session
@@ -29,6 +30,13 @@ type antigravityAuthFixture struct {
 	// The test retains its channels until the callback returns after explicit
 	// release.
 	refresh func(context.Context) (*google.AntigravityTokenResponse, error)
+}
+
+type antigravityScopedAuthClientFixture struct {
+	*antigravityAuthFixture
+	metadata    map[string]any
+	refreshMeta map[string]any
+	dynamicArgs []string
 }
 
 // ExchangeCode appends its serial event and returns fixture tokens or
@@ -362,4 +370,71 @@ func TestAntigravityAuthorizationExchangeCodeIdempotentProjectCompletion(t *test
 	validated, err := core.ValidateRefreshTokenWithProject(context.Background(), "rt-input", "my-rt-gcp-project", nil)
 	require.NoError(t, err)
 	require.Equal(t, "my-rt-gcp-project", validated.ProjectID)
+}
+
+func (f *antigravityScopedAuthClientFixture) SetCredentialMetadata(metadata map[string]any) {
+	f.metadata = metadata
+}
+
+func (f *antigravityScopedAuthClientFixture) RefreshTokenWithMetadata(ctx context.Context, _ string, metadata map[string]any) (*google.AntigravityTokenResponse, error) {
+	f.refreshMeta = metadata
+	return &google.AntigravityTokenResponse{
+		AccessToken: "scoped-access", RefreshToken: "rt-2", ExpiresIn: 3600, TokenType: "Bearer",
+		Scope: "s1 s2",
+	}, nil
+}
+
+func (f *antigravityScopedAuthClientFixture) LoadCodeAssistWithProject(_ context.Context, _, _ string) (*google.AntigravityLoadCodeAssistResponse, map[string]any, error) {
+	return &google.AntigravityLoadCodeAssistResponse{
+		AllowedTiers: []google.AntigravityAllowedTier{{ID: "free-tier", IsDefault: true}},
+	}, map[string]any{
+		"endpointUrl":  "https://onboard-discovery.googleapis.com",
+		"allowedTiers": []any{map[string]any{"id": "free-tier", "isDefault": true}},
+	}, nil
+}
+
+func (f *antigravityScopedAuthClientFixture) OnboardUserWithDynamicEndpoint(_ context.Context, _, tierID, projectID, dynamicEndpoint string) (string, error) {
+	f.dynamicArgs = []string{tierID, projectID, dynamicEndpoint}
+	return "dyn-project", nil
+}
+
+func TestAntigravityRefreshProviderTokenWiresMetadataScopeAndDynamicOnboarding(t *testing.T) {
+	events := []string{}
+	base := &antigravityAuthFixture{
+		events: &events,
+		refresh: func(context.Context) (*google.AntigravityTokenResponse, error) {
+			return nil, errors.New("unexpected legacy refresh")
+		},
+	}
+	fixture := &antigravityScopedAuthClientFixture{antigravityAuthFixture: base}
+	options := authFixtureOptions(fixture)
+	auth := NewAntigravityAuthorization(options)
+
+	credentials := map[string]any{
+		"refresh_token": "rt-1",
+		"project_id":    "existing-project",
+		"oauth_client":  "unified",
+		"client_id":     "unified-client",
+		"account_track": "business",
+	}
+	record := &Record{
+		Platform:    capability.PlatformAntigravity,
+		Type:        capability.ProviderTypeOAuth,
+		Credentials: credentials,
+	}
+
+	tokenInfo, err := auth.RefreshProviderToken(context.Background(), record)
+	require.NoError(t, err)
+	require.NotNil(t, tokenInfo)
+	require.Equal(t, credentials, fixture.refreshMeta)
+	require.Equal(t, "s1 s2", tokenInfo.Scope)
+	require.Equal(t, []string{"free-tier", "existing-project", "https://onboard-discovery.googleapis.com"}, fixture.dynamicArgs)
+	require.Equal(t, credentials, fixture.metadata)
+
+	built := auth.BuildProviderCredentials(tokenInfo)
+	require.Equal(t, "s1 s2", built["scope"])
+	merged := MergeCredentials(credentials, built)
+	require.Equal(t, "unified", merged["oauth_client"])
+	require.Equal(t, "business", merged["account_track"])
+	require.Equal(t, "s1 s2", merged["scope"])
 }

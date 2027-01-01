@@ -15,12 +15,19 @@
 
 Antigravity 平台标识为 `antigravity`，仅支持 `oauth` 提供商：
 
-- 授权流程：管理端通过 `/api/v1/admin/antigravity/oauth/*` 生成授权 URL（含 `aicode` 等客户端权限范围）、交换 code 或校验/刷新 refresh token，再由通用提供商接口持久化；access token 在使用前自动刷新。
+- 授权流程：管理端通过 `/api/v1/admin/antigravity/oauth/*` 生成授权 URL（含 `aicode` 等客户端权限范围）、交换 code 或校验/刷新 refresh token，再由通用提供商接口持久化；access token 在使用前自动刷新。本地交互登录仍使用内置 Consumer OAuth client（非 Unified，不发 `X-Aicode-Account-Track`，刷新不带 `scope`）。
+- Unified OAuth 判定：metadata（凭据 `credentials`）按 `oauth_client`（`unified`/`enterprise`/`gcp` 为 Unified，`consumer`/`legacy` 为非 Unified）、`unified: true` 或 或 `client_id` 匹配运行时配置的 Unified Client ID 判定；本地交互登录仍用内置 Consumer client。
+- Unified 刷新凭证：优先用凭据自带 `client_id`/`client_secret`，或 `ConfigureUnifiedOAuthClient` 配置的兜底值；缺失时报错，不在源码内置 secret。
+- Unified 刷新 scope：`account_track=business` 或 `aicode_scope_granted=false` 发 5 个 business scope（不含 `auth/aicode`），其余 Unified 发 6 个 consumer scope。
+- Unified 刷新回退：响应省略或空白 `scope` 时按 RFC 6749 §5.1 记录请求 scope；非 Unified 不带 `scope`、不伪造 `consumer` track；刷新合并保留原 Unified metadata 键。
 - 运行时元数据：project ID、订阅与 tier、privacy mode、额度及上游 User-Agent（默认 Hub `2.43.1` 格式，低于 `2.23.0` 的已存版本自动抬升至 `2.43.1`）存为提供商与运行时元数据。
 - 原生协议与外壳：目录声明平台适配版 GenerateContent，Messages、Responses 与 Chat 经分组转换开放（见[统一协议能力](protocol_capabilities.md)）；出站发往 `v1internal` 并封装 `project`、`model`、`request` 外壳。
 - 多端点优先级与回退：自动模式下已识别套餐的账号（Free / Plus / Pro / Ultra）在转发与配额查询中优先使用 `[daily-cloudcode-pa, cloudcode-pa]`，遇 `404`、URL 级 `429` 或连接错误回退至 `prod`（配额查询遇 `401` 或 `5xx` 同样回退）；套餐未知时固定走 `prod`。
 - 已移除静态接入：API Key 与历史 `upstream` 接入已移除，迁移 `286` 停用存量静态提供商并保留记录 ID、凭据、分组关联与历史用量引用。接入中转网关时应按对应协议创建 Anthropic 或 Gemini API Key 提供商（填完整网关前缀）；Google 官方 Gemini Key 使用 Gemini 提供商。
 - 项目发现与建号校验：交互式换码与 refresh token 校验依次尝试 `loadCodeAssist`、`onboardUser`（含 `GET /v1internal/{name}` 轮询）与 Cloud Resource Manager 回退；仍缺少有效 GCP project ID 或填入纯数字 Project Number 时拒绝建号。
+- 动态 onboarding origin：`loadCodeAssist` 原始响应的 `endpointUrl`/`endpoint_url` 经 `ValidateAntigravityDynamicBaseURL` 校验后作为受信动态 origin 排在每日端点前；onboarding POST/LRO GET 用浅拷贝 client 并设 `AntigravityNoRedirectPolicy`。
+- Account-Track 受信目标：仅 Unified 凭据（默认 `consumer`，`account_track=business` 时为 `business`）加 `X-Aicode-Account-Track`；显式已设同名头不覆盖。推理（含 credits 与备用地址重试）及模型/项目探测只加在受信 Google Cloud Code `v1internal`。
+- 自定义 origin 与剥头：管理员配置的 provider 非默认 `base_url` 经 `NormalizeAntigravityAdminOrigin` 归一化后仅允许初始精确匹配请求加头，不作为重定向受信目标。带该头的请求逐跳按 `AccountTrackRedirectPolicy` 剥离非受信目标头，不放宽 `DisableRedirects`、IP 或公网校验。
 - 免重登补填与非破坏性刷新：换码遇到缺项目、`SERVICE_DISABLED` 或 `VALIDATION_REQUIRED` 时在原会话 TTL 内保留已换取令牌，支持管理员补填 `project_id` 或完成验证后直接重试换码；凭据刷新保留已有 `project_id`。
 - 隐私与脱敏：导入、凭据刷新与批量导入后检查并设置适用隐私状态；凭据、refresh token、project ID 与上游内部标识永不暴露在客户端错误或模型列表中。
 
@@ -90,6 +97,9 @@ Claude Code 将 base URL 设为部署地址的 `/antigravity` 并填写 TokenRou
 ## 平台执行与提供商职责
 
 - `upstream/antigravity` 处理单次交换、受限的备用地址与 credits 修复、错误证据提取及响应体关闭。网关负责普通重试、换号、付款主体与资金完成。
+- Hub `sessionId` 格式：出站 `request.sessionId` 为对 `pikeway-antigravity-session` 域分隔种子（provider、API Key、会话身份）的 64 位 FNV-1a 有符号 int64 十进制串，正负均可能出现且同 key+provider+会话稳定。
+- 跨账号 `prompt_id` 重映射：以同一内部请求首次选中的 provider 为 `prompt_id` 归属；同账号重试（含 A→B→A 回到 A）不改，跨账号换号按目标 provider ID 确定性重映射 UUID，并清除顶层 `labels.prompt_id` 与陈旧 `X-Aicode-Prompt-Id` label。
+- `X-Aicode-Prompt-Id` 头同步：出站请求已带 `X-Aicode-Prompt-Id` 头时，在最终 body 准备好后按其中 `request.labels.prompt_id` 覆盖或删除，保证头与 body 一致。
 - 指定提供商探测：探针复用平台交换且不占用户/提供商并发槽，探针 UA 通过显式请求字段传递（不走 Context 键），不记 Ops 错误也不改动粘性会话，与转发共用关停屏障。
 - 共享流生命周期：Gemini、Messages、Chat、Responses 输出及非流式 SSE 汇总共用[Gemini 流生命周期](gemini_upstream.md#gemini_stream_lifecycle)（帧规范化、多候选终态、空事件保活、空闲截止与 5 秒用量尾帧上限）。
 - 终态与尾帧收集：原生与合并转换读取器收到 `finishReason` 后立即停发下游保活，在最多 5 秒窗口内收集稀疏 `usageMetadata` 尾帧，流结束后再发最终 usage 与终态（尾部上游错误不生成成功终态，保留已观测用量）。

@@ -50,7 +50,11 @@ func TestPikewayFinalRequestVersionMatchesWireAndReplay(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, replay.Close())
 			require.Equal(t, wire, replayed)
-			require.Equal(t, gjson.GetBytes(body, "messages").Raw, gjson.GetBytes(wire, "messages").Raw)
+			if mimic {
+				require.Equal(t, "这是一个用于验证中文指纹计算的测试消息，请保持一致。", ClaudeCloakFirstUserMessageText(wire))
+			} else {
+				require.Equal(t, gjson.GetBytes(body, "messages").Raw, gjson.GetBytes(wire, "messages").Raw)
+			}
 		}
 	}
 }

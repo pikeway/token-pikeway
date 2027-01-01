@@ -20,4 +20,5 @@
 //     request_fingerprint.go maintains identity stored through package rediscache.
 //   - dateline.go, signature_errors.go, and thinking_budget.go
 //     interpret date text, and recoverable request errors.
+//   - pikeway_cloak_wire.go: shared OAuth cloak body, beta, and header wiring.
 package anthropic

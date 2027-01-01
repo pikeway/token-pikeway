@@ -207,10 +207,13 @@ func (a *attempt) DebugOriginal(body []byte, model string, stream bool) {
 // client evidence.
 func (a *attempt) IsClaudeCode(ctx context.Context, body []byte, metadata string) bool {
 	ua := ""
+	var headers http.Header
 	if a.c.Present() {
-		ua = a.c.RequestHeaders().Get("User-Agent")
+		headers = a.c.RequestHeaders()
+		ua = headers.Get("User-Agent")
 	}
-	return requeststate.IsClaudeCodeClient(ctx) || clientmeta.IsClaudeCodeClient(ua, metadata) || claude.IsProxiedClaudeCodeRequest(body, metadata)
+	return requeststate.IsClaudeCodeClient(ctx) || clientmeta.IsClaudeCodeClient(ua, metadata) || claude.IsProxiedClaudeCodeRequest(body, metadata) ||
+		claude.IsClaudeCloakMeasuredHelperRequest(headers, body, false)
 }
 
 // SystemSettings reads current OAuth system injection choices for this request.
@@ -223,12 +226,21 @@ func (a *attempt) SystemSettings(ctx context.Context) (bool, string, string) {
 	return a.s.dependencies.Settings.GetClaudeOAuthSystemPromptInjectionSettings(ctx)
 }
 
-// RewriteSystem applies the selected OAuth prompt blocks to the parsed system
-// value after recording pre-mimic cache state for group cache policy.
-func (a *attempt) RewriteSystem(body []byte, p *requeststate.ParsedRequest, prompt, blocks string) []byte {
+// PrepareCloakSystem applies OAuth cloak caller-system relocation and the selected
+// official prompt blocks to original caller system before NormalizeOAuth runs.
+// When system prompt injection is disabled, caller system stays top-level and is
+// still marked prepared so request builders do not relocate it twice.
+func (a *attempt) PrepareCloakSystem(ctx context.Context, body []byte, model string) []byte {
 	a.recordPreMimicCacheState(body)
-	system, _ := p.SystemValue()
-	return claude.RewriteSystemForNonClaudeCodeWithPromptBlocks(body, system, prompt, blocks)
+	enabled, prompt, blocks := a.SystemSettings(ctx)
+	if a.state != nil {
+		a.state.CloakSystemPrepared = true
+	}
+	if !enabled {
+		return body
+	}
+	blocks = claude.ClaudeOAuthSystemPromptBlocksForModel(model, blocks)
+	return claude.RewriteClaudeCloakSystemWithPromptBlocks(body, prompt, blocks, true)
 }
 
 // Metadata derives missing OAuth metadata after a usable fingerprint lookup for
