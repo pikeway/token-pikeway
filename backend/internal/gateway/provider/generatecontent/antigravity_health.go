@@ -13,6 +13,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
 
 // antigravity_health.go adapts Antigravity error observations and
@@ -66,14 +67,14 @@ func logPrefix(sessionID, providerName string) string {
 	return fmt.Sprintf("[antigravity-Forward] provider=%s", providerName)
 }
 
-// shouldFailoverUpstreamError recognizes authentication, quota, and server
-// statuses for provider switching.
-func (s *Antigravity) shouldFailoverUpstreamError(statusCode int) bool {
+// shouldFailoverUpstreamError recognizes authentication, quota, server and
+// transient not-found failures that another attempt can recover.
+func (s *Antigravity) shouldFailoverUpstreamError(statusCode int, body []byte) bool {
 	switch statusCode {
 	case 401, 403, 429, 529:
 		return true
 	default:
-		return statusCode >= 500
+		return statusCode >= 500 || antigravity.IsTransientNotFound(statusCode, body)
 	}
 }
 

@@ -9,13 +9,13 @@
 | 项目 | 值 |
 | --- | --- |
 | 基线 | `d7cf8b619c3f817540e4b9ec5761bf1eec1cf7b2` |
-| 最后审查 | `c4aacbfdb7c41613685b4f5be3c5f8c1686c6708` |
-| 审查日期 | 2026-12-31 |
-| 提交 | 18 个，其中 2 个合并提交 |
+| 最后审查 | `7579374b5a6bc70ab6c6c7999efeb835c3417f41` |
+| 审查日期 | 2027-01-01 |
+| 提交 | 26 个，其中 2 个合并提交 |
 
 [CLIProxyAPI 表](cliproxyapi-ledger.tsv)的行分两类：`cap-01` 至 `cap-22` 为 22 项审计能力在当前代码中的状态，其余为逐个审查的提交。基线之后的提交全部有行，基线之前只有[下述范围](#pre_baseline_fixes)内的提交有行。基线与最后审查的 SHA 保存在[来源表](upstream-sources.tsv)。
 
-提交判定：已移植 8，已有等效实现 4，不移植 6，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。合并提交 `c4aacbfdb7` 没有额外的冲突解决，内容即 `afbee6fe3a`，表中不单列。
+提交判定：已移植 10，已有等效实现 6，不移植 10，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。合并提交 `c4aacbfdb7` 没有额外的冲突解决，内容即 `afbee6fe3a`，表中不单列。
 
 ## 本轮移植
 
@@ -26,6 +26,8 @@
 | Claude 线程缺失 | 可恢复的 404 被改写成通用提示，客户端不重发历史 | `TestThreadNotFoundReachesClient` |
 | `/v1/audio/speech`（17） | 只有 Grok 原生 `/v1/tts`，OpenAI SDK 的语音调用得到 404 | `TestOpenAISpeechHTTP`、`TestConvertOpenAISpeech` |
 | 转换目标的远程压缩 | Codex 的压缩触发条目被丢弃，模型照常回答，客户端收不到 `compaction` 条目 | `TestProtocolLabCodexCompaction` |
+| Antigravity 偶发 404 | 上游对正常型号偶尔返回不说明原因的 404，直接传给客户端，一次重试通常就能成功 | `TestProtocolLabAntigravityTransientNotFound` |
+| Codex 客户端版本 | 声明的版本停在 0.177.4 | `TestCodexVersionConstants_Consistency` |
 | Antigravity Hub 版本 | 声明的版本下限停在 2.42.0 | `TestBuildUserAgent_VersionFloorAndChangelist` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
 | 旧 Completions（21） | 没有 `/v1/completions`，旧客户端得到 404 | `TestCompletionsMatchesChat`、`TestCompletionsAccess`、`TestCompletionsRejectsUnsupported` |
