@@ -120,6 +120,9 @@ func MergeAnthropicUsage(dst *protocol.TokenUsage, src AnthropicUsage) {
 		if src.ServerToolUse.ToolImageSearch > 0 {
 			dst.ServerToolUse.ImageSearch = src.ServerToolUse.ToolImageSearch
 		}
+		if src.ServerToolUse.WebSearchRequests > 0 {
+			dst.ServerToolUse.WebSearch = src.ServerToolUse.WebSearchRequests
+		}
 	}
 }
 

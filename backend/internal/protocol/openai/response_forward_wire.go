@@ -356,6 +356,9 @@ func MergeOpenAIUsageNonZero(dst *ForwardUsage, src ForwardUsage) {
 	if src.ServerToolUse.ImageSearch > 0 {
 		dst.ServerToolUse.ImageSearch = src.ServerToolUse.ImageSearch
 	}
+	if src.ServerToolUse.WebSearch > 0 {
+		dst.ServerToolUse.WebSearch = src.ServerToolUse.WebSearch
+	}
 }
 
 // ExtractOpenAIUsageFromJSONBytes selects the first object-shaped usage under
@@ -363,8 +366,8 @@ func MergeOpenAIUsageNonZero(dst *ForwardUsage, src ForwardUsage) {
 // requires valid enclosing JSON; an empty object still succeeds and can hide
 // later candidates with populated counters.
 //
-// The selected location determines its paired hosted-image usage path so
-// counters from different envelopes are not combined. Hosted details fill
+// The selected location determines its paired hosted-tool usage path so
+// counters from different envelopes are not combined. Hosted image details fill
 // exact zero image fields only. Usage fields otherwise follow gjson coercion
 // and the alias helpers, so true means an object was observed rather than
 // fully validated nonnegative token accounting.
@@ -391,24 +394,24 @@ func extractOpenAIUsage(body []byte) (ForwardUsage, gjson.Result, bool) {
 	if len(body) == 0 || wirejson.ValidateUsageEnvelope(body) != nil {
 		return ForwardUsage{}, gjson.Result{}, false
 	}
-	// Envelopes select both main and hosted-image usage locations. Return the
+	// Envelopes select both main and hosted-tool usage locations. Return the
 	// first object-shaped candidate, so tool details stay paired with that same response scope.
 	candidates := []struct {
-		// usagePath and imageUsagePath identify sibling accounting objects within
-		// one envelope. The selected main object determines which hosted-image
-		// object can fill its zero image counters.
-		usagePath      string // candidate main usage path
-		imageUsagePath string // paired hosted-image usage path
+		// usagePath and toolUsagePath identify sibling accounting objects within
+		// one envelope. The selected main object determines which hosted-tool
+		// object adds its image and search counters.
+		usagePath     string // candidate main usage path
+		toolUsagePath string // paired hosted-tool usage path
 	}{
-		{usagePath: "usage", imageUsagePath: "tool_usage.image_gen"},
-		{usagePath: "response.usage", imageUsagePath: "response.tool_usage.image_gen"},
-		{usagePath: "data.usage", imageUsagePath: "data.tool_usage.image_gen"},
-		{usagePath: "data.response.usage", imageUsagePath: "data.response.tool_usage.image_gen"},
+		{usagePath: "usage", toolUsagePath: "tool_usage"},
+		{usagePath: "response.usage", toolUsagePath: "response.tool_usage"},
+		{usagePath: "data.usage", toolUsagePath: "data.tool_usage"},
+		{usagePath: "data.response.usage", toolUsagePath: "data.response.tool_usage"},
 	}
 	for _, candidate := range candidates {
 		value := gjson.GetBytes(body, candidate.usagePath)
 		if usage, ok := OpenAIUsageFromGJSON(value); ok {
-			MergeHostedImageGenToolUsage(gjson.GetBytes(body, candidate.imageUsagePath), &usage)
+			mergeHostedToolUsage(gjson.GetBytes(body, candidate.toolUsagePath), &usage)
 			return usage, value, true
 		}
 	}
@@ -471,6 +474,15 @@ func completedItemHasAnswer(item gjson.Result) bool {
 			return true
 		}
 	})
+}
+
+// mergeHostedToolUsage adds what the hosted tools of one Responses envelope
+// report beside its token usage: image tokens and the number of web searches.
+func mergeHostedToolUsage(toolUsage gjson.Result, usage *ForwardUsage) {
+	MergeHostedImageGenToolUsage(toolUsage.Get("image_gen"), usage)
+	if n, ok := BoundedJSONNonNegativeInt(toolUsage.Get("web_search.num_requests")); ok {
+		usage.ServerToolUse.WebSearch = n
+	}
 }
 
 // MergeHostedImageGenToolUsage fills exactly zero image-input/output fields

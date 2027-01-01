@@ -251,12 +251,13 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 }
 
 // captureUpstreamPricing records how the provider's own prices differ from the
-// catalogue. Gemini search queries stay free until a group sets a search price.
+// catalogue. Gemini search queries, like the hosted searches counted in
+// captureTokenEvidence, stay free until a group sets a search price.
 func captureUpstreamPricing(out *completion.Result, a *provider.Record) {
 	if a == nil {
 		return
 	}
-	out.SearchPriceRequired = a.Platform == capability.PlatformGemini
+	out.SearchPriceRequired = out.SearchPriceRequired || a.Platform == capability.PlatformGemini
 	model := out.UpstreamModel
 	if model == "" {
 		model = out.Model
@@ -283,6 +284,11 @@ func captureTokenEvidence(out *completion.Result, e protocol.UsageEvidence, a *p
 	if !out.DeepSeekToolStandalone && a != nil && a.Platform == capability.PlatformDeepseek {
 		out.DeepSeekSearchCalls += u.ServerToolUse.Search + u.ServerToolUse.ImageSearch
 		out.DeepSeekFetchCalls += u.ServerToolUse.Fetch
+	}
+	// Anthropic and OpenAI charge API Keys per hosted search on top of the tokens.
+	if u.ServerToolUse.WebSearch > 0 && a != nil && (a.Platform == capability.PlatformAnthropic || a.Platform == capability.PlatformOpenAI) {
+		out.SearchCount += u.ServerToolUse.WebSearch
+		out.SearchPriceRequired = true
 	}
 }
 

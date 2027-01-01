@@ -128,11 +128,12 @@ type AnthropicUsage struct {
 }
 
 // AnthropicServerToolUse carries provider-reported server-side tool counters on
-// Messages usage payloads. Only tool_search, tool_fetch, and tool_image_search
-// count successful operations; web_search_requests and web_fetch_requests can
-// include failed attempts and are not treated as billable counts.
+// Messages usage payloads. tool_search, tool_fetch, and tool_image_search count
+// DeepSeek's successful operations. web_search_requests is Anthropic's own count;
+// on compatible providers it can include failed attempts, so completion charges
+// it only for Anthropic. web_fetch_requests is never charged.
 type AnthropicServerToolUse struct {
-	WebSearchRequests int `json:"web_search_requests,omitempty"` // total search attempts including errors
+	WebSearchRequests int `json:"web_search_requests,omitempty"` // searches reported by the upstream
 	WebFetchRequests  int `json:"web_fetch_requests,omitempty"`  // total fetch attempts including errors
 	ToolSearch        int `json:"tool_search,omitempty"`         // successful text web searches
 	ToolFetch         int `json:"tool_fetch,omitempty"`          // successful webpage fetches

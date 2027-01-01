@@ -30,6 +30,8 @@ services:
     pull_policy: always
     container_name: tokenrouter
     restart: unless-stopped
+    # Covers the 25 s request drain and the 30 s cleanup that records pending usage.
+    stop_grace_period: 60s
     security_opt:
       - no-new-privileges:true
     # Reserve headroom for application peaks while preventing unexpected

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/qoderchat"
@@ -2607,4 +2608,46 @@ func TestExchangePreservesNativeCursorTools(t *testing.T) {
 	opts.Route.Upstream = protocol.ProtocolAnthropicMessages
 	_, err = NewExchange(body, opts)
 	require.Error(t, err)
+}
+
+// TestExchangeChatCacheControl sends the breakpoints a Chat client writes to
+// Claude. A Chat upstream receives them unchanged, and a value Anthropic would
+// refuse is left out instead of failing the request.
+func TestExchangeChatCacheControl(t *testing.T) {
+	const body = `{"model":"m","messages":[
+		{"role":"system","content":[{"type":"text","text":"rules","cache_control":{"type":"ephemeral","ttl":"1h"}}]},
+		{"role":"user","content":[{"type":"text","text":"one","cache_control":{"type":"forever"}},{"type":"text","text":"two","cache_control":{"type":"ephemeral"}}]}],
+		"tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object"}},"cache_control":{"type":"ephemeral"}}]}`
+	route := Route{Client: protocol.ProtocolOpenAIChatCompletions, Upstream: protocol.ProtocolAnthropicMessages, Dialect: ir.Dialect{Name: "anthropic", ProviderID: 1, Tools: ir.ToolSupportFunction}}
+	exchange, err := NewExchange([]byte(body), Options{Route: route, Runtime: newDeterministicRuntime()})
+	require.NoError(t, err)
+	upstream, err := exchange.UpstreamRequest()
+	require.NoError(t, err)
+	require.JSONEq(t, `{"type":"ephemeral","ttl":"1h"}`, gjson.GetBytes(upstream, "system.0.cache_control").Raw)
+	require.False(t, gjson.GetBytes(upstream, "messages.0.content.0.cache_control").Exists())
+	require.JSONEq(t, `{"type":"ephemeral"}`, gjson.GetBytes(upstream, "messages.0.content.1.cache_control").Raw)
+	require.JSONEq(t, `{"type":"ephemeral"}`, gjson.GetBytes(upstream, "tools.0.cache_control").Raw)
+
+	decoded, err := DecodeRequest(protocol.ProtocolOpenAIChatCompletions, []byte(body))
+	require.NoError(t, err)
+	same, losses, err := encodeRequest(protocol.ProtocolOpenAIChatCompletions, decoded, ir.Dialect{Name: "openai", Tools: ir.ToolSupportFunction})
+	require.NoError(t, err)
+	require.Empty(t, losses)
+	require.Equal(t, "forever", gjson.GetBytes(same, "messages.1.content.0.cache_control.type").String())
+	require.Equal(t, "ephemeral", gjson.GetBytes(same, "tools.0.cache_control.type").String())
+}
+
+// TestExchangeEmptyCacheBlockToChat leaves out a Claude text block that is empty
+// but for its cache breakpoint, because Chat upstreams refuse a part without text.
+func TestExchangeEmptyCacheBlockToChat(t *testing.T) {
+	const body = `{"model":"m","max_tokens":9,"messages":[
+		{"role":"user","content":[{"type":"text","text":"","cache_control":{"type":"ephemeral"}},{"type":"text","text":"hi"}]},
+		{"role":"assistant","content":[{"type":"text","text":"","cache_control":{"type":"ephemeral"}},{"type":"text","text":"yes"}]},
+		{"role":"user","content":"go on"}]}`
+	route := Route{Client: protocol.ProtocolAnthropicMessages, Upstream: protocol.ProtocolOpenAIChatCompletions, Dialect: ir.Dialect{Name: "deepseek", Tools: ir.ToolSupportFunction}}
+	exchange, err := NewExchange([]byte(body), Options{Route: route, Runtime: newDeterministicRuntime()})
+	require.NoError(t, err)
+	upstream, err := exchange.UpstreamRequest()
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"role":"user","content":"hi"},{"role":"assistant","content":"yes"},{"role":"user","content":"go on"}]`, gjson.GetBytes(upstream, "messages").Raw)
 }

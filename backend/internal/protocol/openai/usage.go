@@ -83,7 +83,7 @@ func (a *UsageAccumulator) Observe(raw []byte) *ResponsesUsage {
 	return a.observe(raw, gjson.Result{})
 }
 
-// observe merges one usage object with its paired hosted-image details.
+// observe merges one usage object with its paired hosted-tool details.
 // Invalid JSON or nonobjects preserve the previous snapshot. A valid object
 // contributes raw accounting even when its typed detail or total fields fail
 // decoding; those failed fields cannot erase earlier typed detail observations.
@@ -92,7 +92,7 @@ func (a *UsageAccumulator) Observe(raw []byte) *ResponsesUsage {
 // does not represent them. Hosted counts fill only zero image fields in this
 // observation, before category presence selects replacements. A complete zero
 // snapshot clears every bucket, while sparse updates preserve omitted categories.
-func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *ResponsesUsage {
+func (a *UsageAccumulator) observe(raw []byte, toolUsage gjson.Result) *ResponsesUsage {
 	if wirejson.ValidateUsageObject(raw) != nil {
 		if len(raw) > 0 {
 			a.state = max(a.state, protocol.UsageInvalid)
@@ -106,7 +106,7 @@ func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *Responses
 	if !ok {
 		return a.Snapshot()
 	}
-	MergeHostedImageGenToolUsage(imageGen, &counters)
+	mergeHostedToolUsage(toolUsage, &counters)
 	var current ResponsesUsage
 	typedDetailsValid := json.Unmarshal(raw, &current) == nil
 	if !typedDetailsValid {
@@ -147,6 +147,8 @@ func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *Responses
 	}
 	if value.Get("server_tool_use").IsObject() {
 		a.serverToolUse = counters.ServerToolUse
+	} else if counters.ServerToolUse.WebSearch > 0 {
+		a.serverToolUse.WebSearch = counters.ServerToolUse.WebSearch
 	}
 	if counters.ImageInputTokens != 0 || usageHasAny(value, "input_tokens_details.image_tokens", "prompt_tokens_details.image_tokens") {
 		a.imageInputTokens = counters.ImageInputTokens
@@ -213,8 +215,8 @@ func (a *UsageAccumulator) observe(raw []byte, imageGen gjson.Result) *Responses
 // snapshot. This removes conflicting envelope choices between client conversion
 // and completion accounting, while callers still decide whether the event is a
 // successful terminal or a failure that must not synthesize successful output.
-// Hosted-image details belong to the same envelope as their usage object;
-// ForwardUsage retains those image buckets without extending the client model.
+// Hosted-tool details belong to the same envelope as their usage object;
+// ForwardUsage retains those counters without extending the client model.
 func (a *UsageAccumulator) ObserveResponsesEvent(raw []byte, event *ResponsesStreamEvent) *ResponsesUsage {
 	if wirejson.ValidateUsageEnvelope(raw) != nil {
 		a.state = max(a.state, protocol.UsageInvalid)
@@ -234,7 +236,7 @@ func (a *UsageAccumulator) ObserveResponsesEvent(raw []byte, event *ResponsesStr
 	value := gjson.ParseBytes(raw)
 	for _, prefix := range []string{"", "response."} {
 		if node := value.Get(prefix + "usage"); node.IsObject() {
-			a.observe([]byte(node.Raw), value.Get(prefix+"tool_usage.image_gen"))
+			a.observe([]byte(node.Raw), value.Get(prefix+"tool_usage"))
 		} else if node.Exists() {
 			a.state = max(a.state, protocol.UsageInvalid)
 		}

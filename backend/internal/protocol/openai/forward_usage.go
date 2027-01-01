@@ -99,6 +99,7 @@ func AddForwardUsage(dst *ForwardUsage, usage ForwardUsage) {
 	dst.ServerToolUse.Search += usage.ServerToolUse.Search
 	dst.ServerToolUse.Fetch += usage.ServerToolUse.Fetch
 	dst.ServerToolUse.ImageSearch += usage.ServerToolUse.ImageSearch
+	dst.ServerToolUse.WebSearch += usage.ServerToolUse.WebSearch
 }
 
 // ExtractEmbeddingsUsage reads a top-level usage object into forwarded counters.

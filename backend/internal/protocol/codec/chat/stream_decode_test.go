@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -176,4 +177,34 @@ func FuzzStreamDecode(f *testing.F) {
 			t.Fatalf("StreamDecoder produced invalid canonical event stream: %v", err)
 		}
 	})
+}
+
+// TestStreamDecoderReusedToolIndex separates calls of an upstream that gives every
+// call index 0, and keeps one call together when each delta has its own id.
+func TestStreamDecoderReusedToolIndex(t *testing.T) {
+	decode := func(calls ...string) []string {
+		var raw strings.Builder
+		for _, call := range calls {
+			_, _ = raw.WriteString(`data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[` + call + `]}}]}` + "\n\n")
+		}
+		_, _ = raw.WriteString(`data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n")
+		resp, err := ir.Accumulate(decodeFullSSEStream(t, []byte(raw.String())))
+		require.NoError(t, err)
+		var got []string
+		for _, part := range resp.Parts {
+			got = append(got, part.Call.CallID+" "+part.Call.Tool.Name+" "+part.Call.Arguments)
+		}
+		return got
+	}
+	require.Equal(t, []string{`a f {"n":1}`, `b f {"n":2}`, `c g {"n":3}`}, decode(
+		`{"index":0,"id":"a","type":"function","function":{"name":"f","arguments":"{\"n\":1}"}}`,
+		`{"index":0,"id":"b","type":"function","function":{"name":"f","arguments":""}}`,
+		`{"index":0,"function":{"arguments":"{\"n\":"}}`,
+		`{"index":0,"function":{"arguments":"2}"}}`,
+		`{"index":1,"id":"c","type":"function","function":{"name":"g","arguments":"{\"n\":3}"}}`,
+	))
+	require.Equal(t, []string{`a f {"n":1}`}, decode(
+		`{"index":0,"id":"a","type":"function","function":{"name":"f","arguments":"{\"n\":"}}`,
+		`{"index":0,"id":"b","type":"function","function":{"name":"f","arguments":"1}"}}`,
+	))
 }

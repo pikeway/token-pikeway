@@ -59,6 +59,9 @@ type ServerToolUse struct {
 	Search      int `json:"tool_search,omitempty"`       // successful web search operations
 	Fetch       int `json:"tool_fetch,omitempty"`        // successful webpage fetch operations
 	ImageSearch int `json:"tool_image_search,omitempty"` // successful image search operations
+	// WebSearch is how many hosted web searches Anthropic or OpenAI reports for
+	// the response. It stays apart from Search, which DeepSeek prices on its own.
+	WebSearch int `json:"web_search_requests,omitempty"`
 }
 
 // TokenUsage holds input, output, and cache token counts.
@@ -90,7 +93,7 @@ type TokenUsage struct {
 
 // HasCalls reports whether any server-side tool counter is positive.
 func (s ServerToolUse) HasCalls() bool {
-	return s.Search > 0 || s.Fetch > 0 || s.ImageSearch > 0
+	return s.Search > 0 || s.Fetch > 0 || s.ImageSearch > 0 || s.WebSearch > 0
 }
 
 // IncludeIndependentReasoningTokens adds separately reported reasoning to

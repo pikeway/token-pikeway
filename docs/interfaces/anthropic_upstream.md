@@ -107,6 +107,7 @@ Responses、Chat 或 Gemini GenerateContent 转换为 Anthropic Messages 以及�
 执行顺序与边界规则：
 
 - 断点线格式：新写入的断点默认使用省略 `ttl` 的 `{"type":"ephemeral"}`。有效 TTL 动作为 `5m` 时删除 `ephemeral` 断点上的 `ttl` 字段（匹配 Anthropic、Vertex、各版本 Bedrock 与兼容中继的通用 5m 默认值）；有效动作为 `1h` 时写入 `"ttl": "1h"`。
+- Chat 客户端写在内容块和工具上的 `cache_control` 会带到 Claude。类型或 TTL 不合法时忽略，不拒绝请求；发往 Chat 上游时原样保留。
 - 显式断点布局：`explicit` 模式依次在 `tools`、`system` 与末尾可缓存 `messages` 块放置断点，跳过 `thinking`、`redacted_thinking` 与空白文本块，遵守 4 断点上限与混合 1h/5m 前缀排序规则。
 - 顶层自动断点：`top_level` 模式在根对象写入 `cache_control`，同样计入 4 槽断点上限。
 - 线程续接：请求带非空 `thread` 时上限减为 3 个，Anthropic 要用剩下的一个续接线程。

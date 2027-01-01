@@ -361,6 +361,7 @@ func decodeChatTools(rawTools []jsontext.Value, legacyFns []wireLegacyFunction) 
 				Description: wt.Function.Description,
 				InputSchema: cleanRawSchema(wt.Function.Parameters),
 				Strict:      wt.Function.Strict,
+				Cache:       decodeCacheControl(wt.Unknown),
 				Extra:       toExtra(wt.Unknown),
 			})
 			continue
@@ -923,9 +924,33 @@ func decodeContentPartArray(trimmed []byte, role ir.Role) ([]ir.Part, error) {
 		if err != nil {
 			return nil, fmt.Errorf("content[%d]: %w", i, err)
 		}
+		if part.Kind == ir.PartText || part.Kind == ir.PartMedia {
+			part.Cache = decodeCacheControl(wcp.Unknown)
+		}
 		out = append(out, part)
 	}
 	return out, nil
+}
+
+// decodeCacheControl reads the cache_control member that Chat clients of Claude
+// put on content parts and tools. Chat itself has no such field, so a value
+// Anthropic would refuse is ignored instead of failing the request. The raw
+// member also stays in Extra, which a Chat upstream receives unchanged.
+func decodeCacheControl(unknown map[string]jsontext.Value) *ir.CacheMark {
+	var control struct {
+		Type string `json:"type"`
+		TTL  string `json:"ttl"`
+	}
+	raw := unknown[cacheControlMember]
+	if len(raw) == 0 || unmarshalJSONValue(raw, &control) != nil || control.Type != "ephemeral" {
+		return nil
+	}
+	switch control.TTL {
+	case "", "5m", "1h":
+		return &ir.CacheMark{TTL: control.TTL}
+	default:
+		return nil
+	}
 }
 
 // decodeOneContentPart maps a single typed Chat content part into an ir.Part.

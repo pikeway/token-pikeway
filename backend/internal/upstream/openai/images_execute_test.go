@@ -434,6 +434,7 @@ func TestImagesExecuteJSONStreamFailures(t *testing.T) {
 			result, err := (ImagesExecutor{}).Execute(t.Context(), upstream.AttemptInput{Protocol: protocol.ProtocolImagesEdits, Stream: true, Target: target}, sink)
 			var imageErr *OpenAIImagesUpstreamError
 			require.ErrorAs(t, err, &imageErr)
+			require.NotContains(t, imageErr.ClientMessage(), "fixture JSON read failure")
 			require.Equal(t, 1, presentations)
 			require.EqualValues(t, 1, closed.Load())
 			require.Zero(t, result.ObservedImages)
