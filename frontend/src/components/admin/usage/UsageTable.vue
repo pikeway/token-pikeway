@@ -311,7 +311,7 @@
                     v-if="row.cache_write_estimated"
                     data-testid="cache-write-estimated-badge"
                     :title="t('usage.cacheWriteEstimatedHint')"
-                    class="inline-flex items-center rounded-compact px-1 py-px text-xs font-medium leading-tight bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-200 dark:bg-gray-500/20 dark:text-gray-300 dark:ring-gray-500/30 cursor-help"
+                    class="inline-flex items-center rounded-compact px-1 py-px text-xs font-medium leading-tight bg-surface-subtle text-gray-600 ring-1 ring-inset ring-gray-200 dark:text-gray-300 dark:ring-gray-500/30 cursor-help"
                     >{{ t('usage.cacheWriteEstimatedBadge') }}</span
                   >
                   <span
@@ -644,7 +644,9 @@
                 class="flex items-center justify-between gap-4"
               >
                 <span class="text-gray-400">{{ t('usage.cacheWriteEstimatedLabel') }}</span>
-                <span class="font-medium text-white">{{ t('usage.cacheWriteEstimatedValue') }}</span>
+                <span class="font-medium text-white">{{
+                  t('usage.cacheWriteEstimatedValue')
+                }}</span>
               </div>
               <div
                 v-if="tokenTooltipData && tokenTooltipData.cache_ttl_overridden"

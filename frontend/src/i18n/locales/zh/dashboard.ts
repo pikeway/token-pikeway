@@ -450,7 +450,8 @@ export default {
     cacheWriteEstimatedBadge: '估算',
     cacheWriteEstimatedLabel: '写入数量',
     cacheWriteEstimatedValue: '估算值',
-    cacheWriteEstimatedHint: '上游收取缓存写入费，但不报告写入数量。未命中缓存的输入全部按写入计算。',
+    cacheWriteEstimatedHint:
+      '上游收取缓存写入费，但不报告写入数量。未命中缓存的输入全部按写入计算。',
     totalRequests: '总请求数',
     totalTokens: '总 Token',
     summaryUnavailable: '无法加载用量汇总。',
