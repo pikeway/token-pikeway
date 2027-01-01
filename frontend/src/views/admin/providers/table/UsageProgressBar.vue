@@ -34,8 +34,14 @@
         ></div>
       </div>
 
-      <!-- Percentage -->
-      <span :class="['w-[32px] shrink-0 text-right text-xs font-medium', textClass]">
+      <!-- The minimum width aligns the rows of one cell; longer text pushes the reset time instead of covering it. -->
+      <span
+        :class="[
+          precisePercent ? 'min-w-[48px]' : 'min-w-[32px]',
+          'shrink-0 whitespace-nowrap text-right text-xs font-medium',
+          textClass,
+        ]"
+      >
         {{ displayPercent }}
       </span>
 

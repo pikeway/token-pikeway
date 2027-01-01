@@ -240,8 +240,8 @@ describe('UsageProgressBar', () => {
   })
 
   // The default label-width mode renders a short window label. The label stays
-  // centered at a minimum width while the percentage column remains fixed-width
-  // and right-aligned.
+  // centered at a minimum width while the percentage column keeps a minimum width
+  // and right alignment.
   it('labelWidth 默认 fixed：标签保持最小宽度并居中，长标签不压住进度条，百分比列不变', () => {
     const wrapper = mount(UsageProgressBar, {
       props: { label: '5h', utilization: 30, color: 'indigo' },
@@ -253,13 +253,13 @@ describe('UsageProgressBar', () => {
     expect(label.classes()).not.toContain('max-w-[72px]')
 
     const percent = wrapper.get('.h-1\\.5 + span')
-    expect(percent.classes()).toContain('w-[32px]')
+    expect(percent.classes()).toContain('min-w-[32px]')
     expect(percent.classes()).toContain('text-right')
   })
 
   // Automatic label width receives a longer plan label. The label becomes
   // bounded, truncated, and left-aligned while the percentage column keeps its
-  // fixed right-aligned layout.
+  // minimum width and right alignment.
   it('labelWidth=auto 时标签限宽截断左对齐，百分比列保持不变', () => {
     const wrapper = mount(UsageProgressBar, {
       props: {
@@ -279,7 +279,7 @@ describe('UsageProgressBar', () => {
     expect(label.classes()).not.toContain('text-center')
 
     const percent = wrapper.get('.h-1\\.5 + span')
-    expect(percent.classes()).toContain('w-[32px]')
+    expect(percent.classes()).toContain('min-w-[32px]')
     expect(percent.classes()).toContain('text-right')
   })
 
@@ -296,6 +296,17 @@ describe('UsageProgressBar', () => {
       expected,
     )
     expect(mount(UsageProgressBar, { props }).text()).toContain(`${Math.round(utilization)}%`)
+  })
+
+  // "98.56%" is wider than the whole-percentage column and used to cover the reset time.
+  it('precisePercent 加宽百分比列，文字变长时不压住重置时间', () => {
+    const wrapper = mount(UsageProgressBar, {
+      props: { label: '7d', utilization: 98.56, color: 'emerald', precisePercent: true },
+    })
+    const classes = wrapper.get('.h-1\\.5 + span').classes()
+    expect(classes).toContain('min-w-[48px]')
+    expect(classes).toContain('whitespace-nowrap')
+    expect(classes.some((name) => name.startsWith('w-'))).toBe(false)
   })
 
   it('estimates the cost of a full window and hides unknown utilization', async () => {
