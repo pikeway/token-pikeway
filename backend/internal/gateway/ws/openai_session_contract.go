@@ -47,9 +47,15 @@ type OpenAIIngressHooks struct {
 	// optional synchronous callbacks. Execution paths call them at their own
 	// accepted-turn, admission, warning, and completion points; local pooled
 	// retries skip repeated admission.
-	TurnStarted     func(turn int, startedAt time.Time)                                                       // turn acceptance observation callback
-	BeforeTurn      func(turn int) error                                                                      // per-turn admission validation callback
-	BeforeRequest   func(turn int, payload []byte, originalModel, previousResponseID string) ([]byte, error)  // later payload validation callback
+	TurnStarted   func(turn int, startedAt time.Time)                                                      // turn acceptance observation callback
+	BeforeTurn    func(turn int) error                                                                     // per-turn admission validation callback
+	BeforeRequest func(turn int, payload []byte, originalModel, previousResponseID string) ([]byte, error) // later payload validation callback
+	// AuthorizeEvent checks a client event other than response.create before a
+	// dedicated relay forwards it. It returns the event to send or the close.
+	AuthorizeEvent func(payload []byte) ([]byte, error) // auxiliary event ownership check
+	// Delivered observes each text frame before the client receives it, so an
+	// immediate follow-up may already name its items.
+	Delivered       func(message []byte)                                                                      // client delivery observer
 	OnUpstreamError func(turn int, originalModel string, statusCode int, responseBody []byte, message string) // upstream risk warning observer
 	// AfterTurn supplies observed result and error with the captured request.
 	// Consumers finish capture before mutating shared input or result references

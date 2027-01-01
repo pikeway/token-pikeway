@@ -34,7 +34,12 @@ func resolveWSExecutionScope(c *gin.Context, body []byte, apiKeyID int64) wsExec
 	info := gatewayhttp.ExtractClientSession(c, body)
 	id, ok := info.ForPurpose(session.StateAccess)
 	if !ok {
-		return wsExecutionScope{}
+		// The history check removes conversation hints from the frame, so use what
+		// the entry read from the connection's opening frame.
+		info = gatewayhttp.ClientSession(c)
+		if id, ok = info.ForPurpose(session.StateAccess); !ok {
+			return wsExecutionScope{}
+		}
 	}
 	scope := wsExecutionScope{
 		thread: info.Metadata[session.MetadataThreadID],

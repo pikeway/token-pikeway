@@ -19,8 +19,7 @@ import (
 // provideOpenAITokensHTTP constructs auxiliary counting with three provider
 // switches by default. It records missing source, funding, Key, and concurrency
 // dependencies for HTTP rejection, binds optional diagnostics, error rules, and
-// response ownership (returning untyped nil when source.Output.Responses is
-// absent), and attaches request activity when supplied.
+// history ownership, and attaches request activity when supplied.
 func provideOpenAITokensHTTP(source *gatewayexchange.TokenCounter, funding *admission.FundingAdmission, keys *apikey.APIKeyService, concurrency *scheduler.ConcurrencyService, rules *errorpolicy.ErrorPassthroughService, cfg *config.Config, activity *gatewayRequestActivity, prompts *promptpolicy.Service, availability *gatewayModelAvailability, choices *selection.Compatible, planner *gatewayprovider.RoutePlanner) *countinghttp.OpenAITokensHandler {
 	options := countinghttp.OpenAITokenOptions{MaxSwitches: 3}
 	if cfg != nil {
@@ -31,12 +30,7 @@ func provideOpenAITokensHTTP(source *gatewayexchange.TokenCounter, funding *admi
 	}
 	ports := countinghttp.OpenAITokenPorts{Execution: countinghttp.ResponsesSelection{Counter: source, Choices: choices, Planner: planner}, Funding: funding}
 	if source != nil && source.Output != nil {
-		ports.ResponseOwner = func() session.HTTPResponseOwnerReader {
-			if source.Output.Responses == nil {
-				return nil
-			}
-			return source.Output.Responses
-		}
+		ports.History = &session.HistoryOwners{Store: source.Output.Responses, TTL: source.Output.ResponseTTL}
 	}
 	if availability != nil {
 		ports.Diagnoser = availability.Compatible

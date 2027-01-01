@@ -18,7 +18,6 @@ import (
 	gatewayimage "github.com/TokenFlux/TokenRouter/internal/gateway/image"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/modelinput"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
-	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
@@ -176,40 +175,19 @@ func (h *TextHandler) prepareResponses(c *gin.Context, in *textIngress) {
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 	previousResponseID := strings.Clone(strings.TrimSpace(wirejson.ParseView(body).Get("previous_response_id").String()))
 	if previousResponseID != "" {
-		previousResponseIDKind := protocolopenai.ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
 		reqLog = reqLog.With(
 			zap.Bool("has_previous_response_id", true),
-			zap.String("previous_response_id_kind", previousResponseIDKind),
+			zap.String("previous_response_id_kind", protocolopenai.ClassifyOpenAIPreviousResponseIDKind(previousResponseID)),
 			zap.Int("previous_response_id_len", len(previousResponseID)),
 		)
-		if previousResponseIDKind == "message_id" {
-			recordIngressValidate()
-			reqLog.Warn("openai.request_validation_failed",
-				zap.String("reason", "previous_response_id_looks_like_message_id"),
-			)
-			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "previous_response_id must be a response.id (resp_*), not a message id")
-			return
-		}
-		groupID := int64(0)
-		if apiKey.GroupID != nil {
-			groupID = *apiKey.GroupID
-		}
-		owned, ownershipErr := session.ValidateHTTPResponseOwner(c.Request.Context(), h.bindings.ResponseOwner,
-			groupID,
-			previousResponseID,
-			subject.UserID,
-			apiKey.ID,
-		)
-		if ownershipErr != nil {
-			reqLog.Warn("openai.previous_response_owner_lookup_failed", zap.Error(ownershipErr))
-		}
-		if !owned {
-			recordIngressValidate()
-			reqLog.Warn("openai.request_validation_failed", zap.String("reason", "previous_response_owner_mismatch"))
-			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "previous_response_id is not available for this user")
-			return
-		}
 	}
+	historyCaller := gatewayhttp.HistoryCaller(apiKey, subject.UserID)
+	body, ok = gatewayhttp.AuthorizeHistory(c, h.bindings.History, historyCaller, protocol.ProtocolOpenAIResponses, reqLog, body)
+	if !ok {
+		recordIngressValidate()
+		return
+	}
+	defer gatewayhttp.RecordHistory(c, h.bindings.History, historyCaller, protocol.ProtocolOpenAIResponses, body)()
 	gatewayhttp.SetHTTPResponseOwner(c, subject.UserID, apiKey.ID)
 	recordIngressValidate()
 

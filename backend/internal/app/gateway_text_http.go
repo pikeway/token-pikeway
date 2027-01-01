@@ -114,11 +114,10 @@ func textOptions(cfg *config.Config) conversationhttp.TextOptions {
 	return options
 }
 
-// textBindings binds preparation, owner lookup, admission, and
+// textBindings binds preparation, history ownership, admission, and
 // destination fallback. Dependency flags let the HTTP handler reject missing
-// services; owner lookup returns untyped nil when source, Lineage, or Store is
-// absent, and the route-planning callback requires planner when invoked after
-// those dependency checks.
+// services; without source or Lineage no history is owned, and the route-planning
+// callback requires planner when invoked after those dependency checks.
 func textBindings(source *gatewayexchange.OpenAIResponsesExecutor, funding *admission.FundingAdmission, keys *apikey.APIKeyService, resources *gatewayhttp.OpenAIHTTPResources, cyber *gatewayhttp.CyberHandler, rules *errorpolicy.ErrorPassthroughService, moderator *moderation.ContentModerationService, planner *gatewayadapter.RoutePlanner, cache session.GatewayCache, subscriptions *billing.SubscriptionService) conversationhttp.TextBindings {
 	var moderationPort gatewayhttp.ModerationPort
 	if moderator != nil {
@@ -132,13 +131,7 @@ func textBindings(source *gatewayexchange.OpenAIResponsesExecutor, funding *admi
 			Keys:        keys != nil,
 			Concurrency: resources != nil && resources.Concurrency != nil && resources.Concurrency.Service() != nil,
 		},
-		Resources: resources,
-		ResponseOwner: func() session.HTTPResponseOwnerReader {
-			if source == nil || source.Lineage == nil || source.Lineage.Store == nil {
-				return nil
-			}
-			return source.Lineage.Store
-		},
+		Resources:  resources,
 		Moderation: moderationPort,
 		PlanRoute: func(ctx context.Context, key *apikey.APIKey, model string) routing.RoutePlan {
 			return planner.PlanKey(ctx, key, model)
@@ -149,6 +142,12 @@ func textBindings(source *gatewayexchange.OpenAIResponsesExecutor, funding *admi
 		Funding:             funding,
 		Cyber:               cyber,
 		IsolateSession:      messageSessionIsolation(cache),
+	}
+	if source != nil && source.Lineage != nil {
+		bindings.History = &session.HistoryOwners{Store: source.Lineage.Store}
+		if source.Output != nil {
+			bindings.History.TTL = source.Output.ResponseTTL
+		}
 	}
 	return bindings
 }

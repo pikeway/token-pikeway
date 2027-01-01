@@ -15,7 +15,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/counting"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
-	gatewaysession "github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	gatewaytelemetry "github.com/TokenFlux/TokenRouter/internal/gateway/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -130,24 +129,9 @@ func (h *OpenAITokensHandler) ResponsesInputTokens(c *gin.Context) {
 		return
 	}
 	previousResponseID := strings.Clone(strings.TrimSpace(prevField.String()))
-	if previousResponseID != "" {
-		previousResponseIDKind := protocolopenai.ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
-		if previousResponseIDKind == "message_id" {
-			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "previous_response_id must be a response.id (resp_*), not a message id")
-			return
-		}
-		groupID := int64(0)
-		if apiKey.GroupID != nil {
-			groupID = *apiKey.GroupID
-		}
-		owned, ownershipErr := gatewaysession.ValidateHTTPResponseOwner(c.Request.Context(), h.backend.ResponseOwner, groupID, previousResponseID, subject.UserID, apiKey.ID)
-		if ownershipErr != nil {
-			reqLog.Warn("openai_responses_input_tokens.previous_response_owner_lookup_failed", zap.Error(ownershipErr))
-		}
-		if !owned {
-			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "previous_response_id is not available for this user")
-			return
-		}
+	forward, ok := gatewayhttp.AuthorizeHistory(c, h.backend.History, gatewayhttp.HistoryCaller(apiKey, subject.UserID), protocol.ProtocolOpenAIResponses, reqLog, body)
+	if !ok {
+		return
 	}
 	gatewayhttp.SetOpsRequestContext(c, reqModel, false)
 	gatewayhttp.SetOpsEndpointContext(c, "", int16(usage.RequestTypeFromLegacy(false, false)))
@@ -168,7 +152,9 @@ func (h *OpenAITokensHandler) ResponsesInputTokens(c *gin.Context) {
 	// separately, so mapped request bytes and selection use the group route
 	// without losing request attribution.
 	groupMappingRoutePlan := h.backend.Execution.PlanTokenRoute(c.Request.Context(), apikey.CopyAPIKey(apiKey), reqModel).WithClientProtocol(protocol.ProtocolOpenAIResponses)
-	groupMappingRoutePlan, body, err = gatewayhttp.BindTextRoute(c, apiKey.Group, groupMappingRoutePlan, protocol.ProtocolOpenAIResponses, body)
+	// The client body still names its session; the forwarded one may not.
+	sessionHash := h.backend.Execution.TokenSessionHash(c, body)
+	groupMappingRoutePlan, body, err = gatewayhttp.BindTextRoute(c, apiKey.Group, groupMappingRoutePlan, protocol.ProtocolOpenAIResponses, forward)
 	if err != nil {
 		h.errorResponse(c, http.StatusForbidden, "permission_error", err.Error())
 		return
@@ -184,7 +170,7 @@ func (h *OpenAITokensHandler) ResponsesInputTokens(c *gin.Context) {
 	// group and protocol determine which providers are available.
 	call := InputTokensCall{
 		Key: apikey.CopyAPIKey(apiKey), Body: body, Model: reqModel, RoutingModel: routingModel,
-		PreviousResponseID: previousResponseID, SessionHash: h.backend.Execution.TokenSessionHash(c, body), Log: reqLog,
+		PreviousResponseID: previousResponseID, SessionHash: sessionHash, Log: reqLog,
 	}
 	counting.RunInputTokens(&inputTokensAttempt{ports: h.backend, c: c, call: call}, h.options.MaxSwitches, gatewaytelemetry.Failover)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/completion"
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/moderation"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -251,11 +252,12 @@ type EntryPorts interface {
 	// Isolate verifies that the supplied explicit or continuation session can be
 	// used by this connection.
 	Isolate(context.Context, string, string) *ClientCloseError
-	// ValidateOwner reports whether the supplied continuation response ID belongs
-	// to the authenticated user or legacy API Key in the selected group. Storage
-	// errors are returned alongside the ownership flag so callers can log lookup
-	// failures before rejecting unauthorized continuation.
-	ValidateOwner(context.Context, string) (bool, error)
+	// AuthorizeHistory checks the stored upstream history that a client frame
+	// names. The callback reports identifiers delivered on this connection, which
+	// need no stored record. It returns the frame to forward or the denial.
+	AuthorizeHistory(context.Context, []byte, func(string) bool) ([]byte, *session.HistoryDenial)
+	// RecordHistory remembers that this user received the supplied identifiers.
+	RecordHistory(context.Context, []string)
 	// Guardian adds parent-affinity hints derived from the current request payload
 	// and model.
 	Guardian(context.Context, []byte, string) context.Context

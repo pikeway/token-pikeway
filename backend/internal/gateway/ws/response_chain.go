@@ -12,7 +12,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
-// response_chain.go tracks completed response ownership and inherited reasoning
+// response_chain.go tracks response and item ownership and inherited reasoning
 // overrides across turns on one authenticated WebSocket connection. Codex can
 // pin a fixed effort at the root for prefix caching and send a configuration
 // update once; later incremental deltas omit that update even though it remains
@@ -24,9 +24,14 @@ import (
 // compact canonical labels rather than raw payloads and evicts oldest entries in
 // arrival order once maxConnResponseHistory is reached.
 
-// maxConnResponseHistory bounds retained response metadata on one long-lived
-// WebSocket connection so multi-hour agent sessions cannot grow without limit.
-const maxConnResponseHistory = 2048
+const (
+	// maxConnResponseHistory bounds retained response metadata on one long-lived
+	// WebSocket connection so multi-hour agent sessions cannot grow without limit.
+	maxConnResponseHistory = 2048
+	// maxConnDeliveredItems bounds the item IDs retained for one connection. A turn
+	// usually delivers several items, so it exceeds the response limit.
+	maxConnDeliveredItems = 4 * maxConnResponseHistory
+)
 
 // ReasoningOverride holds the pre-policy and post-policy effort labels of a
 // completed turn's configuration update. A zero value records connection
@@ -45,9 +50,14 @@ type ResponseChain struct {
 	limit int  // maximum retained response entries
 	// mu serializes concurrent completion recording against next-turn admission
 	// and continuation lookups on dedicated bidirectional relays.
-	mu    sync.RWMutex                 // protects byID and order
+	mu    sync.RWMutex                 // protects the retained IDs
 	byID  map[string]ReasoningOverride // retained response overrides keyed by response ID
 	order []string                     // insertion order for bounded FIFO eviction
+	items map[string]struct{}          // item IDs delivered to the client
+	// itemOrder is a ring of the retained item IDs; itemNext is the slot that the
+	// next one takes once the ring is full.
+	itemOrder []string
+	itemNext  int
 }
 
 // NewResponseChain constructs a connection-scoped response tracker with
@@ -71,6 +81,48 @@ func (c *ResponseChain) Codex() bool {
 func (c *ResponseChain) Owns(id string) bool {
 	_, ok := c.Lookup(id)
 	return ok
+}
+
+// Delivered reports whether id names a response or an output item that this
+// connection received.
+func (c *ResponseChain) Delivered(id string) bool {
+	if c == nil {
+		return false
+	}
+	if c.Owns(id) {
+		return true
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	_, ok := c.items[id]
+	return ok
+}
+
+// RecordItems remembers output items that the client is about to receive,
+// replacing the oldest ones at maxConnDeliveredItems.
+func (c *ResponseChain) RecordItems(ids []string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.items == nil {
+		c.items = make(map[string]struct{}, len(ids))
+	}
+	for _, id := range ids {
+		if _, known := c.items[id]; known {
+			continue
+		}
+		id = strings.Clone(id)
+		if len(c.itemOrder) < maxConnDeliveredItems {
+			c.itemOrder = append(c.itemOrder, id)
+		} else {
+			delete(c.items, c.itemOrder[c.itemNext])
+			c.itemOrder[c.itemNext] = id
+			c.itemNext = (c.itemNext + 1) % maxConnDeliveredItems
+		}
+		c.items[id] = struct{}{}
+	}
 }
 
 // Lookup returns the stored override and local-ownership flag for trimmed id.

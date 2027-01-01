@@ -453,6 +453,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 
 - body 和 header 限制、request ID、Ops error logger 和 API Key 错误格式。
 - 普通 Key 与复合 Key 支持、模型提取位置，以及非模型管理入口的资源归属校验。
+- 请求能引用上游已存内容时，转发前调用[历史引用归属](#history_reference_ownership)检查。
 - 选组、Key 重定向、分组映射和提供商映射的一跳顺序，以及模型列表与响应模型恢复同步。
 - 用户和提供商并发、会话隔离、粘性和取消路径的完整槽位释放。
 - 允许同提供商重试或换号的错误边界，以及业务输出开始后不会误入 failover。
@@ -474,8 +475,31 @@ Qoder 提供商参与普通文本入口的提供商循环，在尚未写出业�
 ### 分层与会话归属
 
 - 上下游隔离：供应商交换、请求构造与原生读取在 `upstream`；`gateway/provider` 在调用点组装提供商、出站策略和错误观察，Gin 与完整配置留在上层。OpenAI 响应读取、图片和辅助查询各自维护取消与终态，WS relay 和连接池独立于入站 WS 编排；续接报文和失效密文剥离为纯函数。
-- 会话归属校验：Responses 归属由 `gateway/session` 维护（存分组下已认证 user 与 key），供 HTTP、`input_tokens` 与三类 WS 共用；同组同用户支持跨 Key 及 HTTP/WS 双向续接（兼容旧按 Key 记录），跨用户、未知标识或读库失败均拒绝。
+- 会话归属校验：归属由 `gateway/session` 维护（存分组下已认证 user 与 key）；同组同用户支持跨 Key 及 HTTP/WS 双向续接（兼容旧按 Key 记录），跨用户、未知标识或读库失败均拒绝。规则见[历史引用归属](#history_reference_ownership)。
 - WS 轮次快照与采样：WS 每轮价格快照由入站连接持有；缺失 usage 的低频诊断采样状态独立于 Gin 与完整提供商信息。
+
+<a id="history_reference_ownership"></a>
+### 历史引用归属
+
+多个用户共用一个上游账号，而上游会为该账号的任何请求解析标识。因此，凡是会加载已存内容的标识，都由 `session.HistoryOwners.Authorize` 在审核、资金和选号之前核对。Responses、Compact、Chat、Messages、两个计数入口和 WS 每一帧共用这一处判断。
+
+| 引用 | 处理 |
+| --- | --- |
+| `previous_response_id` | 须为本用户在本分组得到的响应。协议转换时的来源提供商限制不变 |
+| Responses 输入条目：`item_reference`、只有 `id` 的条目、没有 `result` 的 `image_generation_call` | 须为已交付给本用户的条目或工具调用。同一请求已含该条目时，删除多余的引用 |
+| `store:false` 请求中无归属的 `rs_*` 引用 | 删除后继续。上游没有保存推理，请求不依赖它 |
+| 没有密文的 `reasoning` 条目 | 上游会按 `id` 加载推理。已交付给本用户时原样转发，否则删除 `id`，只保留可读摘要；没有摘要则删除条目，请求继续 |
+| `conversation` | 网关没有创建会话的接口，无法确认归属，有 `input` 的请求一律拒绝。其他请求不定义该字段，转发前删除。Compact 自行组装请求，不带该字段 |
+| `conversation_id` | 只作会话提示，读取后从转发内容中删除 |
+| Messages `thread.previous_message_id` 和顶层 `previous_message_id` | 须为已交付给本用户的线程消息 |
+
+`diagnostics.previous_message_id` 只比较提示缓存前缀，不加载历史，因此照常转发。
+
+- 拒绝方式：HTTP 返回 `400`，WS 以 `1008` 关闭，Messages 线程返回 `404` 和 `thread_not_found`，客户端随后重发完整历史。未知、过期和他人的标识得到相同回答。查询失败时同样拒绝。请求不会到达上游，不换号，不影响提供商健康，也不计费。
+- 条目登记：回答写给客户端之前，登记其中的条目、工具调用和线程消息标识，复用响应归属的存储与有效期。会话继续引用时续期。`store:false`、Compact 和不带 `thread` 的 Messages 不登记。客户端自己发来的标识不能作为归属证据。
+- 移除密文：密文失效或属于其他提供商时，网关会从推理条目中删除密文，并同时删除 `id`。否则条目会变成一个未经核对的引用。
+- 其他入口：旧版 Completions 不接受这些字段，返回 `400`。Gemini `cachedContent` 由[显式缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)自行核对归属。
+- WS 连接：本连接收到过的响应和条目直接放行，不要求存储记录。上限为 2048 个响应和 8192 个条目。独立转发模式下，`response.create` 以外的事件也要核对。
 
 ### 观测、风控与平台特性
 
