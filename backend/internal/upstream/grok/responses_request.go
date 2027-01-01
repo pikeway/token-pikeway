@@ -63,9 +63,9 @@ func BuildResponsesRequest(ctx context.Context, body []byte, o ResponsesRequestO
 	return req, nil
 }
 
-// ApplyCLIHeaders writes the supported Grok CLI identity into headers. A nil map
-// is ignored. Header.Set canonicalizes both version spellings to the same key,
-// and case-insensitive Header.Get retrieves the assigned version value.
+// ApplyCLIHeaders writes the supported interactive Grok CLI identity into
+// headers. A nil map is ignored. Header.Set canonicalizes header names, so the
+// version is written once under its canonical key.
 func ApplyCLIHeaders(headers http.Header) {
 	if headers == nil {
 		return
@@ -73,9 +73,8 @@ func ApplyCLIHeaders(headers http.Header) {
 	version := ResolveCLIVersion()
 	headers.Set("User-Agent", CLIUserAgent(version))
 	headers.Set("X-Grok-Client-Version", version)
-	headers.Set("x-grok-client-version", version)
 	headers.Set("x-grok-client-identifier", CLIClientIdentifier)
-	headers.Set("X-Grok-Client-Mode", "interactive")
+	headers.Set("X-Grok-Client-Mode", CLIClientMode)
 }
 
 // ProviderTestBody builds a streaming Responses probe from trimmed administrator
