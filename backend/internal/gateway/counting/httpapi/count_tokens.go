@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/telemetry"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/traffichook"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -113,6 +115,7 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 		return
 	}
 
+	client := body
 	// Apply prompt replacement before parsing so count forwarding and session
 	// hashing receive the same prepared bytes, rather than mixing client and replaced input.
 	body = h.prompt.ApplyUserPromptReplacementToBody(c.Request.Context(), body, "anthropic_messages")
@@ -133,6 +136,20 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 	if err != nil {
 		gatewayhttp.WriteClientGroupFallbackError(c, err, h.errorResponse)
 		return
+	}
+	hooked, ok := gatewayhttp.HookRequest(c, gatewayhttp.HookedRequest{
+		Protocol: protocol.ProtocolAnthropicMessages, Operation: traffichook.OperationCountTokens,
+		Key: apiKey, UserID: subject.UserID, Body: client,
+	})
+	if !ok {
+		return
+	}
+	if !bytes.Equal(client, hooked) {
+		if parsedReq, err = h.parseHooked(c, hooked); err != nil {
+			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", gatewayhttp.RequestBodyParseErrorMessage(err))
+			return
+		}
+		body = parsedReq.Body.Bytes()
 	}
 
 	reqLog = reqLog.With(zap.String("model", parsedReq.Model), zap.Bool("stream", parsedReq.Stream))
@@ -182,4 +199,15 @@ func (h *CountTokensHandler) CountTokens(c *gin.Context) {
 		return
 	}
 	counting.RunCountTokens(attempt, h.maxSwitches, telemetry.Failover)
+}
+
+// parseHooked validates and prepares a body that an extension changed in the
+// same way as the client's body.
+func (h *CountTokensHandler) parseHooked(c *gin.Context, body []byte) (*requeststate.ParsedRequest, error) {
+	ctx := c.Request.Context()
+	if err := requeststate.ValidateRequestObject(ctx, body); err != nil {
+		return nil, err
+	}
+	body = h.prompt.ApplyUserPromptReplacementToBody(ctx, body, "anthropic_messages")
+	return requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRefWithContext(ctx, body), capability.PlatformAnthropic)
 }

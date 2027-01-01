@@ -135,6 +135,15 @@ func (g *Grants) Subject(pluginID string, value string) (int64, error) {
 	return claims.UserID, nil
 }
 
+// CallerHandle derives the identity under which one plugin sees a caller in
+// gateway hooks. It is stable across restarts, differs between plugins, and
+// reveals neither the user ID nor an authorization for host capabilities.
+func (g *Grants) CallerHandle(pluginID string, userID int64) string {
+	mac := hmac.New(sha256.New, g.key)
+	_, _ = fmt.Fprintf(mac, "hook-caller:%s:%d", pluginID, userID)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
+}
+
 // RedeemCode derives a stable single-use code for a validated financial operation key.
 // Callers validate the plugin ID and replay key before using this method. The
 // returned code remains identical across retries and restarts with the same host secret.

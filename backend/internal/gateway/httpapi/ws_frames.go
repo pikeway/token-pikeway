@@ -24,8 +24,10 @@ var (
 )
 
 // WSClientFrames adapts coder/websocket frame and close enums to gateway integers.
+// ClientFrames also connects it to the extension hooks of the connection.
 type WSClientFrames struct {
-	Conn *coderws.Conn // required bound WebSocket connection
+	Conn  *coderws.Conn // required bound WebSocket connection
+	turns *clientTurns  // extension hooks, nil when the entry has none
 }
 
 // wsUpstreamFrames adapts WSClientFrames to upstream.FrameConn for bidirectional
@@ -36,16 +38,28 @@ type wsUpstreamFrames struct {
 
 // Read waits synchronously for a frame from the bound WebSocket. The connection
 // is required, and cancellation and received close evidence are returned from
-// coder/websocket with the frame type converted to a gateway integer.
+// coder/websocket with the frame type converted to a gateway integer. A frame
+// refused by an extension returns a ClientCloseError.
 func (c WSClientFrames) Read(ctx context.Context) (int, []byte, error) {
 	typ, body, err := c.Conn.Read(ctx)
+	if err == nil && c.turns != nil {
+		body, err = c.turns.receive(c.Conn, body)
+	}
 	return int(typ), body, err
 }
 
 // Write sends a frame synchronously through the bound WebSocket connection. It
 // returns the transport result so ingress can handle cancellation or closure;
-// the caller retains ownership of the supplied payload.
+// the caller retains ownership of the supplied payload. An event omitted by an
+// extension counts as sent.
 func (c WSClientFrames) Write(ctx context.Context, typ int, body []byte) error {
+	if c.turns != nil && typ == int(coderws.MessageText) {
+		delivered, err := c.turns.deliver(c.Conn, body)
+		if err != nil || delivered == nil {
+			return err
+		}
+		body = delivered
+	}
 	return c.Conn.Write(ctx, coderws.MessageType(typ), body)
 }
 

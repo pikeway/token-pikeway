@@ -189,6 +189,7 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 	var boundResponsesMu sync.Mutex
 	boundResponses := make(map[string]struct{}, 4)
 	hidePrivateEvents := gatewayexchange.HidesPrivateEvents(c)
+	clientFrames := gatewayhttp.ClientFrames(c, clientConn)
 	writeClientMessage := func(message []byte) error {
 		event, respID, _ := protocolopenai.ParseWSEventEnvelope(message)
 		if hidePrivateEvents && openai.IsPrivateResponsesEvent(event) {
@@ -214,14 +215,14 @@ func (s *OpenAIWebSocketExecutor) executeWSIngressAdapter(
 		if hooks != nil && hooks.Delivered != nil {
 			hooks.Delivered(message)
 		}
-		return clientConn.Write(writeCtx, coderws.MessageText, message)
+		return clientFrames.Write(writeCtx, int(coderws.MessageText), message)
 	}
 
 	readClientMessage := func() ([]byte, error) {
 		idleTimeout := s.openAIWSIngressInterTurnIdleTimeout()
 		msgType, payload, readErr := gatewayws.ReadClientMessage(
 			ctx,
-			gatewayhttp.WSClientFrames{Conn: clientConn},
+			clientFrames,
 			idleTimeout,
 			int(coderws.StatusNormalClosure),
 			"websocket idle timeout",

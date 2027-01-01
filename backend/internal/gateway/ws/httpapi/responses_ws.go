@@ -176,10 +176,11 @@ func (h *ResponsesWSHandler) ResponsesWebSocket(c *gin.Context) {
 		go keepClientAlive(keepaliveCtx, wsConn, clientWriter.conn, options.KeepaliveInterval)
 	}
 
+	defer gatewayhttp.HookClientTurns(ctx, c, key, subject.UserID)()
 	firstMessageTimeout := options.FirstMessageTimeout
 	msgType, firstMessage, err := gatewayws.ReadClientMessage(
 		ctx,
-		gatewayhttp.WSClientFrames{Conn: wsConn},
+		gatewayhttp.ClientFrames(c, wsConn),
 		firstMessageTimeout,
 		int(coderws.StatusPolicyViolation),
 		"missing first response.create message",
@@ -198,6 +199,10 @@ func (h *ResponsesWSHandler) ResponsesWebSocket(c *gin.Context) {
 			zap.String("close_reason", closeReason),
 			zap.Duration("read_timeout", firstMessageTimeout),
 		)
+		if closed, ok := errors.AsType[*gatewayws.ClientCloseError](err); ok {
+			CloseResponsesWS(wsConn, coderws.StatusCode(closed.Status), closed.Reason)
+			return
+		}
 		CloseResponsesWS(wsConn, coderws.StatusPolicyViolation, "missing first response.create message")
 		return
 	}

@@ -29,12 +29,26 @@ var (
 	limitJSONNumberPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 )
 
+const (
+	// Failure policies state what happens to a client request when a selected plugin fails.
+	HookFailureReject = "reject" // refuse the request
+	HookFailureSkip   = "skip"   // continue without the plugin
+
+	// Hook policy bounds keep one plugin from holding client requests or growing the published table without limit.
+	defaultHookTimeoutMS = 2000
+	minHookTimeoutMS     = 50
+	maxHookTimeoutMS     = 10000
+	maxHookGroups        = 1000
+)
+
 // Limits combines the independently enforced capability groups for one installation.
 type Limits struct {
 	Wallet       WalletLimits       `json:"wallet"`       // balance adjustment spending policy
 	Redeem       RedeemLimits       `json:"redeem"`       // redeem code issuance policy
 	Subscription SubscriptionLimits `json:"subscription"` // subscription entitlement grant policy
 	Email        EmailLimits        `json:"email"`        // outbound notification delivery policy
+	// Gateway is omitted while it has its default value, so an older host can still read the limits of a plugin without hooks.
+	Gateway GatewayLimits `json:"gateway,omitzero"`
 }
 
 // WalletLimits retains each finite ceiling while its independent unlimited
@@ -73,6 +87,33 @@ type EmailLimits struct {
 	MaxPerDay        int64 `json:"max_per_day"`          // daily aggregate claim count
 }
 
+// GatewayLimits selects the groups whose model traffic a plugin may see and
+// decides what happens when the plugin fails.
+type GatewayLimits struct {
+	GroupIDs  []int64 `json:"group_ids"`  // selected groups; empty turns every hook off
+	OnFailure string  `json:"on_failure"` // reject or skip
+	TimeoutMS int64   `json:"timeout_ms"` // budget of one hook call in milliseconds
+}
+
+// IsZero reports the default policy, which JSON output omits.
+func (g GatewayLimits) IsZero() bool {
+	return len(g.GroupIDs) == 0 && g.OnFailure == HookFailureReject && g.TimeoutMS == defaultHookTimeoutMS
+}
+
+// validate sorts the groups and rejects unknown policies and values outside the bounds.
+func (g *GatewayLimits) validate() error {
+	slices.Sort(g.GroupIDs)
+	for i, id := range g.GroupIDs {
+		if id <= 0 || (i > 0 && id == g.GroupIDs[i-1]) {
+			return ErrLimitsInvalid.WithCause(fmt.Errorf("group identifiers must be positive and unique"))
+		}
+	}
+	if len(g.GroupIDs) > maxHookGroups || (g.OnFailure != HookFailureReject && g.OnFailure != HookFailureSkip) || g.TimeoutMS < minHookTimeoutMS || g.TimeoutMS > maxHookTimeoutMS {
+		return ErrLimitsInvalid
+	}
+	return nil
+}
+
 // DefaultLimits returns conservative capability limits with independently owned plan slices.
 func DefaultLimits() Limits {
 	return Limits{
@@ -87,6 +128,7 @@ func DefaultLimits() Limits {
 		},
 		Subscription: SubscriptionLimits{AllowedPlanIDs: []int64{}, MaxDaysPerGrant: 31, MaxGrantsPerUserPerDay: 1, MaxGrantsPerDay: 50},
 		Email:        EmailLimits{MaxPerUserPerDay: 5, MaxPerDay: 500},
+		Gateway:      GatewayLimits{GroupIDs: []int64{}, OnFailure: HookFailureReject, TimeoutMS: defaultHookTimeoutMS},
 	}
 }
 
@@ -180,6 +222,9 @@ func ParseLimits(data []byte) (Limits, error) {
 				return Limits{}, ErrLimitsInvalid.WithCause(fmt.Errorf("plan identifiers must be positive and unique"))
 			}
 		}
+	}
+	if err := result.Gateway.validate(); err != nil {
+		return Limits{}, err
 	}
 	return result, nil
 }

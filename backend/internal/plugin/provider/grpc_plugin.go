@@ -41,6 +41,11 @@ type httpClient struct {
 	client pluginpb.HTTPHandlerClient // process-bound gRPC HTTP service client
 }
 
+// hookClient translates model-traffic hooks and hides transport details of failures.
+type hookClient struct {
+	client pluginpb.GatewayHookClient // process-bound gRPC hook service client
+}
+
 // GRPCServer rejects server registration from this host-side connection adapter.
 func (*grpcPlugin) GRPCServer(*goplugin.GRPCBroker, *grpc.Server) error {
 	return fmt.Errorf("host plugin adapter cannot serve plugin contributions")
@@ -53,6 +58,7 @@ func (*grpcPlugin) GRPCClient(_ context.Context, broker *goplugin.GRPCBroker, cl
 			Plugin: pluginpb.NewPluginClient(client),
 			HTTP:   &httpClient{client: pluginpb.NewHTTPHandlerClient(client)},
 			Tasks:  &taskClient{client: pluginpb.NewTaskRunnerClient(client)},
+			Hooks:  &hookClient{client: pluginpb.NewGatewayHookClient(client)},
 		},
 		broker: broker,
 	}, nil
@@ -101,4 +107,50 @@ func (c *httpClient) Exchange(ctx context.Context, input *plugin.HTTPRequest) (*
 		return nil, plugin.ErrPluginRequestFailed
 	}
 	return &plugin.HTTPResponse{Status: int(response.Status), Headers: response.Headers, Body: response.Body}, nil
+}
+
+// Request asks the plugin about one client request.
+func (c *hookClient) Request(ctx context.Context, call plugin.HookCall, body []byte) (plugin.HookVerdict, error) {
+	return hookVerdict(c.client.HookRequest(ctx, &pluginpb.HookRequestRequest{Call: hookCall(call), Body: body}))
+}
+
+// Response asks the plugin about one complete reply.
+func (c *hookClient) Response(ctx context.Context, call plugin.HookCall, body []byte) (plugin.HookVerdict, error) {
+	return hookVerdict(c.client.HookResponse(ctx, &pluginpb.HookResponseRequest{Call: hookCall(call), Body: body}))
+}
+
+// Event asks the plugin about one stream event.
+func (c *hookClient) Event(ctx context.Context, call plugin.HookCall, name string, body []byte, index int64) (plugin.HookVerdict, error) {
+	return hookVerdict(c.client.HookStreamEvent(ctx, &pluginpb.HookStreamEventRequest{Call: hookCall(call), Event: name, Body: body, Index: index}))
+}
+
+// End releases the plugin's state of one stream.
+func (c *hookClient) End(ctx context.Context, callID string) error {
+	_, err := c.client.HookStreamEnd(ctx, &pluginpb.HookStreamEndRequest{CallId: callID})
+	return err
+}
+
+// hookCall copies the minimum request identity into its transport form.
+func hookCall(call plugin.HookCall) *pluginpb.HookCall {
+	return &pluginpb.HookCall{
+		Id: call.ID, Protocol: call.Protocol, Operation: call.Operation, Model: call.Model,
+		Stream: call.Stream, GroupId: call.GroupID, Caller: call.Caller,
+	}
+}
+
+// hookVerdict converts a plugin answer or transport failure. The status code of
+// a failure is safe to log, while its message is the plugin's own text and may
+// repeat private content.
+func hookVerdict(verdict *pluginpb.HookVerdict, err error) (plugin.HookVerdict, error) {
+	switch code := status.Code(err); {
+	case code == codes.DeadlineExceeded:
+		return plugin.HookVerdict{}, plugin.ErrPluginTimeout
+	case err != nil:
+		return plugin.HookVerdict{}, fmt.Errorf("plugin hook call failed: %s", code)
+	}
+	result := plugin.HookVerdict{Body: verdict.GetBody(), Drop: verdict.GetDrop()}
+	if reject := verdict.GetReject(); reject != nil {
+		result.Reject = &plugin.HookRefusal{Status: int(reject.GetStatus()), Message: reject.GetMessage()}
+	}
+	return result, nil
 }

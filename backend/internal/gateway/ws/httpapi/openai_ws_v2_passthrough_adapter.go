@@ -224,7 +224,7 @@ func (s *OpenAIWebSocketExecutor) proxyResponsesWebSocketV2Passthrough(
 		return gatewayws.DefaultParameters()
 	}, Port: port, Hooks: coreHooks, Options: gatewayws.PassthroughOptions{ProviderID: provider.Record.ID, OAuth: provider.View().IsOpenAIOAuth(), Codex: isCodexCLI, WriteTimeout: s.openAIWSWriteTimeout(), IdleTimeout: s.openAIWSPassthroughIdleTimeout(), InterTurnIdleTimeout: s.openAIWSIngressInterTurnIdleTimeout()}}
 	return runtime.Run(ctx, passthroughClientFrames{
-		WSClientFrames: gatewayhttp.WSClientFrames{Conn: clientConn},
+		WSClientFrames: gatewayhttp.ClientFrames(c, clientConn),
 		bindResponse:   bindResponseOnce,
 		delivered:      delivered,
 

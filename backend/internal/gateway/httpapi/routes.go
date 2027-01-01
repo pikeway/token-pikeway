@@ -110,6 +110,8 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	if options.ModelAttributes != nil {
 		r.Use(options.ModelAttributes)
 	}
+	// The hook writer must be the innermost gateway writer, so it precedes timing and heartbeats.
+	r.Use(TrafficHooks(options.TrafficHooks))
 	downstreamKeepalive := options.DownstreamKeepalive
 	if downstreamKeepalive == nil {
 		downstreamKeepalive = func(c *gin.Context) { c.Next() }

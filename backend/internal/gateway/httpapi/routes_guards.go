@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	keyhttp "github.com/TokenFlux/TokenRouter/internal/apikey/httpapi"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/traffichook"
 	wireprotocol "github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
@@ -57,6 +58,8 @@ type RouteMiddleware struct {
 	// route middleware runs. Nil leaves this optional step unregistered while the
 	// remaining route callbacks retain their order.
 	ModelAttributes gin.HandlerFunc
+	// TrafficHooks finds the extensions of a group; nil serves every request without them.
+	TrafficHooks traffichook.Registry
 	// ClientGroupFallback resolves a permitted replacement key and funding
 	// subscription. A missing resolver is surfaced as ErrClaudeCodeOnly when
 	// client restriction fallback is requested.

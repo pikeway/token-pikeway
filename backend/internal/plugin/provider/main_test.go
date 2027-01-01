@@ -33,7 +33,7 @@ func runRuntimeTests(m *testing.M) int {
 		return 1
 	}
 	fixtureBinaries = make(map[string]string)
-	for _, name := range []string{"crashy", "slowstart", "envdump"} {
+	for _, name := range []string{"crashy", "slowstart", "envdump", "hooks"} {
 		binary := filepath.Join(directory, name)
 		if runtime.GOOS == "windows" {
 			binary += ".exe"

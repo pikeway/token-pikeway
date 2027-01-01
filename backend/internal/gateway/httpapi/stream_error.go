@@ -79,8 +79,22 @@ func WriteResponsesFailedSSE(c *gin.Context, errType, code, message, requestID, 
 		return false
 	}
 
+	payload, err := responsesFailedPayload(errType, code, message, requestID, model)
+	// Attach serialization failure to the request and return handled,
+	// preventing callers from appending a second incompatible envelope to
+	// the started stream.
+	if err != nil {
+		_ = c.Error(err)
+		return true
+	}
+
+	return EmitLocalTerminalSSE(c, fmt.Appendf(nil, "event: response.failed\ndata: %s\n\n", payload))
+}
+
+// responsesFailedPayload encodes the response.failed event of a local failure.
+func responsesFailedPayload(errType, code, message, requestID, model string) ([]byte, error) {
 	code = protocol.ContextOverflowErrorCode(0, errType, code, message)
-	payload, err := json.Marshal(ResponsesFailedEvent{
+	return json.Marshal(ResponsesFailedEvent{
 		Type: "response.failed",
 		Response: ResponsesFailedBody{
 			ID:        SynthesizeResponseID(requestID),
@@ -95,15 +109,6 @@ func WriteResponsesFailedSSE(c *gin.Context, errType, code, message, requestID, 
 			},
 		},
 	})
-	// Attach serialization failure to the request and return handled,
-	// preventing callers from appending a second incompatible envelope to
-	// the started stream.
-	if err != nil {
-		_ = c.Error(err)
-		return true
-	}
-
-	return EmitLocalTerminalSSE(c, fmt.Appendf(nil, "event: response.failed\ndata: %s\n\n", payload))
 }
 
 // EmitLocalTerminalSSE writes a gateway-generated terminal SSE frame through

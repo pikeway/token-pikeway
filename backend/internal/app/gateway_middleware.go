@@ -14,6 +14,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/ops"
+	"github.com/TokenFlux/TokenRouter/internal/plugin"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -42,6 +43,7 @@ func provideGatewayRouteMiddleware(
 	attributes *routing.ModelAttributeService,
 	settings *gateway.RuntimeSettings,
 	pikewayHooks *pikewayGatewayHooks, // Pikeway
+	plugins *plugin.Manager,
 ) gatewayhttp.RouteMiddleware {
 	var ttftMode func(context.Context) string
 	if settings != nil {
@@ -57,6 +59,7 @@ func provideGatewayRouteMiddleware(
 			c.Request = c.Request.WithContext(routing.WithModelAttributes(c.Request.Context(), attributes))
 			c.Next()
 		},
+		TrafficHooks:          provideTrafficHooks(plugins),
 		ClientGroupFallback:   clientFallback,
 		APIKeyAuth:            gin.HandlerFunc(apiKeyAuth),
 		GoogleAPIKeyAuth:      newGatewayAuthorization(apiKeyService, subscriptionService, cfg, true),

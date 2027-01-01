@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"net/http"
 	"strings"
 
@@ -74,6 +75,22 @@ func (h *TextHandler) prepareMessages(c *gin.Context, in *textIngress) {
 	if err != nil {
 		gatewayhttp.WriteClientGroupFallbackError(c, err, h.anthropicErrorResponse)
 		return
+	}
+	// Extensions read the client's own body, like those of every other protocol.
+	client := in.body
+	if in.key = apiKey; !in.hook(c) {
+		return
+	}
+	if !bytes.Equal(client, in.body) {
+		if err := requeststate.ValidateRequestObject(c.Request.Context(), in.body); err != nil {
+			h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", gatewayhttp.RequestBodyParseErrorMessage(err))
+			return
+		}
+		body = h.prompt.ApplyUserPromptReplacementToBody(c.Request.Context(), in.body, "anthropic_messages")
+		if err := gatewayhttp.RefreshMessageRequest(c, body); err != nil {
+			h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+			return
+		}
 	}
 	reqStream := gjson.GetBytes(body, "stream").Bool()
 
