@@ -18,6 +18,7 @@ export type ProtocolID =
   | 'grok_videos_generations'
   | 'grok_videos_edits'
   | 'grok_videos_extensions'
+  | 'ark_video_tasks'
   | 'grok_tts'
   | 'grok_stt'
   | 'grok_custom_voices'

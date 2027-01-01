@@ -174,12 +174,13 @@ type wireMessageItem struct {
 
 // wireContentPart decodes or encodes one typed block inside a request message content or tool output array.
 type wireContentPart struct {
-	Type        string                    `json:"type"`                 // input_text, output_text, refusal, input_image, input_file, or input_audio
+	Type        string                    `json:"type"`                 // input_text, output_text, refusal, input_image, input_file, input_video, or input_audio
 	Text        string                    `json:"text,omitzero"`        // text payload for input_text and output_text
 	Refusal     string                    `json:"refusal,omitzero"`     // refusal text when type is refusal
 	Annotations []wireAnnotation          `json:"annotations,omitzero"` // structured citations on output_text
 	ImageURL    jsontext.Value            `json:"image_url,omitzero"`   // string URL/data-URI or nested object on input_image
-	FileID      string                    `json:"file_id,omitzero"`     // uploaded file reference on input_image or input_file
+	VideoURL    jsontext.Value            `json:"video_url,omitzero"`   // string URL/data-URI or nested object on input_video
+	FileID      string                    `json:"file_id,omitzero"`     // uploaded file reference on input_image, input_video or input_file
 	Detail      string                    `json:"detail,omitzero"`      // image detail hint such as high or auto
 	Filename    string                    `json:"filename,omitzero"`    // document filename on input_file
 	FileData    string                    `json:"file_data,omitzero"`   // base64 payload or data URI on input_file
@@ -219,7 +220,7 @@ type wireInputAudio struct {
 	Format string `json:"format"` // audio format label such as wav or mp3
 }
 
-// wireImageURLObject decodes compatible object-shaped image_url fields on input_image blocks.
+// wireImageURLObject decodes compatible object-shaped image_url and video_url fields.
 type wireImageURLObject struct {
 	URL    string `json:"url"`             // remote URL or base64 data URI
 	Detail string `json:"detail,omitzero"` // optional detail hint

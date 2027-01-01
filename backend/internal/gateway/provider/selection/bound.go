@@ -17,6 +17,11 @@ func (s *Compatible) BoundVideo(ctx context.Context, groupID *int64, id int64) (
 	return s.Bound(ctx, groupID, id, capability.PlatformGrok)
 }
 
+// BoundArkTask returns the provider that owns an Ark video task.
+func (s *Compatible) BoundArkTask(ctx context.Context, groupID *int64, id int64) (*gatewayprovider.SelectionResult, error) {
+	return s.Bound(ctx, groupID, id, capability.PlatformOpenAI)
+}
+
 // Bound returns a wait plan for the provider that owns an upstream resource.
 // Capacity is acquired by the HTTP owner after all identity checks. Disabled,
 // unavailable and foreign providers must never cause an alternative selection.

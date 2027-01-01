@@ -34,13 +34,16 @@ import (
 // while ECH uses uTLS's generated GREASE payload rather than an empty
 // extension. Dialers retain profile and proxy pointers; selected spec slices
 // can remain shared, including SupportedVersions whose GREASE entries uTLS
-// rewrites during ApplyPreset. CONNECT I/O has no installed deadline, so its
-// waiting is distinct from bounded dialing and target handshaking.
+// rewrites during ApplyPreset. The proxy TLS handshake and the
+// CONNECT exchange share their own limit and end with the caller's context.
 
 const (
 	// Fingerprint connectors bypass ordinary transport TLS dialing, so these
 	// phase limits apply to their network setup and separate target handshake.
 	defaultTLSFingerprintHandshakeTimeout = 10 * time.Second
+	// defaultProxyTunnelTimeout bounds the proxy handshake and CONNECT reply. The
+	// proxy connects to the target in that time, so it is longer.
+	defaultProxyTunnelTimeout = 30 * time.Second
 )
 
 var (
@@ -178,6 +181,7 @@ type HTTPProxyDialer struct {
 	// Missing ServerName and MinVersion are filled; other supplied settings
 	// remain effective.
 	proxyTLSConfig *stdtls.Config // optional proxy TLS test override
+	tunnelTimeout  time.Duration  // limit for the proxy handshake and CONNECT reply
 }
 
 // SOCKS5ProxyDialer creates TLS connections through SOCKS5 proxies with custom fingerprints.
@@ -208,7 +212,7 @@ func NewDialer(profile *Profile, baseDialer func(ctx context.Context, network, a
 // keep referenced data stable; HTTPS proxy TLS configuration uses verified
 // defaults unless its private test override is supplied.
 func NewHTTPProxyDialer(profile *Profile, proxyURL *url.URL) *HTTPProxyDialer {
-	return &HTTPProxyDialer{profile: profile, proxyURL: proxyURL}
+	return &HTTPProxyDialer{profile: profile, proxyURL: proxyURL, tunnelTimeout: defaultProxyTunnelTimeout}
 }
 
 // NewSOCKS5ProxyDialer retains profile and proxyURL for SOCKS tunneling
@@ -277,11 +281,9 @@ func (d *SOCKS5ProxyDialer) DialTLSContext(ctx context.Context, network, addr st
 // Pass non-nil ctx and target host:port; successful callers own closing the
 // returned connection, and explicit failure paths close the proxy connection.
 //
-// Proxy TLS uses the supplied context; target TLS adds a ten-second handshake
-// budget. CONNECT write/read installs no deadline or cancellation watcher, so
-// context cancellation does not itself bound those I/O calls. The successful
-// tunnel is handed directly to target handshaking rather than drained as an
-// HTTP response.
+// The proxy handshake and CONNECT share the tunnel limit; target TLS adds a
+// ten-second handshake budget. Both end with ctx. The successful tunnel is handed
+// directly to target handshaking rather than drained as an HTTP response.
 func (d *HTTPProxyDialer) DialTLSContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	if d == nil || d.proxyURL == nil {
 		return nil, errors.New("HTTP proxy dialer missing proxy URL")
@@ -308,9 +310,39 @@ func (d *HTTPProxyDialer) DialTLSContext(ctx context.Context, network, addr stri
 		return nil, fmt.Errorf("connect to proxy: %w", err)
 	}
 	slog.Debug("tls_fingerprint_http_proxy_connected", "proxy_addr", proxyAddr)
+
+	tunnel, err := d.openTunnel(ctx, conn, addr)
+	if err != nil {
+		_ = conn.Close()
+		slog.Debug("tls_fingerprint_http_proxy_tunnel_failed", "error", err)
+		return nil, err
+	}
+	slog.Debug("tls_fingerprint_http_proxy_tunnel_established")
+
+	return performTLSHandshake(ctx, tunnel, d.profile, addr)
+}
+
+// openTunnel asks the proxy behind conn to connect to addr and returns the
+// connection that carries the target bytes. The exchange ends with ctx or after
+// tunnelTimeout, because a proxy that accepts a connection may never answer. The
+// caller closes conn on failure.
+func (d *HTTPProxyDialer) openTunnel(ctx context.Context, conn net.Conn, addr string) (net.Conn, error) {
+	tunnelCtx, cancel := context.WithTimeout(ctx, d.tunnelTimeout)
+	defer cancel()
+	raw := conn
+	stop := context.AfterFunc(tunnelCtx, func() { _ = raw.SetDeadline(time.Unix(1, 0)) })
+	defer stop()
+	fail := func(stage string, err error) error {
+		// Report the expiry instead of the I/O error it caused.
+		if ctxErr := tunnelCtx.Err(); ctxErr != nil {
+			err = ctxErr
+		}
+		return fmt.Errorf("%s: %w", stage, err)
+	}
+
 	if strings.EqualFold(d.proxyURL.Scheme, "https") {
 		// Authenticate the HTTPS proxy before sending CONNECT or proxy credentials
-		// through it. This handshake uses ctx directly, before the target TLS budget.
+		// through it.
 		proxyTLSConfig := &stdtls.Config{ServerName: d.proxyURL.Hostname(), MinVersion: stdtls.VersionTLS12}
 		if d.proxyTLSConfig != nil {
 			proxyTLSConfig = d.proxyTLSConfig.Clone()
@@ -322,13 +354,10 @@ func (d *HTTPProxyDialer) DialTLSContext(ctx context.Context, network, addr stri
 			}
 		}
 		tlsConn := stdtls.Client(conn, proxyTLSConfig)
-		if err := tlsConn.HandshakeContext(ctx); err != nil {
-			_ = conn.Close()
-			slog.Debug("tls_fingerprint_https_proxy_handshake_failed", "error", err)
-			return nil, fmt.Errorf("handshake with HTTPS proxy: %w", err)
+		if err := tlsConn.HandshakeContext(tunnelCtx); err != nil {
+			return nil, fail("handshake with HTTPS proxy", err)
 		}
 		conn = tlsConn
-		slog.Debug("tls_fingerprint_https_proxy_handshake_success", "proxy_addr", proxyAddr)
 	}
 
 	// CONNECT addresses the target authority directly. Put host:port in Opaque
@@ -350,33 +379,23 @@ func (d *HTTPProxyDialer) DialTLSContext(ctx context.Context, network, addr stri
 		req.Header.Set("Proxy-Authorization", "Basic "+auth)
 	}
 
-	slog.Debug("tls_fingerprint_http_proxy_sending_connect", "target", addr)
 	if err := req.Write(conn); err != nil {
-		_ = conn.Close()
-		slog.Debug("tls_fingerprint_http_proxy_write_failed", "error", err)
-		return nil, fmt.Errorf("write CONNECT request: %w", err)
-	}
-
-	// Step 3: Read CONNECT response
-	br := bufio.NewReader(conn)
-	resp, err := http.ReadResponse(br, req)
-	if err != nil {
-		_ = conn.Close()
-		slog.Debug("tls_fingerprint_http_proxy_read_response_failed", "error", err)
-		return nil, fmt.Errorf("read CONNECT response: %w", err)
+		return nil, fail("write CONNECT request", err)
 	}
 	// CONNECT success transfers the connection to target TLS. Leave the HTTP
 	// response body undrained so response handling cannot consume bytes from that tunnel.
-
+	resp, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		return nil, fail("read CONNECT response", err)
+	}
 	if resp.StatusCode != http.StatusOK {
-		_ = conn.Close()
-		slog.Debug("tls_fingerprint_http_proxy_connect_failed_status", "status_code", resp.StatusCode, "status", resp.Status)
 		return nil, fmt.Errorf("proxy CONNECT failed: %s", resp.Status)
 	}
-	slog.Debug("tls_fingerprint_http_proxy_tunnel_established")
-
-	// Step 4: Perform TLS handshake on the tunnel with utls fingerprint
-	return performTLSHandshake(ctx, conn, d.profile, addr)
+	if !stop() {
+		// The deadline may already be installed on the connection.
+		return nil, fail("open proxy tunnel", tunnelCtx.Err())
+	}
+	return conn, nil
 }
 
 // DialTLSContext opens network/addr through the retained base connector, then

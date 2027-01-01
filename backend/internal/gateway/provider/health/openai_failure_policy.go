@@ -130,7 +130,8 @@ func IsOpenAIRequestBodyTooLargeError(statusCode int, upstreamMsg string, upstre
 
 // NewOpenAIUpstreamFailure builds a classified error retaining body bytes and
 // cloned response headers. An account limit is stored as 429 whatever status
-// carried it. Capacity evidence initially enables same-provider
+// carried it, and a Retry-After inside the error counts as a header. Capacity
+// evidence initially enables same-provider
 // retry, while oversized request and access-state handling can replace that
 // classification.
 //
@@ -154,7 +155,7 @@ func NewOpenAIUpstreamFailure(
 	failoverErr := &failover.UpstreamFailoverError{
 		StatusCode:              statusCode,
 		ResponseBody:            responseBody,
-		ResponseHeaders:         responseHeaders.Clone(),
+		ResponseHeaders:         openai.WithEventRetryAfter(responseHeaders, responseBody).Clone(),
 		RetryableOnSameProvider: retryableOnSameProvider || requestScopedCapacity,
 		RequestScopedTransient:  requestScopedCapacity,
 	}

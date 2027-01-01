@@ -90,6 +90,18 @@ describe('ProviderProtocolSelector', () => {
       'openai_responses_compact',
     ])
   })
+
+  // Ark tasks are offered to OpenAI-compatible API keys but must be switched on by hand.
+  it('方舟视频任务可选但默认关闭', async () => {
+    const wrapper = mount(ProviderProtocolSelector, {
+      props: { platform: 'openai', type: 'apikey' },
+    })
+    await flushPromises()
+    const selected = wrapper.emitted('update:modelValue')?.at(-1)?.[0]
+    expect(selected).toContain('openai_responses')
+    expect(selected).not.toContain('ark_video_tasks')
+    expect(wrapper.find('[data-native-protocol="ark_video_tasks"]').exists()).toBe(true)
+  })
 })
 
 useProtocolCatalogFixture()

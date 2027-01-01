@@ -856,6 +856,7 @@ func outOfScopeClientProtocols() []protocol.ProtocolID {
 		protocol.ProtocolVideosGenerations,
 		protocol.ProtocolVideosEdits,
 		protocol.ProtocolVideosExtensions,
+		protocol.ProtocolArkVideoTasks,
 		protocol.ProtocolTTS,
 		protocol.ProtocolSTT,
 		protocol.ProtocolCustomVoices,

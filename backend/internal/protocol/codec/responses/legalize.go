@@ -708,9 +708,9 @@ func encodeInputMessagePart(p ir.Part, role ir.Role, path string, losses *[]ir.L
 }
 
 // buildWireMediaPart converts an ir.Media attachment into a Responses input_image,
-// input_file, or input_audio content block while preserving unknown vendor members.
-// Unsupported video attachments and non-base64 audio sources return supported=false
-// without error so callers can record LossMediaUnsupported.
+// input_file, input_video, or input_audio content block while preserving unknown
+// vendor members. Non-base64 audio sources return supported=false without error so
+// callers can record LossMediaUnsupported.
 func buildWireMediaPart(m ir.Media, unknown map[string]jsontext.Value) (wireContentPart, bool, error) {
 	switch m.Type {
 	case ir.MediaImage:
@@ -756,6 +756,23 @@ func buildWireMediaPart(m ir.Media, unknown map[string]jsontext.Value) (wireCont
 		default:
 			return wireContentPart{}, false, nil
 		}
+		return wp, true, nil
+
+	case ir.MediaVideo:
+		wp := wireContentPart{Type: "input_video", Unknown: unknown}
+		if m.Source == ir.MediaSourceFileID {
+			wp.FileID = m.Data
+			return wp, true, nil
+		}
+		address := m.Data
+		if m.Source == ir.MediaSourceBase64 {
+			address = formatBase64DataURI(m.MIME, "video/mp4", m.Data)
+		}
+		encoded, err := marshalDeterministic(address)
+		if err != nil {
+			return wireContentPart{}, false, err
+		}
+		wp.VideoURL = jsontext.Value(encoded)
 		return wp, true, nil
 
 	case ir.MediaAudio:

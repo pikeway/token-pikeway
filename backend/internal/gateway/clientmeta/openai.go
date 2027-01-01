@@ -37,7 +37,7 @@ const (
 	CodexDefaultOriginator = "codex-tui"
 
 	// CodexCLIVersion is the production fallback, independent of clientlab.
-	CodexCLIVersion       = "0.177.4"
+	CodexCLIVersion       = "0.180.0"
 	CodexCLIUserAgent     = CodexDefaultOriginator + "/" + CodexCLIVersion + " (Ubuntu 22.4.0; x86_64) xterm-256color"
 	CodexBrowserUserAgent = CodexCLIUserAgent + " (" + CodexDefaultOriginator + "; " + CodexCLIVersion + ")"
 )

@@ -103,6 +103,12 @@ func TestParseAntigravitySmartRetryInfo(t *testing.T) {
 			expectedModel: "claude-sonnet-4-5",
 		},
 		{
+			name:          "reset stated only in the message",
+			body:          `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Individual quota reached. Resets in 1h19m6s.","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","metadata":{"model":"claude-sonnet-4-5"},"reason":"RATE_LIMIT_EXCEEDED"}]}}`,
+			expectedDelay: time.Hour + 19*time.Minute + 6*time.Second,
+			expectedModel: "claude-sonnet-4-5",
+		},
+		{
 			name: "429 RESOURCE_EXHAUSTED without RATE_LIMIT_EXCEEDED - should return nil",
 			body: `{
 				"error": {

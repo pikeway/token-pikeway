@@ -35,7 +35,7 @@ func TestOpenAIResponsesToolSchemaCapabilities_PlatformBoundary(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.platform, func(t *testing.T) {
 			require.Equal(t, tt.repairNullType, providercore.SupportsToolSchemaRepair(tt.platform))
-			require.Equal(t, tt.removeLookaround, ShouldSanitizeOpenAIResponsesToolSchemaPatterns(tt.platform))
+			require.Equal(t, tt.removeLookaround, ShouldRemoveUnsupportedToolSchemaConstraints(tt.platform))
 		})
 	}
 }

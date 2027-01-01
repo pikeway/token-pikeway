@@ -275,7 +275,7 @@ func (s *OpenAIResponseHealth) recordActivity(value *providercore.Record) {
 // record. A transient failure inside the recovery window leaves scheduling
 // available, while a quota reset bypasses that retry opportunity.
 //
-// A future supplied reset wins over the health service's positive fallback
+// A future supplied reset, then Retry-After, wins over the health service's positive fallback
 // duration, with five seconds used when neither supplies a deadline. The
 // runtime block is installed before the retry window is cleared, so later
 // admission observes cooldown state rather than opening another window
@@ -293,6 +293,8 @@ func (s *OpenAIResponseHealth) markOAuth429(ctx context.Context, value *provider
 	until := time.Now().Add(5 * time.Second)
 	if reset != nil && reset.After(time.Now()) {
 		until = *reset
+	} else if retry := boundedRetryAfter(headers, time.Now()); retry != nil {
+		until = *retry
 	} else if s.Health != nil {
 		// Absent or stale reset signals permit the configured health fallback. A
 		// positive fallback replaces the short default while quota deadlines retain

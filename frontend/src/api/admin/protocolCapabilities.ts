@@ -201,6 +201,24 @@ export function nativeProtocolOptions(platform: string, type: string, authMode =
 }
 
 /**
+ * OPT_IN_PROTOCOLS lists native protocols that most providers of a profile do not serve.
+ * They stay available in the selector but are never chosen by default.
+ */
+const OPT_IN_PROTOCOLS: ReadonlySet<ProtocolID> = new Set<ProtocolID>(['ark_video_tasks'])
+
+/**
+ * defaultNativeProtocols returns the native options enabled when an administrator has not
+ * chosen any, which leaves out the opt-in protocols.
+ */
+export function defaultNativeProtocols(
+  platform: string,
+  type: string,
+  authMode = '',
+): ProtocolID[] {
+  return nativeProtocolOptions(platform, type, authMode).filter((id) => !OPT_IN_PROTOCOLS.has(id))
+}
+
+/**
  * protocolName returns the catalog display name of a protocol ID. Before the
  * catalog loads, or for an ID it does not list, the ID itself is returned so
  * labels stay readable.

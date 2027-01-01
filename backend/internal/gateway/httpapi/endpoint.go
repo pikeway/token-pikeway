@@ -50,6 +50,7 @@ const (
 	EndpointVideosGenerations    = "/v1/videos/generations"     // video generation endpoint
 	EndpointVideosEdits          = "/v1/videos/edits"           // video editing endpoint
 	EndpointVideosExtensions     = "/v1/videos/extensions"      // video extension endpoint
+	EndpointArkVideoTasks        = "/v1" + arkTasksRoot         // Ark video task operations
 	EndpointVideos               = "/v1/videos"                 // video resource operations
 	EndpointTTS                  = "/v1/tts"                    // speech synthesis endpoint
 	EndpointAudioSpeech          = "/v1/audio/speech"           // OpenAI-compatible speech endpoint
@@ -68,6 +69,9 @@ const (
 	// upstream attempt path; a nonempty actual path overrides platform-based inference.
 	ctxKeyInboundEndpoint        = "_gateway_inbound_endpoint"         // normalized client endpoint
 	ctxKeyActualUpstreamEndpoint = "_gateway_actual_upstream_endpoint" // actual attempt endpoint
+
+	// arkTasksRoot is the Ark video task collection without its API version prefix.
+	arkTasksRoot = "/contents/generations/tasks"
 )
 
 // inboundEndpointRules orders core and protocol_routes.go entries by descending
@@ -121,12 +125,13 @@ func buildInboundEndpointRules() []inboundEndpointRule {
 }
 
 // stripGatewayRoutePrefix removes leading /antigravity (when enabled),
-// /backend-api/codex, and /v1 segments when followed by a slash.
+// /backend-api/codex, the Ark roots /api/v3 and /v3, and /v1 segments when
+// followed by a slash.
 func stripGatewayRoutePrefix(path string, stripAntigravity bool) string {
 	if stripAntigravity && strings.HasPrefix(path, "/antigravity/") {
 		path = strings.TrimPrefix(path, "/antigravity")
 	}
-	for _, prefix := range []string{"/backend-api/codex", "/v1"} {
+	for _, prefix := range []string{"/backend-api/codex", "/api/v3", "/v3", "/v1"} {
 		if strings.HasPrefix(path, prefix+"/") {
 			path = strings.TrimPrefix(path, prefix)
 		}
@@ -202,7 +207,7 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 			EndpointDeepSeekSearch, EndpointDeepSeekFetch, EndpointDeepSeekOCR,
 			EndpointDeepSeekTTS, EndpointDeepSeekASR, EndpointResponsesInputTokens,
 			EndpointImagesGenerations, EndpointImagesEdits,
-			EndpointVideosGenerations, EndpointVideosEdits, EndpointVideosExtensions, EndpointVideos,
+			EndpointVideosGenerations, EndpointVideosEdits, EndpointVideosExtensions, EndpointVideos, EndpointArkVideoTasks,
 			EndpointTTS, EndpointSTT, EndpointCustomVoices, EndpointRealtime,
 			EndpointWebSearch, EndpointXSearch:
 			return inbound

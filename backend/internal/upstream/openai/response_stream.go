@@ -42,6 +42,10 @@ import (
 // using the caller's local error writer, keeping their delivery provenance
 // separate from the upstream events whose output they terminate.
 
+// StreamIdleBeforeOutputMessage describes the failover of a stream that stayed
+// silent for the whole idle interval before any model output.
+const StreamIdleBeforeOutputMessage = "OpenAI upstream stream idle timeout before model output"
+
 // CyberObservation carries policy failure evidence and usage observed before
 // client error presentation.
 type CyberObservation struct {
@@ -60,10 +64,6 @@ type CyberObservation struct {
 	UpstreamOutTok int // observed output token count
 }
 
-// StreamIdleBeforeOutputMessage describes the failover of a stream that stayed
-// silent for the whole idle interval before any model output.
-const StreamIdleBeforeOutputMessage = "OpenAI upstream stream idle timeout before model output"
-
 // StreamOptions selects attempt timing, staging, restoration, and caller-owned
 // output/failure observation policies.
 type StreamOptions struct {
@@ -77,6 +77,9 @@ type StreamOptions struct {
 	// These four values stay fixed per call; the gateway pairs NativeOpenAI with
 	// StageFirstOutput, while Codex terminal and Grok idle flags follow provider rules.
 	NativeOpenAI, StageFirstOutput, CodexFailureTerminal, GrokIdlePolicy bool
+	// HidePrivateEvents withholds events that only Codex understands. They are still
+	// observed for limits and metadata.
+	HidePrivateEvents bool
 	// FirstOutputTimeout measures an elapsed budget from startTime and needs staged
 	// progress completion to stop its deadline. StreamInterval checks inactivity
 	// from producer read arrival, independently of time spent in client conversion.
@@ -439,6 +442,7 @@ func ReadStreamingResponse(ctx context.Context, resp *http.Response, c *upstream
 	capacityFailoverSuppressedLogged := false
 	clientOutputStarted := false
 	lifecycle := newResponseStreamLifecycleTracker(options.CodexFailureTerminal)
+	lifecycle.hidePrivateEvents = options.HidePrivateEvents
 	upstreamRequestID := strings.TrimSpace(resp.Header.Get("x-request-id"))
 	var streamEarlyErr error
 	failureDelivered := false
