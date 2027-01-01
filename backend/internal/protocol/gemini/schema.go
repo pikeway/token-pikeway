@@ -205,6 +205,10 @@ func deepCopy(src any) any {
 // whitelisting. Type and enum normalization then decides which of items and
 // properties the node keeps.
 func cleanJSONSchemaNode(value any) any {
+	if _, ok := value.(bool); ok {
+		// JSON Schema allows true and false as schemas; Gemini accepts only objects.
+		value = map[string]any{}
+	}
 	schemaMap, ok := value.(map[string]any)
 	if !ok {
 		return value

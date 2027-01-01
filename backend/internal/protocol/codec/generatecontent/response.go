@@ -191,6 +191,7 @@ func DecodeResponse(body []byte) (*ir.Response, error) {
 // buffered response into ordered IR parts and reports whether any functionCall
 // part appeared. Split functionCall entries sharing a non-empty explicit ID
 // merge in place, whereas omitted wire IDs remain empty on Part.Call.CallID.
+// Draft media from the thinking phase is skipped.
 func decodeBufferedCandidateParts(rawParts []jsontext.Value) ([]ir.Part, bool, error) {
 	parts := []ir.Part{}
 	var toolSlots []*bufferedToolSlot
@@ -204,6 +205,10 @@ func decodeBufferedCandidateParts(rawParts []jsontext.Value) ([]ir.Part, bool, e
 			return nil, false, fmt.Errorf("candidates[0].content.parts[%d]: %w", pIdx, err)
 		}
 
+		wp.liftTranscript()
+		if wp.isDraftMedia() {
+			continue
+		}
 		if wp.FunctionCall != nil && wp.Text == nil && wp.InlineData == nil && wp.FileData == nil && wp.FunctionResponse == nil && !wp.Thought {
 			if err := collectBufferedFunctionCall(wp, &parts, &toolSlots, toolsByID); err != nil {
 				return nil, false, fmt.Errorf("candidates[0].content.parts[%d]: %w", pIdx, err)

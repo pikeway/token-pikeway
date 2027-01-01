@@ -184,3 +184,40 @@ func FuzzResponseDecode(f *testing.F) {
 		}
 	})
 }
+
+// TestDraftMediaIsNotPartOfTheAnswer skips the thinking drafts an image model sends
+// before the final image, in buffered and streamed replies.
+func TestDraftMediaIsNotPartOfTheAnswer(t *testing.T) {
+	raw := []byte(`{"responseId":"r","modelVersion":"gemini-3-pro-image","candidates":[{"index":0,"content":{"role":"model","parts":[
+		{"text":"Sketching","thought":true},
+		{"inlineData":{"mimeType":"image/png","data":"ZHJhZnQ="},"thought":true},
+		{"fileData":{"mimeType":"image/png","fileUri":"https://example.com/draft.png"},"thought":true},
+		{"inlineData":{"mimeType":"image/png","data":"ZmluYWw="},"thoughtSignature":"sig"}]},"finishReason":"STOP"}]}`)
+	checkAnswer := func(parts []ir.Part) {
+		require.Len(t, parts, 2)
+		require.Equal(t, ir.PartReasoning, parts[0].Kind)
+		require.Equal(t, "ZmluYWw=", parts[1].Media.Data)
+	}
+
+	buffered, err := DecodeResponse(raw)
+	require.NoError(t, err)
+	checkAnswer(buffered.Parts)
+
+	streamed, err := ir.Accumulate(decodeFullSSEStream(t, []byte("data: "+strings.ReplaceAll(string(raw), "\n", "")+"\n\n")))
+	require.NoError(t, err)
+	checkAnswer(streamed.Parts)
+}
+
+// TestTranscriptIsAnswerText reads the reply of a speech-to-text model.
+func TestTranscriptIsAnswerText(t *testing.T) {
+	raw := `{"responseId":"r","modelVersion":"gemini-3.5-transcribe","candidates":[{"index":0,"content":{"role":"model","parts":[{"audioTranscription":{"text":"hello there"}}]},"finishReason":"STOP"}]}`
+	buffered, err := DecodeResponse([]byte(raw))
+	require.NoError(t, err)
+	streamed, err := ir.Accumulate(decodeFullSSEStream(t, []byte("data: "+raw+"\n\n")))
+	require.NoError(t, err)
+	for _, response := range []*ir.Response{buffered, streamed} {
+		require.Len(t, response.Parts, 1)
+		require.Equal(t, ir.PartText, response.Parts[0].Kind)
+		require.Equal(t, "hello there", response.Parts[0].Text)
+	}
+}

@@ -526,7 +526,8 @@ func IsURLLevelRateLimit(body []byte) bool {
 // model and last parseable RetryInfo delay win. RESOURCE_EXHAUSTED requires a
 // rate-limit reason and UNAVAILABLE requires capacity, but an accumulated
 // capacity flag can come from another detail. A blank final model rejects the
-// result. A nonpositive final delay selects the configured default before the
+// result. A nonpositive final delay selects the retry hint in the text, then the
+// configured default, and a longer quota reset in the text wins before the
 // caller separates capacity waits from long model cooldowns. Reason and model
 // observations need not come from the same detail, so this parser does not
 // establish their original vendor association.
@@ -619,6 +620,12 @@ func ParseAntigravitySmartRetryInfo(body []byte) *AntigravitySmartRetryInfo {
 		return nil
 	}
 
+	// A used-up quota can state its reset only in the message.
+	retry, reset := upstream.WaitsFromText(string(body))
+	if retryDelay <= 0 {
+		retryDelay = retry
+	}
+	retryDelay = max(retryDelay, reset)
 	// Substitute the default after all details when the final parsed delay is
 	// nonpositive, including a later zero delay replacing an earlier positive
 	// value.

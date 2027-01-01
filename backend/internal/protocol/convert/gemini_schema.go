@@ -3,6 +3,7 @@ package convert
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
@@ -11,8 +12,8 @@ import (
 
 // gemini_schema.go rewrites Gemini schemas into standard JSON Schema when the
 // request leaves the Gemini protocol. Google's Schema message spells types as
-// enum names such as OBJECT, while OpenAI and Anthropic reject anything but the
-// lowercase JSON Schema names. Same-protocol routes keep the client's spelling,
+// enum names such as OBJECT and int64 limits such as maxItems as strings, while
+// OpenAI and Anthropic accept only lowercase JSON Schema names and numbers. Same-protocol routes keep the client's spelling,
 // so the rewrite belongs to conversion and not to the Gemini decoder.
 
 // geminiSchemaTypes maps the Type enum of Google's Schema message to JSON Schema.
@@ -63,8 +64,8 @@ func standardizeGeminiSchemas(req *ir.Request, coords *sourceCoords, route Route
 	return losses
 }
 
-// standardizeGeminiSchema returns raw with JSON Schema type names in every
-// subschema, and false when nothing needed rewriting. It descends only into
+// standardizeGeminiSchema returns raw with JSON Schema type names and numeric
+// size limits in every subschema, and false when nothing needed rewriting. It descends only into
 // keywords that hold schemas, so property names, enums and defaults stay as they are.
 func standardizeGeminiSchema(raw json.RawMessage) (json.RawMessage, bool) {
 	var node schemaObject
@@ -84,6 +85,8 @@ func standardizeGeminiSchema(raw json.RawMessage) (json.RawMessage, bool) {
 			rewritten, ok = standardizeGeminiSchemaList(value)
 		case "items", "additionalProperties", "not":
 			rewritten, ok = standardizeGeminiSchema(value)
+		case "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties":
+			rewritten, ok = standardizeGeminiLimit(value)
 		}
 		if !ok {
 			continue
@@ -130,6 +133,20 @@ func standardizeGeminiType(raw json.RawMessage) (json.RawMessage, bool) {
 		return raw, false
 	}
 	return encodeSchemaPart(raw, names)
+}
+
+// standardizeGeminiLimit turns an int64 written as a string, the JSON form of
+// protobuf, into a number.
+func standardizeGeminiLimit(raw json.RawMessage) (json.RawMessage, bool) {
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return raw, false
+	}
+	limit, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		return raw, false
+	}
+	return encodeSchemaPart(raw, limit)
 }
 
 func standardizeGeminiSchemaMap(raw json.RawMessage) (json.RawMessage, bool) {

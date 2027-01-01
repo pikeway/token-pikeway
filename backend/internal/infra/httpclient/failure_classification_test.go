@@ -40,6 +40,8 @@ func TestConnectionReset(t *testing.T) {
 		&url.Error{Op: "Post", URL: "https://fixture.invalid", Err: io.EOF},
 		fmt.Errorf("read: %w", io.ErrUnexpectedEOF),
 		errors.New("http2: client connection lost"),
+		errors.New("http2: client connection force closed via ClientConn.Close"),
+		errors.New("http2: client conn is closed"),
 		errors.New("http2: server sent GOAWAY and closed the connection"),
 		errors.New("stream error: stream ID 7; INTERNAL_ERROR; received from peer"),
 	} {

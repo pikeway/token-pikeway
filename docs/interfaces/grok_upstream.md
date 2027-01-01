@@ -45,6 +45,13 @@ Grok 平台名固定为 `grok`，正式支持两类提供商（其余通用类�
 - SSE 保活：上游 `event: ping` 按通用规则在读取侧丢弃，下游连接由统一保活维护（见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）；JSON `type` 声明业务事件时保留，未知字段、缓冲上限和不完整帧遵循保守放行。
 - WS 与媒体隔离：Responses WebSocket 仅原生支持 Grok 与 OpenAI，兼容开关不扩展到其他平台；图片和视频受独立媒体资格与分组策略控制，与文本协议集合无关。
 
+<a id="grok_cli_identity"></a>
+### Grok CLI 身份头与回退
+
+- 代理身份矩阵：`cli-chat-proxy.grok.com` 的模型探测与最终传输统一写入 `x-grok-client-identifier: grok-pager`、`x-grok-client-mode: interactive`、`x-authenticateresponse: authenticate-response`、`X-XAI-Token-Auth: xai-grok-cli` 和同一版本号。
+- UA 与通用 OAuth 头：UA 为 `grok-pager/<版本> grok-shell/<版本> (<os>; <arch>)`（Rust 平台与架构名）。`ApplyCLIHeaders` 写同一 UA、版本、标识与 `interactive` 模式；`api.x.ai` 直连不附加代理专属身份头。
+- 计费与跨主机回退：计费探测使用固定版本 `CLIUserAgent` 与 `x-grok-client-mode: interactive`；CLI `403` 兼容拒绝回退到 `https://api.x.ai` 时剥离 token-auth、版本、模式、标识、`x-authenticateresponse` 和 UA 等 CLI 身份头，仅保留 Bearer 认证。
+
 ## 媒体、搜索与语音
 
 ### 图片与视频请求格式
@@ -72,6 +79,7 @@ Grok 平台名固定为 `grok`，正式支持两类提供商（其余通用类�
 
 - Web 与 X 搜索：`POST /v1/web_search` 与 `POST /v1/x_search` 仅限 Grok 提供商，接受查询或 `input`（最多 20 条），选号前先内容审计，最多尝试 4 个提供商。
 - 搜索工具参数：`web_search` 走原生 Responses `web_search`；`x_search` 强制用 `x_search`，支持 `allowed_x_handles`、`excluded_x_handles`、`from_date`、`to_date` 及图片/视频理解开关。
+- 客户端声明的搜索工具：删除 xAI 拒绝的 `search_context_size`。`tool_choice` 用对象强制选择托管搜索时，改为 `required` 并只保留该工具。
 - 搜索结果与计费：仅返回真实工具来源 URL 对应结果，计费模型记为 `grok-web-search` 与 `grok-x-search`，每次调用用独立服务端 request ID 作结算幂等键（不合并同查询/IP/UA）；Responses 与 Chat 保留原生 `x_search` 并从 usage/工具事件提取搜索次数附加费。
 - Voice 与 Realtime 入口：覆盖 TTS、STT、自定义 Voice CRUD/下载及 `GET /v1/realtime`（代理 xAI Voice WS），仅限 Grok 提供商并在全会话持有并发槽。TTS 按字符数、STT 按音频时长计量音频用量。
 - Realtime 与附加计费：Realtime 须在任一方向观测到非空音频数据后才按连接时长计费（握手失败、纯文本或仅转录不收费；正常/常见断开照常结算已确认音频会话）。Voice 与搜索价格取自价格配置（`NULL` 用代码默认价，`0` 免费），叠加基础分组倍率，与文本 token 计价分离。

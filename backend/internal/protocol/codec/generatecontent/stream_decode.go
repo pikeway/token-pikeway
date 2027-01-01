@@ -374,12 +374,14 @@ func (d *StreamDecoder) trimAdjacentToolReplay(parsed []wirePart) int {
 // wirePart and appends emitted IR events to events. Parts carrying
 // functionResponse, thought=true on a functionCall, or multiple content union
 // branches return an error, while *toolSeenInFrame turns true on the first call.
+// Draft media from the thinking phase is skipped.
 func (d *StreamDecoder) processSingleStreamPart(
 	events *[]ir.Event,
 	wp wirePart,
 	trimmed []byte,
 	toolSeenInFrame *bool,
 ) error {
+	wp.liftTranscript()
 	branches := 0
 	if wp.Text != nil {
 		branches++
@@ -398,6 +400,9 @@ func (d *StreamDecoder) processSingleStreamPart(
 	}
 	if branches > 1 {
 		return errors.New("stream part must not set multiple content union branches")
+	}
+	if wp.isDraftMedia() {
+		return nil
 	}
 
 	if branches == 0 {

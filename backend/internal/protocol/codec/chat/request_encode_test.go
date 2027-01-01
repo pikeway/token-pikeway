@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
@@ -202,4 +203,25 @@ func TestEncodeRequestStandaloneToolReferenceFallback(t *testing.T) {
 	diffs, err := testkit.VerifyEssence(ir.Essence(req), ir.Essence(dst), losses)
 	require.NoError(t, err)
 	require.Empty(t, diffs, testkit.FormatJSONDiff(diffs))
+}
+
+// TestVideoPartRoundTrip keeps vendor options next to a video URL and accepts the
+// bare string form.
+func TestVideoPartRoundTrip(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"type":"video_url","video_url":{"url":"https://example.com/a.mp4","fps":2},"max_frames":9}`: "",
+		`{"type":"video_url","video_url":"data:video/webm;base64,AAAA"}`:                              `{"type":"video_url","video_url":{"url":"data:video/webm;base64,AAAA"}}`,
+	} {
+		if want == "" {
+			want = in
+		}
+		req, err := DecodeRequest([]byte(`{"model":"m","messages":[{"role":"user","content":[` + in + `]}]}`))
+		require.NoError(t, err)
+		require.Equal(t, ir.MediaVideo, req.Messages[0].Parts[0].Media.Type)
+		out, _, err := EncodeRequest(req, ir.Dialect{})
+		require.NoError(t, err)
+		require.JSONEq(t, want, gjson.GetBytes(out, "messages.0.content.0").Raw)
+	}
+	_, err := DecodeRequest([]byte(`{"model":"m","messages":[{"role":"user","content":[{"type":"video_url"}]}]}`))
+	require.ErrorContains(t, err, "video_url")
 }
