@@ -64,7 +64,7 @@ func TestProtocolNativeMatrixAndSave(t *testing.T) {
 	}{
 		{capability.PlatformAnthropic, capability.ProviderTypeAPIKey, "", 1},
 		{capability.PlatformAnthropic, capability.ProviderTypeBedrock, "", 1},
-		{capability.PlatformOpenAI, capability.ProviderTypeAPIKey, "", 8},
+		{capability.PlatformOpenAI, capability.ProviderTypeAPIKey, "", 9},
 		{capability.PlatformOpenAI, capability.ProviderTypeOAuth, "", 4},
 		{capability.PlatformOpenAI, capability.ProviderTypeOAuth, capability.OpenAIAuthModePersonalAccessToken, 3},
 		{capability.PlatformOpenAI, capability.ProviderTypeOAuth, capability.OpenAIAuthModeAgentIdentity, 4},
