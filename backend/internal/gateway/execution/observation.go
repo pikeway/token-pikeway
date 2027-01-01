@@ -55,7 +55,7 @@ type Observation struct {
 	ClientDisconnect   bool                          // observed client disconnect flag
 	// GoogleRequest describes the sent generateContent request; billing derives
 	// unreported cache writes from it. It is zero for other upstreams.
-	GoogleRequest protocol.GoogleRequest
+	GoogleRequest protocolcore.GoogleRequest
 	// UpstreamWarning carries a terminal policy refusal observed after transport
 	// succeeds. Execution and completion decide separately whether that outcome
 	// qualifies for settlement, notification, or scheduling feedback.
