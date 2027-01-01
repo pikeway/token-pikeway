@@ -306,6 +306,31 @@ func TestConversionDialectGeminiThinkingDistinguishesUnknownAndEmptyOptions(t *t
 	}
 }
 
+// TestConversionDialectModelLimits checks the request limits that models of each
+// platform impose on converted requests.
+func TestConversionDialectModelLimits(t *testing.T) {
+	type limits struct{ forced, final, phases bool }
+	for _, tc := range []struct {
+		platform, model string
+		upstream        protocol.ProtocolID
+		want            limits
+	}{
+		{"anthropic", "claude-sonnet-5-5", protocol.ProtocolAnthropicMessages, limits{forced: true, final: true}},
+		{"anthropic", "claude-sonnet-4-5", protocol.ProtocolAnthropicMessages, limits{}},
+		{"antigravity", "claude-opus-5-5", protocol.ProtocolGeminiGenerateContent, limits{forced: true, final: true}},
+		{"antigravity", "gemini-2.5-flash", protocol.ProtocolGeminiGenerateContent, limits{final: true}},
+		{"gemini", "gemini-2.5-flash", protocol.ProtocolGeminiGenerateContent, limits{}},
+		{"gemini", "gemini-3.8-flash", protocol.ProtocolGeminiGenerateContent, limits{final: true}},
+		{"openai", "gpt-5.3-codex", protocol.ProtocolOpenAIResponses, limits{phases: true}},
+		{"openai", "gpt-5.2", protocol.ProtocolOpenAIResponses, limits{}},
+		{"openai", "gpt-6", protocol.ProtocolOpenAIResponses, limits{phases: true}},
+	} {
+		attributes := testkit.OfflineView().Resolve(modelrules.Target{Platform: tc.platform, Model: tc.model}, modelcatalog.Attributes{})
+		dialect := modelinput.ConversionDialect(t.Context(), nil, attributes.ForRequest(modelinput.ModelRequestState([]byte(`{}`))), tc.upstream)
+		require.Equal(t, tc.want, limits{dialect.RejectsForcedTools, dialect.RejectsFinalModelTurn, dialect.MessagePhases}, "%s %s", tc.platform, tc.model)
+	}
+}
+
 // TestApplyModelAttributeParametersUsesGLMEffortOverrides supplies configured
 // GLM effort sets across Chat, Responses, and Messages routes. Returned values
 // stay within those sets, empty options remove effort, and Messages encodes

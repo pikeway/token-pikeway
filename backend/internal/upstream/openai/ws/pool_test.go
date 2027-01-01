@@ -20,6 +20,12 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
 
+// leasedDuringPingConn lets a turn lease the connection before its probe fails.
+type leasedDuringPingConn struct {
+	openAIWSPingFailConn
+	lease func()
+}
+
 // TestPoolShrinkKeepsActiveLeaseAndRejectsUpdatesAfterClose shrinks capacity
 // around one busy and one idle socket. The busy lease survives, release
 // reclaims it under zero-idle policy, and later option publication fails after
@@ -1105,6 +1111,9 @@ func TestOpenAIWSConnPool_AcquireReusesOnlyMatchingBetaFeatures(t *testing.T) {
 	require.Equal(t, betaConnID, reorderedLease.ConnID())
 	reorderedLease.Release()
 
+	require.NotEqual(t, normalizeOpenAIWSHandshakeCompatibility(provider, nil),
+		normalizeOpenAIWSHandshakeCompatibility(provider, http.Header{"X-Codex-Exclude": {"tools"}}))
+
 	_, err = pool.Acquire(context.Background(), WSAcquireRequest{
 		Provider:           provider,
 		WSURL:              baseReq.WSURL,
@@ -1589,12 +1598,6 @@ func TestOpenAIWSConnPool_BackgroundPingSweep_EvictsDeadIdleConn(t *testing.T) {
 	_, exists := ap.conns[conn.id]
 	ap.mu.Unlock()
 	require.False(t, exists, "后台 ping 失败的空闲连接应被回收")
-}
-
-// leasedDuringPingConn lets a turn lease the connection before its probe fails.
-type leasedDuringPingConn struct {
-	openAIWSPingFailConn
-	lease func()
 }
 
 // Ping leases the connection, then reports the probe's failure.

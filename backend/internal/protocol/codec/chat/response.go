@@ -352,6 +352,11 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 		})
 	}
 
+	if !sawRefusal && resp.Finish.Refusal.Explanation != "" {
+		sawRefusal = true
+		_, _ = refusalBuf.WriteString(resp.Finish.Refusal.Explanation)
+	}
+
 	var contentVal jsontext.Value
 	if contentBuf.Len() > 0 || (len(toolCalls) == 0 && !sawRefusal) {
 		rawStr, err := marshalDeterministic(contentBuf.String())

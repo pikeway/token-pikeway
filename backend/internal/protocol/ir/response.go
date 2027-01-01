@@ -39,6 +39,13 @@ type Response struct {
 type Finish struct {
 	Reason       FinishReason `json:"reason"`                 // normalized stop category
 	StopSequence string       `json:"stop_sequence,omitzero"` // matched stop string when Reason is stop_sequence
+	Refusal      Refusal      `json:"refusal,omitzero"`       // why the model declined when Reason is content_filter
+}
+
+// Refusal explains a declined request.
+type Refusal struct {
+	Category    string `json:"category,omitzero"`    // policy area such as cyber
+	Explanation string `json:"explanation,omitzero"` // text written for the user
 }
 
 // IsValid reports whether r belongs to the closed set of canonical FinishReason values.

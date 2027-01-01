@@ -568,6 +568,8 @@ func (x *Exchange) Response(upstreamBody []byte) ([]byte, error) {
 	}
 	filterServerSearchCalls(resp, x.route)
 	tagUpstreamResponseTokens(resp, x.route.Dialect)
+	var respLosses []ir.Loss
+	newMessageStage(x.route, x.origReq).response(resp, &respLosses)
 	newReasoningJoiner(x.route).response(resp)
 	if x.compaction {
 		part, err := compactionPart(resp.Parts, resp.Finish, x.runtime)
@@ -584,7 +586,6 @@ func (x *Exchange) Response(upstreamBody []byte) ([]byte, error) {
 		}
 	}
 
-	var respLosses []ir.Loss
 	outPartToOrig, err := sealResponseCarriers(resp, x.route, x.calls, x.runtime, &respLosses)
 	if err != nil {
 		return nil, err

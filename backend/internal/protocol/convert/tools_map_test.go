@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/chat"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/messages"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/codec/qoderchat"
@@ -89,4 +90,42 @@ func TestFlattenNamespaceToolNameConsistencyAcrossCodecs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestBareNamespacedCalls resolves calls that leave out the namespace of their
+// tool, in the history and in the answer.
+func TestBareNamespacedCalls(t *testing.T) {
+	const scoped = `{"type":"namespace","name":"shell","description":"d","tools":[{"type":"function","name":"exec","parameters":{"type":"object"}}]}`
+	request := func(tools string) string {
+		return `{"model":"m","tools":[` + tools + `],"input":[{"type":"message","role":"user","content":"go"},
+			{"type":"function_call","call_id":"c1","name":"exec","arguments":"{}"},
+			{"type":"function_call_output","call_id":"c1","output":"ok"}]}`
+	}
+	convert := func(t *testing.T, tools string) (called string, answer gjson.Result) {
+		x, err := NewExchange([]byte(request(tools)), Options{Route: Route{Client: protocol.ProtocolOpenAIResponses, Upstream: protocol.ProtocolAnthropicMessages}})
+		require.NoError(t, err)
+		out, err := x.UpstreamRequest()
+		require.NoError(t, err)
+		back, err := x.Response([]byte(`{"id":"msg_1","type":"message","role":"assistant","model":"m","stop_reason":"tool_use",
+			"content":[{"type":"tool_use","id":"toolu_1","name":"exec","input":{}}],"usage":{"input_tokens":1,"output_tokens":1}}`))
+		require.NoError(t, err)
+		return gjson.GetBytes(out, "messages.1.content.0.name").String(), gjson.GetBytes(back, "output.0")
+	}
+
+	t.Run("one namespace", func(t *testing.T) {
+		called, answer := convert(t, scoped)
+		require.Equal(t, "shell__exec", called)
+		require.Equal(t, "exec", answer.Get("name").String())
+		require.Equal(t, "shell", answer.Get("namespace").String())
+	})
+	t.Run("direct tool has the name", func(t *testing.T) {
+		called, answer := convert(t, scoped+`,{"type":"function","name":"exec","parameters":{"type":"object"}}`)
+		require.Equal(t, "exec", called)
+		require.Empty(t, answer.Get("namespace").String())
+	})
+	t.Run("two namespaces", func(t *testing.T) {
+		called, answer := convert(t, scoped+`,{"type":"namespace","name":"remote","description":"d","tools":[{"type":"function","name":"exec","parameters":{"type":"object"}}]}`)
+		require.Equal(t, "exec", called)
+		require.Empty(t, answer.Get("namespace").String())
+	})
 }

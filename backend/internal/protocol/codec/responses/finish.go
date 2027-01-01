@@ -2,6 +2,7 @@ package responses
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"errors"
 	"strings"
@@ -22,6 +23,7 @@ const (
 	// non-empty fallback diagnostics required by ir.ValidateStream on abnormal terminations.
 	defaultResponsesErrorMessage   = "upstream responses stream error"
 	truncatedResponsesErrorMessage = "upstream responses stream ended before terminal event"
+	defaultRefusalMessage          = "The model declined this request."
 )
 
 // wireIncompleteDetails represents the incomplete_details subobject on an incomplete Responses envelope.
@@ -219,6 +221,14 @@ func encodeErrorBody(se *ir.StreamError) *wireErrorBodyWrite {
 		body.Status = se.Status
 	}
 	return body
+}
+
+// encodeRefusal returns the error that explains a declined response.
+func encodeRefusal(refusal ir.Refusal) *wireErrorBodyWrite {
+	return &wireErrorBodyWrite{
+		Code:    cmp.Or(refusal.Category, "refusal"),
+		Message: cmp.Or(refusal.Explanation, defaultRefusalMessage),
+	}
 }
 
 // truncatedResponsesStreamError constructs the StreamError emitted when an

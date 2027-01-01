@@ -15,6 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
+	gatewayexchange "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi/exchange"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/moderationflow"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	gatewayws "github.com/TokenFlux/TokenRouter/internal/gateway/ws"
@@ -62,6 +63,7 @@ type passthroughClientFrames struct {
 	observeFailure             func(string, []byte)
 	bindResponse               func(string) // deduplicated response identity publisher
 	delivered                  func([]byte) // delivered item observer
+	hidePrivateEvents          bool         // whether events only Codex understands are withheld
 }
 
 // ReadFrame delegates one upstream frame read and converts its transport enum
@@ -82,7 +84,13 @@ func (c openAIWSCoreFrames) WriteFrame(ctx context.Context, typ int, body []byte
 // Write publishes response identity for accepted text events carrying a
 // response ID before writing the frame to the client WebSocket. Non-text
 // frames and nil callbacks forward directly to the embedded socket adapter.
+// A withheld private event counts as written; the relay has already read it.
 func (f passthroughClientFrames) Write(ctx context.Context, typ int, body []byte) error {
+	if typ == int(coderws.MessageText) && f.hidePrivateEvents {
+		if event, _, _ := openai.ParseWSEventEnvelope(body); upstreamopenai.IsPrivateResponsesEvent(event) {
+			return nil
+		}
+	}
 	if typ == int(coderws.MessageText) && f.bindResponse != nil {
 		// Policy-rejected upstream frames exit in BeforeWrite before reaching client
 		// delivery; binding here runs only for accepted events before the client can
@@ -219,7 +227,9 @@ func (s *OpenAIWebSocketExecutor) proxyResponsesWebSocketV2Passthrough(
 		WSClientFrames: gatewayhttp.WSClientFrames{Conn: clientConn},
 		bindResponse:   bindResponseOnce,
 		delivered:      delivered,
-		observeFailure: func(event string, payload []byte) { markOpenAIWSClientVisibleFailure(c, event, payload, 0) },
+
+		hidePrivateEvents: gatewayexchange.HidesPrivateEvents(c),
+		observeFailure:    func(event string, payload []byte) { markOpenAIWSClientVisibleFailure(c, event, payload, 0) },
 	}, firstClientMessage)
 }
 

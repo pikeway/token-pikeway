@@ -70,6 +70,7 @@ func BuildPassthroughRequest(ctx context.Context, body []byte, options Passthrou
 		}
 	}
 
+	ForwardStreamExclusions(req.Header, options.ForwardHeaders())
 	// Filter turn state before replacing credentials so a known previous-provider
 	// continuation cannot be sent under the newly selected authentication identity.
 	options.GuardTurnState(req.Header)

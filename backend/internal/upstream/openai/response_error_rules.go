@@ -58,14 +58,14 @@ func OpenAIStreamEventIsPreamble(eventType string) bool {
 	case "response.created", "response.queued", "response.in_progress":
 		return true
 	default:
-		return isPrivateResponsesEvent(eventType)
+		return IsPrivateResponsesEvent(eventType)
 	}
 }
 
-// isPrivateResponsesEvent reports an event that only the Codex backend sends, with
+// IsPrivateResponsesEvent reports an event that only the Codex backend sends, with
 // account limits, moderation metadata or timing telemetry. The public Responses API
 // does not define it, and clients with a closed event list fail on it.
-func isPrivateResponsesEvent(eventType string) bool {
+func IsPrivateResponsesEvent(eventType string) bool {
 	eventType = strings.TrimSpace(eventType)
 	return eventType == "response.metadata" || strings.HasPrefix(eventType, "codex.") || strings.HasPrefix(eventType, "responsesapi.")
 }

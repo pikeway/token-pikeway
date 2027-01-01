@@ -20,6 +20,7 @@ func TestSupportedLossKindsCoversAllIRLosses(t *testing.T) {
 		ir.LossCandidateCountIgnored,
 		ir.LossClientMarkerDropped,
 		ir.LossExtraDropped,
+		ir.LossFinalTurnAdded,
 		ir.LossHostedToolDropped,
 		ir.LossIDRewritten,
 		ir.LossImageHistoryMerged,
@@ -42,6 +43,7 @@ func TestSupportedLossKindsCoversAllIRLosses(t *testing.T) {
 		ir.LossToolChoiceApproximated,
 		ir.LossToolHistoryInlined,
 		ir.LossToolLowered,
+		ir.LossToolNotAllowed,
 		ir.LossToolPairingRepaired,
 	}
 	require.Equal(t, expected, SupportedLossKinds())

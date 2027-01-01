@@ -1542,6 +1542,8 @@ export default {
       verifying: 'Verifying...',
       pleaseEnterSessionKey: 'Please enter at least one valid sessionKey',
       authFailed: 'Authorization failed',
+      accountMismatch:
+        'This login belongs to a different upstream account, so the provider was not changed. Sign in to the original account, or create a new provider',
       cookieAuthFailed: 'Cookie authorization failed',
       keyAuthFailed: 'Key {index}: {error}',
       successCreated: 'Successfully created {count} provider(s)',

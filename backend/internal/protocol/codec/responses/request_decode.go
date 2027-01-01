@@ -994,6 +994,20 @@ func decodeInputMessageItem(raw []byte, path string) (ir.Message, bool, error) {
 		return ir.Message{}, false, err
 	}
 
+	if role == ir.RoleAssistant && len(parts) > 0 {
+		for i := range parts {
+			if parts[i].Kind == ir.PartText || parts[i].Kind == ir.PartRefusal {
+				parts[i].Phase = wm.Phase
+			}
+		}
+	} else if wm.Phase != "" {
+		phase, err := marshalDeterministic(wm.Phase)
+		if err != nil {
+			return ir.Message{}, false, fmt.Errorf("decode %s.phase: %w", path, err)
+		}
+		wm.Unknown = insertRawMember(wm.Unknown, "phase", phase)
+	}
+
 	if role == ir.RoleAssistant && len(wm.Unknown) == 0 && len(parts) > 0 {
 		if wm.ID != "" {
 			for i := range parts {
@@ -1546,6 +1560,11 @@ func decodeInputCallOutputItem(raw []byte, itemType, path string) (ir.Part, erro
 	hasOutput := len(outTrim) > 0 && !bytes.Equal(outTrim, []byte("null"))
 	hasTools := len(toolsTrim) > 0 && !bytes.Equal(toolsTrim, []byte("null"))
 
+	incomplete := string(outUnknown["status"]) == `"incomplete"`
+	if incomplete {
+		delete(outUnknown, "status")
+	}
+
 	var content []ir.Part
 	var isError bool
 
@@ -1574,9 +1593,10 @@ func decodeInputCallOutputItem(raw []byte, itemType, path string) (ir.Part, erro
 		Kind: ir.PartToolResult,
 		ID:   wco.ID,
 		Result: &ir.ToolResult{
-			CallID:  wco.CallID,
-			Content: content,
-			IsError: isError,
+			CallID:     wco.CallID,
+			Content:    content,
+			IsError:    isError,
+			Incomplete: incomplete,
 		},
 		Extra: toExtra(outUnknown),
 	}, nil

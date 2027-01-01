@@ -321,11 +321,14 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - `x-codex-routing-hint`：由网关生成，所有提供商先剥离入站与覆盖中的该头；仅 OpenAI OAuth 在模型映射与 Fast 策略后写入最终上游模型及有效 tier（`fast` 归一为 `priority`；`default`/未知/空值只带模型）。
 - Compact 与实验头：旧版 Compact 保留 `service_tier` 以防丢失层级；OAuth HTTP 不自动注入或透传旧版 `responses=experimental`。
 - `x-codex-beta-features` 与状态透传：OAuth 普通 HTTP/WS 握手在客户端未声明时补 `remote_compaction_v2`，原生 V2 对所有提供商确保含该项；响应 `x-codex-turn-state` 在 HTTP/SSE、SSE 转 JSON 与 passthrough 透传。
+- 省略字段头：`x-codex-exclude` 与 `x-codex-exclude-stream-fields` 让上游少发内容，原生 HTTP 与 WS 握手都转发。
+  - 只转发 Codex 使用的 `tools`、`usage.attribution`、`delta.sequence_number` 和 `reasoning.added.encrypted_content`，其余值去掉。
+  - 客户端不能借此去掉用量等计费字段。
 - 回合状态防串号：网关按 API Key 与客户端原始 session 记录最近签发 `x-codex-turn-state` 的提供商 ID（不存不透明状态原文，与 WS 缓存分离）。故障转移后，来自其他提供商的回带值会被剥离，同提供商或未知/过期来源继续透传。
 
 ### WebSocket 连接池亲和与排队
 
-- 复用键：上游 WS URL、代理 URL、TLS profile、握手 beta feature 和指纹身份头共同决定连接兼容性；普通复用与预热优先匹配相同 `x-codex-routing-hint`，池满或排队时可复用其他兼容连接；显式续接按连接 ID 查找，路由提示变化仍可续接。
+- 复用键：上游 WS URL、代理 URL、TLS profile、握手 beta feature、省略字段头和指纹身份头共同决定连接兼容性；普通复用与预热优先匹配相同 `x-codex-routing-hint`，池满或排队时可复用其他兼容连接；显式续接按连接 ID 查找，路由提示变化仍可续接。
 - 排队上限：提供商总排队上限为「有效连接上限 × `queue_limit_per_conn`」，强制续接另受单连接排队上限约束。取消、超时或池关闭会释放名额并唤醒等待者，多余空闲连接由后台任务在锁外关闭。
 
 <a id="codex_instructions"></a>
@@ -392,7 +395,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
   - 结构化 `error` 或 `response.error` 的 `type`/`code=usage_limit_reached` 即使没有 reset 也表示额度耗尽，跳过瞬时同号重试并使用既有有限 429 冷却；普通 burst limit 不变。消息和输出中的同名字样不构成耗尽证据。
   - 共享订阅用量耗尽（`code=subscription_sharing_usage_limit_exceeded`）常以 400 `invalid_request_error` 返回。HTTP、SSE 和 WebSocket 都按 429 额度耗尽处理：未输出前换号，按 `resets_at` 或 `resets_in_seconds` 冷却；没有未来的重置时间时用默认冷却。
   - 错误事件的 `headers` 或 `error.headers` 带有 `Retry-After` 时，按它冷却。
-  - `response.metadata`、`codex.*` 和 `responsesapi.*` 是 Codex 私有事件，HTTP 流只发给 Codex 官方客户端，其他客户端的严格解析器会拒绝它们。WebSocket 不过滤。
+  - `response.metadata`、`codex.*` 和 `responsesapi.*` 是 Codex 私有事件，只发给 Codex 官方客户端，其他客户端的严格解析器会拒绝它们。HTTP 流与 WebSocket 规则相同。
   - 仅含心跳字节的流仍允许未提交前重试，最终失败追加 `response.failed`（详见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
   - Responses 流若只收到前导事件和不含 output/usage/error 的空终态且未写出业务内容，按静默拒绝换号，不记 0/0 成功。
 - WS 退出顺序：入站下行写入不继承租约取消信号（仅受写超时限制），确保租约丢失时客户端先收到终态事件再收到 `1013` 关闭帧；上行写入继承控制面取消以快速回收上游连接。

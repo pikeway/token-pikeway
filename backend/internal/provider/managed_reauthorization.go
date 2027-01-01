@@ -17,7 +17,8 @@ import (
 // normalization and deprecated-key removal mutate Extra before the OAuth-kind
 // check, so rejection there can leave that caller-owned map changed. Request-ID
 // validation follows; credential saving starts after those checks succeed.
-// A missing existing record or non-OAuth target is rejected.
+// A missing existing record, a non-OAuth target and a login of another upstream
+// account are rejected.
 //
 // After the configuration update succeeds, Extra merging, Grok marker reset,
 // error cleanup and optional token invalidation each have separate outcomes.
@@ -64,6 +65,9 @@ func (s *ManagedRefreshService) Reauthorize(ctx context.Context, existing *Recor
 	DiscardDeprecatedProviderExtra(req.Extra)
 	if !existing.IsOAuth() {
 		return nil, apperror.BadRequest("NOT_OAUTH", "cannot apply oauth credentials to non-OAuth provider")
+	}
+	if changesOAuthAccount(existing, req.Credentials, req.Extra) {
+		return nil, ErrOAuthAccountMismatch
 	}
 	prepared, err := prepareProviderWrite(providerWriteInput{
 		mode:        providerWriteReauthorize,

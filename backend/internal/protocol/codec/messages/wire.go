@@ -281,6 +281,7 @@ type wireResponse struct {
 	Content      []jsontext.Value          `json:"content,omitzero"`       // ordered assistant content blocks
 	StopReason   *string                   `json:"stop_reason,omitzero"`   // completion stop reason or null
 	StopSequence *string                   `json:"stop_sequence,omitzero"` // matched stop sequence or null
+	StopDetails  *wireStopDetails          `json:"stop_details,omitzero"`  // explanation of a refusal or null
 	Usage        jsontext.Value            `json:"usage,omitzero"`         // raw usage object for wirejson validation
 	Error        jsontext.Value            `json:"error,omitzero"`         // error object when type is "error"
 	Unknown      map[string]jsontext.Value `json:",embed"`                 // unmodeled top-level response members
@@ -288,15 +289,16 @@ type wireResponse struct {
 
 // wireResponseWrite serializes an outgoing non-streaming Anthropic Messages JSON response.
 type wireResponseWrite struct {
-	ID           string                    `json:"id"`            // client-facing message identifier
-	Type         string                    `json:"type"`          // fixed "message" response discriminator
-	Role         string                    `json:"role"`          // fixed "assistant" speaker role
-	Model        string                    `json:"model"`         // presented client model identifier
-	Content      []jsontext.Value          `json:"content"`       // ordered assistant content blocks
-	StopReason   *string                   `json:"stop_reason"`   // non-null stop reason on completed reply
-	StopSequence *string                   `json:"stop_sequence"` // matched stop sequence or explicit null
-	Usage        wireUsageWrite            `json:"usage"`         // disjoint Messages token usage counters
-	Unknown      map[string]jsontext.Value `json:",embed"`        // preserved same-origin Extra members
+	ID           string                    `json:"id"`                    // client-facing message identifier
+	Type         string                    `json:"type"`                  // fixed "message" response discriminator
+	Role         string                    `json:"role"`                  // fixed "assistant" speaker role
+	Model        string                    `json:"model"`                 // presented client model identifier
+	Content      []jsontext.Value          `json:"content"`               // ordered assistant content blocks
+	StopReason   *string                   `json:"stop_reason"`           // non-null stop reason on completed reply
+	StopSequence *string                   `json:"stop_sequence"`         // matched stop sequence or explicit null
+	StopDetails  *wireStopDetails          `json:"stop_details,omitzero"` // explanation of a refusal
+	Usage        wireUsageWrite            `json:"usage"`                 // disjoint Messages token usage counters
+	Unknown      map[string]jsontext.Value `json:",embed"`                // preserved same-origin Extra members
 }
 
 // wireStreamEvent decodes one incoming Anthropic Messages SSE event JSON object.
@@ -319,14 +321,22 @@ type wireMessageStart struct {
 
 // wireStreamDelta decodes incremental fields on content_block_delta and message_delta events.
 type wireStreamDelta struct {
-	Type         string         `json:"type,omitzero"`          // delta discriminator on content_block_delta
-	Text         string         `json:"text,omitzero"`          // fragment on text_delta
-	Thinking     string         `json:"thinking,omitzero"`      // fragment on thinking_delta
-	Signature    string         `json:"signature,omitzero"`     // fragment on signature_delta
-	PartialJSON  string         `json:"partial_json,omitzero"`  // fragment on input_json_delta
-	Citation     jsontext.Value `json:"citation,omitzero"`      // single citation object on citations_delta
-	StopReason   string         `json:"stop_reason,omitzero"`   // terminal reason on message_delta
-	StopSequence *string        `json:"stop_sequence,omitzero"` // matched stop string on message_delta
+	Type         string           `json:"type,omitzero"`          // delta discriminator on content_block_delta
+	Text         string           `json:"text,omitzero"`          // fragment on text_delta
+	Thinking     string           `json:"thinking,omitzero"`      // fragment on thinking_delta
+	Signature    string           `json:"signature,omitzero"`     // fragment on signature_delta
+	PartialJSON  string           `json:"partial_json,omitzero"`  // fragment on input_json_delta
+	Citation     jsontext.Value   `json:"citation,omitzero"`      // single citation object on citations_delta
+	StopReason   string           `json:"stop_reason,omitzero"`   // terminal reason on message_delta
+	StopSequence *string          `json:"stop_sequence,omitzero"` // matched stop string on message_delta
+	StopDetails  *wireStopDetails `json:"stop_details,omitzero"`  // explanation of a refusal on message_delta
+}
+
+// wireStopDetails explains a stop_reason of refusal.
+type wireStopDetails struct {
+	Type        string  `json:"type"`        // "refusal"
+	Category    *string `json:"category"`    // policy area or null
+	Explanation *string `json:"explanation"` // text for the user or null
 }
 
 // wireMessageStartWrite serializes a client-facing message_start SSE frame payload.
@@ -385,8 +395,9 @@ type wireMessageDeltaWrite struct {
 
 // wireMessageDeltaBodyWrite serializes terminal stop_reason and stop_sequence fields on message_delta.
 type wireMessageDeltaBodyWrite struct {
-	StopReason   string  `json:"stop_reason"`   // non-empty Messages stop_reason
-	StopSequence *string `json:"stop_sequence"` // matched stop sequence or explicit null
+	StopReason   string           `json:"stop_reason"`           // non-empty Messages stop_reason
+	StopSequence *string          `json:"stop_sequence"`         // matched stop sequence or explicit null
+	StopDetails  *wireStopDetails `json:"stop_details,omitzero"` // explanation of a refusal
 }
 
 // wireMessageStopWrite serializes the terminal message_stop SSE frame payload.
