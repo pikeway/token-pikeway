@@ -24,6 +24,7 @@ type Buffer struct {
 	sealer   *streamCarrierSealer // stateful trc1 continuity envelope sealer
 	searches serverSearchFilter   // upstream-run search calls of the attempt
 	joiner   *reasoningJoiner     // blank lines between reasoning summary parts
+	compact  *compactionStage     // compaction item in place of a summary turn
 	acc      ir.Accumulator       // canonical event-to-Response accumulator
 	tracker  summaryTracker       // accumulated metadata, usage, usage state, and content flags
 	lateRevs []lateToolSignature  // late tool-call signatures applied before encoding
@@ -37,6 +38,7 @@ func newBuffer(ex *Exchange) *Buffer {
 		exchange: ex,
 		decoder:  ex.upCodec.NewStreamDecoder(),
 		joiner:   newReasoningJoiner(ex.route),
+		compact:  newCompactionStage(ex),
 		raiser:   newToolStreamRaiser(ex.toolMap),
 		sealer:   newStreamCarrierSealer(ex.route, ex.calls, ex.runtime),
 	}
@@ -95,9 +97,9 @@ func (b *Buffer) Close(cause error) ([]byte, error) {
 	}
 	if streamErr := b.acc.StreamError(); streamErr != nil {
 		if streamErr.Type != "" {
-			return nil, fmt.Errorf("upstream stream error (%s): %s", streamErr.Type, streamErr.Message)
+			return nil, fmt.Errorf("upstream stream error (%s): %w", streamErr.Type, streamErr)
 		}
-		return nil, fmt.Errorf("upstream stream error: %s", streamErr.Message)
+		return nil, fmt.Errorf("upstream stream error: %w", streamErr)
 	}
 
 	resp := b.acc.Response()
@@ -127,7 +129,7 @@ func (b *Buffer) foldEvents(events []ir.Event) (bool, error) {
 	}
 	b.searches.filter(events, b.exchange.route)
 	tagUpstreamEventTokens(events, b.exchange.route.Dialect)
-	events = b.joiner.events(events)
+	events = b.compact.events(b.joiner.events(events))
 	mapped := mapUpstreamEventToolNames(events, b.exchange.mapUpstreamToolName)
 	raised := restoreSearchEvents(b.raiser.Raise(mapped), b.exchange.nativeSearch)
 	sealed, err := b.sealer.sealEvents(raised, &b.losses)

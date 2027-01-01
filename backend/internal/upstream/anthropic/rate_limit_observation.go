@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
 // rate_limit_observation.go selects Anthropic quota cooldown endpoints from
@@ -14,23 +16,32 @@ import (
 // separately when a weekly limit controls cooldown, so session accounting can
 // retain its shorter endpoint.
 //
-// Successful-response window checks require a future reset within the relevant
-// window horizon and accept seconds or milliseconds. The older 429 calculation
-// instead parses window resets directly as Unix seconds and chooses among them
-// from exhaustion flags, retaining its different validation behavior. Fable
-// selection can use the aggregate reset when its own reset is unusable. These
-// parsers return observations; provider health code decides persistence, model
-// scope, and recovery.
+// Every reset is validated against the longest window it can describe and
+// accepts seconds or milliseconds. A 429 follows a window reset only when that
+// window is exhausted or its state is unknown; a request-rate limit follows
+// Retry-After, and an overage or Fable rejection yields no provider-wide
+// endpoint. Fable selection can use the aggregate reset when its own reset is
+// unusable. These parsers return observations; provider health code decides
+// persistence, model scope, and recovery.
 
-// FableWindowReason identifies exhausted model-specific weekly quota
-// observations passed to provider health for persistence and recovery
-// decisions.
-const FableWindowReason = "anthropic_7d_oi_window_exhausted"
+const (
+	// FableWindowReason identifies exhausted model-specific weekly quota
+	// observations passed to provider health for persistence and recovery
+	// decisions.
+	FableWindowReason = "anthropic_7d_oi_window_exhausted"
+
+	// maxProviderCooldown bounds provider-wide resets. It accepts one day beyond
+	// the weekly window, the longest one; a later time is a billing boundary.
+	maxProviderCooldown = 8 * 24 * time.Hour
+)
 
 // RateLimitReset separates selected cooldown timing from five-hour session
 // timing.
 type RateLimitReset struct {
 	ResetAt time.Time // selected cooldown endpoint
+	// QuotaWindow reports that ResetAt ends a quota window. A request-rate limit
+	// leaves it false, so callers keep the session window untouched.
+	QuotaWindow bool
 	// FiveHourReset retains a parsed session endpoint even when ResetAt follows a
 	// weekly cooldown; nil means no five-hour reset was parsed.
 	FiveHourReset *time.Time // optional session endpoint
@@ -48,8 +59,8 @@ type WindowLimit struct {
 }
 
 // SelectExhaustedWindow returns a usable exhausted five-hour or seven-day
-// observation at now. Rejected status contributes only to the five-hour branch,
-// while surpassed-threshold and utilization can mark either window exhausted.
+// observation at now. Rejected status, surpassed-threshold, or full utilization
+// marks a window exhausted.
 //
 // A valid exhausted weekly window takes precedence and retains any valid
 // five-hour reset separately. If its reset is unusable, a valid exhausted
@@ -60,8 +71,8 @@ func SelectExhaustedWindow(headers http.Header, now time.Time) *WindowLimit {
 	reset5h, ok5hReset := parseWindowReset(headers, "5h", now)
 	reset7d, ok7dReset := parseWindowReset(headers, "7d", now)
 
-	exceeded5h := isFiveHourRejected(headers) || isWindowExceeded(headers, "5h")
-	exceeded7d := isWindowExceeded(headers, "7d")
+	exceeded5h := isWindowExhausted(headers, "5h")
+	exceeded7d := isWindowExhausted(headers, "7d")
 
 	// A usable exhausted weekly window takes precedence over a usable session
 	// window, while carrying the shorter reset separately for session accounting
@@ -88,9 +99,9 @@ func SelectExhaustedWindow(headers http.Header, now time.Time) *WindowLimit {
 	return nil
 }
 
-// isFiveHourRejected reports whether the five-hour Header status is rejected.
-func isFiveHourRejected(headers http.Header) bool {
-	return isWindowRejected(headers, "5h")
+// isWindowExhausted reports a rejected status or exceeded quota for window.
+func isWindowExhausted(headers http.Header, window string) bool {
+	return isWindowRejected(headers, window) || isWindowExceeded(headers, window)
 }
 
 // isWindowRejected reports a trimmed, case-insensitive rejected status for
@@ -103,8 +114,7 @@ func isWindowRejected(headers http.Header, window string) bool {
 // five-hour window permits six hours ahead, while other windows permit eight
 // days; invalid or out-of-range reset values return false.
 func parseWindowReset(headers http.Header, window string, now time.Time) (time.Time, bool) {
-	// The default horizon accepts one day beyond a seven-day window.
-	maxAge := 8 * 24 * time.Hour
+	maxAge := maxProviderCooldown
 	if window == "5h" {
 		// Five-hour validation accepts one additional hour beyond that window.
 		maxAge = 6 * time.Hour
@@ -148,7 +158,7 @@ func parseResetTimestamp(raw string, now time.Time, maxAge time.Duration) (time.
 // FableWindowReason but has no five-hour reset, because this model-specific
 // window is separate from session accounting.
 func SelectFableWindowLimit(headers http.Header, now time.Time) *WindowLimit {
-	if !isWindowRejected(headers, "7d_oi") && !isWindowExceeded(headers, "7d_oi") {
+	if !isWindowExhausted(headers, "7d_oi") {
 		return nil
 	}
 	resetAt, ok := parseWindowReset(headers, "7d_oi", now)
@@ -172,7 +182,7 @@ func SelectFableWindowLimit(headers http.Header, now time.Time) *WindowLimit {
 // fraction when the response does not mark that window as exhausted. A missing
 // or malformed reading returns nil, so absence is never read as zero usage.
 func FableRecoveredUtilization(headers http.Header) *float64 {
-	if isWindowRejected(headers, "7d_oi") || isWindowExceeded(headers, "7d_oi") {
+	if isWindowExhausted(headers, "7d_oi") {
 		return nil
 	}
 	utilization, err := strconv.ParseFloat(headers.Get("anthropic-ratelimit-unified-7d_oi-utilization"), 64)
@@ -197,76 +207,125 @@ func CreditsReset(headers http.Header, now time.Time) *time.Time {
 // horizon. It delegates seconds or milliseconds conversion and rejects
 // malformed, expired, and more distant values through parseResetTimestamp.
 func parseAggregateReset(headers http.Header, now time.Time) (time.Time, bool) {
-	return parseResetTimestamp(headers.Get("anthropic-ratelimit-unified-reset"), now, 8*24*time.Hour)
+	return parseResetTimestamp(headers.Get("anthropic-ratelimit-unified-reset"), now, maxProviderCooldown)
 }
 
-// CalculateRateLimitReset selects a cooldown observation from five-hour and
-// seven-day Headers and retains the parsed five-hour reset. It reads integer
-// Unix seconds directly, without the future-horizon or milliseconds validation
-// used by successful-response window selection.
-//
-// When both windows are exceeded, weekly reset wins if parsed, otherwise
-// five-hour reset is used. A single exceeded window selects its own reset, even
-// when that yields nil; without exhaustion, the earlier parsed reset wins.
-// Optional logging reports the analyzed signals, and nil lets the caller
-// consider its aggregate Header.
-func CalculateRateLimitReset(headers http.Header, info func(string, ...any)) *RateLimitReset {
-	reset5hStr := headers.Get("anthropic-ratelimit-unified-5h-reset")
-	reset7dStr := headers.Get("anthropic-ratelimit-unified-7d-reset")
+// HasUnifiedReset reports whether headers carry any provider-wide Anthropic
+// reset, including through a relay of another platform.
+func HasUnifiedReset(headers http.Header) bool {
+	for _, name := range []string{"reset", "5h-reset", "7d-reset"} {
+		if headers.Get("anthropic-ratelimit-unified-"+name) != "" {
+			return true
+		}
+	}
+	return false
+}
 
-	if reset5hStr == "" && reset7dStr == "" {
+// SelectRateLimitReset returns the provider-wide cooldown endpoint of a 429
+// observed at now, or nil when no usable signal exists and the caller applies
+// its configured fallback.
+//
+// An exhausted window lasts until its reset, taken from the aggregate reset
+// when its own is unusable. An overage or Fable rejection says nothing about
+// the shared account and returns nil. Any other 429 is a request-rate limit:
+// Retry-After decides, and window resets only serve as a conservative choice
+// while the state of the windows is unknown.
+func SelectRateLimitReset(headers http.Header, now time.Time) *RateLimitReset {
+	if limit := SelectExhaustedWindow(headers, now); limit != nil {
+		return &RateLimitReset{ResetAt: limit.ResetAt, QuotaWindow: true, FiveHourReset: limit.FiveHourReset}
+	}
+	if isOverageOnlyRejection(headers) {
 		return nil
 	}
 
-	var reset5h, reset7d *time.Time
-	// Unparseable per-window timestamps remain absent observations. Selection can
-	// still use the other parsed window, or return nil for the caller's aggregate
-	// reset handling.
-	if ts, err := strconv.ParseInt(reset5hStr, 10, 64); err == nil {
-		t := time.Unix(ts, 0)
-		reset5h = &t
+	var fiveHourReset *time.Time
+	if reset, ok := parseWindowReset(headers, "5h", now); ok {
+		fiveHourReset = &reset
 	}
-	if ts, err := strconv.ParseInt(reset7dStr, 10, 64); err == nil {
-		t := time.Unix(ts, 0)
-		reset7d = &t
-	}
+	windowsHealthy := isWindowHealthy(headers, "5h") && isWindowHealthy(headers, "7d")
+	exhausted := isWindowExhausted(headers, "5h") || isWindowExhausted(headers, "7d")
+	rejected := isAggregateRejected(headers)
+	aggregate, aggregateOK := parseAggregateReset(headers, now)
+	aggregateOK = aggregateOK && !isOverageBillingReset(headers)
 
-	is5hExceeded := isWindowExceeded(headers, "5h")
-	is7dExceeded := isWindowExceeded(headers, "7d")
-
-	if info != nil {
-		info("anthropic_429_window_analysis",
-			"is_5h_exceeded", is5hExceeded,
-			"is_7d_exceeded", is7dExceeded,
-			"reset_5h", reset5hStr,
-			"reset_7d", reset7dStr,
-		)
+	if aggregateOK && (exhausted || rejected && !windowsHealthy) {
+		return &RateLimitReset{ResetAt: aggregate, QuotaWindow: true, FiveHourReset: fiveHourReset}
 	}
-	var chosen *time.Time
-	switch {
-	case is5hExceeded && is7dExceeded:
-		// Weekly exhaustion can outlast the session reset, so select its parsed
-		// endpoint first and retain the five-hour value separately for provider
-		// session handling.
-		chosen = reset7d
-		if chosen == nil {
-			chosen = reset5h
-		}
-	case is5hExceeded:
-		chosen = reset5h
-	case is7dExceeded:
-		chosen = reset7d
-	default:
-		// Without an exhausted-window signal, the earlier parsed endpoint limits the
-		// selected cooldown while the full five-hour observation remains available in
-		// the result.
-		chosen = pickSooner(reset5h, reset7d)
+	if reset := upstream.RetryAfterResetTime(headers, now); reset != nil && !reset.After(now.Add(maxProviderCooldown)) {
+		return &RateLimitReset{ResetAt: *reset}
 	}
-
+	if aggregateOK && (rejected || !windowsHealthy) {
+		return &RateLimitReset{ResetAt: aggregate, QuotaWindow: true, FiveHourReset: fiveHourReset}
+	}
+	if windowsHealthy {
+		return nil
+	}
+	// Resets without status or utilization cannot rule exhaustion out. Follow the
+	// earlier endpoint, which is checked again soonest.
+	chosen := fiveHourReset
+	if reset, ok := parseWindowReset(headers, "7d", now); ok && (chosen == nil || reset.Before(*chosen)) {
+		chosen = &reset
+	}
 	if chosen == nil {
 		return nil
 	}
-	return &RateLimitReset{ResetAt: *chosen, FiveHourReset: reset5h}
+	return &RateLimitReset{ResetAt: *chosen, QuotaWindow: true, FiveHourReset: fiveHourReset}
+}
+
+// isOverageOnlyRejection reports a 429 that rejects paid overage or the Fable
+// window while neither shared window is exhausted. Upstream can omit the shared
+// windows from an overage claim; any other incomplete evidence returns false,
+// which keeps the provider-wide cooldown.
+func isOverageOnlyRejection(headers http.Header) bool {
+	if !isAggregateRejected(headers) || isWindowExhausted(headers, "5h") || isWindowExhausted(headers, "7d") {
+		return false
+	}
+	overageClaim := hasOverageClaim(headers)
+	if !overageClaim && !isWindowExhausted(headers, "7d_oi") && !isWindowRejected(headers, "overage") {
+		return false
+	}
+	return (isWindowHealthy(headers, "5h") || overageClaim && !hasWindowState(headers, "5h")) &&
+		(isWindowHealthy(headers, "7d") || overageClaim && !hasWindowState(headers, "7d"))
+}
+
+// isOverageBillingReset reports an aggregate reset that repeats the overage
+// reset of an overage claim, which is the end of the billing period.
+func isOverageBillingReset(headers http.Header) bool {
+	reset := strings.TrimSpace(headers.Get("anthropic-ratelimit-unified-reset"))
+	return hasOverageClaim(headers) && reset == strings.TrimSpace(headers.Get("anthropic-ratelimit-unified-overage-reset"))
+}
+
+// hasOverageClaim reports whether the limit that decided the response covers
+// overage usage.
+func hasOverageClaim(headers http.Header) bool {
+	return strings.Contains(strings.ToLower(headers.Get("anthropic-ratelimit-unified-representative-claim")), "overage")
+}
+
+// isAggregateRejected reports a rejected aggregate status.
+func isAggregateRejected(headers http.Header) bool {
+	return strings.EqualFold(strings.TrimSpace(headers.Get("anthropic-ratelimit-unified-status")), "rejected")
+}
+
+// hasWindowState reports whether window carries a status or utilization.
+func hasWindowState(headers http.Header, window string) bool {
+	prefix := "anthropic-ratelimit-unified-" + window + "-"
+	return headers.Get(prefix+"status") != "" || headers.Get(prefix+"utilization") != ""
+}
+
+// isWindowHealthy reports explicit evidence that window still has quota: an
+// allowed status or a utilization from zero to below one, with no exhaustion
+// signal. Missing or malformed evidence returns false.
+func isWindowHealthy(headers http.Header, window string) bool {
+	if isWindowExhausted(headers, window) {
+		return false
+	}
+	prefix := "anthropic-ratelimit-unified-" + window + "-"
+	switch strings.ToLower(strings.TrimSpace(headers.Get(prefix + "status"))) {
+	case "allowed", "allowed_warning":
+		return true
+	}
+	utilization, err := strconv.ParseFloat(headers.Get(prefix+"utilization"), 64)
+	return err == nil && utilization >= 0 && utilization < 1
 }
 
 // isWindowExceeded reports surpassed-threshold=true or utilization at least one
@@ -288,21 +347,4 @@ func isWindowExceeded(headers http.Header, window string) bool {
 	}
 
 	return false
-}
-
-// pickSooner returns the earlier available time pointer, preferring b on
-// equality. A missing pointer selects the other, both missing yields nil, and
-// the selected pointer remains shared with its caller.
-func pickSooner(a, b *time.Time) *time.Time {
-	switch {
-	case a != nil && b != nil:
-		if a.Before(*b) {
-			return a
-		}
-		return b
-	case a != nil:
-		return a
-	default:
-		return b
-	}
 }

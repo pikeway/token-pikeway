@@ -114,7 +114,7 @@ func ShouldFailoverOpenAIResponse(statusCode int, upstreamMsg string, upstreamBo
 	if statusCode == http.StatusBadRequest && upstream.IsCompatibleModelNotFound(upstreamBody) {
 		return true
 	}
-	if ShouldFailoverUpstreamStatus(statusCode) {
+	if ShouldFailoverUpstreamStatus(openai.AccountLimitStatus(statusCode, upstreamBody)) {
 		return true
 	}
 	return openai.IsOpenAITransientProcessingError(statusCode, upstreamMsg, upstreamBody)
@@ -129,7 +129,8 @@ func IsOpenAIRequestBodyTooLargeError(statusCode int, upstreamMsg string, upstre
 }
 
 // NewOpenAIUpstreamFailure builds a classified error retaining body bytes and
-// cloned response headers. Capacity evidence initially enables same-provider
+// cloned response headers. An account limit is stored as 429 whatever status
+// carried it. Capacity evidence initially enables same-provider
 // retry, while oversized request and access-state handling can replace that
 // classification.
 //
@@ -148,6 +149,7 @@ func NewOpenAIUpstreamFailure(
 	upstreamMsg string,
 	retryableOnSameProvider bool,
 ) *failover.UpstreamFailoverError {
+	statusCode = openai.AccountLimitStatus(statusCode, responseBody)
 	requestScopedCapacity := openai.IsOpenAIRequestScopedCapacityShed(upstreamMsg, responseBody)
 	failoverErr := &failover.UpstreamFailoverError{
 		StatusCode:              statusCode,
@@ -189,11 +191,11 @@ func (p OpenAIFailoverPolicy) ResponseFailure(target *gatewayprovider.ExecutionP
 	if target.View().IsGrok() {
 		return GrokFailure(target, resp.StatusCode, resp.Header, body, d)
 	}
-	policy := ExecutionErrorPolicy(target)
-	if !d.ShouldFailover(policy, resp.StatusCode, ShouldFailoverOpenAIResponse(resp.StatusCode, message, body)) {
+	policy, status := ExecutionErrorPolicy(target), openai.AccountLimitStatus(resp.StatusCode, body)
+	if !d.ShouldFailover(policy, status, ShouldFailoverOpenAIResponse(status, message, body)) {
 		return nil
 	}
-	return p.NewProviderFailure(target, resp.StatusCode, resp.Header, body, message, d.BlocksReuse(), d.RetryableOnSameProvider(policy, resp.StatusCode))
+	return p.NewProviderFailure(target, status, resp.Header, body, message, d.BlocksReuse(), d.RetryableOnSameProvider(policy, status))
 }
 
 // NewProviderFailure builds an upstream failure using the same response
@@ -226,6 +228,7 @@ func (p OpenAIFailoverPolicy) NewProviderFailureWithClassificationHeaders(
 	shouldDisable bool,
 	retryableOnSameProvider bool,
 ) *failover.UpstreamFailoverError {
+	statusCode = openai.AccountLimitStatus(statusCode, responseBody)
 	oauth429Retry := p.Health.RetryOAuth429(gatewayprovider.ExecutionRecord(provider), statusCode, shouldDisable, classificationHeaders, responseBody)
 	failoverErr := NewOpenAIUpstreamFailure(
 		provider,

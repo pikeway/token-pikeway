@@ -389,6 +389,10 @@ func (s *ResponseAdapter) ReadConvertedStreaming(
 		return billingUsage, s.deliverConvertedStreamFailure(ctx, d, conv, stream, synthErr, synthErr)
 	}
 	d.LogLosses()
+	if streamErr := stream.Summary().Err; convert.IsCompactionFailure(streamErr) {
+		d.DeliverDecoderError(tailFrames, streamErr)
+		return billingUsage, streamErr
+	}
 	d.StageOrWrite(tailFrames)
 	if !d.Started() && d.HasStaged() && d.FlushStaged() {
 		d.FlushWriter()

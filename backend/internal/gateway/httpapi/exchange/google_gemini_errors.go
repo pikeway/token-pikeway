@@ -1,6 +1,7 @@
 package exchange
 
 import (
+	"cmp"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -290,19 +291,19 @@ func (s *GeminiOutput) resolveOpenAICompatMappedError(
 // BeginGoogleError claims final error output; other values use ChatError, with
 // the message returned as an error.
 func (s *GeminiOutput) GeminiOpenAICompatError(
-	protocol gemininative.OpenAICompatProtocol,
+	clientProtocol gemininative.OpenAICompatProtocol,
 	status int,
 	errType string,
 	message string,
 ) error {
 	c := s.Context
 
-	if protocol == gemininative.OpenAICompatResponses {
+	if clientProtocol == gemininative.OpenAICompatResponses {
 		if gatewayhttp.BeginGoogleError(c) {
 			if c.Writer.Written() {
 				gatewayhttp.DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, status, errType, errType, message, true, true)
 			} else {
-				c.JSON(status, gin.H{"error": gin.H{"code": errType, "message": message}})
+				c.JSON(status, gin.H{"error": gin.H{"code": cmp.Or(protocol.ContextOverflowErrorCode(status, errType, "", message), errType), "message": message}})
 			}
 		}
 		return fmt.Errorf("%s", message)
@@ -449,7 +450,7 @@ func (s *GeminiOutput) WriteConvertedError(
 	case protocol.ProtocolAnthropicMessages:
 		gatewayhttp.WriteAnthropicStreamError(s.Context, status, errType, "", message, false, gatewayhttp.MarkOpsStreamError)
 	case protocol.ProtocolOpenAIResponses:
-		errCode := code
+		errCode := protocol.ContextOverflowErrorCode(status, errType, code, message)
 		if errCode == "" {
 			errCode = errType
 		}

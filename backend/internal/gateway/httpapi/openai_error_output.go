@@ -77,7 +77,7 @@ func (h OpenAIErrorOutput) writeAnthropicStreamingErrorWithCode(c *gin.Context, 
 		Error anthropicSSEErrorDetail `json:"error"`
 	}{
 		Type:  "error",
-		Error: anthropicSSEErrorDetail{Type: kind, Message: message, Code: code},
+		Error: anthropicSSEErrorDetail{Type: kind, Message: protocol.ContextOverflowMessage(status, message), Code: code},
 	})
 	// Retain a valid Anthropic error payload if marshaling fails so the active
 	// event stream still terminates with a parseable protocol error frame.
@@ -97,7 +97,8 @@ func (h OpenAIErrorOutput) writeAnthropicStreamingErrorWithCode(c *gin.Context, 
 // according to countTowardsSLA. Responses routes first attempt
 // response.failed, and other routes or an unsuccessful Responses write use
 // generic SSE error framing through the terminal keepalive barrier. Unstarted
-// output uses JSON; a nonempty code is included directly in that envelope.
+// output uses JSON; a nonempty code is included directly in that envelope. A
+// prompt that is too long gets its code when the caller has no specific one.
 func (h OpenAIErrorOutput) WriteStreamingErrorWithCode(
 	c *gin.Context,
 	status int,
@@ -108,6 +109,7 @@ func (h OpenAIErrorOutput) WriteStreamingErrorWithCode(
 	countTowardsSLA bool,
 ) {
 	status, message = ModelAttributeError(c, status, message)
+	code = protocol.ContextOverflowErrorCode(status, errType, code, message)
 	// Stop Compact heartbeats before checking downstream SSE commitment so an
 	// active Compact worker finishes and cannot interleave with terminal output.
 	if (h.stopCompact != nil && h.stopCompact(c)) || CommittedSSE(c) {
@@ -148,11 +150,7 @@ func (h OpenAIErrorOutput) WriteStreamingErrorWithCode(
 // error object, marshaling failure falls back to a fixed upstream_error frame,
 // and false reports that the writer lacks http.Flusher.
 func WriteOpenAIGenericErrorSSE(c *gin.Context, errType, code, message string) bool {
-	errorObject := gin.H{"type": errType, "message": message}
-	if code != "" {
-		errorObject["code"] = code
-	}
-	payload, err := json.Marshal(gin.H{"error": errorObject})
+	payload, err := json.Marshal(OpenAIErrorEnvelope(errType, code, message))
 	// Retain a valid generic error event if envelope serialization fails, so
 	// the existing stream can still receive a failure payload through this writer.
 	if err != nil {
@@ -227,6 +225,7 @@ func (h OpenAIErrorOutput) WriteFailoverExhausted(c *gin.Context, failure *OpenA
 // on Compact/Responses routes or generic event: error on other streams; an
 // unsuccessful terminal write falls through to JSON on the current writer.
 func writeOpenAIRequestError(c *gin.Context, status int, kind, message string, stop func(*gin.Context) bool, mark func(*gin.Context, string, string, int), metadata func(*gin.Context) (string, string)) {
+	code := protocol.ContextOverflowErrorCode(status, kind, "", message)
 	// Stop waits for an active Compact heartbeat write before checking committed
 	// SSE state so no background beat can race terminal framing.
 	compactCommitted := stop != nil && stop(c)
@@ -240,13 +239,23 @@ func writeOpenAIRequestError(c *gin.Context, status int, kind, message string, s
 			if metadata != nil {
 				id, model = metadata(c)
 			}
-			if WriteResponsesFailedSSE(c, kind, "", message, id, model) {
+			if WriteResponsesFailedSSE(c, kind, code, message, id, model) {
 				return
 			}
 		}
-		if sseCommitted && WriteOpenAIGenericErrorSSE(c, kind, "", message) {
+		if sseCommitted && WriteOpenAIGenericErrorSSE(c, kind, code, message) {
 			return
 		}
 	}
-	c.JSON(status, gin.H{"error": gin.H{"type": kind, "message": message}})
+	c.JSON(status, OpenAIErrorEnvelope(kind, code, message))
+}
+
+// OpenAIErrorEnvelope returns the JSON body of an OpenAI error. It omits an
+// empty code.
+func OpenAIErrorEnvelope(kind, code, message string) gin.H {
+	detail := gin.H{"type": kind, "message": message}
+	if code != "" {
+		detail["code"] = code
+	}
+	return gin.H{"error": detail}
 }

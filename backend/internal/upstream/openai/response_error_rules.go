@@ -347,12 +347,14 @@ func retryDelayFields(errorNode gjson.Result) []string {
 }
 
 // ClassifyStreamFailure distinguishes a numeric event from an inferred status.
+// EventStatus keeps the reported number; Status is the one that policy uses.
 func ClassifyStreamFailure(payload []byte, message string) StreamFailure {
 	status := ExplicitEventStatus(payload)
 	f := StreamFailure{Payload: payload, Message: message, Status: status, EventStatus: status}
 	if status == 0 {
 		f.Status = inferStreamFailure(payload, message)
 	}
+	f.Status = AccountLimitStatus(f.Status, payload)
 	return f
 }
 
@@ -698,8 +700,7 @@ func IsOpenAIRequestScopedCapacityShed(upstreamMsg string, upstreamBody []byte) 
 
 // IsOpenAIContextWindowError recognizes context/token-limit evidence in the
 // supplied message and known JSON error message/code fields. Empty or unmatched
-// evidence returns false. Matching combines context terminology with over-limit
-// language where needed.
+// evidence returns false. The phrases are shared with the client error writers.
 //
 // A valid JSON body can contain echoed user content, so its arbitrary fields
 // are not scanned as error evidence. Whole-body matching is reserved for
@@ -707,29 +708,7 @@ func IsOpenAIRequestScopedCapacityShed(upstreamMsg string, upstreamBody []byte) 
 // client-error presentation; it does not alter the input or infer the request's
 // actual token count.
 func IsOpenAIContextWindowError(upstreamMsg string, upstreamBody []byte) bool {
-	match := func(text string) bool {
-		lower := strings.ToLower(strings.TrimSpace(text))
-		if lower == "" {
-			return false
-		}
-		if strings.Contains(lower, "context_too_large") || strings.Contains(lower, "context_length_exceeded") {
-			return true
-		}
-		if strings.Contains(lower, "maximum context length") || strings.Contains(lower, "max context length") {
-			return true
-		}
-		hasExceeded := strings.Contains(lower, "exceed") || strings.Contains(lower, "too large") || strings.Contains(lower, "too long")
-		if strings.Contains(lower, "context window") && hasExceeded {
-			return true
-		}
-		if strings.Contains(lower, "context length") && hasExceeded {
-			return true
-		}
-		return strings.Contains(lower, "token limit") &&
-			strings.Contains(lower, "context") &&
-			hasExceeded
-	}
-
+	match := protocol.IsContextOverflowMessage
 	if match(upstreamMsg) {
 		return true
 	}

@@ -15,7 +15,7 @@
 
 [CLIProxyAPI 表](cliproxyapi-ledger.tsv)的行分两类：`cap-01` 至 `cap-22` 为 22 项审计能力在当前代码中的状态，其余为逐个审查的提交。基线之后的提交全部有行，基线之前只有[下述范围](#pre_baseline_fixes)内的提交有行。基线与最后审查的 SHA 保存在[来源表](upstream-sources.tsv)。
 
-提交判定：已移植 6，已有等效实现 4，不移植 7，待移植 1。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。
+提交判定：已移植 8，已有等效实现 4，不移植 6，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。合并提交 `c4aacbfdb7` 没有额外的冲突解决，内容即 `afbee6fe3a`，表中不单列。
 
 ## 本轮移植
 
@@ -25,6 +25,8 @@
 | 断开后的失败反馈 | 客户端读到上游失败事件后断开，提供商健康和安全告警漏记 | `TestOtherFailureAfterClientLeft` |
 | Claude 线程缺失 | 可恢复的 404 被改写成通用提示，客户端不重发历史 | `TestThreadNotFoundReachesClient` |
 | `/v1/audio/speech`（17） | 只有 Grok 原生 `/v1/tts`，OpenAI SDK 的语音调用得到 404 | `TestOpenAISpeechHTTP`、`TestConvertOpenAISpeech` |
+| 转换目标的远程压缩 | Codex 的压缩触发条目被丢弃，模型照常回答，客户端收不到 `compaction` 条目 | `TestProtocolLabCodexCompaction` |
+| Antigravity Hub 版本 | 声明的版本下限停在 2.42.0 | `TestBuildUserAgent_VersionFloorAndChangelist` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
 | 旧 Completions（21） | 没有 `/v1/completions`，旧客户端得到 404 | `TestCompletionsMatchesChat`、`TestCompletionsAccess`、`TestCompletionsRejectsUnsupported` |
 
@@ -32,7 +34,12 @@
 
 会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变。
 
-其他规则分别见[工具配对](../architecture/protocol_conversion.md#gemini_tool_pairing)、[流式输出与重试窗口](../architecture/gateway_request_lifecycle.md#流式输出与重试窗口)和[终态错误映射](../interfaces/gateway_error_policy.md#terminal_error_mapping)。
+其他规则：
+
+- [转换目标上的远程压缩](../architecture/protocol_conversion.md#converted_compaction)
+- [工具配对](../architecture/protocol_conversion.md#gemini_tool_pairing)
+- [流式输出与重试窗口](../architecture/gateway_request_lifecycle.md#流式输出与重试窗口)
+- [终态错误映射](../interfaces/gateway_error_policy.md#terminal_error_mapping)
 
 语音字段见 [Grok 上游](../interfaces/grok_upstream.md)，声音名对照沿用 CLIProxyAPI，没有用真实 xAI 账号核对。
 
@@ -46,15 +53,26 @@
 | 范围内的非合并提交 | 1982 |
 | 其中 `fix` 与 `perf` | 1340，1339 个有行，另 1 个只删 README 赞助信息 |
 | 标题不是修复、但含行为修复或与修复相关而有行 | 86 |
-| 有行的提交 | 1425：不移植 825，已有等效实现 461，暂缓 78，待移植 61 |
+| 有行的提交 | 1425：不移植 825，已有等效实现 461，暂缓 78，已移植 7，待移植 54 |
 | 读过 diff 摘录（`check` 为 `static`） | 982 |
 | 只按标题和路径判断（`check` 为 `-`） | 443 |
 
-- “diff 摘录”指提交说明和去掉测试后的主要改动，长提交没有逐行读完。所有结论只对照代码，没有运行 CLIProxyAPI，也没有用真实账号复现。
+- “diff 摘录”指提交说明和去掉测试后的主要改动，长提交没有逐行读完。结论只对照代码，没有运行 CLIProxyAPI，也没有用真实账号复现。已移植的先用失败测试在本库复现。
 - 只按标题和路径判断的，限于本库没有的组件（插件宿主、Home、Devin、Meta、凭据文件、管理接口等）、Interactions 协议，以及由用户决定的客户端身份。
 - 涉及 Gemini Interactions 的提交没有逐个对照本库，由 `cap-16` 的接入参照最新代码处理。
 
 **没有审查的部分**：2026-09-01 之前的提交；范围内其余 557 个提交，其中 370 个是功能提交，其他是文档、测试、重构和杂项，只看过标题。因此不能据此认为更早的修复或全部功能都已对照。
+
+<a id="pre_baseline_ports"></a>
+### 已修复的问题
+
+| 问题 | 现在的行为 | 回归测试 |
+| --- | --- | --- |
+| Claude 短时限流或超额计费的 429 使账号停用数小时甚至到月底 | 短时限流按 `Retry-After` 冷却，只有真正耗尽的窗口才等到重置 | `TestObserve429_AnthropicCooldownFollowsRejectedQuota` |
+| 共享订阅用量耗尽时，WebSocket 返回 400 且不换号 | 各传输方式都按 429 处理，读取重置时间并换号 | `TestSharedSubscriptionLimitReset`、`TestSharedSubscriptionLimitSwitchesProvider` |
+| 上下文超长的错误跨协议后无法识别 | 按客户端协议给出 Claude Code 与 Codex 能识别的错误 | `TestProtocolLabGatewayContextOverflow`、`TestContextOverflowErrorIsRecognizable` |
+
+规则见 [Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
 
 <a id="pre_baseline_gaps"></a>
 ### 仍存在的问题
@@ -63,9 +81,6 @@
 
 | 级别 | 问题 | CLIProxyAPI 提交 |
 | --- | --- | --- |
-| 高 | Claude 短时限流或超额计费的 429 使账号停用数小时甚至到月底，且不读 `Retry-After` | `db1bab011d`、`8080967991`、`1cce932573`、`44eaef0009` |
-| 高 | 共享订阅用量耗尽时，WebSocket 返回 400 且不换号，重置时间也没有读取 | `4b6f627dd4` |
-| 高 | 上下文超长的错误在跨协议时无法识别，Claude Code 与 Codex 不会自动压缩 | `ff9339feaa`、`43f27e3ae3` |
 | 中 | 429 的恢复时间没有读全：Antigravity 的“Resets in”文字、通用上游的 `Retry-After`、错误对象内嵌的响应头 | `60be7d9eaf`、`6f16121554`、`deacbf2199`、`7dd360d9a2` |
 | 中 | 带 `$ref` 的工具结果使 Gemini 会话的后续每一轮都返回 400 | `5af6cd7582` |
 | 中 | 工具 schema 中的合法写法被上游拒绝：值为 `true` 的子 schema、超出 int64 的边界、字符串形式的数字、特殊参数名、`\0` 转义 | `c93978c4ea`、`57d005fe6c`、`ec06c3cb8b`、`f0c9c2d018`、`320100ecf7` |
@@ -90,7 +105,6 @@
 | Gemini Interactions（16） | 先只接 `store=false`、非后台、文本与工具，拒绝续接和 SVG。归属、后台结算和 Vertex 契约按[接入核查](../interfaces/gemini_upstream.md#gemini_interactions_review)补证据后再开 |
 | 视频文件上传（17） | 需要临时文件归属、容量上限和过期清理，单独设计存储后再接 `/v1/files` |
 | 协议扩展插件（18） | 先定义插件可见的请求字段和超时行为，再开放请求规范化。流分片拦截最后做 |
-| Gemini 上的压缩请求（`760ed40e04`） | Responses 请求带 `compaction_trigger` 时，用 Gemini 生成摘要并封装成压缩条目。需先定压缩条目的加密、归属和换号后的处理 |
 | Decisions（19） | 新增协议标识和分组开关，转发给声明该能力的上游。先确认可用上游与计费单位 |
 
 ## 需要用户决定
@@ -103,6 +117,5 @@
 | 粘性绑定按 API Key 隔离 | 保持按分组共享；或把 API Key 加入键 | 择期切换。目前同组的不同 Key 使用相同会话标识时会绑定到同一提供商，只影响选号，不共享状态。切换会使全部会话重选一次 |
 | Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按声明的会话选号 | 保持内容哈希；或改用声明的标识 | 择期切换。声明的标识在历史压缩后仍稳定，但切换会使这些客户端的现有会话重选一次，损失一次提示缓存 |
 | 重新授权时登录了另一个账号 | 保持现状，直接替换凭据；或账号不一致时拒绝 | 拒绝，并提示新建提供商。换成别的账号会沿用原提供商的用量、额度和会话绑定 |
-| Antigravity 默认版本 | 保持 2.42.0；或改为 2.43.1（构建号 1051944599） | 先用官方客户端核对版本与构建号再改。管理员现在就可以在设置中指定版本 |
 | Muse Code 辅助接口（20） | 不接；或新增 Meta 上游和凭据类型 | 没有 Meta 账号前不接 |
 | OpenAI Live 与 `realtime/calls`（17） | 保持移除；或恢复入口与计费 | 保持移除，当前接口文档已声明返回 404 |

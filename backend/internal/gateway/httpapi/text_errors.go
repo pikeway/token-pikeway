@@ -15,6 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
@@ -49,10 +50,11 @@ func WriteAnthropicStreamError(c *gin.Context, status int, errType, code, messag
 }
 
 // WriteAnthropicError writes an Anthropic JSON error with the supplied status.
+// A prompt that is too long gets the wording on which Claude Code compacts.
 // A nonempty code adds its machine-readable field; callers choose the status
 // and retain responsibility for any separate Ops or stream observation.
 func WriteAnthropicError(c *gin.Context, status int, errType, code, message string) {
-	errorObject := gin.H{"type": errorpolicy.MessagesType(status, errType), "message": message}
+	errorObject := gin.H{"type": errorpolicy.MessagesType(status, errType), "message": protocol.ContextOverflowMessage(status, message)}
 	if code != "" {
 		errorObject["code"] = code
 	}
