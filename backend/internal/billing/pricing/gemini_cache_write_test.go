@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
 func geminiCard(t *testing.T, model string, card *ModelPricingEntry) *ModelPricing {
@@ -27,12 +27,12 @@ func estimatedWrite(written, cached int) UsageTokens {
 
 func TestEstimatedGeminiCacheWriteTokens(t *testing.T) {
 	before := GeminiCacheWriteStart.Add(-time.Nanosecond)
-	gemini := google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon"}
-	vertex := func(model string) google.GenerationRequest {
-		return google.GenerationRequest{Surface: google.VertexSurface, Model: model}
+	gemini := protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon"}
+	vertex := func(model string) protocol.GoogleRequest {
+		return protocol.GoogleRequest{Surface: protocol.GoogleVertex, Model: model}
 	}
 	for name, tc := range map[string]struct {
-		request          google.GenerationRequest
+		request          protocol.GoogleRequest
 		at               time.Time
 		uncached, cached int
 		want             int
@@ -43,16 +43,16 @@ func TestEstimatedGeminiCacheWriteTokens(t *testing.T) {
 		"short prompt":            {gemini, GeminiCacheWriteStart, 4095, 0, 0},
 		"partial hit":             {gemini, GeminiCacheWriteStart, 96, 4000, 96},
 		"full hit":                {gemini, GeminiCacheWriteStart, 0, 9000, 0},
-		"unknown upstream":        {google.GenerationRequest{Model: "gemini-4-neon"}, GeminiCacheWriteStart, 10_000, 0, 0},
-		"client turned it off":    {google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", CacheWriteOff: true}, GeminiCacheWriteStart, 10_000, 0, 0},
-		"older model":             {google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-3.8-flash"}, GeminiCacheWriteStart, 10_000, 0, 0},
-		"gemini carbon":           {google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "models/gemini-4-carbon"}, GeminiCacheWriteStart, 10_000, 0, 10_000},
+		"unknown upstream":        {protocol.GoogleRequest{Model: "gemini-4-neon"}, GeminiCacheWriteStart, 10_000, 0, 0},
+		"client turned it off":    {protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", CacheWriteOff: true}, GeminiCacheWriteStart, 10_000, 0, 0},
+		"older model":             {protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-3.8-flash"}, GeminiCacheWriteStart, 10_000, 0, 0},
+		"gemini carbon":           {protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "models/gemini-4-carbon"}, GeminiCacheWriteStart, 10_000, 0, 10_000},
 		"vertex neon":             {vertex("gemini-4-neon"), GeminiCacheWriteStart, 10_000, 0, 10_000},
 		"vertex helium":           {vertex("gemini-helium"), GeminiCacheWriteStart, 10_000, 0, 10_000},
 		"vertex carbon":           {vertex("gemini-4-carbon"), GeminiCacheWriteStart, 10_000, 0, 0},
 		"vertex argon":            {vertex("publishers/google/models/gemini-4-argon"), GeminiCacheWriteStart, 10_000, 0, 0},
 		"claude on vertex":        {vertex("claude-opus-5-5"), GeminiCacheWriteStart, 10_000, 0, 0},
-		"request time over clock": {google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: before}, GeminiCacheWriteStart.Add(time.Hour), 10_000, 0, 0},
+		"request time over clock": {protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: before}, GeminiCacheWriteStart.Add(time.Hour), 10_000, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, tc.want, EstimatedGeminiCacheWriteTokens(tc.request, tc.at, tc.uncached, tc.cached))

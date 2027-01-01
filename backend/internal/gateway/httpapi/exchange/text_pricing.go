@@ -22,7 +22,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -131,19 +130,19 @@ func attemptModels(ctx context.Context, target *gatewayprovider.ExecutionProvide
 
 // expectedGoogleRequest predicts the request that completion will bill as sent to
 // Google. Only native requests can refuse cache writes; conversion drops the field.
-func expectedGoogleRequest(ctx context.Context, target *gatewayprovider.ExecutionProvider, source protocol.ProtocolID, mapped string, body []byte) google.GenerationRequest {
+func expectedGoogleRequest(ctx context.Context, target *gatewayprovider.ExecutionProvider, source protocol.ProtocolID, mapped string, body []byte) protocol.GoogleRequest {
 	if target.Route.Protocol() == protocol.ProtocolGeminiInteractions {
-		return google.GenerationRequest{}
+		return protocol.GoogleRequest{}
 	}
 	surface := target.Record.GoogleGenerationSurface()
 	if surface == "" {
-		return google.GenerationRequest{}
+		return protocol.GoogleRequest{}
 	}
 	_, model := attemptModels(ctx, target, mapped, false)
-	return google.GenerationRequest{
+	return protocol.GoogleRequest{
 		Surface:       surface,
 		Model:         model,
-		CacheWriteOff: source == protocol.ProtocolGeminiGenerateContent && google.CacheWriteTurnedOff(body),
+		CacheWriteOff: source == protocol.ProtocolGeminiGenerateContent && protocol.GoogleCacheWriteOff(body),
 	}
 }
 

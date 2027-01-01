@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
 // TestBuildRequestDescribesGeneration checks what billing learns from a built
@@ -32,15 +32,15 @@ func TestBuildRequestDescribesGeneration(t *testing.T) {
 	for _, tc := range []struct {
 		name, action, body string
 		plan               RequestPlan
-		want               google.GenerationRequest
+		want               protocol.GoogleRequest
 	}{
-		{name: "developer API", plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: sent}},
-		{name: "stream", action: "streamGenerateContent", plan: RequestPlan{Mode: APIKeyCredential, UpstreamStream: true, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: sent}},
-		{name: "client refuses writes", body: refusing, plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", CacheWriteOff: true, SentAt: sent}},
-		{name: "relay", plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://relay.example.com" }}, want: google.GenerationRequest{Model: "gemini-4-neon", SentAt: sent}},
-		{name: "vertex", plan: RequestPlan{Mode: VertexAPIKeyCredential, VertexURL: vertex}, want: google.GenerationRequest{Surface: google.VertexSurface, Model: "gemini-4-neon", SentAt: sent}},
-		{name: "AI Studio OAuth", plan: RequestPlan{Mode: OAuthCredential, Token: token(""), BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: sent}},
-		{name: "Code Assist", plan: RequestPlan{Mode: OAuthCredential, Token: token("project")}, want: google.GenerationRequest{Model: "gemini-4-neon", SentAt: sent}},
+		{name: "developer API", plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: sent}},
+		{name: "stream", action: "streamGenerateContent", plan: RequestPlan{Mode: APIKeyCredential, UpstreamStream: true, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: sent}},
+		{name: "client refuses writes", body: refusing, plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", CacheWriteOff: true, SentAt: sent}},
+		{name: "relay", plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://relay.example.com" }}, want: protocol.GoogleRequest{Model: "gemini-4-neon", SentAt: sent}},
+		{name: "vertex", plan: RequestPlan{Mode: VertexAPIKeyCredential, VertexURL: vertex}, want: protocol.GoogleRequest{Surface: protocol.GoogleVertex, Model: "gemini-4-neon", SentAt: sent}},
+		{name: "AI Studio OAuth", plan: RequestPlan{Mode: OAuthCredential, Token: token(""), BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}, want: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: sent}},
+		{name: "Code Assist", plan: RequestPlan{Mode: OAuthCredential, Token: token("project")}, want: protocol.GoogleRequest{Model: "gemini-4-neon", SentAt: sent}},
 		{name: "count", action: "countTokens", plan: RequestPlan{Mode: APIKeyCredential, BaseURL: func() string { return "https://generativelanguage.googleapis.com" }}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,16 +57,16 @@ func TestBuildRequestDescribesGeneration(t *testing.T) {
 			}
 			req, _, err := BuildRequest(t.Context(), []byte(tc.body), plan)
 			require.NoError(t, err)
-			got, _ := req.Context().Value(generationRequestContextKey{}).(google.GenerationRequest)
+			got, _ := req.Context().Value(generationRequestContextKey{}).(protocol.GoogleRequest)
 			require.Equal(t, tc.want, got)
 		})
 	}
 }
 
-// TestExecuteKeepsGenerationRequest checks that the description of the sent
+// TestExecuteKeepsGoogleRequest checks that the description of the sent
 // request survives a complete answer and a stream that breaks after usage.
-func TestExecuteKeepsGenerationRequest(t *testing.T) {
-	want := google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: time.Unix(1, 0)}
+func TestExecuteKeepsGoogleRequest(t *testing.T) {
+	want := protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: time.Unix(1, 0)}
 	const usage = `"usageMetadata":{"promptTokenCount":9000,"candidatesTokenCount":2}`
 	for _, stream := range []bool{false, true} {
 		for _, kind := range []string{"native", "messages", "chat", "responses"} {

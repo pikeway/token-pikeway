@@ -9,7 +9,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
@@ -112,7 +111,7 @@ type AttemptResult struct {
 	ProtocolConversion *telemetry.ProtocolConversion
 	// GoogleRequest describes the generateContent request that was sent. It is zero
 	// for every other upstream.
-	GoogleRequest google.GenerationRequest
+	GoogleRequest protocol.GoogleRequest
 	// ServiceTier: recorded service tier. ReasoningEffort: recorded reasoning effort.
 	ServiceTier, ReasoningEffort string
 }

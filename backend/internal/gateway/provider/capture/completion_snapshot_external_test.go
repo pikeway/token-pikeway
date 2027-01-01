@@ -16,7 +16,6 @@ import (
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/capture"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
@@ -73,10 +72,10 @@ func TestVertexUpstreamPricing(t *testing.T) {
 // TestGoogleCompatibleEndpointIsDescribed checks that Google's OpenAI-compatible
 // endpoint is recognized from the provider, and that OpenAI itself is not.
 func TestGoogleCompatibleEndpointIsDescribed(t *testing.T) {
-	project := func(baseURL string) google.GenerationRequest {
+	project := func(baseURL string) protocol.GoogleRequest {
 		record := &providercore.Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": baseURL}}
 		return capture.ProjectOpenAICompletionResult(&gatewayexecution.Observation{Model: "alias", UpstreamModel: "gemini-4-neon"}, record).GoogleRequest
 	}
-	require.Equal(t, google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon"}, project("https://generativelanguage.googleapis.com/v1beta/openai"))
+	require.Equal(t, protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon"}, project("https://generativelanguage.googleapis.com/v1beta/openai"))
 	require.Empty(t, project("https://api.openai.com").Surface)
 }

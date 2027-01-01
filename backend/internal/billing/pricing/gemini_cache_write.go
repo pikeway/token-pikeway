@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
 // gemini_cache_write.go estimates the implicit cache writes of Gemini 4.
@@ -24,7 +24,7 @@ var GeminiCacheWriteStart = time.Date(2027, time.January, 12, 8, 0, 0, 0, time.U
 
 // GeminiChargesCacheWrite reports whether Google charges cache writes for
 // request. The time of sending decides; at replaces it when it is unknown.
-func GeminiChargesCacheWrite(request google.GenerationRequest, at time.Time) bool {
+func GeminiChargesCacheWrite(request protocol.GoogleRequest, at time.Time) bool {
 	if !request.SentAt.IsZero() {
 		at = request.SentAt
 	}
@@ -32,9 +32,9 @@ func GeminiChargesCacheWrite(request google.GenerationRequest, at time.Time) boo
 		return false
 	}
 	switch request.Surface {
-	case google.GeminiAPISurface:
+	case protocol.GoogleGeminiAPI:
 		return true
-	case google.VertexSurface:
+	case protocol.GoogleVertex:
 		// Vertex lists no cache-write price for these models.
 		model := geminiModelName(request.Model)
 		return !strings.HasPrefix(model, "gemini-4-carbon") && !strings.HasPrefix(model, "gemini-4-argon")
@@ -45,7 +45,7 @@ func GeminiChargesCacheWrite(request google.GenerationRequest, at time.Time) boo
 // EstimatedGeminiCacheWriteTokens returns how many of the uncached prompt tokens
 // count as written to the cache: all of them or none.
 // @project-doc docs/domains/routing_and_billing.md#gemini_cache_write
-func EstimatedGeminiCacheWriteTokens(request google.GenerationRequest, at time.Time, uncached, cached int) int {
+func EstimatedGeminiCacheWriteTokens(request protocol.GoogleRequest, at time.Time, uncached, cached int) int {
 	if uncached <= 0 || uncached+max(cached, 0) < geminiCacheMinPromptTokens || !GeminiChargesCacheWrite(request, at) {
 		return 0
 	}

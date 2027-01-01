@@ -17,7 +17,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/capture"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/generatecontent"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
@@ -47,7 +46,7 @@ func TestGeminiForwardDescribesChargedRequest(t *testing.T) {
 						ID: 812, Platform: capability.PlatformGemini, Type: capability.ProviderTypeAPIKey,
 						Credentials: map[string]any{"api_key": "key", "model_mapping": map[string]any{"alias": "gemini-4-neon"}},
 					}
-					want := google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: sent}
+					want := protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: sent}
 					if relay {
 						record.Credentials["base_url"] = "https://relay.example.com"
 						want.Surface = ""

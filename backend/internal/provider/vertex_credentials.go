@@ -73,7 +73,7 @@ func (r *Record) UpstreamPriceFactor(model string) float64 {
 // GoogleGenerationSurface returns the Google API that bills text generation of
 // this provider per token, or an empty surface for relays, subscriptions, and
 // other vendors. It reads the configuration; a sent request is more precise.
-func (r *Record) GoogleGenerationSurface() google.GenerationSurface {
+func (r *Record) GoogleGenerationSurface() protocol.GoogleSurface {
 	if r == nil {
 		return ""
 	}
@@ -81,7 +81,7 @@ func (r *Record) GoogleGenerationSurface() google.GenerationSurface {
 	if r.Platform == capability.PlatformGemini {
 		switch {
 		case r.Type == capability.ProviderTypeServiceAccount:
-			return google.VertexSurface
+			return protocol.GoogleVertex
 		case r.Type == capability.ProviderTypeOAuth && strings.TrimSpace(r.GetCredential("project_id")) != "":
 			return "" // Code Assist subscription
 		}
@@ -91,7 +91,7 @@ func (r *Record) GoogleGenerationSurface() google.GenerationSurface {
 	if err != nil {
 		return ""
 	}
-	return google.GenerationSurfaceForHost(endpoint.Host)
+	return protocol.GoogleSurfaceForHost(endpoint.Host)
 }
 
 // VertexServiceAccountJSON returns selected service-account credential bytes

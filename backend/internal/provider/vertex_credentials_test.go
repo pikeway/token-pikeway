@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
@@ -39,16 +39,16 @@ func TestGoogleGenerationSurface(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		record *Record
-		want   google.GenerationSurface
+		want   protocol.GoogleSurface
 	}{
 		{"missing", nil, ""},
-		{"API key", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeAPIKey}, google.GeminiAPISurface},
+		{"API key", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeAPIKey}, protocol.GoogleGeminiAPI},
 		{"API key at a relay", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": "https://relay.example.com"}}, ""},
-		{"Vertex", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeServiceAccount, Credentials: map[string]any{"location": "global"}}, google.VertexSurface},
-		{"AI Studio OAuth", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeOAuth}, google.GeminiAPISurface},
+		{"Vertex", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeServiceAccount, Credentials: map[string]any{"location": "global"}}, protocol.GoogleVertex},
+		{"AI Studio OAuth", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeOAuth}, protocol.GoogleGeminiAPI},
 		{"Code Assist OAuth", &Record{Platform: capability.PlatformGemini, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"project_id": "p"}}, ""},
 		{"Antigravity", &Record{Platform: capability.PlatformAntigravity, Type: capability.ProviderTypeOAuth}, ""},
-		{"OpenAI-compatible Google endpoint", &Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}}, google.GeminiAPISurface},
+		{"OpenAI-compatible Google endpoint", &Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}}, protocol.GoogleGeminiAPI},
 		{"OpenAI", &Record{Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey}, ""},
 	} {
 		require.Equal(t, tc.want, tc.record.GoogleGenerationSurface(), tc.name)

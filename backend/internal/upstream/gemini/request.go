@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	geminiwire "github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
@@ -218,14 +219,14 @@ func buildRequest(ctx context.Context, body []byte, plan RequestPlan) (*http.Req
 }
 
 // generationRequest describes the request sent to host for billing.
-func (plan RequestPlan) generationRequest(host string, wire []byte) google.GenerationRequest {
+func (plan RequestPlan) generationRequest(host string, wire []byte) protocol.GoogleRequest {
 	now := time.Now
 	if plan.Now != nil {
 		now = plan.Now
 	}
-	request := google.GenerationRequest{Surface: google.GenerationSurfaceForHost(host), Model: plan.Model, SentAt: now()}
+	request := protocol.GoogleRequest{Surface: protocol.GoogleSurfaceForHost(host), Model: plan.Model, SentAt: now()}
 	if request.Surface != "" {
-		request.CacheWriteOff = google.CacheWriteTurnedOff(wire)
+		request.CacheWriteOff = protocol.GoogleCacheWriteOff(wire)
 	}
 	return request
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	protocolcore "github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 )
 
@@ -56,7 +55,7 @@ type Observation struct {
 	ClientDisconnect   bool                          // observed client disconnect flag
 	// GoogleRequest describes the sent generateContent request; billing derives
 	// unreported cache writes from it. It is zero for other upstreams.
-	GoogleRequest google.GenerationRequest
+	GoogleRequest protocol.GoogleRequest
 	// UpstreamWarning carries a terminal policy refusal observed after transport
 	// succeeds. Execution and completion decide separately whether that outcome
 	// qualifies for settlement, notification, or scheduling feedback.

@@ -16,7 +16,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
@@ -196,7 +196,7 @@ func TestEstimateChatRequestCostBlendsCacheReadAndAppliesMultiplier(t *testing.T
 			OutputPricePerToken:    20.0 / 1_000_000,
 		},
 	}
-	costWithCache := EstimateChatRequestCost(withCache, "claude-opus-5-5", body, 1.0, "", "", google.GenerationRequest{}, time.Now())
+	costWithCache := EstimateChatRequestCost(withCache, "claude-opus-5-5", body, 1.0, "", "", protocol.GoogleRequest{}, time.Now())
 
 	withoutCache := &pricing.ResolvedPricing{
 		Mode: pricing.BillingModeToken,
@@ -205,7 +205,7 @@ func TestEstimateChatRequestCostBlendsCacheReadAndAppliesMultiplier(t *testing.T
 			OutputPricePerToken: 20.0 / 1_000_000,
 		},
 	}
-	costWithoutCache := EstimateChatRequestCost(withoutCache, "plain-model", body, 1.0, "", "", google.GenerationRequest{}, time.Now())
+	costWithoutCache := EstimateChatRequestCost(withoutCache, "plain-model", body, 1.0, "", "", protocol.GoogleRequest{}, time.Now())
 
 	require.Greater(t, costWithCache, 0.0)
 	require.Greater(t, costWithoutCache, costWithCache)
@@ -220,17 +220,17 @@ func TestEstimateChatRequestCostCoversGeminiCacheWrite(t *testing.T) {
 	card := &pricing.ResolvedPricing{Mode: pricing.BillingModeToken, BasePricing: &pricing.ModelPricing{
 		InputPricePerToken: 3e-6, CacheReadPricePerToken: 0.15e-6, EstimatedWriteMultiplier: new(1.25),
 	}}
-	request := google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon"}
+	request := protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon"}
 	start := pricing.GeminiCacheWriteStart
 	input, _ := EstimateBodyTokens(body)
 	cached := int(float64(input) * assumedCacheHitRatio)
 	fresh := input - cached
-	estimate := func(request google.GenerationRequest, at time.Time) float64 {
+	estimate := func(request protocol.GoogleRequest, at time.Time) float64 {
 		return EstimateChatRequestCost(card, "gemini-4-neon", body, 1, "", "", request, at)
 	}
 	plain := float64(cached)*0.15e-6 + float64(fresh)*3e-6
 	require.InDelta(t, plain, estimate(request, start.Add(-time.Second)), 1e-12)
-	require.InDelta(t, plain, estimate(google.GenerationRequest{}, start), 1e-12)
+	require.InDelta(t, plain, estimate(protocol.GoogleRequest{}, start), 1e-12)
 	require.InDelta(t, plain+float64(fresh)*0.75e-6, estimate(request, start), 1e-12)
 }
 
@@ -601,7 +601,7 @@ func TestEstimateChatRequestCostUsesCardIANATimezone(t *testing.T) {
 		OutputPricePerToken: 0.001,
 	}
 	plainCard := pricing.ResolvePriceCards(nil, baseModel, pricing.PricingSourceCatalog, true)
-	baseCost := EstimateChatRequestCost(plainCard, "token-model", body, 1, "", "", google.GenerationRequest{}, utc)
+	baseCost := EstimateChatRequestCost(plainCard, "token-model", body, 1, "", "", protocol.GoogleRequest{}, utc)
 	require.Positive(t, baseCost)
 
 	card := pricing.ResolvePriceCards(&pricing.ModelPricingEntry{
@@ -610,8 +610,8 @@ func TestEstimateChatRequestCostUsesCardIANATimezone(t *testing.T) {
 			Periods:  []pricing.TimePricingPeriod{{StartTime: "08:00", EndTime: "10:00", Multiplier: 2}},
 		},
 	}, baseModel, pricing.PricingSourceCatalog, true)
-	costUTC := EstimateChatRequestCost(card, "token-model", body, 1, "", "", google.GenerationRequest{}, utc)
-	costShanghai := EstimateChatRequestCost(card, "token-model", body, 1, "", "", google.GenerationRequest{}, utc.In(shanghai))
+	costUTC := EstimateChatRequestCost(card, "token-model", body, 1, "", "", protocol.GoogleRequest{}, utc)
+	costShanghai := EstimateChatRequestCost(card, "token-model", body, 1, "", "", protocol.GoogleRequest{}, utc.In(shanghai))
 	require.InDelta(t, baseCost*2, costUTC, 1e-12)
 	require.InDelta(t, baseCost*2, costShanghai, 1e-12)
 
@@ -623,7 +623,7 @@ func TestEstimateChatRequestCostUsesCardIANATimezone(t *testing.T) {
 				Periods:  []pricing.TimePricingPeriod{{StartTime: "00:00", EndTime: "23:59", Multiplier: 3}},
 			},
 		}, baseModel, pricing.PricingSourceCatalog, true)
-		require.InDelta(t, baseCost, EstimateChatRequestCost(badCard, "token-model", body, 1, "", "", google.GenerationRequest{}, utc), 1e-12, "zone=%q", badZone)
+		require.InDelta(t, baseCost, EstimateChatRequestCost(badCard, "token-model", body, 1, "", "", protocol.GoogleRequest{}, utc), 1e-12, "zone=%q", badZone)
 	}
 }
 

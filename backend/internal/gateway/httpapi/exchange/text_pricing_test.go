@@ -27,7 +27,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -899,7 +898,7 @@ func TestExpectedGoogleRequest(t *testing.T) {
 		return provider.Record{Platform: platform, Type: capability.ProviderTypeAPIKey, Credentials: credentials}
 	}
 	direct := record(capability.PlatformGemini, map[string]any{})
-	charged := google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon"}
+	charged := protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon"}
 	refused := charged
 	refused.CacheWriteOff = true
 	refusing := `{"cacheControl":{"mode":"OFF"}}`
@@ -909,13 +908,13 @@ func TestExpectedGoogleRequest(t *testing.T) {
 		upstream protocol.ProtocolID
 		source   protocol.ProtocolID
 		body     string
-		want     google.GenerationRequest
+		want     protocol.GoogleRequest
 	}{
 		{"native", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, charged},
 		{"converted", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolAnthropicMessages, refusing, charged},
 		{"client refuses writes", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, refusing, refused},
-		{"interactions", direct, protocol.ProtocolGeminiInteractions, protocol.ProtocolGeminiInteractions, `{}`, google.GenerationRequest{}},
-		{"relay", record(capability.PlatformGemini, map[string]any{"base_url": "https://relay.example.com"}), protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, google.GenerationRequest{}},
+		{"interactions", direct, protocol.ProtocolGeminiInteractions, protocol.ProtocolGeminiInteractions, `{}`, protocol.GoogleRequest{}},
+		{"relay", record(capability.PlatformGemini, map[string]any{"base_url": "https://relay.example.com"}), protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, protocol.GoogleRequest{}},
 		{"OpenAI-compatible endpoint", record(capability.PlatformOpenAI, map[string]any{"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}), protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIChatCompletions, `{}`, charged},
 	} {
 		tc.record.Credentials[provider.UpstreamProtocolsKey] = []string{string(tc.upstream)}

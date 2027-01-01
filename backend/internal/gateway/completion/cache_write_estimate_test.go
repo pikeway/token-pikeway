@@ -9,7 +9,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 )
 
 // geminiPrices holds the standard and Priority prices of Gemini 4 Neon and the
@@ -40,17 +39,17 @@ func (geminiPrices) ForceUpdate() error { return nil }
 // total never changes.
 func TestRecordEstimatedCacheWrite(t *testing.T) {
 	start := pricing.GeminiCacheWriteStart
-	sent := func(at time.Time) google.GenerationRequest {
-		return google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: at}
+	sent := func(at time.Time) protocol.GoogleRequest {
+		return protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: at}
 	}
 	priority := "priority"
 	refused := sent(start)
 	refused.CacheWriteOff = true
-	vertexCarbon := google.GenerationRequest{Surface: google.VertexSurface, Model: "gemini-4-carbon", SentAt: start}
+	vertexCarbon := protocol.GoogleRequest{Surface: protocol.GoogleVertex, Model: "gemini-4-carbon", SentAt: start}
 	for _, tc := range []struct {
 		name             string
 		model            string
-		request          google.GenerationRequest
+		request          protocol.GoogleRequest
 		uncached, cached int
 		tier             *string
 		estimated        bool
@@ -66,7 +65,7 @@ func TestRecordEstimatedCacheWrite(t *testing.T) {
 		{name: "client refused writes", request: refused, uncached: 20000, cost: 0.06 + 0.015},
 		{name: "relay, subscription or Interactions", uncached: 20000, cost: 0.06 + 0.015},
 		{name: "model without a write price on Vertex", request: vertexCarbon, uncached: 20000, cost: 0.06 + 0.015},
-		{name: "older model", model: "gemini-3.7-pro", request: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-3.7-pro", SentAt: start}, uncached: 20000, cost: 0.04 + 0.012},
+		{name: "older model", model: "gemini-3.7-pro", request: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-3.7-pro", SentAt: start}, uncached: 20000, cost: 0.04 + 0.012},
 	} {
 		for _, inclusive := range []bool{false, true} {
 			name := tc.name + "/disjoint"
@@ -115,7 +114,7 @@ func TestRecordKeepsReportedCacheWrite(t *testing.T) {
 	recorder := NewRecorder(Dependencies{Calculator: billing.NewCalculator(geminiPrices{}, billing.CalculatorOptions{}), Funds: funds, Models: recordModels{}, Logs: logs, Effects: recordEffects{events}}, RecorderOptions{DefaultMultiplier: 1})
 	input.Result = &Result{
 		Model:         "gemini-4-neon",
-		GoogleRequest: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: pricing.GeminiCacheWriteStart},
+		GoogleRequest: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: pricing.GeminiCacheWriteStart},
 		Accounting:    protocol.InputDisjoint,
 		Usage:         TokenUsage{InputTokens: 15000, CacheCreationInputTokens: 5000, CacheCreation5mTokens: 5000},
 	}
@@ -132,7 +131,7 @@ func TestRecordEstimatedCacheWriteMultiplier(t *testing.T) {
 	recorder := NewRecorder(Dependencies{Calculator: billing.NewCalculator(geminiPrices{}, billing.CalculatorOptions{}), Funds: funds, Models: recordModels{}, Logs: logs, Effects: recordEffects{events}}, RecorderOptions{DefaultMultiplier: 2})
 	input.Result = &Result{
 		Model:         "gemini-4-neon",
-		GoogleRequest: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: pricing.GeminiCacheWriteStart},
+		GoogleRequest: protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon", SentAt: pricing.GeminiCacheWriteStart},
 		Usage:         TokenUsage{InputTokens: 20000},
 	}
 	require.NoError(t, recorder.Record(t.Context(), input))

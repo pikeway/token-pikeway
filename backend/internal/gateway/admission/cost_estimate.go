@@ -9,7 +9,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
@@ -133,7 +133,7 @@ func EstimateBodyTokens(body []byte) (inputTokens int, declaredMaxOutput int) {
 // 100% as fresh input. Fresh input counts as written to the cache when Google
 // charges request for it; the byte estimate is too coarse for the minimum prompt
 // length. Unpriced, nil, or failed calculations return zero.
-func EstimateChatRequestCost(resolved *pricing.ResolvedPricing, model string, body []byte, rateMultiplier float64, serviceTier, reasoningEffort string, request google.GenerationRequest, now time.Time) float64 {
+func EstimateChatRequestCost(resolved *pricing.ResolvedPricing, model string, body []byte, rateMultiplier float64, serviceTier, reasoningEffort string, request protocol.GoogleRequest, now time.Time) float64 {
 	if resolved == nil || resolved.IsUnpriced() {
 		return 0
 	}

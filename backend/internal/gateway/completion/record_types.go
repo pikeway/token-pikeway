@@ -11,7 +11,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/usage"
 )
@@ -84,7 +83,7 @@ type Result struct {
 	UpstreamPriceFactor float64
 	// GoogleRequest describes the request when Google itself bills it. Cache writes
 	// that Google charges without reporting them are estimated from it.
-	GoogleRequest google.GenerationRequest
+	GoogleRequest protocol.GoogleRequest
 	// CatalogLongContextExempt marks a subscription request whose upstream does
 	// not charge the catalog long-context surcharge. normalizeResult sets it.
 	CatalogLongContextExempt bool
