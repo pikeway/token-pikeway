@@ -5,8 +5,8 @@ import Icon from '@/components/icons/Icon.vue'
 import { PERMISSION_TONE_TILE, pluginPermissionInfo } from './permissions'
 
 // PluginPermissionList.vue presents requested capabilities for administrator review.
-// Capabilities are grouped by risk: financial and entitlement writes, together with
-// unrecognized names, come first under their own heading so a reviewer reads them
+// Capabilities are grouped by risk: financial and entitlement writes, access to
+// conversations, and unrecognized names come first under their own heading so a reviewer reads them
 // before routine read and notification access. Each item pairs an icon tile, tinted
 // by what the capability does, with localized copy and the raw permission name, and
 // updates can mark newly requested grants. Rendering this list never confirms

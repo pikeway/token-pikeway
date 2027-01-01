@@ -126,6 +126,7 @@ export interface PluginLimits {
   redeem: PluginRedeemLimits // Single-use credential issuance allowances.
   subscription: PluginSubscriptionLimits // Direct subscription issuance allowances.
   email: PluginEmailLimits // Optional message delivery allowances.
+  gateway?: PluginTrafficLimits // Inspected groups; absent while the policy has default values.
 }
 
 /** PluginWalletLimits caps direct credits and each caller-authorized debit. */
@@ -161,6 +162,13 @@ export interface PluginSubscriptionLimits {
 export interface PluginEmailLimits {
   max_per_user_per_day: number // Daily delivery claims per recipient.
   max_per_day: number // Daily aggregate delivery claim count.
+}
+
+/** PluginTrafficLimits selects the groups whose model traffic a plugin may inspect. */
+export interface PluginTrafficLimits {
+  group_ids: number[] // Selected groups; empty turns inspection off.
+  on_failure: 'reject' | 'skip' // Request outcome when the plugin fails.
+  timeout_ms: number // Time limit of one plugin call.
 }
 
 /** PluginLogLine contains one bounded retained process diagnostic. */

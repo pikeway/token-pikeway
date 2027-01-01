@@ -13,6 +13,7 @@ import { installationFixture, limitsFixture } from './fixtures'
 const fixture = vi.hoisted(() => ({
   limits: vi.fn(),
   saveLimits: vi.fn(),
+  groups: vi.fn(),
   success: vi.fn(),
   run: vi.fn(),
 }))
@@ -21,6 +22,7 @@ vi.mock('@/api/admin/plugins', () => ({
   limits: fixture.limits,
   saveLimits: fixture.saveLimits,
 }))
+vi.mock('@/api/admin/groups', () => ({ getAllIncludingInactive: fixture.groups }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: { getPlans: vi.fn() }, default: {} }))
 vi.mock('@/components/auth/TotpStepUpDialog.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: fixture.success }) }))
@@ -70,5 +72,31 @@ describe('plugin limits tab', () => {
     expect(fixture.saveLimits).toHaveBeenLastCalledWith('test.configuration', saved)
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(fixture.success).toHaveBeenCalledWith('admin.plugins.saved')
+    expect(fixture.groups).not.toHaveBeenCalled()
+  })
+
+  // A plugin that may read requests starts without any group. The administrator
+  // selects one, and the saved policy carries the remaining defaults explicitly.
+  it('selects the groups that a traffic plugin may inspect', async () => {
+    fixture.groups.mockResolvedValue([
+      { id: 4, name: 'Internal', rate_multiplier: 1, status: 'active' },
+      { id: 9, name: 'Public', rate_multiplier: 1, status: 'inactive' },
+    ])
+    fixture.saveLimits.mockImplementation((_id: string, limits: unknown) => Promise.resolve(limits))
+    const installation = { ...installationFixture(), granted_permissions: ['gateway.request'] }
+    const wrapper = mount(PluginLimitsPanel, {
+      props: { installation, readOnly: false },
+      global: { stubs: { Teleport: true, GroupBadge: true } },
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+    expect(wrapper.find('#plugin-limit-max_credit_per_day').exists()).toBe(false)
+    await wrapper.findAll('input[type="checkbox"]')[1]!.setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(fixture.saveLimits).toHaveBeenCalledWith('test.configuration', {
+      ...limitsFixture(),
+      gateway: { group_ids: [9], on_failure: 'reject', timeout_ms: 2000 },
+    })
   })
 })

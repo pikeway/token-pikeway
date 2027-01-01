@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as pluginsAPI from '@/api/admin/plugins'
+import { getAllIncludingInactive } from '@/api/admin/groups'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import type { PluginInstallation, PluginLimits } from '@/api/admin/plugins.types'
+import type { AdminGroup } from '@/api/groups.types'
 import type { SubscriptionPlan } from '@/api/payment.types'
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
 import SettingsCard from '@/components/common/settings/SettingsCard.vue'
@@ -15,12 +17,14 @@ import { isStepUpCancelled, useStepUp } from '@/composables/useStepUp'
 import { useAppStore } from '@/stores/app'
 import PluginLimitsForm from '../PluginLimitsForm.vue'
 import { pluginErrorMessage } from '../pluginErrors'
+import { hasTrafficCapability } from '../pluginPresentation'
 
 // PluginLimitsPanel.vue edits the quota policy that bounds an installation's write
 // capabilities, such as balance credits, redeem codes, subscriptions, and email.
 // The policy is saved independently of configuration: it loads the resolved policy
 // and, when an issuance capability is granted, the plans that its allowlists may
-// reference, then publishes both together so the form never shows partial defaults.
+// reference, or the groups that a traffic plugin may inspect, then publishes all of
+// them together so the form never shows partial defaults.
 // The floating save bar appears only while PluginLimitsForm reports pending edits.
 //
 // Saves use their own step-up controller and keep the draft on failure. A generation
@@ -40,6 +44,7 @@ const stepUp = useStepUp()
 // Accepted policy, plan context, and request flags.
 const policy = shallowRef<PluginLimits | null>(null)
 const plans = shallowRef<SubscriptionPlan[]>([])
+const routingGroups = shallowRef<AdminGroup[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const readError = ref('')
@@ -50,8 +55,9 @@ let generation = 0
 // dirty mirrors pending edits reported by the quota form.
 const dirty = computed(() => !!form.value?.dirty)
 
-/** load reads the resolved policy and any plan context before publishing either.
- * Plans are requested only when an issuance capability exposes an allowlist.
+/** load reads the resolved policy and its plan and group context before publishing any.
+ * Plans are requested only when an issuance capability exposes an allowlist, and
+ * groups only when the plugin may inspect model traffic.
  */
 async function load(): Promise<void> {
   const current = ++generation
@@ -62,15 +68,19 @@ async function load(): Promise<void> {
     (permission) => permission === 'redeem.issue' || permission === 'subscription.grant',
   )
   try {
-    const [limits, availablePlans] = await Promise.all([
+    const [limits, availablePlans, availableGroups] = await Promise.all([
       pluginsAPI.limits(item.plugin_id),
       needsPlans
         ? adminPaymentAPI.getPlans().then((response) => response.data)
+        : Promise.resolve([]),
+      hasTrafficCapability(item.granted_permissions)
+        ? getAllIncludingInactive()
         : Promise.resolve([]),
     ])
     if (current !== generation) return
     policy.value = limits
     plans.value = availablePlans
+    routingGroups.value = availableGroups
   } catch (failure) {
     if (current === generation)
       readError.value = pluginErrorMessage(failure, t('admin.plugins.loadFailed'))
@@ -151,6 +161,7 @@ onBeforeUnmount(() => {
         :value="policy"
         :permissions="installation.granted_permissions"
         :plans="plans"
+        :routing-groups="routingGroups"
         :disabled="saving || readOnly"
       />
     </SettingsCard>

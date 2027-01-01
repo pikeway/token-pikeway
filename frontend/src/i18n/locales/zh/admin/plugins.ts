@@ -159,6 +159,26 @@ export default {
     invalid: '请输入非负数。',
     invalidCount: '请输入 0 至 2147483647 之间的整数。',
     invalidAmount: '金额须小于 10000000，最多保留 8 位小数。',
+    traffic: {
+      title: '模型请求与回复',
+      hint: '插件只能看到所选分组的内容，看不到客户 API 密钥、上游账号凭据和用户身份。网关不为此保存任何内容，但插件自身可以保存或外发它看到的内容，请只授权可信的插件。',
+      groupsHint:
+        '不选择任何分组则不启用。适用于文本对话接口及其 token 计数；图片、音视频、向量、搜索和实时语音接口不经过插件。',
+      onFailure: '插件崩溃、超时或返回无效结果时',
+      policies: {
+        reject: {
+          name: '拒绝请求',
+          description: '客户收到错误。适用于审核、脱敏等必须执行的插件。',
+        },
+        skip: {
+          name: '跳过插件',
+          description: '请求按原内容继续，日志中会留下警告。适用于可有可无的插件。',
+        },
+      },
+      timeout: '单次调用时限（毫秒）',
+      timeoutHint: '流式回复中的每个事件都会调用一次插件，时限越长，插件变慢时客户等待越久。',
+      invalidTimeout: '请输入 {min} 至 {max} 之间的整数。',
+    },
     groups: {
       wallet: '钱包',
       redeem: '兑换码',
@@ -264,6 +284,16 @@ export default {
       name: '发送邮件',
       description: '在每日额度和通知偏好允许的范围内发送可选邮件。',
     },
+    gatewayRequest: {
+      name: '查看并修改模型请求',
+      description:
+        '读取所选分组用户发送的对话内容，可以修改或拒绝请求。安装后须在「额度」中选择分组才会生效。',
+    },
+    gatewayResponse: {
+      name: '查看并修改模型回复',
+      description:
+        '读取所选分组用户收到的模型回复，可以修改或中止。安装后须在「额度」中选择分组才会生效。',
+    },
     captchaVerify: {
       name: '校验验证码',
       description: '校验随插件请求提交的验证码票据。',
@@ -331,7 +361,7 @@ export default {
     emptyHint: '添加一个 HTTPS 索引地址后，它提供的插件会出现在市场中。',
   },
   permissionGroups: {
-    highRisk: '资金与权益',
+    highRisk: '资金、权益与对话内容',
     standard: '读取与通知',
   },
   overview: {

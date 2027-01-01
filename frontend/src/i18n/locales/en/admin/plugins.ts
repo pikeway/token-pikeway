@@ -171,6 +171,29 @@ export default {
     invalid: 'Enter a nonnegative number.',
     invalidCount: 'Enter an integer from 0 to 2147483647.',
     invalidAmount: 'Use no more than 8 decimal places and a value below 10000000.',
+    traffic: {
+      title: 'Model requests and replies',
+      hint: 'The plugin sees the content of the selected groups only. It never sees client API keys, upstream credentials, or user identities, and the gateway stores nothing for it. The plugin itself can keep or send out what it sees, so grant this only to plugins you trust.',
+      groupsHint:
+        'Nothing is inspected without a selected group. Text conversations and their token counts are covered; image, audio, video, embedding, search, and realtime requests are not.',
+      onFailure: 'When the plugin crashes, times out, or returns an invalid result',
+      policies: {
+        reject: {
+          name: 'Refuse the request',
+          description:
+            'The client receives an error. Use this for moderation or redaction that must run.',
+        },
+        skip: {
+          name: 'Skip the plugin',
+          description:
+            'The request continues unchanged and the log records a warning. Use this for optional plugins.',
+        },
+      },
+      timeout: 'Time limit per call (ms)',
+      timeoutHint:
+        'Every event of a streamed reply is a separate call, so a longer limit lets a slow plugin delay clients more.',
+      invalidTimeout: 'Enter an integer from {min} to {max}.',
+    },
     groups: {
       wallet: 'Wallet',
       redeem: 'Redeem codes',
@@ -289,6 +312,16 @@ export default {
       name: 'Send email',
       description: 'Send optional emails within daily limits and notification preferences.',
     },
+    gatewayRequest: {
+      name: 'Read and change model requests',
+      description:
+        'Read what users of the selected groups send to models, and change or refuse it. It takes effect after you select groups under Limits.',
+    },
+    gatewayResponse: {
+      name: 'Read and change model replies',
+      description:
+        'Read the model replies that users of the selected groups receive, and change or stop them. It takes effect after you select groups under Limits.',
+    },
     captchaVerify: {
       name: 'Verify CAPTCHA',
       description: 'Check the proof submitted with a plugin request.',
@@ -358,7 +391,7 @@ export default {
     emptyHint: 'Add an HTTPS index URL and its plugins will appear in the catalog.',
   },
   permissionGroups: {
-    highRisk: 'Funds and entitlements',
+    highRisk: 'Funds, entitlements, and conversations',
     standard: 'Read and notify',
   },
   overview: {
