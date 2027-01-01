@@ -45,20 +45,21 @@ TABLES = [
         FROM groups g"""),
     ("users", "id", False, (), "SELECT * FROM users"),
     ("api_keys", "id", False, (), "SELECT * FROM api_keys"),
-    # An account that is active in two systems loses its login, because both rotate
-    # the same token. Copies are therefore inactive and carry no token at all: only
-    # the credential fields listed here are copied.
+    # Copies have the same state as in Sub2API and its current access token, so usage
+    # queries work here. The refresh token must never be copied: it changes on every
+    # use, so a second system refreshing it would end the login in Sub2API. Without it
+    # the background refresh skips the copy, and Sub2API's new token arrives next round.
     ("providers", "id", False, (), """
         SELECT a.id, a.name, a.platform, a.type, a.extra, a.concurrency, a.priority, a.load_factor,
           a.rate_multiplier, a.proxy_id, a.error_message, a.last_used_at, a.expires_at,
           a.auto_pause_on_expired, a.rate_limited_at, a.rate_limit_reset_at, a.overload_until,
           a.session_window_start, a.session_window_end, a.session_window_status,
           a.created_at, a.updated_at, a.deleted_at,
-          'inactive' AS status, false AS schedulable,
-          concat_ws(' | ', 'Sub2API: ' || a.status, NULLIF(a.notes, '')) AS notes,
+          a.status, a.schedulable, a.temp_unschedulable_until, a.temp_unschedulable_reason, a.notes,
           COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(a.credentials)
             WHERE key IN ('email', 'email_address', 'account_uuid', 'org_uuid', 'plan_type',
-              'project_id', 'model_mapping')), '{}') AS credentials
+              'project_id', 'model_mapping', 'access_token', 'expires_at', 'expires_in', 'token_type',
+              'scope', '_token_version')), '{}') AS credentials
         FROM accounts a"""),
     ("provider_groups", "provider_id,group_id", True, (),
      "SELECT account_id AS provider_id, group_id, created_at FROM account_groups"),
