@@ -25,8 +25,14 @@ func TestSharedUpstreamResourcesPolicy(t *testing.T) {
 	}
 	require.Equal(t, []string{"vs_1", "files/a"}, policy.FeaturesConfig.SharedUpstreamResources())
 	for _, invalid := range []any{
-		nil, "vs_1", true, map[string]any{}, []any{"vs_1", 1}, []any{""}, []any{" vs_1"}, []any{"vs_*"},
-		[]any{strings.Repeat("a", 513)}, slices.Repeat([]string{"vs_1"}, 1001),
+		nil, "vs_1", true,
+		map[string]any{},
+		[]any{"vs_1", 1},
+		[]any{""},
+		[]any{" vs_1"},
+		[]any{"vs_*"},
+		[]any{strings.Repeat("a", 513)},
+		slices.Repeat([]string{"vs_1"}, 1001),
 	} {
 		policy.FeaturesConfig["shared_upstream_resources"] = invalid
 		require.Error(t, ValidateGroupRoutingPolicy(policy), "%.40v", invalid)
