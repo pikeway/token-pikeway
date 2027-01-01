@@ -1105,6 +1105,9 @@ func TestOpenAIWSConnPool_AcquireReusesOnlyMatchingBetaFeatures(t *testing.T) {
 	require.Equal(t, betaConnID, reorderedLease.ConnID())
 	reorderedLease.Release()
 
+	require.NotEqual(t, normalizeOpenAIWSHandshakeCompatibility(provider, nil),
+		normalizeOpenAIWSHandshakeCompatibility(provider, http.Header{"X-Codex-Exclude": {"tools"}}))
+
 	_, err = pool.Acquire(context.Background(), WSAcquireRequest{
 		Provider:           provider,
 		WSURL:              baseReq.WSURL,

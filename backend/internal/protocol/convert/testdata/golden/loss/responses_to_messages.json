@@ -759,6 +759,16 @@
           "detail": "strict"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "id_rewritten",
           "path": "messages[0].id"
         },
@@ -856,6 +866,16 @@
           "kind": "schema_approximated",
           "path": "tools[7]",
           "detail": "strict"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
         },
         {
           "kind": "id_rewritten",
@@ -961,6 +981,16 @@
           "detail": "strict"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "id_rewritten",
           "path": "messages[0].id"
         },
@@ -1050,6 +1080,21 @@
           "kind": "schema_approximated",
           "path": "tools[7]",
           "detail": "strict"
+        },
+        {
+          "kind": "extra_dropped",
+          "path": "messages[5].parts[0]",
+          "detail": "phase"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
         },
         {
           "kind": "id_rewritten",
@@ -1171,6 +1216,16 @@
           "detail": "strict"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "id_rewritten",
           "path": "messages[0].id"
         },
@@ -1262,6 +1317,16 @@
           "detail": "strict"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "id_rewritten",
           "path": "messages[0].id"
         },
@@ -1351,6 +1416,16 @@
           "kind": "schema_approximated",
           "path": "tools[7]",
           "detail": "strict"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
         },
         {
           "kind": "id_rewritten",

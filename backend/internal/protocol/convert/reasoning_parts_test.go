@@ -120,3 +120,55 @@ func TestRefusalPartEndsMessagesWithRefusal(t *testing.T) {
 	}
 	require.Contains(t, string(out), `"stop_reason":"refusal"`)
 }
+
+// TestRefusalExplanationReachesClient checks that the category and explanation
+// of a declined Claude request survive conversion.
+func TestRefusalExplanationReachesClient(t *testing.T) {
+	const details = `{"type":"refusal","category":"cyber","explanation":"Blocked by policy."}`
+	reply := func(content, details string) []byte {
+		return []byte(`{"id":"r","type":"message","role":"assistant","model":"m","content":[` + content + `],"stop_reason":"refusal","stop_sequence":null,"stop_details":` + details + `,"usage":{"input_tokens":1,"output_tokens":1}}`)
+	}
+	requests := map[protocol.ProtocolID]string{
+		protocol.ProtocolOpenAIResponses:       `{"model":"m","input":"hi"}`,
+		protocol.ProtocolOpenAIChatCompletions: `{"model":"m","messages":[{"role":"user","content":"hi"}]}`,
+		protocol.ProtocolAnthropicMessages:     `{"model":"m","max_tokens":9,"messages":[{"role":"user","content":"hi"}]}`,
+	}
+	convert := func(client protocol.ProtocolID, content, details string) (string, string) {
+		x, err := NewExchange([]byte(requests[client]), Options{
+			Route: Route{Client: client, Upstream: protocol.ProtocolAnthropicMessages}, Runtime: newDeterministicRuntime(),
+		})
+		require.NoError(t, err)
+		body, err := x.Response(reply(content, details))
+		require.NoError(t, err)
+
+		stream := x.Stream()
+		var out []byte
+		for _, data := range []string{
+			`{"type":"message_start","message":{"id":"r","type":"message","role":"assistant","model":"m","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":` + details + `},"usage":{"output_tokens":1}}`,
+			`{"type":"message_stop"}`,
+		} {
+			frames, err := stream.Write(sse.Frame{Event: gjson.Get(data, "type").String(), Data: []byte(data)})
+			require.NoError(t, err)
+			out = append(out, formatSSEFrames(frames)...)
+		}
+		return string(body), string(out)
+	}
+
+	body, events := convert(protocol.ProtocolOpenAIResponses, "", details)
+	require.JSONEq(t, `{"code":"cyber","message":"Blocked by policy."}`, gjson.Get(body, "error").Raw)
+	require.Equal(t, "content_filter", gjson.Get(body, "incomplete_details.reason").String())
+	require.Contains(t, events, `"message":"Blocked by policy."`)
+	require.Contains(t, events, `"code":"cyber"`)
+
+	body, events = convert(protocol.ProtocolOpenAIChatCompletions, "", details)
+	require.Equal(t, "Blocked by policy.", gjson.Get(body, "choices.0.message.refusal").String())
+	require.Contains(t, events, `"refusal":"Blocked by policy."`)
+
+	body, events = convert(protocol.ProtocolAnthropicMessages, "", details)
+	require.JSONEq(t, details, gjson.Get(body, "stop_details").Raw)
+	require.Contains(t, events, `"explanation":"Blocked by policy."`)
+
+	body, _ = convert(protocol.ProtocolOpenAIResponses, "", `{"type":"refusal","category":null,"explanation":null}`)
+	require.False(t, gjson.Get(body, "error").IsObject())
+}

@@ -48,6 +48,7 @@ type ResponsesWSOptions struct {
 	ReadLimit                      int64              // bytes
 	FirstMessageTimeout            time.Duration      // initial client frame budget
 	MaxProviderSwitches            int                // entry provider switch budget
+	KeepaliveInterval              time.Duration      // client Ping interval without output, zero disables it
 }
 
 // ResponsesWSHandler owns upgrade and ingress-lease cleanup around the gateway
@@ -147,7 +148,8 @@ func (h *ResponsesWSHandler) ResponsesWebSocket(c *gin.Context) {
 	if options.ReadLimit > 0 {
 		c.Header(openaiws.MaxMessageBytesHeader, strconv.FormatInt(options.ReadLimit, 10))
 	}
-	wsConn, err := coderws.Accept(c.Writer, c.Request, &coderws.AcceptOptions{
+	clientWriter := &idleTrackingWriter{ResponseWriter: c.Writer}
+	wsConn, err := coderws.Accept(clientWriter, c.Request, &coderws.AcceptOptions{
 		CompressionMode: coderws.CompressionContextTakeover,
 	})
 	if err != nil {
@@ -168,6 +170,11 @@ func (h *ResponsesWSHandler) ResponsesWebSocket(c *gin.Context) {
 		_ = wsConn.CloseNow()
 	}()
 	wsConn.SetReadLimit(options.ReadLimit)
+	if options.KeepaliveInterval > 0 {
+		keepaliveCtx, stopKeepalive := context.WithCancel(ctx)
+		defer stopKeepalive()
+		go keepClientAlive(keepaliveCtx, wsConn, clientWriter.conn, options.KeepaliveInterval)
+	}
 
 	firstMessageTimeout := options.FirstMessageTimeout
 	msgType, firstMessage, err := gatewayws.ReadClientMessage(

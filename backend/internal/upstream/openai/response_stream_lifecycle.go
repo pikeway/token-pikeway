@@ -253,7 +253,7 @@ func (t *responseStreamLifecycleTracker) MarkBareErrorSynthesized() {
 // private events that the client does not know, and events while Codex bare-error
 // pairing waits for an authoritative failure terminal.
 func (t *responseStreamLifecycleTracker) shouldSuppressEvent(eventType string) bool {
-	if t.hidePrivateEvents && isPrivateResponsesEvent(eventType) {
+	if t.hidePrivateEvents && IsPrivateResponsesEvent(eventType) {
 		return true
 	}
 	return t.codexFailureTerminal &&

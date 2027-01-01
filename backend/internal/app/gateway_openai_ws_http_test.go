@@ -456,6 +456,75 @@ func TestOpenAIResponsesWebSocket_FirstMessageTimeoutUsesConfig(t *testing.T) {
 	}, time.Second, 10*time.Millisecond)
 }
 
+// TestOpenAIResponsesWebSocketPingsIdleClient opens a connection and stays
+// silent. The gateway pings it so that proxies do not close it as idle.
+func TestOpenAIResponsesWebSocketPingsIdleClient(t *testing.T) {
+	h := newOpenAIHandlerForPreviousResponseIDValidation(t, nil)
+	h.Input.Config = &config.Config{}
+	h.Input.Config.Gateway.OpenAI.ResponsesWS.ClientFirstMessageTimeoutSeconds = 5
+	h.Input.Config.Gateway.Streaming.KeepaliveIntervalSeconds = 1
+	wsServer := newOpenAIWSHandlerTestServer(t, h, authctx.AuthSubject{UserID: 1, Concurrency: 1})
+	defer wsServer.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	pinged := make(chan struct{}, 8)
+	client, _, err := coderws.Dial(ctx, "ws"+strings.TrimPrefix(wsServer.URL, "http")+"/openai/v1/responses", &coderws.DialOptions{
+		OnPingReceived: func(context.Context, []byte) bool {
+			pinged <- struct{}{}
+			return true
+		},
+	})
+	require.NoError(t, err)
+	defer func() { _ = client.CloseNow() }()
+	go func() { _, _, _ = client.Read(ctx) }()
+	for range 2 {
+		select {
+		case <-pinged:
+		case <-ctx.Done():
+			t.Fatal("idle client received no ping")
+		}
+	}
+}
+
+// TestOpenAIResponsesWebSocketV2PassthroughPrivateEvents relays events of the
+// Codex backend on a dedicated connection. Only Codex clients receive them.
+func TestOpenAIResponsesWebSocketV2PassthroughPrivateEvents(t *testing.T) {
+	for userAgent, want := range map[string][]string{
+		"codex_cli_rs/0.180.0 (Ubuntu 24.4.0; x86_64) xterm": {"codex.rate_limits", "response.completed"},
+		"OpenAI/Python 2.9.0": {"response.completed"},
+	} {
+		t.Run(userAgent, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			upstreamServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				conn, err := coderws.Accept(w, r, nil)
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.CloseNow() }()
+				if _, _, err = conn.Read(ctx); err != nil {
+					return
+				}
+				_ = conn.Write(ctx, coderws.MessageText, []byte(`{"type":"codex.rate_limits","rate_limits":{}}`))
+				_ = conn.Write(ctx, coderws.MessageText, []byte(`{"type":"response.completed","response":{"id":"resp_private","model":"gpt-5.4","usage":{"input_tokens":2,"output_tokens":1}}}`))
+				_, _, _ = conn.Read(ctx)
+			}))
+			defer upstreamServer.Close()
+			client := newOpenAIWSPassthroughHandlerHarness(t, upstreamServer.URL, http.Header{"User-Agent": {userAgent}}).clientConn
+
+			require.NoError(t, client.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.4","input":"hi"}`)))
+			var got []string
+			for len(got) == 0 || got[len(got)-1] != "response.completed" {
+				_, event, err := client.Read(ctx)
+				require.NoError(t, err)
+				got = append(got, gjson.GetBytes(event, "type").String())
+			}
+			require.Equal(t, want, got)
+		})
+	}
+}
+
 // TestOpenAIResponsesWebSocket_IngressLeaseReleasedOnEarlyReturn sends an
 // invalid binary first frame after ingress admission. It checks a
 // policy-violation close and eventual release of the claimed ingress lease.
@@ -1740,7 +1809,7 @@ func (r *wsTurnGroups) revokeWS() {
 // observation in addition to socket events. Test cleanup registers server
 // closure before client closure so the client closes first. Redis and
 // moderation cleanup follow their respective test-fixture ownership.
-func newOpenAIWSPassthroughHandlerHarness(t *testing.T, upstreamURL string) *openAIWSPassthroughHandlerHarness {
+func newOpenAIWSPassthroughHandlerHarness(t *testing.T, upstreamURL string, clientHeaders ...http.Header) *openAIWSPassthroughHandlerHarness {
 	t.Helper()
 	gatewayCache := testutil.NewRedisGatewayCache(t)
 
@@ -1834,8 +1903,12 @@ func newOpenAIWSPassthroughHandlerHarness(t *testing.T, upstreamURL string) *ope
 	handlerServer := httptest.NewServer(router)
 	t.Cleanup(handlerServer.Close)
 
+	dialOptions := &coderws.DialOptions{}
+	if len(clientHeaders) > 0 {
+		dialOptions.HTTPHeader = clientHeaders[0]
+	}
 	dialCtx, cancelDial := context.WithTimeout(context.Background(), 3*time.Second)
-	clientConn, _, err := coderws.Dial(dialCtx, "ws"+strings.TrimPrefix(handlerServer.URL, "http")+"/openai/v1/responses", nil)
+	clientConn, _, err := coderws.Dial(dialCtx, "ws"+strings.TrimPrefix(handlerServer.URL, "http")+"/openai/v1/responses", dialOptions)
 	cancelDial()
 	require.NoError(t, err)
 	// Cleanup runs in reverse registration order, closing this client before

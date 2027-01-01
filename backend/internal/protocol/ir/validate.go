@@ -327,6 +327,9 @@ func validatePart(p Part, path string, loc partLocation, msgRole Role) error {
 	if p.Kind != PartText && len(p.Annotations) > 0 {
 		return fmt.Errorf("%s: annotations are only allowed on text parts, got %q", path, p.Kind)
 	}
+	if p.Phase != "" && p.Kind != PartText && p.Kind != PartRefusal {
+		return fmt.Errorf("%s: phase is only allowed on text and refusal parts, got %q", path, p.Kind)
+	}
 	if p.Kind != PartText && p.Token != nil {
 		return fmt.Errorf("%s: token is only allowed on text parts, got %q", path, p.Kind)
 	}

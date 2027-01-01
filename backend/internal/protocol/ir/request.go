@@ -152,6 +152,10 @@ type Part struct {
 	ID          string       `json:"id,omitzero"`          // wire item identifier when assigned
 	Text        string       `json:"text,omitzero"`        // payload for text and refusal parts
 	Annotations []Annotation `json:"annotations,omitzero"` // structured citations attached to text
+	// Phase tells whether assistant text comments on ongoing work (commentary) or
+	// answers (final_answer). Only Responses carries it, and a model that gets its
+	// commentary back without it may take it for the answer and stop early.
+	Phase string `json:"phase,omitzero"`
 	// Token holds a replay continuity signature attached to a PartText inside an
 	// assistant message or response/stream output; validation rejects non-nil
 	// values on non-text parts, system instructions, tool results, and user turns.
@@ -235,6 +239,9 @@ type ToolResult struct {
 	Tool    ToolRef `json:"tool,omitzero"`     // resolved tool identity filled by Link
 	Content []Part  `json:"content"`           // text, media, and tool_reference result parts
 	IsError bool    `json:"is_error,omitzero"` // whether tool execution failed
+	// Incomplete marks a Responses result whose tool did not finish. Protocols
+	// without a result status receive it as an error.
+	Incomplete bool `json:"incomplete,omitzero"`
 }
 
 // ToolReference identifies a discovered tool inside ToolResult.Content by name.

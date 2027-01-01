@@ -77,6 +77,7 @@ type EssencePart struct {
 	Kind        PartKind            `json:"kind"`                 // part variant tag
 	ID          string              `json:"id,omitzero"`          // wire item ID when tracked
 	Text        string              `json:"text,omitzero"`        // text or refusal content
+	Phase       string              `json:"phase,omitzero"`       // commentary or final_answer
 	Annotations []EssenceAnnotation `json:"annotations,omitzero"` // normalized text citations
 	Token       *EssenceToken       `json:"token,omitzero"`       // unpacked text-attached continuity token
 	Reasoning   *EssenceReasoning   `json:"reasoning,omitzero"`   // normalized reasoning content
@@ -327,6 +328,7 @@ func summarizePart(p Part) EssencePart {
 		Kind:     p.Kind,
 		ID:       p.ID,
 		Text:     p.Text,
+		Phase:    p.Phase,
 		Token:    summarizeToken(p.Token),
 		CacheTTL: summarizeCacheTTL(p.Cache),
 		HasExtra: hasMaterialPartExtra(p),
@@ -355,7 +357,7 @@ func summarizePart(p Part) EssencePart {
 			CallID:  p.Result.CallID,
 			Tool:    p.Result.Tool,
 			Content: summarizePartSlice(p.Result.Content),
-			IsError: p.Result.IsError,
+			IsError: p.Result.IsError || p.Result.Incomplete,
 		}
 	}
 	if p.ToolRef != nil {

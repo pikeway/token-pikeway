@@ -80,6 +80,7 @@ func BuildWSHeaders(ctx context.Context, options WSHeaderOptions) (http.Header, 
 				headers.Add("x-codex-beta-features", value)
 			}
 		}
+		openai.ForwardStreamExclusions(headers, options.InboundHeaders())
 		for _, name := range [...]string{
 			"x-codex-window-id",
 			"x-codex-installation-id",

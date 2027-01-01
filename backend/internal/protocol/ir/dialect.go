@@ -111,6 +111,15 @@ type Dialect struct {
 	// ReasoningPlaceholder marks DeepSeek Chat upstreams, which in thinking mode
 	// reject an assistant message whose reasoning_content is missing or empty.
 	ReasoningPlaceholder bool
+	// MessagePhases marks Responses models that tell commentary on ongoing work
+	// from the final answer.
+	MessagePhases bool
+	// RejectsForcedTools marks Claude models that answer 400 when a request forces a
+	// tool call. Antigravity implements response schemas with such a call.
+	RejectsForcedTools bool
+	// RejectsFinalModelTurn marks models that answer 400 when the conversation
+	// does not end with a user or tool turn.
+	RejectsFinalModelTurn bool
 	// Search constraints only affect cross-protocol GenerateContent declarations.
 	GoogleSearchStandaloneOnly bool // converted Google Search may not accompany function declarations
 	PreserveSearchToolMode     bool // compatible endpoints retain their automatic function mode
