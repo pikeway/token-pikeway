@@ -30,6 +30,14 @@ func TestPikewayGrokVersionContractAcrossRequestStages(t *testing.T) {
 			ApplyCLIProxyHeaders(probe)
 			require.Equal(t, selected, probe.Header.Get("X-Grok-Client-Version"))
 			require.Equal(t, req.UserAgent(), probe.UserAgent())
+			for _, h := range []http.Header{headers, req.Header, probe.Header} {
+				require.Equal(t, "grok-pager", h.Get("x-grok-client-identifier"))
+				require.Equal(t, "interactive", h.Get("x-grok-client-mode"))
+			}
+			for _, h := range []http.Header{req.Header, probe.Header} {
+				require.Equal(t, "authenticate-response", h.Get("x-authenticateresponse"))
+				require.Equal(t, CLITokenAuth, h.Get("X-XAI-Token-Auth"))
+			}
 		})
 	}
 }

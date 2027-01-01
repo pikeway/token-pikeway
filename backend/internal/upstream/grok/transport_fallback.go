@@ -215,6 +215,9 @@ func newGrokOfficialAPIFallbackRequest(req *http.Request) (*http.Request, error)
 	for _, header := range []string{
 		"X-XAI-Token-Auth",
 		"X-Grok-Client-Version",
+		"X-Grok-Client-Mode",
+		"X-Grok-Client-Identifier",
+		"X-Authenticateresponse",
 		"X-Grok-Client-Surface",
 		"X-UserID",
 		"X-Email",
@@ -288,10 +291,7 @@ func ApplyTransportCLIHeaders(req *http.Request) {
 	if !IsTransportCLIVersionSupported(version) {
 		version = grokCLIStableVersion
 	}
-	req.Header.Set("X-XAI-Token-Auth", CLITokenAuth)
-	req.Header.Set("x-grok-client-version", version)
-	req.Header.Set("x-grok-client-identifier", CLIClientIdentifier)
-	req.Header.Set("User-Agent", CLIUserAgent(version))
+	applyCLIProxyIdentityHeaders(req.Header, version)
 }
 
 // IsTransportCLIVersionSupported accepts canonical unprefixed SemVer at or above
