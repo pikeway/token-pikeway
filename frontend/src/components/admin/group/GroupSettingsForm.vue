@@ -174,6 +174,7 @@
         />
         <PikewayResponseModelToggle v-model="form.routing_policy" :id-prefix="idPrefix" />
         <!-- Pikeway -->
+        <GroupSharedResourcesField v-model="form.routing_policy" :id-prefix="idPrefix" />
       </SettingsSection>
       <GroupModelsListFields
         :id-prefix="idPrefix"
@@ -672,6 +673,7 @@ import SettingsSubpanel from '@/components/common/settings/SettingsSubpanel.vue'
 import SettingToggleRow from '@/components/common/settings/SettingToggleRow.vue'
 import type { MarketplaceRuntimeMetricKey } from '@/api/marketplace.types'
 import GroupRoutingPolicyFields from './GroupRoutingPolicyFields.vue'
+import GroupSharedResourcesField from './GroupSharedResourcesField.vue'
 import GroupModelRoutingFields from './GroupModelRoutingFields.vue'
 import GroupModelsListFields from './GroupModelsListFields.vue'
 import GroupClientProtocolSelector from './GroupClientProtocolSelector.vue'

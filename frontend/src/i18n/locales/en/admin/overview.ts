@@ -690,6 +690,9 @@ export default {
       codexModelCatalog: 'Codex model catalog',
       codexModelCatalogHint:
         'Let Codex discover this group’s coding models, reasoning levels and context windows. You can still specify models manually when this is off.',
+      sharedUpstreamResources: 'Upstream resources shared with this group',
+      sharedUpstreamResourcesHint:
+        'One ID per line, such as a file, container, vector store, skill or stored prompt. Every user of this group can name them in requests. When empty, users can only use what the gateway delivered to them. Enter * to share everything, only if all users of this group trust each other.',
       showMaxDiscountHint:
         'Show the maximum discount in the marketplace group header when a discount is available.',
       showRateMultiplier: 'Show multipliers to users',
