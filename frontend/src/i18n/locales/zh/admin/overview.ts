@@ -1162,7 +1162,7 @@ export default {
       allowPriorityHint: '开放 OpenAI Fast 加速档位，不影响普通模式。',
       allowUltrafast: '允许 Ultra Fast (ultrafast)',
       allowUltrafastHint:
-        '开放 OpenAI Ultra Fast 加速档位；关闭后组内请求与 API Key 均不能使用该档位。',
+        '开放 OpenAI Ultra Fast 加速档位；关闭后组内请求与 API Key 均不能使用该档位。ChatGPT Pro 200 订阅包含 GPT-6.2 Sol Ultrafast，Pro 500 包含 Sol 与 Astra；其他 OAuth 套餐需账号明确提供该档位。',
       disallowedAction: '命中禁用档位时',
       disallowedActionHint:
         '仅在关闭至少一个加速档位且未选择强制关闭时生效；降级优先转为 Fast，若 Fast 也关闭则回退普通模式。',
