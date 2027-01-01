@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -36,9 +37,7 @@ func TestReauthorizeKeepsUpstreamAccount(t *testing.T) {
 			store := &reauthorizeStoreStub{}
 			service := NewManagedRefreshService(ManagedRefreshOptions{Store: store, Warn: func(string, ...any) {}, Error: func(string, ...any) {}})
 			credentials := values{"access_token": "new"}
-			for key, value := range test.creds {
-				credentials[key] = value
-			}
+			maps.Copy(credentials, test.creds)
 			_, err := service.Reauthorize(context.Background(), &Record{
 				ID: 8, Platform: test.platform, Type: capability.ProviderTypeOAuth, Credentials: test.storedCreds, Extra: test.storedExtra,
 			}, ManagedReauthorizationInput{Credentials: credentials, Extra: test.extra})

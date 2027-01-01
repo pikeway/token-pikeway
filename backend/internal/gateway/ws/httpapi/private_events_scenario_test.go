@@ -28,9 +28,9 @@ func TestWSPrivateEventsReachOnlyCodex(t *testing.T) {
 	private := []string{"codex.rate_limits", "response.metadata", "responsesapi.websocket_timing"}
 	var sse strings.Builder
 	for _, event := range private {
-		sse.WriteString(`data: {"type":"` + event + `"}` + "\n\n")
+		_, _ = sse.WriteString(`data: {"type":"` + event + `"}` + "\n\n")
 	}
-	sse.WriteString(`data: {"type":"response.completed","response":{"id":"resp_1","model":"gpt-5.1","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n")
+	_, _ = sse.WriteString(`data: {"type":"response.completed","response":{"id":"resp_1","model":"gpt-5.1","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n")
 
 	for userAgent, want := range map[string][]string{
 		"codex_cli_rs/0.180.0 (Ubuntu 24.4.0; x86_64) xterm": append(private[:3:3], "response.completed"),

@@ -2,6 +2,7 @@ package convert
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -68,20 +69,19 @@ func adaptRequestPhases(req *ir.Request, coords *sourceCoords, route Route) []ir
 // restorePhases labels the assistant text of messages.
 func restorePhases(messages []ir.Message) {
 	working := false // a tool call of the same turn follows
-	for m := len(messages) - 1; m >= 0; m-- {
-		switch messages[m].Role {
+	for _, message := range slices.Backward(messages) {
+		switch message.Role {
 		case ir.RoleUser:
 			working = false
 		case ir.RoleAssistant:
-			parts := messages[m].Parts
-			for p := len(parts) - 1; p >= 0; p-- {
+			for p, part := range slices.Backward(message.Parts) {
 				switch {
-				case parts[p].Call != nil && parts[p].Call.Tool.Kind != ir.ToolHosted:
+				case part.Call != nil && part.Call.Tool.Kind != ir.ToolHosted:
 					working = true
-				case parts[p].Kind == ir.PartText && working:
-					parts[p].Phase = phaseCommentary
-				case parts[p].Kind == ir.PartText:
-					parts[p].Phase = phaseFinalAnswer
+				case part.Kind == ir.PartText && working:
+					message.Parts[p].Phase = phaseCommentary
+				case part.Kind == ir.PartText:
+					message.Parts[p].Phase = phaseFinalAnswer
 				}
 			}
 		}

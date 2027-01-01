@@ -53,7 +53,7 @@ func declareIntegerParameters(req *ir.Request, coords *sourceCoords) []ir.Loss {
 		if tool.Kind != ir.ToolFunction {
 			continue
 		}
-		schema, changed := withIntegers(json.RawMessage(tool.InputSchema), integerParameters[codexToolName(tool.Name)], "")
+		schema, changed := withIntegers(tool.InputSchema, integerParameters[codexToolName(tool.Name)], "")
 		if !changed {
 			continue
 		}
