@@ -26,7 +26,7 @@ import (
 // configured fixture path for review.
 func TestProtocolCatalogFixture(t *testing.T) {
 	catalog := capability.ProtocolCatalog()
-	require.Len(t, catalog, 28)
+	require.Len(t, catalog, 29)
 	ids := map[protocol.ProtocolID]bool{}
 	public := 0
 	for _, p := range catalog {
@@ -36,7 +36,7 @@ func TestProtocolCatalogFixture(t *testing.T) {
 			public++
 		}
 	}
-	require.Equal(t, 27, public)
+	require.Equal(t, 28, public)
 	require.Len(t, routinghttpapi.AuxiliaryOperations(), 10)
 	for _, operation := range routinghttpapi.AuxiliaryOperations() {
 		if operation.Protocol != "" {

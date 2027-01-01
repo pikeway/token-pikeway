@@ -523,3 +523,19 @@ func TestContentModerationInput_NormalizeKeepsAndBuildsAllImages(t *testing.T) {
 
 	require.Equal(t, images, input.Images)
 }
+
+// TestExtractContentModerationInput_Interactions reviews what the client adds in
+// the current turn, for every accepted input form.
+func TestExtractContentModerationInput_Interactions(t *testing.T) {
+	for body, want := range map[string]ContentModerationInput{
+		`{"input":"Q1"}`:                          {Text: "Q1", Source: ContentModerationSourceUser},
+		`{"input":{"type":"text","text":"Q1"}}`:   {Text: "Q1", Source: ContentModerationSourceUser},
+		`{"input":[{"type":"text","text":"Q1"}]}`: {Text: "Q1", Source: ContentModerationSourceUser},
+		`{"input":[{"type":"user_input","content":[{"type":"text","text":"Q1"}]},{"type":"model_output","content":[{"type":"text","text":"A1"}]},{"type":"user_input","content":[{"type":"text","text":"Q2"}]}]}`: {Text: "Q2", Source: ContentModerationSourceUser},
+		`{"input":[{"type":"user_input","content":[{"type":"text","text":"Q1"}]},{"type":"function_call","id":"c","name":"f","arguments":{}},{"type":"function_result","call_id":"c","result":"R1"}]}`:            {Text: "R1", Source: ContentModerationSourceTool},
+	} {
+		got := ExtractContentModerationInput(ContentModerationProtocolGeminiInteractions, []byte(body))
+		require.Equal(t, want.Text, got.Text, body)
+		require.Equal(t, want.Source, got.Source, body)
+	}
+}

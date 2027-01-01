@@ -218,7 +218,7 @@ func compatibleTextTarget(target *gatewayadapter.ExecutionProvider) bool {
 		return true
 	case protocol.ProtocolAnthropicMessages:
 		return target.Record.Platform != capability.PlatformAnthropic
-	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolQoderChat:
+	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions, protocol.ProtocolQoderChat:
 		return false
 	default:
 		return target.View().IsOpenAICompatible()
@@ -285,7 +285,11 @@ func (e *UnifiedTextExecutor) native(ctx context.Context, c *gin.Context, target
 // records the Gemini endpoint before dispatching through ForwardConverted;
 // partial results remain available alongside errors for caller conversion.
 func (e *UnifiedTextExecutor) forwardGemini(ctx context.Context, c *gin.Context, target *gatewayadapter.ExecutionProvider, body []byte, source protocol.ProtocolID) (*gatewayexecution.NativeResult, error) {
-	gatewayhttp.SetActualUpstreamEndpoint(c, gatewayhttp.EndpointGeminiModels)
+	endpoint := gatewayhttp.EndpointGeminiModels
+	if source == protocol.ProtocolGeminiInteractions {
+		endpoint = gatewayhttp.EndpointGeminiInteractions
+	}
+	gatewayhttp.SetActualUpstreamEndpoint(c, endpoint)
 	return e.Gemini.ForwardConverted(ctx, c, target, source, body)
 }
 

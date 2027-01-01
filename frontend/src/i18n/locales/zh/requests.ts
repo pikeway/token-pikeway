@@ -197,6 +197,7 @@ export default {
       openai_responses_websocket: 'Responses WebSocket',
       openai_chat_completions: 'Chat Completions',
       gemini_generate_content: 'Gemini GenerateContent',
+      gemini_interactions: 'Gemini Interactions',
       qoder_chat: 'Qoder Chat',
     },
     lossKinds: {

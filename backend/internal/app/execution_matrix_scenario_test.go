@@ -119,6 +119,7 @@ func executionContracts() map[protocol.ProtocolID]executionEvidence {
 		protocol.ProtocolOpenAIChatCompletions: {"conversation", "JSON/JSON,SSE", "before semantic output", "request: tokens and tools", "TestProtocolLabIRChatUpstreamMatrix"},
 		protocol.ProtocolOpenAICompletions:     {"conversation", "JSON/JSON,SSE", "before semantic output", "request: tokens", "TestCompletionsMatchesChat"},
 		protocol.ProtocolGeminiGenerateContent: {"conversation", "JSON/JSON,SSE", "before output or image receipt", "request: tokens or images", "TestProtocolLabIRGeminiUpstreamMatrix"},
+		protocol.ProtocolGeminiInteractions:    {"conversation", "JSON/JSON,SSE", "before semantic output", "request: tokens", "TestInteractionsFailover"},
 		protocol.ProtocolQoderChat:             {"conversation", "COSY/SSE", "credential repair before output", "request: observed usage", "TestProtocolLabIRQoderUpstreamMatrix"},
 		protocol.ProtocolImagesGenerations:     {"generate", "JSON/JSON,SSE", "stop at first final image", "request: images, frames or tokens", "TestProtocolLabImageRetryBoundary"},
 		protocol.ProtocolImagesEdits:           {"edit", "JSON,multipart/JSON,SSE", "stop at first final image", "request: inputs and outputs", "TestProtocolLabImageEditIngress"},

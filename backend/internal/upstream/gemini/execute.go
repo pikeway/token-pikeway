@@ -109,6 +109,10 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 	}
 	switch input.Protocol {
 	case protocol.ProtocolAnthropicMessages, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIResponses:
+	case protocol.ProtocolGeminiInteractions:
+		if target.Mode != ConvertedResponse {
+			return result, errors.New("gemini interactions require the converted response mode")
+		}
 	default:
 		return result, errors.New("unsupported gemini client protocol")
 	}
@@ -183,6 +187,7 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 	response := target.Response
 	response.Context = ctx
 	response.Stream.Candidates = exchange.CandidateCount
+	response.Stream.Interactions = input.Protocol == protocol.ProtocolGeminiInteractions
 	var modelObserver protocol.ResponseModelObserver
 	defer func() { result.UpstreamResponseModel = modelObserver.Model() }()
 	priorRaw := response.ObserveRaw
@@ -193,6 +198,10 @@ func (Executor) Execute(ctx context.Context, input upstream.AttemptInput, sink u
 	response.ObserveRaw = func(payload []byte) {
 		if priorRaw != nil {
 			priorRaw(payload)
+		}
+		if response.Stream.Interactions {
+			observeInteraction(ctx, payload, &result, &modelObserver)
+			return
 		}
 		modelObserver.ObserveGemini(payload)
 		observed := geminiwire.ObservePayload(payload)

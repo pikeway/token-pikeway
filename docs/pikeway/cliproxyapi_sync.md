@@ -29,6 +29,7 @@
 | Antigravity 偶发 404 | 上游对正常型号偶尔返回不说明原因的 404，直接传给客户端，一次重试通常就能成功 | `TestProtocolLabAntigravityTransientNotFound` |
 | Codex 客户端版本 | 声明的版本停在 0.177.4 | `TestCodexVersionConstants_Consistency` |
 | Antigravity Hub 版本 | 声明的版本下限停在 2.42.0 | `TestBuildUserAgent_VersionFloorAndChangelist` |
+| Gemini Interactions（16） | 没有该入口。只接无状态的文本和函数工具请求，其余在本地返回 400 | `TestInteractionsBuffered`、`TestInteractionsRefusals`、`TestInteractionsFailover` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
 | 旧 Completions（21） | 没有 `/v1/completions`，旧客户端得到 404 | `TestCompletionsMatchesChat`、`TestCompletionsAccess`、`TestCompletionsRejectsUnsupported` |
 
@@ -109,7 +110,7 @@
 
 | 能力 | 方案 |
 | --- | --- |
-| Gemini Interactions（16） | 先只接 `store=false`、非后台、文本与工具，拒绝续接和 SVG。归属、后台结算和 Vertex 契约按[接入核查](../interfaces/gemini_upstream.md#gemini_interactions_review)补证据后再开 |
+| Gemini Interactions 其余部分（16） | 续接、后台、媒体、服务端工具和 Vertex 需要的证据见[尚未开放的部分](../interfaces/gemini_upstream.md#gemini_interactions_review) |
 | 视频文件上传（17） | 需要临时文件归属、容量上限和过期清理，单独设计存储后再接 `/v1/files` |
 | 协议扩展插件（18） | 先定义插件可见的请求字段和超时行为，再开放请求规范化。流分片拦截最后做 |
 | Decisions（19） | 新增协议标识和分组开关，转发给声明该能力的上游。先确认可用上游与计费单位 |

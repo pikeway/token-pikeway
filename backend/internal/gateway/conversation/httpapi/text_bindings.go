@@ -161,6 +161,8 @@ func textModerationProtocol(proto protocol.ProtocolID) string {
 	switch proto {
 	case protocol.ProtocolGeminiGenerateContent:
 		return moderation.ContentModerationProtocolGemini
+	case protocol.ProtocolGeminiInteractions:
+		return moderation.ContentModerationProtocolGeminiInteractions
 	case protocol.ProtocolAnthropicMessages:
 		return moderation.ContentModerationProtocolAnthropicMessages
 	case protocol.ProtocolOpenAIChatCompletions:

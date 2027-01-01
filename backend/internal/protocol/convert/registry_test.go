@@ -10,6 +10,7 @@ import (
 
 // TestLookupDeclaresStages requires a full conversion between every text pair,
 // token counting only where both sides define it, and no pair without codecs.
+// Interactions connect only to themselves.
 func TestLookupDeclaresStages(t *testing.T) {
 	counts := map[protocol.ProtocolID]bool{
 		protocol.ProtocolAnthropicMessages: true, protocol.ProtocolOpenAIResponses: true, protocol.ProtocolGeminiGenerateContent: true,
@@ -20,6 +21,10 @@ func TestLookupDeclaresStages(t *testing.T) {
 			if imageProtocol(client) {
 				require.Equal(t, upstream == protocol.ProtocolOpenAIResponses || upstream == protocol.ProtocolGeminiGenerateContent, ok, "%s to %s", client, upstream)
 				require.False(t, converter.Supports(StageTokenCount))
+				continue
+			}
+			if (client == protocol.ProtocolGeminiInteractions) != (upstream == protocol.ProtocolGeminiInteractions) {
+				require.False(t, ok, "%s to %s", client, upstream)
 				continue
 			}
 			require.True(t, ok, "%s to %s", client, upstream)

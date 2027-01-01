@@ -19,7 +19,7 @@ import (
 )
 
 // replacement.go applies configured regex replacements to user text in
-// Messages, Responses and Gemini request bodies.
+// Messages, Responses, Gemini and Interactions request bodies.
 // Prompt replacement changes one selected regex group inside protocol user
 // text while retaining the surrounding match. Built-in rules set timezone and
 // current date within environment_context blocks using Asia/Tokyo; scoped
@@ -570,6 +570,8 @@ func (s *Service) ApplyUserPromptReplacementToBody(ctx context.Context, body []b
 		return applyUserPromptReplacementOpenAIResponses(body, compiled.rules, now, s.warn)
 	case "gemini":
 		return applyUserPromptReplacementGemini(body, compiled.rules, now, s.warn)
+	case "gemini_interactions":
+		return applyUserPromptReplacementInteractions(body, compiled.rules, now, s.warn)
 	default:
 		return applyUserPromptReplacementMessages(body, compiled.rules, now, s.warn)
 	}
@@ -803,6 +805,37 @@ func applyUserPromptReplacementGemini(body []byte, rules []compiledUserPromptRep
 		})
 		return true
 	})
+	return patcher.build(warn...)
+}
+
+// applyUserPromptReplacementInteractions rewrites the user text of an
+// Interactions input: a string, a content block, a list of content blocks, or
+// the content of user_input steps. Other steps keep their text.
+func applyUserPromptReplacementInteractions(body []byte, rules []compiledUserPromptReplacementRule, now time.Time, warn ...func(string, ...any)) []byte {
+	patcher := newPromptBodyPatcher(body)
+	text := func(path string, block gjson.Result) {
+		if block.Get("type").String() == "text" {
+			patcher.consider(path+".text", block.Get("text"), rules, now)
+		}
+	}
+	input := gjson.Get(patcher.jsonStr, "input")
+	patcher.consider("input", input, rules, now)
+	switch {
+	case input.IsObject():
+		text("input", input)
+	case input.IsArray():
+		input.ForEach(func(key, item gjson.Result) bool {
+			path := "input." + key.String()
+			text(path, item)
+			if item.Get("type").String() == "user_input" {
+				item.Get("content").ForEach(func(key, block gjson.Result) bool {
+					text(path+".content."+key.String(), block)
+					return true
+				})
+			}
+			return true
+		})
+	}
 	return patcher.build(warn...)
 }
 

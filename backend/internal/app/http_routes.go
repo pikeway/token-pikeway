@@ -169,6 +169,7 @@ func bindGatewayEndpoints(
 		Completions:            textHTTP.Completions,
 		Responses:              textHTTP.Responses,
 		GeminiV1BetaModels:     textHTTP.GeminiV1BetaModels,
+		GeminiInteractions:     textHTTP.GeminiInteractions,
 		CountTokens:            counts.CountTokens,
 		ResponsesInputTokens:   tokens.ResponsesInputTokens,
 		Models:                 models.Models,

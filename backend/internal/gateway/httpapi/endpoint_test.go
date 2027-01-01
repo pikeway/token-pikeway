@@ -44,6 +44,7 @@ func TestNormalizeInboundEndpoint(t *testing.T) {
 		{"/v1/videos/extensions", EndpointVideosExtensions},
 		{"/v1/videos/req_123", EndpointVideos},
 		{"/v1beta/models", EndpointGeminiModels},
+		{"/v1beta/interactions", EndpointGeminiInteractions},
 		{"/v1beta/cachedContents/abc", EndpointGeminiCachedContents},
 
 		// Platform-prefixed paths; retired /openai/v1 prefix stays unchanged.
@@ -129,6 +130,7 @@ func TestDeriveUpstreamEndpoint(t *testing.T) {
 
 		// Gemini.
 		{"gemini models", EndpointGeminiModels, "/v1beta/models/gemini:gen", capability.PlatformGemini, EndpointGeminiModels},
+		{"gemini interactions", EndpointGeminiInteractions, "/v1beta/interactions", capability.PlatformGemini, EndpointGeminiInteractions},
 
 		// OpenAI Responses roots.
 		{"openai responses root", EndpointResponses, "/v1/responses", capability.PlatformOpenAI, EndpointResponses},
