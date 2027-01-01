@@ -18,7 +18,7 @@ import (
 
 // observeInteraction adds the evidence of one Interactions payload to result.
 // Counters are running totals, so each report replaces the previous one.
-func observeInteraction(ctx context.Context, payload []byte, result *upstream.AttemptResult, model *protocol.ResponseModelObserver) {
+func observeInteraction(ctx context.Context, payload []byte, result *upstream.AttemptResult, model *protocol.ResponseModelObserver, images *interactions.ImageCounter) {
 	observed, err := interactions.Observe(payload)
 	if err != nil {
 		result.UsageState = max(result.UsageState, protocol.UsageInvalid)
@@ -26,6 +26,7 @@ func observeInteraction(ctx context.Context, payload []byte, result *upstream.At
 	}
 	model.Observe(observed.Model, observed.Completed)
 	result.Served = result.Served || observed.Semantic
+	result.ObservedImages = images.Add(observed)
 	result.UsageState = max(result.UsageState, observed.UsageState)
 	if observed.Usage != nil {
 		result.HasUsage = true

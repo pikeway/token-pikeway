@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 )
 
@@ -65,6 +66,53 @@ func TestRequestRoundTrip(t *testing.T) {
 	require.Contains(t, string(out), "12345678901234567890", "large numbers keep their digits")
 }
 
+// TestImageRequestRoundTrip sends back a conversation with images, as a client has
+// to do because nothing is stored. Routing and pricing read the summary in IR.
+func TestImageRequestRoundTrip(t *testing.T) {
+	body := `{"model":"nano-banana-3","store":false,"cache_control":{"mode":"off"},
+		"response_format":[{"type":"text","mime_type":"text/plain"},{"type":"image","mime_type":"image/png","aspect_ratio":"16:9","image_size":"8K","background":"transparent"}],
+		"generation_config":{"image_config":{"task":"svg_layering"}},
+		"input":[
+			{"type":"user_input","content":[{"type":"text","text":"draw"}]},
+			{"type":"thought","signature":"SIG","summary":[{"type":"text","text":"draft"},{"type":"image","data":"AA==","mime_type":"image/png"}]},
+			{"type":"model_output","content":[{"type":"text","text":"here"},{"type":"image","data":"BB==","mime_type":"image/svg+xml"},{"type":"image","data":"CC==","mime_type":"image/png"}]},
+			{"type":"user_input","content":[
+				{"type":"image","data":"DD==","mime_type":"image/webp","resolution":"high"},
+				{"type":"image","data":"EE==","mime_type":"image/png","annotations":[{"type":"image_metadata","reference_type":"mask"}]},
+				{"type":"text","text":"change it"}]}
+		]}`
+	req, err := DecodeRequest([]byte(body))
+	require.NoError(t, err)
+	require.Equal(t, protocol.ImageIntent{Explicit: true, Edit: true, Count: 1, References: 2, Size: "8K"}, req.ImageIntent())
+	require.Equal(t, "edit", req.Image.Operation)
+
+	out, losses, err := EncodeRequest(req, ir.Dialect{})
+	require.NoError(t, err)
+	require.Empty(t, losses)
+	require.JSONEq(t, body, string(out))
+}
+
+// TestImageIntent checks when a request asks for images.
+func TestImageIntent(t *testing.T) {
+	for fields, want := range map[string]protocol.ImageIntent{
+		`"input":"x"`: {Count: 1},
+		`"input":"x","response_format":{"type":"text"}`:                                                            {Count: 1},
+		`"input":{"type":"image","data":"AA==","mime_type":"image/png"}`:                                           {Count: 1, Edit: true, References: 1},
+		`"input":"x","response_format":{"type":"image"}`:                                                           {Explicit: true, Count: 1},
+		`"input":"x","generation_config":{"image_config":{"task":"upscale","image_size":"4K"}}`:                    {Explicit: true, Count: 1, Size: "4K"},
+		`"input":"x","generation_config":{"image_config":{}},"response_format":{"type":"image","image_size":"2K"}`: {Explicit: true, Count: 1, Size: "2K"},
+	} {
+		body := []byte(`{"model":"nano-banana-3",` + fields + `}`)
+		req, err := DecodeRequest(body)
+		require.NoError(t, err, fields)
+		require.Equal(t, want, req.ImageIntent(), fields)
+		req, err = DecodeImageRequest(body)
+		require.NoError(t, err, fields)
+		require.NotNil(t, req.Image, fields)
+		require.NoError(t, ir.Validate(req), fields)
+	}
+}
+
 // TestDecodeRequestInputShapes covers the documented short forms of input.
 func TestDecodeRequestInputShapes(t *testing.T) {
 	for name, input := range map[string]string{
@@ -105,15 +153,22 @@ func TestDecodeRequestRefusals(t *testing.T) {
 		{`"input":"x","generation_config":{"thinking_summaries":"all"}`, "thinking_summaries must be"},
 		{`"input":"x","generation_config":{"tool_choice":"sometimes"}`, `mode "sometimes"`},
 		{`"input":"x","generation_config":{"temperature":"hot"}`, "generation_config.temperature has an invalid value"},
-		{`"input":"x","response_format":{"type":"image"}`, `type "image"`},
+		{`"input":"x","response_format":{"type":"image","mime_type":"image/webp"}`, `"image/webp"`},
+		{`"input":"x","response_format":{"type":"image","delivery":"uri"}`, "response_format.delivery is not supported"},
+		{`"input":"x","response_format":{"type":"image","image_size":"4K"},"generation_config":{"image_config":{"image_size":"1K"}}`, "contradicts"},
+		{`"input":"x","generation_config":{"image_config":{"task":"animate"}}`, `task "animate"`},
 		{`"input":"x","response_format":{"type":"audio"}`, `type "audio"`},
 		{`"input":"x","response_format":{"type":"text","mime_type":"image/svg+xml"}`, `"image/svg+xml"`},
-		{`"input":"x","response_format":[{"type":"text"},{"type":"image"}]`, "exactly one format"},
+		{`"input":"x","response_format":[{"type":"image"},{"type":"image"}]`, "must not repeat the image type"},
+		{`"input":"x","response_format":[]`, "must not be empty"},
 		{`"input":"x","tools":[{"type":"google_search"}]`, `tool type "google_search"`},
 		{`"input":"x","tools":[{"type":"code_execution"}]`, `tool type "code_execution"`},
 		{`"input":"x","tools":[{"type":"function","name":"f","defer_loading":true}]`, "tools[0].defer_loading is not supported"},
 		{`"input":"x","tools":[{"type":"function"}]`, "tools[0].name is required"},
-		{`"input":{"type":"image","uri":"https://example.com/a.png"}`, `content type "image"`},
+		{`"input":{"type":"image","uri":"https://example.com/a.png"}`, "input.uri is not supported"},
+		{`"input":{"type":"image","data":"AA=="}`, "needs data and an image mime_type"},
+		{`"input":{"type":"image","data":"AA==","mime_type":"text/html"}`, "needs data and an image mime_type"},
+		{step(`{"type":"system_input","content":[{"type":"image","data":"AA==","mime_type":"image/png"}]}`), "only text content"},
 		{`"input":[{"type":"text","text":"x"},{"type":"video"}]`, `input[1]: content type "video"`},
 		{`"input":[{"type":"text","text":"x"},{"type":"user_input","content":[]}]`, "not both"},
 		{step(`{"type":"user_input","content":[{"type":"document"}]}`), `input[0].content[0]: content type "document"`},
@@ -124,7 +179,7 @@ func TestDecodeRequestRefusals(t *testing.T) {
 		{step(`{"type":"function_call","id":"1","name":"f","arguments":"{}"}`), "arguments must be an object"},
 		{step(`{"type":"function_result","result":"x"}`), "needs a call_id"},
 		{step(`{"type":"function_result","call_id":"1"}`), "input[0].result is required"},
-		{step(`{"type":"function_result","call_id":"1","result":[{"type":"image"}]}`), `input[0].result[0]: content type "image"`},
+		{step(`{"type":"function_result","call_id":"1","result":[{"type":"image","data":"AA==","mime_type":"image/png"}]}`), "input[0].result[0]: only text content"},
 		{`"input":[]`, "input must not be empty"},
 		{`"input":4`, "input must be"},
 		{`"store":false`, "input is required"},

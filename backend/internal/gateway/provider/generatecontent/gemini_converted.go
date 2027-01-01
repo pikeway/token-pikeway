@@ -35,6 +35,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
+	"github.com/TokenFlux/TokenRouter/internal/routing"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/gemini"
@@ -148,7 +149,7 @@ func (s *Gemini) ForwardConverted(
 	targetProvider.Capabilities = &baseAttrs
 
 	if source == protocol.ProtocolGeminiInteractions {
-		if err := checkInteractionsTarget(targetProvider, mappedModel, attributes.Attributes); err != nil {
+		if err := checkInteractionsTarget(ctx, targetProvider, mappedModel, attributes.Attributes); err != nil {
 			s.writeConvertedClientError(c, source, originalModel, http.StatusBadRequest, "invalid_request_error", "", apperror.Message(err))
 			return nil, err
 		}
@@ -374,6 +375,9 @@ func (s *Gemini) ForwardConverted(
 	requestID = result.RequestID
 	usage := &result.Usage
 	imageInputSize := generatecontent.ImageInputSize(geminiReq)
+	if native {
+		imageInputSize = requeststate.ImageIntentFromContext(ctx).Size
+	}
 	imageSize := pricing.NormalizeImageBillingTierOrDefault(imageInputSize)
 	imageCount := max(c.imageCount(originalModel, mappedModel), result.ObservedImages)
 
@@ -669,19 +673,22 @@ func extractConvertedGeminiEffort(
 	}
 }
 
-// checkInteractionsTarget refuses targets outside the stateless text subset. Only
-// AI Studio API keys reach the endpoint. Models with media output report tokens
-// that text prices do not cover, and the catalogue may not know their output, so
-// a name that announces media is refused as well.
-func checkInteractionsTarget(target *gatewayprovider.ExecutionProvider, model string, attributes modelcatalog.Attributes) error {
+// checkInteractionsTarget refuses targets outside the stateless text and image
+// subset. Only AI Studio API keys reach the endpoint. Audio and video output has
+// no price here, and the catalogue may not know a model's output, so a name that
+// announces such media is refused as well.
+func checkInteractionsTarget(ctx context.Context, target *gatewayprovider.ExecutionProvider, model string, attributes modelcatalog.Attributes) error {
 	if target.Record.Type != capability.ProviderTypeAPIKey {
 		return apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "Gemini Interactions needs a Gemini API key provider")
 	}
 	media := attributes.OutputModalities == nil && slices.ContainsFunc(strings.Split(model, "-"), func(word string) bool {
-		return slices.Contains([]string{"image", "imagen", "tts", "audio", "live", "veo", "lyria", "omni", "transcribe", "transcription", "video"}, word)
+		return slices.Contains([]string{"imagen", "tts", "audio", "live", "veo", "lyria", "omni", "transcribe", "transcription", "video"}, word)
 	})
-	if media || attributes.OutputModalities != nil && !attributes.OutputOnly("text") {
-		return apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "Gemini Interactions supports only models with text output")
+	if media || !routing.InteractionsOutput(attributes) {
+		return apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "Gemini Interactions supports only models with text or image output")
+	}
+	if intent := requeststate.ImageIntentFromContext(ctx); intent.Explicit {
+		return routing.RequireImageOperation(attributes, protocol.ProtocolGeminiInteractions, intent)
 	}
 	return nil
 }

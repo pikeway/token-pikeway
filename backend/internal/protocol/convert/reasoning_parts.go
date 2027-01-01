@@ -90,7 +90,7 @@ func (j *reasoningJoiner) events(events []ir.Event) []ir.Event {
 				j.startItem()
 			}
 		case ir.EventPartDelta:
-			if j.open && ev.Delta != nil {
+			if j.open && ev.Delta != nil && ev.Delta.Opaque == nil {
 				ev.Delta = ev.Delta.Clone()
 				ev.Delta.Text = j.add(ev.Delta.Segment, ev.Delta.Text)
 			}

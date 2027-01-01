@@ -178,7 +178,7 @@ func (s *messageStage) events(events []ir.Event, losses *[]ir.Loss) []ir.Event {
 		switch {
 		case ev.Kind == ir.EventPartStart && ev.Part != nil:
 			s.start(ev.Part)
-		case ev.Kind == ir.EventPartDelta && ev.Delta != nil && s.open && !s.aside:
+		case ev.Kind == ir.EventPartDelta && ev.Delta != nil && ev.Delta.Opaque == nil && s.open && !s.aside:
 			ev.Delta = ev.Delta.Clone()
 			ev.Delta.Text = s.text(ev.Delta.Text)
 		case ev.Kind == ir.EventPartEnd && ev.Part != nil:

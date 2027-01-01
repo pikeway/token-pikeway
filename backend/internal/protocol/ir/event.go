@@ -41,11 +41,16 @@ type ResponseMeta struct {
 	ServiceTier string `json:"service_tier,omitzero"` // initial upstream service tier
 }
 
-// Delta holds incremental text or tool-call argument fragments for an open Part.
+// Delta holds one increment of an open Part: a text or tool-call argument
+// fragment, or an item in its original protocol.
 type Delta struct {
 	Text      string `json:"text,omitzero"`      // text, refusal, or reasoning fragment
 	Arguments string `json:"arguments,omitzero"` // function or custom tool argument fragment
 	Segment   int    `json:"-"`                  // reasoning summary part the text belongs to
+	// Opaque is a complete increment that only its origin protocol can express,
+	// such as an image between two pieces of text. It excludes Text and Arguments,
+	// and the part's final snapshot does not repeat it.
+	Opaque *OpaqueItem `json:"opaque,omitzero"`
 }
 
 // StreamError describes a protocol or transport failure that terminates a stream.
@@ -74,6 +79,7 @@ func (d *Delta) Clone() *Delta {
 		return nil
 	}
 	cp := *d
+	cp.Opaque = cloneOpaqueItem(d.Opaque)
 	return &cp
 }
 

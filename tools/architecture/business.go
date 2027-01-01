@@ -181,7 +181,7 @@ var (
 		},
 		"gateway/httpapi/exchange": {
 			Production: `apikey apikey/httpapi billing egress egress/provider infra/httpclient infra/httpclient/tlsfingerprint modelcatalog ops
-				protocol protocol/anthropic protocol/codec/generatecontent protocol/codec/images protocol/convert protocol/google protocol/grok protocol/ir
+				protocol protocol/anthropic protocol/codec/generatecontent protocol/codec/images protocol/codec/interactions protocol/convert protocol/google protocol/grok protocol/ir
 				protocol/openai protocol/sse protocol/wirejson provider provider/provider routing scheduler upstream upstream/anthropic
 				upstream/antigravity upstream/ark upstream/deepseek upstream/gemini upstream/grok upstream/openai upstream/qoder`,
 			Tests: `billing/testkit identity moderation protocol/testkit settings settings/testkit

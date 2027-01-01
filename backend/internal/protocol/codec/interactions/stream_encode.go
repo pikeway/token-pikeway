@@ -43,6 +43,12 @@ func (e *StreamEncoder) Encode(event ir.Event) ([]sse.Frame, []ir.Loss, error) {
 		}
 	}
 	index := new(event.Index)
+	emitDelta := func(delta wireDelta) {
+		var raw jsontext.Value
+		if raw, err = marshal(delta); err == nil {
+			emit(true, wireEvent{EventType: "step.delta", Index: index, Delta: raw})
+		}
+	}
 	switch event.Kind {
 	case ir.EventResponseStart:
 		e.interaction = newInteraction(*event.Response, e.view)
@@ -59,19 +65,24 @@ func (e *StreamEncoder) Encode(event ir.Event) ([]sse.Frame, []ir.Loss, error) {
 		e.open = event.Part.Kind
 		emit(e.open == ir.PartToolCall, wireEvent{EventType: "step.start", Index: index, Step: step})
 	case ir.EventPartDelta:
-		delta := &wireDelta{Type: contentText, Text: event.Delta.Text}
+		if event.Delta.Opaque != nil {
+			emit(true, wireEvent{EventType: "step.delta", Index: index, Delta: event.Delta.Opaque.Raw})
+			break
+		}
+		delta := wireDelta{Type: contentText, Text: event.Delta.Text}
 		switch e.open {
 		case ir.PartReasoning:
-			delta = &wireDelta{Type: "thought_summary", Content: new(textBlock(event.Delta.Text))}
+			delta = wireDelta{Type: "thought_summary"}
+			if delta.Content, err = textBlock(event.Delta.Text); err != nil {
+				return nil, nil, err
+			}
 		case ir.PartToolCall:
-			delta = &wireDelta{Type: "arguments_delta", Arguments: event.Delta.Arguments}
+			delta = wireDelta{Type: "arguments_delta", Arguments: event.Delta.Arguments}
 		}
-		emit(true, wireEvent{EventType: "step.delta", Index: index, Delta: delta})
+		emitDelta(delta)
 	case ir.EventPartEnd:
 		if part := event.Part; part.Kind == ir.PartReasoning && part.Reasoning != nil && tokenData(part.Reasoning.Token) != "" {
-			emit(true, wireEvent{EventType: "step.delta", Index: index, Delta: &wireDelta{
-				Type: "thought_signature", Signature: tokenData(part.Reasoning.Token),
-			}})
+			emitDelta(wireDelta{Type: "thought_signature", Signature: tokenData(part.Reasoning.Token)})
 		}
 		emit(false, wireEvent{EventType: "step.stop", Index: index})
 	case ir.EventUsage:
@@ -107,7 +118,7 @@ func startStep(part ir.Part) (jsontext.Value, error) {
 	case ir.PartToolCall:
 		part.Call = new(*part.Call)
 		part.Call.Arguments = ""
-		return marshal(encodeOutputStep(part))
+		return encodeStep(part)
 	default:
 		return marshal(wireStep{Type: stepModelOutput})
 	}

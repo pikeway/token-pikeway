@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
@@ -79,6 +80,57 @@ func TestStreamRoundTrip(t *testing.T) {
 		"usage":{"total_tokens":19,"total_input_tokens":10,"input_tokens_by_modality":[{"modality":"text","tokens":10}],"total_cached_tokens":0,
 			"total_output_tokens":5,"output_tokens_by_modality":[{"modality":"text","tokens":5}],"total_tool_use_tokens":0,"total_thought_tokens":4}}}`, lines[len(lines)-2])
 	require.Equal(t, "[DONE]", lines[len(lines)-1])
+}
+
+// TestStreamImages checks that images keep their place between the text of a step,
+// and that a drawing and its preview count as one image while drafts are free.
+func TestStreamImages(t *testing.T) {
+	events := []string{
+		`{"event_type":"interaction.created","interaction":{"id":"v1_a","status":"in_progress","model":"nano-banana-3"}}`,
+		`{"index":0,"step":{"type":"thought"},"event_type":"step.start"}`,
+		`{"index":0,"delta":{"type":"thought_summary","content":{"type":"image","data":"AA==","mime_type":"image/png"}},"event_type":"step.delta"}`,
+		`{"index":0,"event_type":"step.stop"}`,
+		`{"index":1,"step":{"type":"model_output"},"event_type":"step.start"}`,
+		`{"index":1,"delta":{"type":"text","text":"one"},"event_type":"step.delta"}`,
+		`{"index":1,"delta":{"type":"image","mime_type":"image/svg+xml","data":"BB=="},"event_type":"step.delta"}`,
+		`{"index":1,"delta":{"type":"image","mime_type":"image/png","data":"CC=="},"event_type":"step.delta"}`,
+		`{"index":1,"delta":{"type":"text","text":"two"},"event_type":"step.delta"}`,
+		`{"index":1,"event_type":"step.stop"}`,
+		`{"index":2,"step":{"type":"model_output"},"event_type":"step.start"}`,
+		`{"index":2,"delta":{"type":"image","mime_type":"image/png","data":"DD=="},"event_type":"step.delta"}`,
+		`{"index":2,"event_type":"step.stop"}`,
+		`{"event_type":"interaction.completed","interaction":{"id":"v1_a","status":"completed"}}`,
+	}
+	lines := replay(t, events...)
+	require.Equal(t, events[1:13], lines[2:len(lines)-2])
+
+	var counter ImageCounter
+	var counts []int
+	for _, event := range events {
+		observed, err := Observe([]byte(event))
+		require.NoError(t, err)
+		counts = append(counts, counter.Add(observed))
+	}
+	require.Equal(t, []int{0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2}, counts)
+}
+
+// TestBufferedImages checks that a step with images reaches the client unchanged.
+func TestBufferedImages(t *testing.T) {
+	steps := `[{"type":"thought","signature":"SIG","summary":[{"type":"text","text":"try"},{"type":"image","data":"AA==","mime_type":"image/png"}]},
+		{"type":"model_output","content":[{"type":"text","text":"x"},{"type":"image","data":"BB==","mime_type":"image/svg+xml"},{"type":"image","data":"CC==","mime_type":"image/png"},{"type":"image","data":"DD==","mime_type":"image/png"}]}]`
+	payload := []byte(`{"id":"v1_a","status":"completed","model":"nano-banana-3","steps":` + steps + `}`)
+	resp, err := DecodeResponse(payload)
+	require.NoError(t, err)
+	out, _, err := EncodeResponse(resp, ir.ClientView{Model: "alias"})
+	require.NoError(t, err)
+	require.JSONEq(t, steps, gjson.GetBytes(out, "steps").Raw)
+
+	observed, err := Observe(payload)
+	require.NoError(t, err)
+	require.True(t, observed.Semantic)
+	var counter ImageCounter
+	require.Equal(t, 2, counter.Add(observed))
+	require.Equal(t, 2, counter.Add(observed), "a repeated reply adds nothing")
 }
 
 // TestStreamFailures checks that the client always learns that a turn failed.
