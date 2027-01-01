@@ -186,7 +186,7 @@ Antigravity 恢复重试把工具历史转为文本时记录 `tool_history_inlin
 | --- | --- | --- |
 | 工具能力 | `Tools`、`ToolNameMaxBytes`、`GoogleSearchStandaloneOnly`、`PreserveSearchToolMode` | 声明原生支持的 `function`、`custom`、`namespace`、`client_search`、`hosted_web_search` 掩码、函数名字节上限及 Google Search 独占和自动模式约束 |
 | 连续性与推理历史 | `ReplayScheme`、`ProviderID`、`ReasoningHistory`、`PlaceholderToken` | 指定端点签发与接受的令牌方案、账号绑定提供商 ID、明文推理回传范围（`none`、`tool_turns`、`all`）及无签名调用占位符 |
-| 推理预算与档位 | `Reasoning`、`StripEffort` | 提供模型支持的思考开关、是否默认关闭（`OptIn`）、档位集合、预算上下限与输出余量，并在需要时剥离出站线级 `effort` |
+| 推理预算与档位 | `Reasoning`、`StripEffort`、`HidesThinking` | 提供模型支持的思考开关、是否默认关闭（`OptIn`）、是否默认不返回思考内容、档位集合、预算上下限与输出余量，并在需要时剥离出站线级 `effort` |
 | Schema 与参数过滤 | `SchemaDialect`、`DropTemperature`、`DropTopP`、`DropTopK`、`OmitStopSequences` | 选择 JSON Schema 清洗方言（标准透传、Gemini 大写类型子集、Antigravity 小写七键白名单加描述约束提示）并按模型属性剔除禁用的采样和停止序列参数 |
 | 型号请求限制 | `RejectsForcedTools`、`RejectsFinalModelTurn`、`MessagePhases` | 标记会拒绝强制工具或助手结尾的型号，以及区分[消息阶段](#message_phase)的型号，见[型号拒绝的请求](#model_request_limits) |
 | 协议附加开关 | `OmitStoreAndInclude`、`AllowBillingHeader`、`StatelessResponses` | 控制跨协议 Responses 默认字段注入、客户端计费头文本保留，以及面向无状态上游的 Responses 来源状态与工具配对门禁 |
@@ -200,6 +200,7 @@ Antigravity 恢复重试把工具历史转为文本时记录 `tool_history_inlin
 - 其余按正预算、具名档位、自动的顺序取值。预算 `-1` 或只有启用开关时按自动处理。`StripEffort` 目标忽略 `none` 以外的档位。
 - 已知不支持思考的模型删除全部思考字段并记 `thinking_dropped`，不拒绝请求。能力未知时不删。
 - `OptIn` 表示模型只在请求启用后才思考。关闭思考时省略字段即可，不因缺少 `none` 档位报错。
+- `HidesThinking` 标记默认返回空思考内容的 Claude 型号：Opus 4.7 起，Sonnet、Haiku 5 起，全部 Fable 与 Mythos。Responses 的 `reasoning.summary` 或 Gemini 的 `includeThoughts: true` 转到这些型号时写 `thinking.display: summarized`，否则不写。
 - 同协议路线保留客户端原有的矛盾字段，由上游自行裁决。
 
 <a id="model_request_limits"></a>

@@ -31,3 +31,27 @@ func TestClaudeRequestLimits(t *testing.T) {
 		require.Equal(t, want.prefill, ClaudeRejectsPrefill(model), model)
 	}
 }
+
+// TestClaudeThinkingDefaults checks which Claude models think without being
+// asked and which ones return thinking text only on request.
+func TestClaudeThinkingDefaults(t *testing.T) {
+	for model, want := range map[string]struct{ thinks, hidden bool }{
+		"claude-haiku-4-5-20251001":         {false, false},
+		"claude-opus-4-6":                   {false, false},
+		"claude-sonnet-4.6":                 {false, false},
+		"claude-opus-4-7":                   {false, true},
+		"us.anthropic.claude-opus-4-8-v1:0": {false, true},
+		"claude-sonnet-5":                   {true, true},
+		"anthropic/claude-opus-5-5":         {true, true},
+		"claude-opus-5-6":                   {true, true},
+		"claude-sonnet-5-6":                 {true, true},
+		"claude-haiku-5-5":                  {true, true},
+		"claude-fable-5-2":                  {true, true},
+		"claude-mythos-5-1":                 {true, true},
+		"kimi-k2-thinking":                  {false, false},
+		"claude-3-7-sonnet-20250219":        {false, false},
+	} {
+		require.Equal(t, want.thinks, ClaudeThinksByDefault(model), model)
+		require.Equal(t, want.hidden, ClaudeHidesThinking(model), model)
+	}
+}
