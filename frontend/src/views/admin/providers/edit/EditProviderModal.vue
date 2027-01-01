@@ -1172,6 +1172,7 @@ import { openCodeDraft, openCodeCredentials } from '@/components/provider/form/o
 import ProviderProtocolSelector from '../../../../components/provider/ProviderProtocolSelector.vue'
 import {
   loadProtocolCatalog,
+  defaultNativeProtocols,
   nativeProtocolOptions,
   protocolName,
 } from '@/api/admin/protocolCapabilities'
@@ -2180,7 +2181,7 @@ const submitUpdateProvider = async (providerID: number, updatePayload: UpdatePro
         props.provider,
         updatePayload,
         upstreamProtocols.value,
-        nativeProtocolOptions(
+        defaultNativeProtocols(
           props.provider.platform,
           props.provider.type,
           String(

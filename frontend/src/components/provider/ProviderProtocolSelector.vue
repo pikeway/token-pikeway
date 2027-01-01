@@ -85,6 +85,7 @@ import {
 
 import SettingsSection from '@/components/common/settings/SettingsSection.vue'
 import {
+  defaultNativeProtocols,
   loadProtocolCatalog,
   nativeProtocolOptions,
   protocolCatalog,
@@ -98,8 +99,8 @@ import {
 // authentication mode. Loading and retry state are shared with other protocol controls,
 // and missing catalog data postpones default selection.
 //
-// An undefined selection receives all current native options when the catalog becomes
-// available. An explicit empty selection remains empty during ordinary display. Changing
+// An undefined selection receives the current default options when the catalog becomes
+// available; opt-in protocols stay off. An explicit empty selection remains empty during ordinary display. Changing
 // platform, type, or authentication mode replaces the selection with the new native set,
 // while toggling an item emits selected options in catalog order. OpenAI
 // API-key forms retain separate Images mode drafts when their rows collapse;
@@ -111,7 +112,7 @@ const props = defineProps<{
   // platform, type, and authMode select one native catalog profile together. modelValue
   // stores the administrator selection for that profile and retains an explicitly empty
   // set until an identity input changes.
-  // Undefined initializes all native options after catalog loading; an explicit empty
+  // Undefined initializes the default options after catalog loading; an explicit empty
   // array keeps every option disabled.
   modelValue?: ProtocolID[]
   // Platform used with type and authMode to choose the catalog profile and reset
@@ -193,7 +194,8 @@ watch(
       (previous[0] !== props.platform ||
         previous[1] !== props.type ||
         previous[2] !== props.authMode)
-    if (props.modelValue === undefined || changed) emit('update:modelValue', [...options.value])
+    if (props.modelValue === undefined || changed)
+      emit('update:modelValue', defaultNativeProtocols(props.platform, props.type, props.authMode))
   },
   { immediate: true },
 )

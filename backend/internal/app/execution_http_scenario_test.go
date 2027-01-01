@@ -85,6 +85,10 @@ func (r executionRoute) httpSpec(t *testing.T) matrixHTTP {
 		spec.path = "/v1/videos/" + suffix
 		spec.body = `{"model":"grok-imagine-video","prompt":"draw waves","video":{"url":"https://example.invalid/clip.mp4"}}`
 		spec.reply = `{"request_id":"matrix-proof"}`
+		if r.UpstreamProtocol == protocol.ProtocolArkVideoTasks {
+			spec.model, spec.path, spec.body = arkModel, "/api/v3/contents/generations/tasks", arkCreate
+			spec.reply = `{"id":"matrix-proof"}`
+		}
 	case capability.VoiceResource:
 		spec.path = "/v1/custom-voices"
 		spec.method = http.MethodGet
