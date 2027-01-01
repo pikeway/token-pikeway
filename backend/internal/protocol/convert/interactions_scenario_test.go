@@ -57,7 +57,7 @@ func TestInteractionsExchange(t *testing.T) {
 		frames, err := stream.Write(sse.Frame{Data: []byte(event)})
 		require.NoError(t, err)
 		for _, frame := range frames {
-			out.Write(frame.Data)
+			_, _ = out.Write(frame.Data)
 		}
 	}
 	require.Contains(t, out.String(), `"signature":"SIG_3"`)
