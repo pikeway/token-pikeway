@@ -914,7 +914,7 @@ func TestExpectedGoogleRequest(t *testing.T) {
 		{"native", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, charged},
 		{"converted", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolAnthropicMessages, refusing, charged},
 		{"client refuses writes", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, refusing, refused},
-		{"interactions", direct, protocol.ProtocolGeminiInteractions, protocol.ProtocolOpenAIResponses, `{}`, google.GenerationRequest{}},
+		{"interactions", direct, protocol.ProtocolGeminiInteractions, protocol.ProtocolGeminiInteractions, `{}`, google.GenerationRequest{}},
 		{"relay", record(capability.PlatformGemini, map[string]any{"base_url": "https://relay.example.com"}), protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, google.GenerationRequest{}},
 		{"OpenAI-compatible endpoint", record(capability.PlatformOpenAI, map[string]any{"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}), protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIChatCompletions, `{}`, charged},
 	} {

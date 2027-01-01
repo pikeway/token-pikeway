@@ -70,7 +70,7 @@ func (s *Recorder) RecordDisjoint(ctx context.Context, input *Input, opts *Prici
 	provider := input.Provider
 	subscription := input.Subscription
 	s.normalizeResult(result, provider, protocol.InputDisjoint, input.RequestID)
-	result.estimateCacheWrite(protocol.InputDisjoint, s.now().Add(-result.Duration))
+	result.estimateCacheWrite(protocol.InputDisjoint, s.now)
 
 	funding := s.resolvePreliminaryFunding(ctx, apiKey, subscription, user.ID)
 	subscription = funding.subscription
@@ -314,7 +314,7 @@ func (s *Recorder) recordInclusive(ctx context.Context, input *Input) error {
 		return errors.New("openai usage input requires api key, user, and provider")
 	}
 	s.normalizeResult(result, provider, protocol.InputInclusive, input.RequestID)
-	result.estimateCacheWrite(protocol.InputInclusive, s.now().Add(-result.Duration))
+	result.estimateCacheWrite(protocol.InputInclusive, s.now)
 
 	tokens := pikewayInclusiveUsageTokens(result) // Pikeway: retain both TTL families and split input once.
 	actualInputTokens := tokens.InputTokens

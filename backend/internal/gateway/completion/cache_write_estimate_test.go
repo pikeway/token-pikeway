@@ -85,8 +85,9 @@ func TestRecordEstimatedCacheWrite(t *testing.T) {
 				input.Result = &Result{Model: model, UpstreamModel: model, ServiceTier: tc.tier, GoogleRequest: tc.request, Usage: TokenUsage{InputTokens: tc.uncached, OutputTokens: 1000, CacheReadInputTokens: tc.cached}}
 				input.PricingAt = start.Add(time.Hour)
 				if inclusive {
-					input.Result.Accounting = protocol.InputInclusive
 					input.Result.Usage.InputTokens += tc.cached
+				} else {
+					input.Result.Accounting = protocol.InputDisjoint
 				}
 				require.NoError(t, recorder.Record(t.Context(), input))
 				require.Len(t, logs.rows, 1)
@@ -97,7 +98,7 @@ func TestRecordEstimatedCacheWrite(t *testing.T) {
 					written = tc.uncached
 				}
 				require.Equal(t, []int{tc.uncached - written, written, written, tc.cached}, []int{row.InputTokens, row.CacheCreationTokens, row.CacheCreation5mTokens, row.CacheReadTokens})
-				require.Equal(t, tc.uncached+tc.cached+1000, row.TotalTokens())
+				require.Equal(t, tc.uncached+tc.cached+1000, row.InputTokens+row.CacheCreationTokens+row.CacheReadTokens+row.OutputTokens)
 				require.Nil(t, row.CacheWriteAnomaly)
 				require.InDelta(t, tc.cost, row.TotalCost, 1e-12)
 				require.InDelta(t, tc.cost, row.ActualCost, 1e-12)
@@ -115,6 +116,7 @@ func TestRecordKeepsReportedCacheWrite(t *testing.T) {
 	input.Result = &Result{
 		Model:         "gemini-4-neon",
 		GoogleRequest: google.GenerationRequest{Surface: google.GeminiAPISurface, Model: "gemini-4-neon", SentAt: pricing.GeminiCacheWriteStart},
+		Accounting:    protocol.InputDisjoint,
 		Usage:         TokenUsage{InputTokens: 15000, CacheCreationInputTokens: 5000, CacheCreation5mTokens: 5000},
 	}
 	require.NoError(t, recorder.Record(t.Context(), input))

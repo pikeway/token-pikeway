@@ -26,7 +26,7 @@ func TestBuildRequestDescribesGeneration(t *testing.T) {
 	}
 	token := func(project string) func(context.Context) (TokenSnapshot, error) {
 		return func(context.Context) (TokenSnapshot, error) {
-			return TokenSnapshot{Token: "token", ProjectID: project}, nil
+			return TokenSnapshot{AccessToken: "token", ProjectID: project}, nil
 		}
 	}
 	for _, tc := range []struct {
