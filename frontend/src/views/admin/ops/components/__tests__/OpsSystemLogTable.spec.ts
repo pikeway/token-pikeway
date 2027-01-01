@@ -96,6 +96,7 @@ const runtimeConfig = {
   caller: true,
   stacktrace_level: 'error',
   retention_days: 30,
+  skip_access_logs: false,
 }
 
 const sinkHealth = {

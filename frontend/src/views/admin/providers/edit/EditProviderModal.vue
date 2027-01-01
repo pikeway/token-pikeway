@@ -181,6 +181,10 @@
                   <p class="input-hint">{{ t('admin.providers.gemini.tier.aiStudioHint') }}</p>
                 </div>
               </div>
+              <OllamaCreditField
+                v-if="isOllamaCreditAccount(provider.platform, editProviderMode)"
+                v-model="ollamaMonthlyCredit"
+              />
               <!-- Zhipu Coding Plan accepts optional organization and project IDs; clearing the organization selects personal quota endpoints. -->
               <div
                 v-if="provider.platform === 'zhipu' && editProviderMode === 'coding'"
@@ -886,6 +890,14 @@
                 :label="t('admin.providers.openai.imagesGIFEnabled')"
                 :hint="t('admin.providers.openai.imagesGIFEnabledDesc')"
               />
+              <SettingRow
+                v-if="provider.type === 'oauth' || provider.type === 'apikey'"
+                id="edit-openai-image-size-tiers"
+                :label="t('admin.providers.openai.imageSizeTiers')"
+                :hint="t('admin.providers.openai.imageSizeTiersDesc')"
+              >
+                <ImageSizeTiersField v-model="openAIImageSizeTiers" />
+              </SettingRow>
               <template v-if="provider.type === 'apikey'">
                 <SettingToggleRow
                   id="edit-openai-continuation-supported"
@@ -1153,6 +1165,8 @@ import {
 } from '../form-model/providerFormDraft'
 import Collapse from '@/components/common/Collapse.vue'
 
+import OllamaCreditField from '@/components/provider/form/OllamaCreditField.vue'
+import { applyMonthlyCredit, isOllamaCreditAccount } from '@/components/provider/form/ollamaCredit'
 import OpenCodeFields from '@/components/provider/form/OpenCodeFields.vue'
 import { openCodeDraft, openCodeCredentials } from '@/components/provider/form/openCodeDraft'
 import ProviderProtocolSelector from '../../../../components/provider/ProviderProtocolSelector.vue'
@@ -1198,6 +1212,7 @@ import SettingsSection from '@/components/common/settings/SettingsSection.vue'
 import SettingsSegmented from '@/components/common/settings/SettingsSegmented.vue'
 import SettingsSubpanel from '@/components/common/settings/SettingsSubpanel.vue'
 import SettingsTabs from '@/components/common/settings/SettingsTabs.vue'
+import ImageSizeTiersField from '@/components/provider/form/ImageSizeTiersField.vue'
 import ResponsesZstdFields from '@/components/provider/form/ResponsesZstdFields.vue'
 import SettingToggleRow from '@/components/common/settings/SettingToggleRow.vue'
 import AnthropicOAuthLimitFields from '@/components/provider/form/AnthropicOAuthLimitFields.vue'
@@ -1231,6 +1246,7 @@ import { buildPlanTypeOptions } from '@/components/provider/form/planType'
 import {
   apiKeyPreset,
   applyCnAdaptiveSlotPreset,
+  cnNativeProtocols,
   cnSupportsNativeResponses,
   defaultCNAdaptiveBaseUrls,
   defaultCNBaseUrl,
@@ -1284,6 +1300,7 @@ const {
   editProviderMode,
   editZhipuOrganization,
   editZhipuProject,
+  ollamaMonthlyCredit,
   editAdaptiveBaseUrls,
   editBedrockAccessKeyId,
   editBedrockSecretAccessKey,
@@ -1352,6 +1369,7 @@ const {
   openAIResponsesContinuationSupported,
   defaultTierRelayHost,
   openAIImagesGIFEnabled,
+  openAIImageSizeTiers,
   openAIImagesURLToB64JSON,
   responsesWSConnectionMode,
   codexCLIOnlyAllowClaudeCodeEnabled,
@@ -1532,12 +1550,10 @@ const selectedModeChoice = computed(() =>
   modeChoices.value.find((choice) => choice.value === editProviderMode.value),
 )
 
-// editAdaptiveProtocolOptions builds the CN endpoint fields supported by the platform,
-// adding Responses only where its native endpoint exists.
+// editAdaptiveProtocolOptions builds the CN endpoint fields that the platform's
+// presets declare.
 const editAdaptiveProtocolOptions = computed<CNProtocolOption[]>(() => {
-  const opts: CNProtocolOption[] = [{ value: 'chat_completions' }, { value: 'anthropic' }]
-  if (cnSupportsNativeResponses(props.provider?.platform ?? '')) opts.push({ value: 'responses' })
-  return opts
+  return cnNativeProtocols(props.provider?.platform ?? '').map((value) => ({ value }))
 })
 // endpointSlots lists the per-protocol address inputs with catalog protocol names. CN
 // adaptive mode edits every native slot prefilled from presets; root-derived platforms
@@ -2278,6 +2294,16 @@ const handleSubmit = async () => {
         base_url: newBaseUrl,
       }
       if (modeChoices.value.length > 0) newCredentials.provider_mode = editProviderMode.value
+      const creditError = applyMonthlyCredit(
+        props.provider.platform,
+        editProviderMode.value,
+        ollamaMonthlyCredit.value,
+        newCredentials,
+      )
+      if (creditError) {
+        failAt(t(creditError), 'ollama-monthly-credit')
+        return
+      }
       // Root-derived address slots store only administrator overrides, and OpenCode keeps
       // its per-mode model protocol tables beside them.
       const endpointOverrides = derivedEndpointOverrides(

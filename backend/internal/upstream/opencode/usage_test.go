@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/upstream/usagecontract"
+	"github.com/TokenFlux/TokenRouter/internal/upstream/usageview"
 )
 
 // TestGoUsageQueryAuthenticatesAndPreservesWindows uses a local HTTP server to
@@ -50,6 +52,9 @@ func TestGoUsageQueryRejectsStatusAndCancellation(t *testing.T) {
 			}}
 			_, err := (&GoUsageAdapter{}).Query(t.Context(), input)
 			require.Error(t, err)
+			// Only 401 proves a rejected key; 403 has several other causes.
+			require.Equal(t, status == http.StatusUnauthorized, errors.Is(err, usageview.ErrUpstreamUsageAuthFailed))
+			require.Equal(t, status == http.StatusForbidden, errors.Is(err, usageview.ErrUpstreamUsageForbidden))
 		})
 	}
 

@@ -26,6 +26,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/testkit/mockupstream"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -40,10 +41,10 @@ import (
 // normalization entry in testdata/golden/routes.txt must run end to end through
 // the IR conversion pipeline and stay bound to AST-verified test suites.
 //
-// TestProtocolLabStage7RouteMatrixComplete executes all 97 [route_table] entries
+// TestProtocolLabStage7RouteMatrixComplete executes all 118 [route_table] entries
 // and all 14 [off_table] mechanisms against in-process gateway routers,
 // checking target request framing, client stream grammar, and usage or
-// count_tokens accounting. TestStage7RoutesLineByLineCoverage parses all 111
+// count_tokens accounting. TestStage7RoutesLineByLineCoverage parses all 132
 // effective lines in routes.txt, verifies via Go AST inspection that every
 // referenced T3, T5, and T6 test entry point exists in its package, and locks
 // testdata/golden/stage7_routes_coverage.json.
@@ -81,10 +82,10 @@ type stage7RouteCoverageEntry struct {
 // stage7RoutesCoverageReport is the deterministic JSON manifest written to
 // testdata/golden/stage7_routes_coverage.json.
 type stage7RoutesCoverageReport struct {
-	TotalLines      int                        `json:"total_lines"`       // total effective lines in routes.txt (111)
-	RouteTableLines int                        `json:"route_table_lines"` // count of [route_table] lines (97)
+	TotalLines      int                        `json:"total_lines"`       // total effective lines in routes.txt (132)
+	RouteTableLines int                        `json:"route_table_lines"` // count of [route_table] lines (118)
 	OffTableLines   int                        `json:"off_table_lines"`   // count of [off_table] lines (14)
-	T6CoveredLines  int                        `json:"t6_covered_lines"`  // count of lines with real CLI T6 coverage (103)
+	T6CoveredLines  int                        `json:"t6_covered_lines"`  // count of lines with real CLI T6 coverage (124)
 	T6ExemptLines   int                        `json:"t6_exempt_lines"`   // count of lines with documented T6 exemption (8)
 	Entries         []stage7RouteCoverageEntry `json:"entries"`           // line-ordered coverage bindings
 }
@@ -97,7 +98,7 @@ type stage7PlatformTypePair struct {
 }
 
 // TestProtocolLabStage7RouteMatrixComplete executes real in-process gateway
-// exchanges across all 97 [route_table] entries
+// exchanges across all 118 [route_table] entries
 // and all 14 [off_table] mechanisms (covering every platform and provider_type
 // scope listed in testdata/golden/routes.txt). Every cell must complete with
 // valid target request framing, valid client output grammar, and exact usage
@@ -107,10 +108,10 @@ func TestProtocolLabStage7RouteMatrixComplete(t *testing.T) {
 	require.NoError(t, err)
 	routeRows, offRows, err := parseConversionRoutesGolden(string(rawRoutes))
 	require.NoError(t, err)
-	require.Len(t, routeRows, 97)
+	require.Len(t, routeRows, 118)
 	require.Len(t, offRows, 14)
 
-	t.Run("route_table_all_97_rows", func(t *testing.T) {
+	t.Run("route_table_all_118_rows", func(t *testing.T) {
 		for idx, row := range routeRows {
 			subName := fmt.Sprintf("%02d_%s_to_%s_%s_%s", idx+1, row.ClientProtocol, row.Platform, row.ProviderType, row.UpstreamProtocol)
 			t.Run(subName, func(t *testing.T) {
@@ -128,7 +129,7 @@ func TestProtocolLabStage7RouteMatrixComplete(t *testing.T) {
 }
 
 // TestStage7RoutesLineByLineCoverage parses every effective line of
-// testdata/golden/routes.txt and binds all 111 lines to AST-verified T3 law
+// testdata/golden/routes.txt and binds all 132 lines to AST-verified T3 law
 // tests, T5 gateway scenario tests, and T6 scripted clientlab tests. Each
 // route-table line's T5 and T6 test lists derive directly from the exact route
 // constructors of those suites, and the verified manifest must match
@@ -141,7 +142,7 @@ func TestStage7RoutesLineByLineCoverage(t *testing.T) {
 	routeRows, _, err := parseConversionRoutesGolden(string(rawBytes))
 	require.NoError(t, err)
 	parsedLines := parseStage7RoutesWithLineNumbers(t, string(rawBytes))
-	require.Len(t, parsedLines, 111)
+	require.Len(t, parsedLines, 132)
 
 	testPackages := map[string]map[string]bool{
 		"internal/protocol/convert":            scanPackageTopLevelDecls(t, filepath.Join(backendRoot, "internal", "protocol", "convert"), true),
@@ -208,9 +209,9 @@ func TestStage7RoutesLineByLineCoverage(t *testing.T) {
 		entries = append(entries, cov)
 	}
 
-	require.Equal(t, 97, routeLineCount)
+	require.Equal(t, 118, routeLineCount)
 	require.Equal(t, 14, offLineCount)
-	require.Equal(t, 103, t6CoveredCount, "all 97 [route_table] rows + 6 Stage 5 [off_table] rows must have T6 coverage")
+	require.Equal(t, 124, t6CoveredCount, "all 118 [route_table] rows + 6 Stage 5 [off_table] rows must have T6 coverage")
 	require.Equal(t, 8, t6ExemptCount, "only 8 non-standalone-CLI [off_table] rows remain exempt")
 
 	report := stage7RoutesCoverageReport{
@@ -311,6 +312,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 					"machine_id":   "lab-qoder-machine",
 				},
 			}},
+			AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol),
 		})
 		gwSrv := httptest.NewServer(lab)
 		defer gwSrv.Close()
@@ -321,7 +323,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 		require.Contains(t, string(respBytes), "stage7-qoder-ok")
 		frames, fErr := readAllSSEFrames(respBytes)
 		require.NoError(t, fErr)
-		require.Empty(t, testkit.ValidateStreamGrammar(row.ClientProtocol, frames, testkit.GrammarOptions{}))
+		assertStage7ClientStream(t, row.ClientProtocol, frames)
 		require.Len(t, qoderUp.Bodies(), 1)
 		require.Len(t, lab.UsageLogs(), 1)
 		require.Equal(t, 14, lab.UsageLogs()[0].InputTokens)
@@ -345,6 +347,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 
 		lab := newProtocolLabRouter(t, labOptions{
 			LocalTarget: upSrv.URL, Providers: []labProvider{withMatrixAuth(t, makeLabProviderSpec(701, 0, upSrv.URL, provSpec), mode)},
+			AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol),
 		})
 		gwSrv := httptest.NewServer(lab)
 		defer gwSrv.Close()
@@ -355,7 +358,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 		require.Contains(t, string(respBytes), "stage7-route-ok")
 		frames, fErr := readAllSSEFrames(respBytes)
 		require.NoError(t, fErr)
-		require.Empty(t, testkit.ValidateStreamGrammar(row.ClientProtocol, frames, testkit.GrammarOptions{}))
+		assertStage7ClientStream(t, row.ClientProtocol, frames)
 		require.Len(t, lab.UsageLogs(), 1)
 		assertMatrixTextExchange(t, lab, mockH, row, mode)
 		return
@@ -372,6 +375,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 
 	lab := newProtocolLabRouter(t, labOptions{
 		LocalTarget: upSrv.URL, Providers: []labProvider{withMatrixAuth(t, makeLabProviderSpec(701, 0, upSrv.URL, provSpec), mode)},
+		AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol),
 	})
 	gwSrv := httptest.NewServer(lab)
 	defer gwSrv.Close()
@@ -386,7 +390,7 @@ func runStage7RouteTableGatewayCell(t *testing.T, row conversionRouteEntry, mode
 	require.Contains(t, string(respBytes), "stage7-route-ok")
 	frames, fErr := readAllSSEFrames(respBytes)
 	require.NoError(t, fErr)
-	require.Empty(t, testkit.ValidateStreamGrammar(row.ClientProtocol, frames, testkit.GrammarOptions{}))
+	assertStage7ClientStream(t, row.ClientProtocol, frames)
 	require.Len(t, lab.UsageLogs(), 1)
 	assertMatrixTextExchange(t, lab, mockH, row, mode)
 }
@@ -822,12 +826,36 @@ func expandStage7PlatformTypeScopes(tb testing.TB, scope string) []stage7Platfor
 // Passing an unregistered client protocol identifier panics immediately so
 // unsupported ingress protocols never fall back to silent zero values.
 func stage7ClientSpecForProtocol(clientProto protocol.ProtocolID) labClientSpec {
+	if clientProto == protocol.ProtocolOpenAICompletions {
+		// Legacy Completions stay out of the shared list, whose scenarios need
+		// messages, tools and history that the entry cannot express.
+		return labClientSpec{slug: "completions", protocol: clientProto, path: "/v1/completions", defaultModel: "gpt-4o", nativeKind: "openai_chat"}
+	}
 	for _, c := range protocolLabClients {
 		if c.protocol == clientProto {
 			return c
 		}
 	}
 	panic("unsupported Stage 7 client protocol: " + string(clientProto))
+}
+
+// stage7AllowedProtocols grants Completions, which the lab group does not admit
+// by default. Other entries keep the lab default.
+func stage7AllowedProtocols(clientProto protocol.ProtocolID) []protocol.ProtocolID {
+	if clientProto == protocol.ProtocolOpenAICompletions {
+		return []protocol.ProtocolID{clientProto}
+	}
+	return nil
+}
+
+// assertStage7ClientStream checks the client stream against its protocol.
+func assertStage7ClientStream(t *testing.T, clientProto protocol.ProtocolID, frames []sse.Frame) {
+	t.Helper()
+	if clientProto == protocol.ProtocolOpenAICompletions {
+		assertCompletionsStream(t, frames)
+		return
+	}
+	require.Empty(t, testkit.ValidateStreamGrammar(clientProto, frames, testkit.GrammarOptions{}))
 }
 
 // stage7SampleClientStreamRequest builds a minimal valid streaming client
@@ -861,6 +889,9 @@ func stage7SampleClientStreamRequest(clientProto protocol.ProtocolID, model, tex
 			},
 		})
 		return raw
+	case protocol.ProtocolOpenAICompletions:
+		raw, _ := json.Marshal(map[string]any{"model": model, "stream": true, "prompt": text})
+		return raw
 	case protocol.ProtocolGeminiGenerateContent:
 		raw, _ := json.Marshal(map[string]any{
 			"contents": []map[string]any{
@@ -882,7 +913,7 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 	switch row.UpstreamProtocol {
 	case protocol.ProtocolAnthropicMessages:
 		model = "claude-sonnet-4-5-20250929"
-		if row.ProviderType == capability.ProviderTypeBedrock || row.ProviderType == capability.ProviderTypeServiceAccount || row.Platform == capability.PlatformOpenCode {
+		if row.ProviderType == capability.ProviderTypeBedrock || row.ProviderType == capability.ProviderTypeServiceAccount || row.Platform == capability.PlatformOpenCode || row.Platform == capability.PlatformCommandCode {
 			model = "claude-sonnet-4-6"
 		}
 		val.StrictTopLevel = true
@@ -899,6 +930,9 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
 			val.DialectRules = []string{"passback"}
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+			val.DialectRules = []string{"passback"}
 		}
 	case protocol.ProtocolOpenAIResponses:
 		switch row.Platform {
@@ -913,6 +947,11 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 			val.DialectRules = []string{"function-only"}
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
+			val.DialectRules = []string{"function-only"}
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+			val.DialectRules = []string{"function-only"}
+		case capability.PlatformCommandCode:
 			val.DialectRules = []string{"function-only"}
 		case capability.PlatformOpenCode:
 			model = "gpt-5.4"
@@ -931,6 +970,10 @@ func stage7ProviderSpecForRouteRow(row conversionRouteEntry) labProviderKindSpec
 			model = "deepseek-chat"
 		case capability.PlatformMinimax:
 			model = "MiniMax-M3.1-Flash"
+		case capability.PlatformOllamaCloud:
+			model = "glm-5"
+		case capability.PlatformCommandCode, capability.PlatformCline:
+			model = "deepseek/deepseek-v4-flash"
 		case capability.PlatformOpenCode:
 			model = "gpt-5.4"
 		}

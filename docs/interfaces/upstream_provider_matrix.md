@@ -1,11 +1,11 @@
 # 上游提供商能力矩阵
 
-本文汇总 TokenRouter 12 个平台、7 类提供商与公开网关协议的支持等级，作为查找提供商能力的总入口。认证、协议转换、限流和诊断细节见各平台文档；数据导入器能保存的历史组合不代表正式支持。
+本文汇总 TokenRouter 15 个平台、7 类提供商与公开网关协议的支持等级，作为查找提供商能力的总入口。认证、协议转换、限流和诊断细节见各平台文档；数据导入器能保存的历史组合不代表正式支持。
 
 ## 章节导航
 
 - [支持等级](#支持等级)：矩阵中各等级的含义。
-- [提供商支持矩阵](#提供商支持矩阵)：12 个平台与 7 类提供商的对应关系。
+- [提供商支持矩阵](#提供商支持矩阵)：15 个平台与 7 类提供商的对应关系。
 - [Kimi、Zhipu、DeepSeek 与 MiniMax 平台规则](#cn_provider_protocols)：国产平台模式、协议集合与特殊转换。
 - [公开网关协议](#public_gateway_protocols)：客户端入口与平台支持范围。
 - [跨层约束](#跨层约束)：提供商已创建却无法被调度的常见原因。
@@ -13,7 +13,7 @@
 
 ## 支持等级
 
-系统定义 12 个平台（`anthropic`、`openai`、`gemini`、`antigravity`、`grok`、`qoder`、`kimi`、`zhipu`、`deepseek`、`minimax`、`jev`、`opencode`）。
+系统定义 15 个平台（`anthropic`、`openai`、`gemini`、`antigravity`、`grok`、`qoder`、`kimi`、`zhipu`、`deepseek`、`minimax`、`jev`、`opencode`、`ollama_cloud`、`command_code`、`cline`）。
 
 7 类提供商（`oauth`、`setup-token`、`apikey`、`upstream`、`bedrock`、`service_account`、`cosy`）按以下支持等级划分：
 
@@ -39,6 +39,9 @@
 | DeepSeek | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | MiniMax | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | OpenCode | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| Ollama Cloud | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| Command Code | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| Cline | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | Jev | 不支持 | 不支持 | 正式支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 
 API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstream_usage.md)）：
@@ -59,22 +62,23 @@ API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstre
 补充约定：
 
 - 旧输入缺省按 `payg + chat_completions` 转换，旧 `adaptive` 转全部原生项，非法值返回 `400 CN_PROVIDER_PROTOCOL_INVALID`。自定义协议地址存 `api_base_urls`，用量查询与模型同步各自使用独立地址。
-- 新兴与原生桌面平台：OpenCode（`payg`/`go`）见 [OpenCode 上游](opencode_upstream.md)，Jev `POST /v1/systemone` 见 [Jev 与 SystemOne](jev_upstream.md)，Qoder 见 [Qoder 原生上游](qoder_upstream.md)。
+- 新兴与原生桌面平台：OpenCode（`payg`/`go`）见 [OpenCode 上游](opencode_upstream.md)，Ollama Cloud、Command Code 与 Cline 见[模型聚合平台](model_aggregators_upstream.md)，Jev `POST /v1/systemone` 见 [Jev 与 SystemOne](jev_upstream.md)，Qoder 见 [Qoder 原生上游](qoder_upstream.md)。
 - 国际主流平台：[Anthropic](anthropic_upstream.md)、[OpenAI](openai_upstream.md)、[Gemini](gemini_upstream.md)、[Antigravity](antigravity_upstream.md)、[Grok](grok_upstream.md)。
 
 <a id="public_gateway_protocols"></a>
 ## 公开网关协议
 
-25 个客户端入口由分组 `allowed_protocols` 控制，另 1 个上游专用项仅配在提供商侧，完整清单见[统一协议能力](protocol_capabilities.md#protocol_catalog)。
+26 个客户端入口由分组 `allowed_protocols` 控制，另 1 个上游专用项仅配在提供商侧，完整清单见[统一协议能力](protocol_capabilities.md#protocol_catalog)。
 
 选路优先使用原生协议，其次按自动模式或有序 `protocol_fallbacks` 做单步转换（`[]` 仅走原生）；HTTP 与 SSE 共用控制项，Responses WebSocket 独立。
 
 | 协议族或入口 | 支持情况 | 参考文档 |
 | --- | --- | --- |
 | Anthropic Messages（`/v1/messages`） | 分组允许后选组内匹配模型的提供商，按实际提供商原生转发或转换 | [网关请求生命周期](../architecture/gateway_request_lifecycle.md) |
-| Anthropic count_tokens（`/v1/messages/count_tokens`） | Anthropic/OpenAI/Gemini 走各自路径；Grok/OpenCode/Kimi/Zhipu/DeepSeek/MiniMax 本地估算；Antigravity/Qoder 返回 404；Bedrock 不支持 | 各平台文档 |
-| OpenAI Responses（`/v1/responses` 及子路径） | 除 Jev 外 11 个平台支持；Kimi/Zhipu 不要求上游原生 Responses；DeepSeek 可选原生 `/responses`，MiniMax 支持原生 `/v1/responses`；Qoder 不支持子路径与 WS | [OpenAI 上游](openai_upstream.md) |
+| Anthropic count_tokens（`/v1/messages/count_tokens`） | Anthropic/OpenAI/Gemini 走各自路径；Grok/OpenCode/Kimi/Zhipu/DeepSeek/MiniMax/Ollama Cloud/Command Code/Cline 本地估算；Antigravity/Qoder 返回 404；Bedrock 不支持 | 各平台文档 |
+| OpenAI Responses（`/v1/responses` 及子路径） | 除 Jev 外 14 个平台支持；Kimi/Zhipu 不要求上游原生 Responses；DeepSeek 可选原生 `/responses`，MiniMax 支持原生 `/v1/responses`；Qoder 不支持子路径与 WS | [OpenAI 上游](openai_upstream.md) |
 | OpenAI Chat（`/v1/chat/completions`） | 分组允许后按候选原生能力与允许转换路由 | 各平台文档 |
+| 旧版 Completions（`/v1/completions`） | 默认关闭，分组单独开放；转成 Chat 后按 Chat 规则路由，无法表达的参数返回 400 | [旧版文本补全](protocol_capabilities.md#legacy_completions) |
 | 模型与用量（`/v1/models`、`/v1/usage`） | 返回 TokenRouter 本地解析结果，非上游原样转发 | [模型目录与市场](model_catalog_and_marketplace.md) |
 | Embeddings（`/v1/embeddings`） | 仅限启用了 Embeddings 能力的 OpenAI 提供商 | [OpenAI 上游](openai_upstream.md) |
 | Realtime 语音（`GET /v1/realtime`） | 仅 Grok 平台（xAI Voice），受分组与提供商能力限制 | [Grok 上游](grok_upstream.md) |
@@ -82,7 +86,7 @@ API Key 上游用量查询摘要（详情见 [API Key 上游用量查询](upstre
 | DeepSeek 独立工具（`/v1/tools/{search,fetch,ocr,tts,asr}`） | 仅 DeepSeek API Key；无 `model` 参数，复合 Key 直接拒绝；Search/Fetch 按有效调用次数、OCR 按千页、TTS 按万字符、ASR 按小时计费 | [路由与结算](../domains/routing_and_billing.md#deepseek_tools_pricing) |
 | 同步图片生成与编辑 | OpenAI、Grok 与 Gemini，遵循[单步转换规则](protocol_capabilities.md#group_protocol_routes) | [OpenAI 上游](openai_upstream.md)、[Grok 上游](grok_upstream.md) |
 | 视频生成/编辑/扩展/下载 | 新任务仅 Grok；复合 Key 可凭任务绑定查已有任务 | [Grok 上游](grok_upstream.md) |
-| Gemini v1beta（`/v1beta/models/*`） | 除 Jev 外 11 个文本平台支持（Gemini、Antigravity 与 OpenCode 原生，其余平台按分组策略单步转换）；`:countTokens` 在 Anthropic（非 Bedrock）与 OpenAI 走上游计数、兼容平台走本地估算、Bedrock 与 Qoder 返回 404；模型列表 GET 不受开关限制 | [Gemini 上游](gemini_upstream.md)、[Antigravity 上游](antigravity_upstream.md) |
+| Gemini v1beta（`/v1beta/models/*`） | 除 Jev 外 14 个文本平台支持（Gemini、Antigravity 与 OpenCode 原生，其余平台按分组策略单步转换）；`:countTokens` 在 Anthropic（非 Bedrock）与 OpenAI 走上游计数、兼容平台走本地估算、Bedrock 与 Qoder 返回 404；模型列表 GET 不受开关限制 | [Gemini 上游](gemini_upstream.md)、[Antigravity 上游](antigravity_upstream.md) |
 | Antigravity 专用（`/antigravity/*`） | 在当前分组内额外限定 Antigravity 提供商 | [Antigravity 上游](antigravity_upstream.md) |
 
 说明：Gemini GenerateContent 与 Messages、Responses、Chat Completions 及 Qoder Chat 之间的跨协议非流式与 SSE 转换保留推理内容、工具调用、用量、结束原因与首 Token 计时，写出业务内容后不切换提供商。`GET /v1/sub2api/billing` 未注册，返回 404。

@@ -66,6 +66,8 @@ const (
 	ContentModerationActionError      = "error" // failed audit record action
 	// image content refused by the upstream safety system, recorded as evidence only.
 	ContentModerationActionImageSafety = "image_safety"
+	// other request content refused by an upstream, recorded as evidence only.
+	ContentModerationActionUpstreamSafety = "upstream_safety"
 
 	// The keyword category gives local substring blocks a named score observation
 	// separate from external category evaluation.
@@ -504,6 +506,7 @@ type ContentModerationService struct {
 	moderationProxyCache atomic.Pointer[moderationProxyURLCacheEntry]
 	proxyCacheVersion    atomic.Uint64
 	proxyLookupSF        singleflight.Group
+	audits               sharedAudits // joined and recently clean synchronous audits
 	// asyncQueue and workerCount have fixed maxima allocated by construction.
 	// Configured QueueSize is sampled during admission, and current WorkerCount
 	// gates each worker before dequeue rather than resizing the runtime.
@@ -1007,6 +1010,16 @@ func (s *ContentModerationService) checkSync(ctx context.Context, input ContentM
 		return allow
 	}
 	trackPreBlock := queueDelay == nil && allowBlock && cfg != nil && cfg.Mode == ContentModerationModePreBlock
+	var key auditKey
+	shareable := false
+	if trackPreBlock {
+		key, shareable = newAuditKey(cfg, auditInput)
+	}
+	// A recorded non-hit needs its own scores, so recording disables the shortcut.
+	if shareable && !cfg.RecordNonHits && s.audits.isClean(key, time.Now()) {
+		s.recordPreBlockSyncMetric(0, ContentModerationActionAllow)
+		return allow
+	}
 	// Track direct pre-block audits as active synchronous work. Deferred
 	// subtraction also removes failed audits from this activity observation when
 	// the function returns.
@@ -1017,9 +1030,14 @@ func (s *ContentModerationService) checkSync(ctx context.Context, input ContentM
 	start := time.Now()
 	// Give text batches and image workers one audit deadline so later units use
 	// remaining time instead of each extending the overall external audit budget.
-	auditCtx, cancel := context.WithTimeout(ctx, contentModerationAuditTotalTimeout)
-	result := s.auditContentModerationInput(auditCtx, cfg, auditInput, trackPreBlock)
-	cancel()
+	var result *contentModerationAuditResult
+	if shareable {
+		result = s.auditShared(ctx, cfg, auditInput, key, trackPreBlock)
+	} else {
+		auditCtx, cancel := context.WithTimeout(ctx, contentModerationAuditTotalTimeout)
+		result = s.auditContentModerationInput(auditCtx, cfg, auditInput, trackPreBlock)
+		cancel()
+	}
 	elapsed := time.Since(start)
 	if queueDelay == nil {
 		timing.ObserveSubstage(ctx, "moderation_external_ms", elapsed)
@@ -1058,6 +1076,9 @@ func (s *ContentModerationService) checkSync(ctx context.Context, input ContentM
 	}
 
 	flagged, highestCategory, highestScore := evaluateModerationScores(result.CategoryScores, cfg.Thresholds)
+	if shareable && !flagged && result.AuditComplete {
+		s.audits.remember(key, time.Now())
+	}
 	action := ContentModerationActionAllow
 	blocked := false
 	if allowBlock && flagged && cfg.Mode == ContentModerationModePreBlock {

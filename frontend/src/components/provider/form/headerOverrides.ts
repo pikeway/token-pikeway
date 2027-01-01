@@ -126,7 +126,10 @@ export function isHeaderOverrideCapable(platform: string, type: string): boolean
     platform === 'deepseek' ||
     platform === 'minimax' ||
     platform === 'jev' ||
-    platform === 'opencode'
+    platform === 'opencode' ||
+    platform === 'ollama_cloud' ||
+    platform === 'command_code' ||
+    platform === 'cline'
   ) {
     return type === 'apikey'
   }

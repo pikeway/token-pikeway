@@ -1,3 +1,4 @@
+import type { ImageSizeTier } from '@/components/provider/form/imageSizeTiers'
 import { createPikewayVertexDraft, resetPikewayVertexDraft } from './pikewayVertex' // Pikeway
 import { ref, reactive } from 'vue'
 import { readResponsesZstd } from '@/components/provider/form/responsesZstd'
@@ -150,6 +151,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     // Organization and project values apply to Zhipu Coding Plan credentials.
     editZhipuOrganization: ref(''), // Zhipu organization credential value.
     editZhipuProject: ref(''), // Zhipu project credential value.
+    ollamaMonthlyCredit: ref(''), // Ollama Cloud credit account's monthly US dollars.
     // Protocol-specific forwarding addresses for CN adaptive or derived slot overrides.
     editAdaptiveBaseUrls: ref<EndpointSlotAddresses>({
       chat_completions: '', // Chat Completions endpoint.
@@ -231,6 +233,7 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     openAIResponsesContinuationSupported: ref(false), // HTTP response continuation capability.
     defaultTierRelayHost: ref(''), // Relay whose default tier echo is ignored.
     openAIImagesGIFEnabled: ref(true), // Missing settings enable GIF generation.
+    openAIImageSizeTiers: ref<ImageSizeTier[]>([]), // An empty list accepts every image size.
     openAIImagesURLToB64JSON: ref(false), // Image URL backfill switch.
     responsesWSConnectionMode: ref<ResponsesWSConnectionMode>(RESPONSES_WS_POOLED), // Responses WebSocket connection mode.
     codexCLIOnlyAllowClaudeCodeEnabled: ref(false), // Claude Code client exemption.
@@ -330,6 +333,7 @@ export function resetOpenAIScopedDraft(draft: ProviderFormDraft) {
   draft.openAIResponsesContinuationSupported.value = false
   draft.defaultTierRelayHost.value = ''
   draft.openAIImagesGIFEnabled.value = true
+  draft.openAIImageSizeTiers.value = []
   draft.openAIImagesURLToB64JSON.value = false
   draft.responsesWSConnectionMode.value = RESPONSES_WS_POOLED
   draft.codexCLIOnlyAllowClaudeCodeEnabled.value = false
@@ -474,6 +478,7 @@ export function resetProviderFormDraft(
   draft.editProviderMode.value = 'payg'
   draft.editZhipuOrganization.value = ''
   draft.editZhipuProject.value = ''
+  draft.ollamaMonthlyCredit.value = ''
   draft.editAdaptiveBaseUrls.value = { chat_completions: '', anthropic: '', responses: '' }
   draft.editBaseUrl.value = 'https://api.anthropic.com'
   draft.editApiKey.value = ''

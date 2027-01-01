@@ -648,7 +648,7 @@ export default {
       description: '控制 API Key 的调度行为',
       providerSchedulingThresholdsTitle: '平台提供商自动停调阈值',
       providerSchedulingThresholdsDescription:
-        '提供商当前原生用量窗口（OpenAI Codex、Anthropic 会话、Grok 请求或 Token 利用率，以及 Kimi、智谱、MiniMax 的套餐窗口）达到该百分比时，将临时移出调度，直到窗口重置。填 100 表示禁用。',
+        '提供商当前原生用量窗口（OpenAI Codex、Anthropic 会话、Grok 请求或 Token 利用率，以及 Kimi、智谱、MiniMax、Command Code、Ollama Cloud 的套餐窗口）达到该百分比时，将临时移出调度，直到窗口重置。填 100 表示禁用。',
       providerSchedulingThresholdsGlobalHint:
         '这是平台全部提供商的系统默认值，可在提供商编辑页为单个提供商覆盖。',
       providerSchedulingThresholdsDisabledHint:
@@ -798,9 +798,9 @@ export default {
       clientDatelineNormalizationHint:
         '默认开启。将 Anthropic OAuth/Setup Token 请求体中 "Today\'s date is …" 语句里的撇号与日期分隔符还原为 ASCII 撇号 + 短横线 (2026-07-01) 的规范形态，抹除某些客户端在检测到非官方 base URL 时注入的隐写指纹位。仅作用于 system prompt 与 <system-reminder> 块内，API Key 提供商不受影响。',
       antigravityUserAgentVersion: 'Antigravity UA 版本',
-      antigravityUserAgentVersionPlaceholder: '2.42.0',
+      antigravityUserAgentVersionPlaceholder: '2.43.1',
       antigravityUserAgentVersionHint:
-        '留空时使用 ANTIGRAVITY_USER_AGENT_VERSION 或内置默认值 2.42.0；填写后后台设置优先。',
+        '留空时使用 ANTIGRAVITY_USER_AGENT_VERSION 或内置默认值 2.43.1；填写后后台设置优先。',
       openaiCodexUserAgent: 'OpenAI Codex UA',
       openaiCodexUserAgentPlaceholder: '留空使用内置 Codex 客户端身份',
       openaiCodexUserAgentHint:

@@ -349,7 +349,6 @@ import TextArea from '@/components/common/TextArea.vue'
 import SettingsSegmented from '@/components/common/settings/SettingsSegmented.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { isCnProviderPlatform } from '@/components/provider/form/providerEndpoints'
-import { adminAPI } from '@/api/admin'
 import { platformIconClass } from '@/utils/platformColors'
 import { resolveProviderBrand } from '@/utils/providerBrand'
 import type { Provider } from '@/api/admin/providers.types'
@@ -367,6 +366,7 @@ import {
   providerTestProtocolPlan,
   type ProviderTestProtocol,
 } from './providerTestProtocols'
+import { loadProviderTestModels } from './providerTestModels'
 import {
   createProviderTestRun,
   executeProviderTest,
@@ -969,8 +969,7 @@ const loadAvailableModels = async () => {
   loadingModels.value = true
   selectedModelId.value = ''
   try {
-    const models = await adminAPI.providers.getAvailableModels(props.provider.id)
-    availableModels.value = models
+    availableModels.value = await loadProviderTestModels(props.provider)
   } catch (error) {
     console.error('Failed to load available models:', error)
     // Clearing failed catalog results leaves manual model entry available and prevents the

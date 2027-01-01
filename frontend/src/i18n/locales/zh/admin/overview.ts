@@ -169,6 +169,18 @@ export default {
       retainCount: '最大保留份数',
       retainCountHint: '最多保留的备份数量，0 = 不限制',
     },
+    archive: {
+      enabled: '月度归档',
+      enabledHint: '把指定日期的定时备份单独保留，不占上面的天数和份数。关闭后已有归档不受影响。',
+      dates: '归档日期',
+      datesHint: '当天没有成功备份时，由本月下一份成功的定时备份补上。短月没有的日期按月末处理。',
+      monthEnd: '每月最后一天',
+      retainCount: '归档保留份数',
+      retainCountHint: '所有归档合计保留的数量，0 = 永久保留。已永久保留的归档不会被自动删除。',
+      retainLatest: '保留最近 {count} 份归档',
+      badge: '月度归档',
+      deleteConfirm: '这是月度归档备份，删除后无法恢复。确定要删除吗？',
+    },
     operations: {
       title: '备份记录',
       description: '过期天数仅用于本次手动备份。填 0 表示不设置过期时间。',
@@ -304,6 +316,7 @@ export default {
   },
   // Users Management
   users: {
+    passwordCopied: '密码已复制',
     title: '用户管理',
     description: '管理用户账户和权限',
     createUser: '创建用户',
@@ -943,6 +956,9 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
+      ollama_cloud: 'Ollama Cloud',
+      command_code: 'Command Code',
+      cline: 'Cline',
       jev: 'Jev',
     },
     saving: '保存中...',

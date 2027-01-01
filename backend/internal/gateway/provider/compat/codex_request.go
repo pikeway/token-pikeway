@@ -2,7 +2,7 @@ package compat
 
 import (
 	"bytes"
-	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -127,7 +127,7 @@ func AppendOpenAICompatClaudeCodeTodoGuardBytes(body []byte) ([]byte, bool) {
 }
 
 // AppendOpenAICompatClaudeCodeTodoGuardToRequestBody inserts guard guidance
-// after leading developer items in mutable decoded input. Nil maps, non-array
+// after leading setup items in mutable decoded input. Nil maps, non-array
 // or empty input, and either existing marker return false.
 //
 // The existing item values retain their order while the slice gains one
@@ -157,12 +157,12 @@ func AppendOpenAICompatClaudeCodeTodoGuardToRequestBody(reqBody map[string]any) 
 		},
 	}
 
-	// Keep leading developer instructions ahead of the guard and retain later history
+	// Keep leading setup items ahead of the guard and retain later history
 	// in its existing order so task guidance joins the initial instruction segment.
 	insertAt := 0
 	for insertAt < len(input) {
 		item, ok := input[insertAt].(map[string]any)
-		if !ok || strings.TrimSpace(openai.FirstNonEmptyString(item["type"])) != "message" || strings.TrimSpace(openai.FirstNonEmptyString(item["role"])) != "developer" {
+		if !ok || !protocolopenai.IsResponsesSetupItem(openai.FirstNonEmptyString(item["type"]), openai.FirstNonEmptyString(item["role"])) {
 			break
 		}
 		insertAt++
@@ -175,20 +175,25 @@ func AppendOpenAICompatClaudeCodeTodoGuardToRequestBody(reqBody map[string]any) 
 	return true
 }
 
-// InputContainsText finds a nonblank trimmed substring in JSON-encoded decoded
-// input items. Unencodable items are skipped, so false does not establish
-// absence inside values that cannot be serialized.
+// InputContainsText reports whether a string in the decoded input items, at any
+// depth, contains the trimmed needle. A blank needle matches nothing.
 func InputContainsText(input []any, needle string) bool {
 	needle = strings.TrimSpace(needle)
-	if needle == "" {
-		return false
-	}
-	for _, item := range input {
-		// Unencodable items supply no searchable JSON text. Keep scanning subsequent
-		// items so a malformed value cannot hide a guard present elsewhere in input.
-		b, err := json.Marshal(item)
-		if err == nil && strings.Contains(string(b), needle) {
-			return true
+	return needle != "" && decodedValueContains(input, needle)
+}
+
+// decodedValueContains searches the strings of a decoded JSON value.
+func decodedValueContains(value any, needle string) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.Contains(typed, needle)
+	case []any:
+		return slices.ContainsFunc(typed, func(item any) bool { return decodedValueContains(item, needle) })
+	case map[string]any:
+		for _, item := range typed {
+			if decodedValueContains(item, needle) {
+				return true
+			}
 		}
 	}
 	return false

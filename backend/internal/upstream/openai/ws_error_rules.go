@@ -21,7 +21,7 @@ import (
 // have been considered. Those exact codes can permit the outer recovery
 // policy to act before marker-based limit checks. HTTP
 // classification prioritizes bad input, authentication, and permission evidence
-// before limit markers, with BadGateway as its default. These predicates
+// before limit markers other than the shared-subscription code, with BadGateway as its default. These predicates
 // describe evidence; the gateway decides whether an attempt can still recover
 // after downstream output begins.
 
@@ -142,14 +142,18 @@ func ClassifyWSErrorEventFromRaw(codeRaw, errTypeRaw, msgRaw string) (string, bo
 }
 
 // WSErrorHTTPStatusFromRaw maps normalized code and type evidence to an HTTP
-// status. Invalid input precedes authentication, permission, and rate/usage
-// limits; unmatched fields return BadGateway for the enclosing gateway failure.
+// status. A shared-subscription limit is reported as an invalid request, so its
+// code comes first. Invalid input then precedes authentication, permission, and
+// rate/usage limits; unmatched fields return BadGateway for the enclosing
+// gateway failure.
 func WSErrorHTTPStatusFromRaw(codeRaw, errTypeRaw string) int {
 	code := strings.ToLower(strings.TrimSpace(codeRaw))
 	errType := strings.ToLower(strings.TrimSpace(errTypeRaw))
 	switch {
 	case isPayloadLimit(code, errType):
 		return http.StatusRequestEntityTooLarge
+	case code == sharedSubscriptionLimitCode:
+		return http.StatusTooManyRequests
 	case strings.Contains(errType, "invalid_request"),
 		strings.Contains(code, "invalid_request"),
 		strings.Contains(code, "bad_request"),

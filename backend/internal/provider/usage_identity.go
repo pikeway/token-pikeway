@@ -122,11 +122,18 @@ func UsageMonitorIdentityFingerprint(provider *Record) string {
 	return UpstreamUsageContextFingerprint(provider, queryConfig, provider.OpenAIBaseURL(provider.ConfiguredAPIProtocol() == APIProtocolAdaptive))
 }
 
-// IsOllamaCloudUsageProvider reports whether an OpenAI or Anthropic API Key
-// record targets an Ollama Cloud base URL. Nil, other provider types and other
-// platforms return false.
+// IsOllamaCloudUsageProvider reports whether an API Key record belongs to the
+// Ollama Cloud platform, or is an OpenAI or Anthropic record that targets an
+// Ollama Cloud base URL. Nil and every other record return false.
 func IsOllamaCloudUsageProvider(provider *Record) bool {
-	if provider == nil || provider.Type != capability.ProviderTypeAPIKey || (provider.Platform != capability.PlatformOpenAI && provider.Platform != capability.PlatformAnthropic) {
+	if provider == nil || provider.Type != capability.ProviderTypeAPIKey {
+		return false
+	}
+	switch provider.Platform {
+	case capability.PlatformOllamaCloud:
+		return true
+	case capability.PlatformOpenAI, capability.PlatformAnthropic:
+	default:
 		return false
 	}
 	baseURL, _ := provider.Credentials["base_url"].(string)

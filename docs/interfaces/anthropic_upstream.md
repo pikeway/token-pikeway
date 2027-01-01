@@ -94,7 +94,7 @@ Responses、Chat 或 Gemini GenerateContent 转换为 Anthropic Messages 以及�
 <a id="claude_cache_ttl_policy"></a>
 ### Claude 提示词缓存策略
 
-网关统一管理 Claude 提示词缓存断点与生命周期，覆盖原生 Messages、直通、Bedrock、Vertex、跨协议转 Anthropic、兼容平台托管 Claude（OpenCode、OpenAI 兼容）及 `/v1/messages/count_tokens` 与 `:countTokens`。
+网关统一管理 Claude 提示词缓存断点与生命周期，覆盖原生 Messages、直通、Bedrock、Vertex、跨协议转 Anthropic、兼容平台托管 Claude（OpenCode、Command Code、OpenAI 兼容）及 `/v1/messages/count_tokens` 与 `:countTokens`。
 
 | 配置项 | 可选值与默认值 | 作用与优先级 |
 | --- | --- | --- |
@@ -135,6 +135,8 @@ Bedrock 先执行提供商模型映射，再解析区域。已登记的 Claude �
 - 核验表与三类诊断：规则表维护于 `backend/internal/upstream/bedrock/model_routing.go`（附来源 URL 与核对日期），严格区分「已确认不支持」「来源区域未收录」「文档未给出精确地域 ID」，不将未核实信息报成官方不支持，也不自动合成 ID。
 - 共享解析结果：调度、可请求模型列表、正式 Bedrock 转发与管理端提供商测试共用同一解析结果；无有效路由的提供商在模型筛选阶段排除，不影响同组其他有效提供商。
 - 测试与二次校验：管理员测试展示具体模型与来源区域诊断，仅在该区域已支持全局时提示开启强制全局；请求路径二次校验失败时不调上游、不标凭据失效、不重试，返回脱敏标准错误（静态校验不替代 AWS IAM、SCP 与模型权限检查）。
+
+思考强度：InvokeModel 只接收 `output_config` 中的 `effort`，其他字段在出站前移除。自适应思考型号保留 `low`、`medium`、`high`、`max`，Claude 4.6 不支持 `xhigh`，其余自适应型号可用。预算型思考型号和 Opus 4.5 不发送 `effort`，后者需要网关未发送的 beta 标记。
 
 <a id="pikeway_apikey_chat_metadata"></a>
 ### API Key Chat 会话 metadata
@@ -181,6 +183,14 @@ Chat 转 Anthropic 的 API Key 路线可从显式会话 Header 派生按本地 K
 | `401` / `403` | 区分令牌失效、权限不足与 beta/模型拒绝 |
 | `429` | 区分提供商级、模型级与共享容量限流并分别记录冷却窗口 |
 | 可重试 `5xx` 与网络错误 | 仅在响应未向客户端输出前切换其他提供商 |
+
+整号 429 的冷却时间按以下顺序选择，最长 8 天：
+
+1. 5 小时或 7 天窗口确已耗尽（状态为 `rejected`、超过阈值或用量满）时，冷却到该窗口重置。窗口自己的时间不可用时取汇总重置时间。
+2. 只有超额用量或 Fable 窗口被拒，而两个共用窗口仍有余量时，不采用任何重置时间。
+3. 其他情况视为请求频率限制，采用 `Retry-After`。
+4. 没有 `Retry-After` 且窗口状态未知时，取汇总或较早的窗口重置时间。
+5. 以上都不可用时使用管理员配置的默认冷却（默认 5 秒），格式错误的响应头也走这一步。
 
 - 错误脱敏与策略：最终错误先经平台分类，再应用[网关错误响应策略](gateway_error_policy.md)。上游错误正文、凭据、内部 project/region 与上游标识默认不返回客户端。
 - 排查入口：按 request ID 关联 requested/upstream model、提供商 attempt、令牌刷新、代理/TLS 路由、限流恢复时间与结算记录。

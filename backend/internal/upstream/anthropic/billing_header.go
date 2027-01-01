@@ -9,6 +9,7 @@ import (
 	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // billing_header.go synchronizes Claude billing version and entrypoint markers.
@@ -87,7 +88,7 @@ func rewriteBillingHeaderBlocks(body []byte, version string, sanitizeThirdPartyE
 		return body
 	}
 
-	systemResult := gjson.GetBytes(body, "system")
+	systemResult := wirejson.ParseView(body).Get("system")
 	if !systemResult.Exists() || !systemResult.IsArray() {
 		return body
 	}

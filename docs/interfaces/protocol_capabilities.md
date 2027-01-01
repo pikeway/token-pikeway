@@ -5,7 +5,7 @@
 <a id="protocol_catalog"></a>
 ## 能力目录
 
-26 项协议能力目录由后端单一数据源维护。管理员接口 `GET /api/v1/admin/protocol-capabilities` 返回 `protocols`、`providers`、`groups` 和 `auxiliary_operations`：
+27 项协议能力目录由后端单一数据源维护。管理员接口 `GET /api/v1/admin/protocol-capabilities` 返回 `protocols`、`providers`、`groups` 和 `auxiliary_operations`：
 
 - `providers`：按平台、类型和认证方式列出原生协议选项。
 - `groups`：单元素数组，包含一个不带 `platform` 的通用 profile，列出所有分组可用入口、默认集合、转换目标和默认映射。`defaults` 只含 Messages、Responses、Chat 三个文本入口，`default_fallbacks` 为 `{}`。
@@ -17,15 +17,16 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 - 契约稳定性：提供商与分组共用协议 ID；路由门禁与目录展示复用同一份 HTTP 方法、路径、别名与 WebSocket 声明。内部路由元数据不对外返回，协议 ID、JSON 字段与持久化格式保持稳定。
 - 路由校验与表单默认值：路由层仅规范化别名前缀，文本入口按原生错误格式校验（Compact 在 Responses 子路径后检查）。新建分组按目录初始化默认准入与转换，编辑保留显式空集合，目录不可用时禁止提交分组。
 
-### 客户端协议控制项（25 项）
+### 客户端协议控制项（26 项）
 
 | ID | 界面名称 | 主要入口 | 候选提供商的适配器范围 |
 | --- | --- | --- | --- |
-| `anthropic_messages` | Anthropic Messages | `POST /v1/messages` | 现有的十一个文本平台 |
-| `openai_responses` | OpenAI Responses | `POST /v1/responses` | 现有的十一个文本平台 |
-| `openai_chat_completions` | Chat Completions | `POST /v1/chat/completions` | 现有的十一个文本平台 |
-| `gemini_generate_content` | Gemini GenerateContent | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | 现有的十一个文本平台 |
-| `systemone` | SystemOne | `POST /v1/systemone` | Jev、OpenCode |
+| `anthropic_messages` | Anthropic Messages | `POST /v1/messages` | 现有的十四个文本平台 |
+| `openai_responses` | OpenAI Responses | `POST /v1/responses` | 现有的十四个文本平台 |
+| `openai_chat_completions` | Chat Completions | `POST /v1/chat/completions` | 现有的十四个文本平台 |
+| `openai_completions` | Completions (legacy) | `POST /v1/completions` | 与 Chat 相同，见[旧版文本补全](#legacy_completions) |
+| `gemini_generate_content` | Gemini GenerateContent | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | 现有的十四个文本平台 |
+| `systemone` | SystemOne | `POST /v1/systemone` | Jev、OpenCode、Ollama Cloud |
 | `openai_embeddings` | Embeddings | `POST /v1/embeddings` | OpenAI |
 | `openai_images_generations` | Images 图片生成 | `POST /v1/images/generations` | OpenAI、Grok、Gemini |
 | `openai_images_edits` | Images 图片编辑 | `POST /v1/images/edits` | OpenAI、Grok、Gemini |
@@ -53,7 +54,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 
 ### 上游专用协议（1 项）
 
-以下一项仅出现在提供商原生支持集合中，无公共客户端 URL，与上述 25 项合计组成 26 项能力目录：
+以下一项仅出现在提供商原生支持集合中，无公共客户端 URL，与上述 26 项合计组成 27 项能力目录：
 
 | ID | 界面名称 | 实际的上游接口 | 适用的提供商 |
 | --- | --- | --- | --- |
@@ -67,7 +68,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 提供商负责历史字段转换、缺省值与原生协议保存校验；选路阶段基于脱敏提供商快照与分组协议策略做纯函数匹配：
 
 - 纯计算约束：候选解析不读取凭据、配置或请求 Context，每次判断重新计算，显式空集合不被默认值补齐。Key 和分组映射先于此步骤，权限、资金检查和重试按既定顺序执行。
-- 模型与协议解析：单次尝试同时确定提供商一跳模型映射与目标协议。按模型声明协议的提供商（如 OpenCode）先按最终模型收窄可用协议再匹配转换规则；其余提供商所有模型共用已启用协议。
+- 模型与协议解析：单次尝试同时确定提供商一跳模型映射与目标协议。按模型声明协议的提供商（OpenCode 与 Command Code）先按最终模型收窄可用协议再匹配转换规则；其余提供商所有模型共用已启用协议。
 - `credentials.upstream_protocols` 校验：原生协议 ID 数组，空数组表示不再承接新调用。创建、编辑、复制、导入和批量编辑共用校验，拒绝重复、未知或认证方式不支持的项，失败返回 HTTP 400 / `UPSTREAM_PROTOCOLS_INVALID`。
 - 批量原子更新与连接方式：批量更新先验证全部提供商，再经单条 SQL 原子写补丁。显式协议集合在旧 WS 桥接配置转换前完成类型、重复项和选项校验；连接方式的完整保存、批量更新和 Extra 按键更新共用枚举校验，非法值写入前报错。
 - 自定义 `api_base_urls`：支持 `chat_completions`、`anthropic`、`responses` 键（OpenCode 另有 `gemini`、`systemone`），与原生协议集合独立编辑。
@@ -85,6 +86,7 @@ OpenAI API Key 图片流模式：
 | 平台与认证类型 | 原生协议 |
 | --- | --- |
 | OpenCode API Key | 按模型声明的 Messages、Responses、Chat、GenerateContent 或 SystemOne（见 [OpenCode 上游](opencode_upstream.md#opencode_routing)） |
+| Ollama Cloud、Command Code、Cline API Key | Ollama Cloud 为 Messages、Responses、Chat 与 SystemOne；Command Code 按模型名选 Messages、Responses 或 Chat；Cline 仅 Chat（见[模型聚合平台](model_aggregators_upstream.md)） |
 | Jev API Key | SystemOne（同步文本、图片决策及 Box 定位；图片和 Box 需显式实验启用头） |
 | OpenAI API Key | Responses、Chat、Embeddings、Images 生成与编辑、Responses WebSocket、Compact、Alpha Search（无 Messages 原生项） |
 | OpenAI OAuth | Responses、WebSocket、Compact、Alpha Search（PAT 无 Alpha Search；无 Messages 原生项） |
@@ -135,6 +137,27 @@ OpenAI API Key 图片流模式：
 | `/models`、`/usage` | 本地模型和用量接口，按现有认证权限处理 |
 | 视频状态和内容查询 | 按已创建任务归属和供应商绑定处理 |
 | 自定义声音读取、修改、删除、音频下载 | 归属自定义声音协议及其资源权限 |
+
+<a id="legacy_completions"></a>
+## 旧版文本补全
+
+`POST /v1/completions`（别名 `/completions`）供仍使用旧 Completions 接口的客户端调用。网关把提示词转成一条用户消息，之后按普通 Chat 请求处理，再把结果写成旧格式。
+
+- 开放范围：由分组 `allowed_protocols` 中的 `openai_completions` 单独控制，不在默认集合中。新建分组和已有分组都不会自动开放，需要管理员勾选；它与 Chat 的开关互不影响。
+- 转换设置：沿用 `protocol_fallbacks` 中 `openai_chat_completions` 的配置。为 `openai_completions` 单独配置转换会被拒绝，因为该配置不会生效。
+- 共用流程：审核、会话识别、选号、计费、用量和错误格式都与 Chat 相同。用量记录的客户端协议为 Chat，入站端点为 `/v1/completions`。
+- 提示词：只接受一段非空字符串。数组、token 数组、空字符串和缺失都返回 400，网关不会合并多段提示词，也不会补默认文字。
+
+| 参数 | 处理 |
+| --- | --- |
+| `model`、`max_tokens`、`temperature`、`top_p`、`n`、`stop`、`seed`、`user` | 原样交给 Chat |
+| `presence_penalty`、`frequency_penalty`、`logit_bias`、`stream`、`stream_options` | 原样交给 Chat |
+| `echo: false`、`best_of: 1`、`suffix: ""`，以及值为 `null` 的参数 | 等同于默认行为，忽略 |
+| `echo: true`、`logprobs`、`best_of` 大于 1、非空 `suffix`，以及其他参数 | 返回 400，错误信息指明参数名 |
+
+- 响应：`object` 为 `text_completion`，每个选项含 `index`、`text`、`logprobs: null` 和 `finish_reason`，`usage` 与 Chat 一致。流式结果逐块输出同样的结构，以 `data: [DONE]` 结束。
+- 输出上限：旧接口在省略 `max_tokens` 时默认 16，网关不补这个值，由上游决定。
+- 不可见内容：推理内容和工具调用没有对应字段，不写入 `text`，但推理 token 仍计入用量。只有拒答内容时，`text` 为拒答文字。
 
 <a id="client_usage_cache"></a>
 ## 客户端用量与缓存

@@ -177,6 +177,21 @@ export default {
       retainCount: 'Max Retain Count',
       retainCountHint: 'Maximum number of backups to keep, 0 = unlimited',
     },
+    archive: {
+      enabled: 'Monthly Archive',
+      enabledHint:
+        'Keep scheduled backups from selected dates separately from the limits above. Turning this off does not affect existing archives.',
+      dates: 'Archive Dates',
+      datesHint:
+        'If no backup succeeds on a date, the next successful scheduled backup in the same month is archived. Dates missing from a short month use its last day.',
+      monthEnd: 'Last day of the month',
+      retainCount: 'Archives to Keep',
+      retainCountHint:
+        'Total number of archives to keep, 0 = keep permanently. Permanent archives are never deleted automatically.',
+      retainLatest: 'Keep latest {count} archives',
+      badge: 'Monthly archive',
+      deleteConfirm: 'This is a monthly archive and cannot be recovered after deletion. Delete it?',
+    },
     operations: {
       title: 'Backup Records',
       description:
@@ -315,6 +330,7 @@ export default {
   },
   // Users
   users: {
+    passwordCopied: 'Password copied',
     title: 'User Management',
     description: 'Manage users and their permissions',
     createUser: 'Create User',
@@ -1031,6 +1047,9 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
+      ollama_cloud: 'Ollama Cloud',
+      command_code: 'Command Code',
+      cline: 'Cline',
       jev: 'Jev',
     },
     deleteConfirm:

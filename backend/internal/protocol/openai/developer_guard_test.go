@@ -31,3 +31,48 @@ func TestInsertResponsesLeadingDeveloperGuardBytes_InsertsAfterLeadingDevelopers
 	require.False(t, okAgain)
 	require.Equal(t, inserted, again)
 }
+
+// A configuration update applies to the items after it. The guard goes behind
+// leading updates and tool declarations, also when developer messages surround
+// them, and never behind the first conversation item.
+func TestInsertResponsesLeadingDeveloperGuardBytes_KeepsSetupItemsFirst(t *testing.T) {
+	const update = `{"type":"configuration_update","reasoning":{"effort":"high"}}`
+	const tools = `{"type":"additional_tools","role":"developer","tools":[]}`
+	const developer = `{"type":"message","role":"developer","content":"custom"}`
+	const user = `{"type":"message","role":"user","content":"hi"}`
+	const guard = `{"type":"message","role":"developer","content":[{"type":"input_text","text":"guard"}]}`
+	for _, setup := range []string{update, tools + "," + update, update + "," + developer, developer + "," + update} {
+		out, ok := InsertResponsesLeadingDeveloperGuardBytes([]byte(`{"input":[`+setup+`,`+user+`,`+update+`]}`), "guard", "guard")
+		require.True(t, ok)
+		require.JSONEq(t, `{"input":[`+setup+`,`+guard+`,`+user+`,`+update+`]}`, string(out))
+	}
+}
+
+// TestInsertResponsesLeadingDeveloperGuardBytes_LeavesRequestAlone supplies
+// requests that need no guard: one already carries the marker, spelled with JSON
+// escapes, and the others have no usable input array.
+func TestInsertResponsesLeadingDeveloperGuardBytes_LeavesRequestAlone(t *testing.T) {
+	for _, body := range []string{
+		`{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"a \u003cguard\u003e b"}]}]}`,
+		`{"input":[{"role":"user","content":"x"},{"role":"developer","content":"<guard>"}]}`,
+		`{"input":[ ]}`, `{"input":"text"}`, `{"model":"m"}`, `{"input":[{"role":"user"}]} {}`, `{"input":[{"role":"user"}]`,
+	} {
+		out, changed := InsertResponsesLeadingDeveloperGuardBytes([]byte(body), "text", " ", "<guard>")
+		require.False(t, changed, body)
+		require.Equal(t, body, string(out))
+	}
+}
+
+// TestInsertResponsesLeadingDeveloperGuardBytes_KeepsOtherBytes inserts into a
+// spaced document at each end of the array and compares every byte.
+func TestInsertResponsesLeadingDeveloperGuardBytes_KeepsOtherBytes(t *testing.T) {
+	const guard = `{"type":"message","role":"developer","content":[{"type":"input_text","text":"G"}]}`
+	for body, want := range map[string]string{
+		`{ "input": [ {"role":"user","n":1.0} ], "z": 1 }`:   `{ "input": [` + guard + `, {"role":"user","n":1.0} ], "z": 1 }`,
+		`{"input":[{"type":"message","role":"developer"} ]}`: `{"input":[{"type":"message","role":"developer"},` + guard + ` ]}`,
+	} {
+		out, changed := InsertResponsesLeadingDeveloperGuardBytes([]byte(body), "G", "<guard>")
+		require.True(t, changed)
+		require.Equal(t, want, string(out))
+	}
+}

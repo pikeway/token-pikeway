@@ -335,7 +335,16 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 	// carries their base instructions. Both synthesis steps honor that choice.
 	liteDeveloperInstructions := profile.OpenAI && liteHeader && !instructions.Exists() &&
 		openai.HasResponsesLiteDeveloperInstructions(body)
-	if instructionsEmpty && profile.UsesCodex && !compatMessagesBridge && !statelessResponses && !liteDeveloperInstructions {
+	synthesizeInstructions := instructionsEmpty && profile.UsesCodex && !compatMessagesBridge && !statelessResponses && !liteDeveloperInstructions
+	cacheableInstructions := synthesizeInstructions && !isCompactRequest && openai.UsesCacheableDeveloperPrefix(upstreamModel)
+	if cacheableInstructions {
+		decoded, decodeErr := ensureReqBody()
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+		openai.ApplyCacheableDefaultInstructions(decoded, upstreamModel)
+		markDecodedModified()
+	} else if synthesizeInstructions {
 		defaultInstructions = openai.DefaultCodexSynthInstructions(upstreamModel)
 		markPatchSet("instructions", defaultInstructions)
 	}
@@ -378,7 +387,7 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 			codexResult = p.CodexTransform(decoded, openai.CodexOAuthTransformOptions{
 				IsCodexCLI:                          isCodexCLI,
 				IsCompact:                           isCompactRequest,
-				SkipDefaultInstructions:             liteDeveloperInstructions,
+				SkipDefaultInstructions:             liteDeveloperInstructions || cacheableInstructions,
 				OmitPromotedSystemMessagesFromInput: omitPromotedSystemMessages,
 				ResponsesLite:                       liteHeader,
 			})
@@ -456,11 +465,12 @@ func TransformRequest(ctx context.Context, prepared *Prelude, profile gatewaypro
 		maxOutputTokens := gjson.GetBytes(body, "max_output_tokens")
 		hasOutputLimit := maxOutputTokens.Exists() && maxOutputTokens.Type != gjson.Null
 		// Translate the Responses output cap for Anthropic, retain it for OpenAI,
-		// DeepSeek, MiniMax, and OpenCode, and remove it on other platform routes
+		// DeepSeek, MiniMax, OpenCode, Ollama Cloud, and Command Code, and remove it
+		// on other platform routes
 		// before final serialization.
 		if maxOutputTokens.Exists() {
 			switch profile.Platform {
-			case "openai", "deepseek", "minimax", "opencode":
+			case "openai", "deepseek", "minimax", "opencode", "ollama_cloud", "command_code":
 				// Send the Responses output limit first; bounded HTTP retries remove it if the upstream rejects it.
 			case "anthropic":
 				decoded, decodeErr := ensureReqBody()

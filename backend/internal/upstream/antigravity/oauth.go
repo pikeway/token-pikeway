@@ -47,13 +47,13 @@ const (
 	// DefaultUserAgentVersion and MinSupportedUserAgentVersion define the
 	// built-in Hub release and the minimum upstream version accepted before
 	// EffectiveUserAgentVersion upgrades legacy configured versions.
-	DefaultUserAgentVersion      = "2.42.0"
+	DefaultUserAgentVersion      = "2.43.1"
 	MinSupportedUserAgentVersion = "2.23.0"
 
 	// defaultPiperChangelist is the build of DefaultUserAgentVersion; change both
 	// together. onboardGoogleAPIClientSuffix and GoogAPIClientHeader match the
 	// official Antigravity Hub control-plane request headers.
-	defaultPiperChangelist       = "1047352452"
+	defaultPiperChangelist       = "1051944599"
 	onboardGoogleAPIClientSuffix = " google-api-nodejs-client/10.3.0"
 	GoogAPIClientHeader          = "gl-node/22.21.1"
 

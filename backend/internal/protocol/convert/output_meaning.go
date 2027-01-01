@@ -134,6 +134,10 @@ func (o *outputObserver) observePart(p ir.Part) {
 			o.hasContent = true
 			o.hasToolCall = true
 		}
+	case ir.PartOpaque:
+		if p.Opaque != nil && p.Opaque.Type == compactionItemType {
+			o.hasContent = true
+		}
 	}
 }
 

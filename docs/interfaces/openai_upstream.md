@@ -211,6 +211,7 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 - 模型参数：`gpt-image-2.6*` 在 Images、OAuth 转 Responses 及图片工具同步支持 `complexity`（`low`/`medium`/`high`，缺省按 `high`，无加价；目标路线 `complexities=[]` 时剥离），`sunburst`/`flare` 另支持 `xhigh`/`max`。
 - GIF 参数：`output_format=gif` 接受 `frame_count`（2..16，默认 9）与 `frame_duration_ms`（20..2000，默认 200，10ms 舍入），尺寸为 `auto` 或 16 倍数正整数。
 - 资格与参数限制：`extra.images_gif_enabled` 默认开启（`false` 关闭），仅流式 API Key Images 不接 GIF；GIF 拒绝 `stream=true`、`partial_images`、mask 与 `output_compression`，OAuth 经图片工具发送动画参数且无预览帧。
+- 图片尺寸限制：`extra.image_size_tiers` 列出 OpenAI OAuth 或 API Key 上游支持的 `1K`/`2K`/`4K`，缺省或空列表不限制。选路跳过不支持所请求尺寸的提供商，没有可用提供商时返回 400 `IMAGE_SIZE_UNSUPPORTED`；`auto` 和未写尺寸的请求不受限制。
 - 容器校验：HTTP、SSE 和 WS 均按完整 GIF 容器字节解析真实 MIME、尺寸与帧数（允许返回帧数超出 2 到 16），容器损坏或无帧时按结果失败处理且不重提生图。
 - 尺寸同步与计费：所有项同尺寸时同步顶层 `size`，不一致时移除顶层 `size`；按帧计费与文件/帧记录规则见[共享模型价卡与计费设置](../domains/routing_and_billing.md#group_model_pricing)。
 
@@ -253,6 +254,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 | 模型处理 | 走常规模型映射，不应用 `compact_model_mapping`，不加 `-openai-compact` | 额外应用提供商 `credentials.compact_model_mapping`（优先于默认模型） |
 | 提供商开关 | `extra.openai_native_compaction_v2_mode`（`force_on` / `force_off`） | `extra.openai_compact_mode`（`force_on` / `force_off`） |
 
+- 转换目标：Gemini、Antigravity、Anthropic、Chat 等没有压缩条目的上游，由[协议转换层](../architecture/protocol_conversion.md#converted_compaction)生成摘要并返回一个 `compaction` 条目。独立的 `/responses/compact` 仍只由 OpenAI 与 Grok 处理。
 - 开关与恢复边界：调度仅看管理员显式开关，不读取历史探测状态；原生 V2 仍要求提供商启用 Responses 上游路由。Compact 单次恢复在当前提供商内执行，不额外嵌套换号循环。
 - 手动测试：管理端手动测试（`compact` / `legacy_compact` 或指定 `protocol=responses|chat_completions`）只返回本次结果，不修改提供商配置。
 
@@ -267,6 +269,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - 快照刷新与错误回报：运行时保存不可变快照并每 5 秒后台刷新（代次防覆盖）；持久化成功但运行时应用失败返回 `SETTINGS_APPLY_FAILED`（`persisted=true`）。
 - 连接池生命周期：按需扩容、仅回收空闲连接（关闭握手在锁外执行），后台持续读控制帧标记对端关闭。零轮次预热连接限 20 秒空闲，租约另受 60 分钟总寿命约束（普通请求重拨，强制续接报错）；空闲上限为 0 时归还连接优先唤醒等待者。
 - 未提交前连接池重拨：仅在未产出下游事件且遇明确排空/首帧超时关闭码（`1000`/`1001`/`1012`/`1013` 或首帧超时 `1008`）或空闲复用断连时新建连接重放；新拨连接未知异常直接报错以防重复执行。
+- 首轮拨号失败换提供商：连接被拒、DNS 出错或握手超时时请求还没有发出，直接换下一个提供商，当前提供商不停止调度；客户端已断开时不换。后续轮次仍按原连接规则报错。
 - 参数生效时机：连接数与消息大小上限作用于新连接；超时、恢复与排队截止时间按每轮进入时的快照固定；会话 TTL 仅影响新写入与续期；正在生成的轮次不受中途调参影响。
 
 <a id="responses_ws_warmup"></a>
@@ -296,6 +299,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 
 - TTFT 统计：HTTP/SSE、Chat/Messages/Gemini 转换和文本 WS 使用全局 `ttft_mode`（首包取首个非心跳事件，首字取首个有效内容），不影响 HTTP 提交、首输出超时与重试判定，也不为非流式、图片或纯 usage 终态补造时间。
 - 默认 `instructions` 按提供商映射和 Compact 覆盖后的最终型号选择。Compact 重试换模型时只替换网关补入的指令，保留客户端原文。匹配时忽略供应商路径前缀，识别有效日期、推理档位和 `-openai-compact` 后缀，出站模型 ID、计费与能力查询仍用完整名称。
+- GPT-6.2 与 6.3 的顶层 `instructions` 按未缓存输入计费。客户端没有提供指令时，默认指令改为 `input` 开头的 developer 消息，排在工具和配置项之后，顶层字段留空。续接请求和自带 developer 或 system 开头的对话不补；Compact 仍用顶层字段。
 - GPT-6 与 5.6 提示词匹配：GPT-6.3 Astra、6.2 Astra/Sol、6.1 Sol/Terra 和 6 Astra/Sol/Luna 各自读专属模板（`gpt-6` 用初代 Astra）；GPT-5.6 Sol/Terra/Luna 共用模板。
 - [模型清单](model_catalog_and_marketplace.md#codex_model_catalog)、上游转发和连接测试共用一份型号表。规范化后精确匹配，已登记的旧版 Codex 型号共用编码模板，GPT-5.1、5.2、5.5 各有模板。未知型号或空模板使用中性编码指令，名称包含 `codex` 不代表已登记。
 - OAuth 透传是否校验指令由同表独立声明。已登记的 Codex、GPT-5.6 与 GPT-6 型号（含无模板的 `gpt-6-terra`）及尚未登记的数字小版本 `gpt-6.x` 要求校验。省略时可自动补齐，非空字符串原样保留，空白或非字符串在本地拒绝。
@@ -352,6 +356,7 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
   - `server_is_overloaded` 与 `slow_down` 默认仅在请求内恢复。首个匹配的临时规则显式指定 `scope=model` 且本次派发有确切上游模型时，仅冷却该模型并禁止同号重试；写入失败也不扩大到整号。HTTP、SSE、WS 和 HTTP 桥共用此边界。
   - overload 规则匹配和原因只使用错误字段，排除 output、instructions 与 metadata。规则未命中、未启用或缺少模型时保留默认恢复。已输出或重试耗尽后，客户端副本改写为可重试的 `server_error`，原始事件保留给观测。
   - 结构化 `error` 或 `response.error` 的 `type`/`code=usage_limit_reached` 即使没有 reset 也表示额度耗尽，跳过瞬时同号重试并使用既有有限 429 冷却；普通 burst limit 不变。消息和输出中的同名字样不构成耗尽证据。
+  - 共享订阅用量耗尽（`code=subscription_sharing_usage_limit_exceeded`）常以 400 `invalid_request_error` 返回。HTTP、SSE 和 WebSocket 都按 429 额度耗尽处理：未输出前换号，按 `resets_at` 或 `resets_in_seconds` 冷却；没有未来的重置时间时用默认冷却。
   - 仅含心跳字节的流仍允许未提交前重试，最终失败追加 `response.failed`（详见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
   - Responses 流若只收到前导事件和不含 output/usage/error 的空终态且未写出业务内容，按静默拒绝换号，不记 0/0 成功。
 - WS 退出顺序：入站下行写入不继承租约取消信号（仅受写超时限制），确保租约丢失时客户端先收到终态事件再收到 `1013` 关闭帧；上行写入继承控制面取消以快速回收上游连接。

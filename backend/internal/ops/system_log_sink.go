@@ -91,6 +91,8 @@ type OpsSystemLogSink struct {
 	// index another failure.
 	onWriteFailure func(error, int, int, time.Duration)
 
+	skipAccessLogs atomic.Bool // leave request access logs out of the database
+
 	// batchSize is initialized by construction and read by the worker. Tests
 	// replace it before Start; callers keep pacing fields unchanged once work can
 	// read them.
@@ -298,6 +300,10 @@ func (s *OpsSystemLogSink) StopContext(ctx context.Context) error {
 	}
 }
 
+// SetSkipAccessLogs selects whether later request access logs stay out of the
+// database. Events already queued are still written.
+func (s *OpsSystemLogSink) SetSkipAccessLogs(skip bool) { s.skipAccessLogs.Store(skip) }
+
 // WriteLogEvent selects eligible observations and tries a queue send under the
 // admission read lock. Nil/unselected events and stopped/canceled sinks are
 // skipped; a full queue increments dropped. Events may be accepted before Start
@@ -337,7 +343,7 @@ func (s *OpsSystemLogSink) WriteLogEvent(event *logevent.LogEvent) {
 // shouldIndex tests a nonnil event for indexing, with a concrete true boolean
 // skip marker overriding all other eligibility. Warning/error/fatal/panic
 // variants match directly; other levels require a component containing
-// http.access or audit.
+// http.access, unless access logs are skipped, or audit.
 //
 // For those lower levels, a nonempty string or Stringer component attribute
 // overrides event.Component after trimming and case folding. Selection can
@@ -365,7 +371,7 @@ func (s *OpsSystemLogSink) shouldIndex(event *logevent.LogEvent) bool {
 		}
 	}
 	if strings.Contains(component, "http.access") {
-		return true
+		return !s.skipAccessLogs.Load()
 	}
 	if strings.Contains(component, "audit") {
 		return true

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol/gemini"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // schema.go implements pure JSON Schema cleaning routines for standard Google
@@ -466,7 +467,7 @@ func decodeSchemaMap(trimmed []byte) (map[string]any, error) {
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return nil, errors.New("schema must be a JSON object")
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	val, err := readLosslessSchemaValue(dec)
 	if err != nil {
 		return nil, err

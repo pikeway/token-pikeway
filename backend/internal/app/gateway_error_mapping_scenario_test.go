@@ -64,8 +64,9 @@ func checkGatewayError(t *testing.T, row conversionRouteEntry, stream bool, stat
 	checkGatewayErrorMode(t, row, "", stream, status, body, rules, want)
 }
 
-// checkGatewayErrorMode also supports PAT and Agent Identity routes.
-func checkGatewayErrorMode(t *testing.T, row conversionRouteEntry, mode string, stream bool, status int, body string, rules []*errorpolicy.ErrorPassthroughRule, want int) {
+// checkGatewayErrorMode also supports PAT and Agent Identity routes. It returns
+// the client's error body.
+func checkGatewayErrorMode(t *testing.T, row conversionRouteEntry, mode string, stream bool, status int, body string, rules []*errorpolicy.ErrorPassthroughRule, want int) []byte {
 	t.Helper()
 	client := stage7ClientSpecForProtocol(row.ClientProtocol)
 	req := stage7SampleClientStreamRequest(row.ClientProtocol, client.defaultModel, "ping")
@@ -95,7 +96,7 @@ func checkGatewayErrorMode(t *testing.T, row conversionRouteEntry, mode string, 
 	} else {
 		spec = withMatrixAuth(t, spec, mode)
 	}
-	lab := newProtocolLabRouter(t, labOptions{LocalTarget: up.URL, Providers: []labProvider{spec}, ErrorRules: rules})
+	lab := newProtocolLabRouter(t, labOptions{LocalTarget: up.URL, Providers: []labProvider{spec}, ErrorRules: rules, AllowedProtocols: stage7AllowedProtocols(row.ClientProtocol)})
 	gw := httptest.NewServer(lab)
 	defer gw.Close()
 	got, _, payload := sendLabClientRequest(t, gw, client, req)
@@ -116,10 +117,15 @@ func checkGatewayErrorMode(t *testing.T, row conversionRouteEntry, mode string, 
 	require.True(t, json.Valid(payload), string(payload))
 	if row.ClientProtocol == protocol.ProtocolGeminiGenerateContent {
 		require.Equal(t, int64(want), gjson.GetBytes(payload, "error.code").Int(), string(payload))
-		return
+		return payload
 	}
 	field := "error.type"
 	if row.ClientProtocol == protocol.ProtocolOpenAIResponses && !gjson.GetBytes(payload, field).Exists() {
+		// A Responses error without a type repeats it in code, unless a specific
+		// code is known.
+		if gjson.GetBytes(payload, "error.code").String() == protocol.ContextOverflowCode {
+			return payload
+		}
 		field = "error.code"
 	}
 	typ := "invalid_request_error"
@@ -137,6 +143,7 @@ func checkGatewayErrorMode(t *testing.T, row conversionRouteEntry, mode string, 
 		typ = "request_too_large"
 	}
 	require.Equal(t, typ, gjson.GetBytes(payload, field).String(), string(payload))
+	return payload
 }
 
 // TestProtocolLabGatewayErrorVariants distinguishes supplier availability,
@@ -169,6 +176,39 @@ func TestProtocolLabGatewayErrorVariants(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) { checkGatewayError(t, row, true, tc.status, tc.body, nil, tc.want) })
 			}
 		})
+	}
+}
+
+// TestProtocolLabGatewayContextOverflow checks that a prompt that is too long
+// stays with one provider and reaches every client in the form on which it
+// compacts, whatever protocol the provider speaks.
+func TestProtocolLabGatewayContextOverflow(t *testing.T) {
+	raw, err := os.ReadFile("testdata/golden/routes.txt")
+	require.NoError(t, err)
+	rows, _, err := parseConversionRoutesGolden(string(raw))
+	require.NoError(t, err)
+	for _, row := range rows {
+		body := `{"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Your input exceeds the context window of this model. Please adjust your input and try again."}}`
+		switch row.UpstreamProtocol {
+		case protocol.ProtocolGeminiGenerateContent:
+			body = `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."}}`
+		case protocol.ProtocolAnthropicMessages:
+			body = `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 208310 tokens > 200000 maximum"}}`
+		}
+		for _, stream := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/%s/%s/%s/stream_%t", row.Platform, row.ProviderType, row.UpstreamProtocol, row.ClientProtocol, stream), func(t *testing.T) {
+				payload := checkGatewayErrorMode(t, row, "", stream, 400, body, nil, 400)
+				message := strings.ToLower(gjson.GetBytes(payload, "error.message").String())
+				switch row.ClientProtocol {
+				case protocol.ProtocolAnthropicMessages:
+					require.True(t, strings.HasPrefix(message, "prompt is too long"), string(payload))
+				case protocol.ProtocolGeminiGenerateContent:
+					require.True(t, protocol.IsContextOverflowMessage(message), string(payload))
+				default:
+					require.Equal(t, "context_length_exceeded", gjson.GetBytes(payload, "error.code").String(), string(payload))
+				}
+			})
+		}
 	}
 }
 

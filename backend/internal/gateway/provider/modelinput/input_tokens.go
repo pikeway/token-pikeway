@@ -358,7 +358,7 @@ func extractCountingModelRaw(body []byte) (string, error) {
 		Model   string                    `json:"model"`  // top-level request model string
 		Unknown map[string]jsontext.Value `json:",embed"` // unmodeled sibling request members
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	if err := jsonv2.UnmarshalDecode(dec, &modelOnly); err != nil {
 		return "", err
 	}

@@ -108,4 +108,5 @@ func TestOpenAIWSErrorEventHelpers_ConsistentWithWrapper(t *testing.T) {
 func TestOpenAIWSErrorHTTPStatusFromRaw_UsageLimitReachedIs429(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, WSErrorHTTPStatusFromRaw("", "usage_limit_reached"))
 	require.Equal(t, http.StatusTooManyRequests, WSErrorHTTPStatusFromRaw("rate_limit_exceeded", ""))
+	require.Equal(t, http.StatusTooManyRequests, WSErrorHTTPStatusFromRaw("subscription_sharing_usage_limit_exceeded", "invalid_request_error"))
 }

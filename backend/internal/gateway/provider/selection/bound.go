@@ -8,14 +8,19 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/scheduler"
 )
 
-// bound.go loads a video owner without reading or mutating scheduling affinity.
+// bound.go loads the owner of an upstream resource without reading or mutating scheduling affinity.
 // The legacy task key shares the sticky namespace. Even a rejected candidate
 // could overwrite that key if ordinary selection were used here.
 
-// BoundVideo returns a wait plan for the authenticated task's original provider.
+// BoundVideo returns the provider that owns a Grok video task.
+func (s *Compatible) BoundVideo(ctx context.Context, groupID *int64, id int64) (*gatewayprovider.SelectionResult, error) {
+	return s.Bound(ctx, groupID, id, capability.PlatformGrok)
+}
+
+// Bound returns a wait plan for the provider that owns an upstream resource.
 // Capacity is acquired by the HTTP owner after all identity checks. Disabled,
 // unavailable and foreign providers must never cause an alternative selection.
-func (s *Compatible) BoundVideo(ctx context.Context, groupID *int64, id int64) (*gatewayprovider.SelectionResult, error) {
+func (s *Compatible) Bound(ctx context.Context, groupID *int64, id int64, platform string) (*gatewayprovider.SelectionResult, error) {
 	if s == nil || id <= 0 {
 		return nil, scheduler.ErrNoAvailableProviders
 	}
@@ -33,7 +38,7 @@ func (s *Compatible) BoundVideo(ctx context.Context, groupID *int64, id int64) (
 	if err != nil {
 		return nil, err
 	}
-	if target == nil || target.Record.ID != id || target.Record.Platform != capability.PlatformGrok || !target.View().IsSchedulable() {
+	if target == nil || target.Record.ID != id || target.Record.Platform != platform || !target.View().IsSchedulable() {
 		return nil, scheduler.ErrNoAvailableProviders
 	}
 	if groupID != nil && *groupID > 0 && !s.openAIProviderMatchesSchedulingGroup(target, groupID) {

@@ -442,8 +442,10 @@ func (s *MCPOAuthStore) RevokeFamily(ctx context.Context, family string) error {
 // This allows an old credential replay to revoke a connection that has refreshed
 // several times since that credential was consumed. Each family uses a separate
 // transaction so grant locks are released before the next candidate is processed.
-// Durable client registrations and application grant history are retained, and a
-// failed cleanup statement stops the pass.
+// Registrations that no administrator ever authorized expire after seven days, so
+// anonymous registration cannot accumulate rows. Any grant, including a revoked
+// one, or an open consent request retains its registration. Application grant
+// history is kept, and a failed cleanup statement stops the pass.
 func (s *MCPOAuthStore) Cleanup(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM mcp_oauth_pending WHERE id IN (SELECT id FROM mcp_oauth_pending WHERE expires_at<NOW() LIMIT 1000)`); err != nil {
 		return err
@@ -454,6 +456,16 @@ func (s *MCPOAuthStore) Cleanup(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM mcp_oauth_clients WHERE id IN (
             SELECT id FROM mcp_oauth_clients
             WHERE expires_at<NOW()-INTERVAL '1 day' LIMIT 1000
+	)`)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `DELETE FROM mcp_oauth_clients WHERE id IN (
+            SELECT c.id FROM mcp_oauth_clients c
+            WHERE c.expires_at IS NULL AND c.created_at<NOW()-INTERVAL '7 days'
+              AND NOT EXISTS (SELECT 1 FROM mcp_oauth_grants g WHERE g.client_id=c.id)
+              AND NOT EXISTS (SELECT 1 FROM mcp_oauth_pending p WHERE p.client->>'client_id'=c.id)
+            ORDER BY c.created_at LIMIT 1000
 	)`)
 	return err
 }

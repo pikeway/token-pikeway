@@ -16,7 +16,7 @@
 Antigravity 平台标识为 `antigravity`，仅支持 `oauth` 提供商：
 
 - 授权流程：管理端通过 `/api/v1/admin/antigravity/oauth/*` 生成授权 URL（含 `aicode` 等客户端权限范围）、交换 code 或校验/刷新 refresh token，再由通用提供商接口持久化；access token 在使用前自动刷新。
-- 运行时元数据：project ID、订阅与 tier、privacy mode、额度及上游 User-Agent（默认 Hub `2.42.0` 格式，低于 `2.23.0` 的已存版本自动抬升至 `2.42.0`）存为提供商与运行时元数据。
+- 运行时元数据：project ID、订阅与 tier、privacy mode、额度及上游 User-Agent（默认 Hub `2.43.1` 格式，低于 `2.23.0` 的已存版本自动抬升至 `2.43.1`）存为提供商与运行时元数据。
 - 原生协议与外壳：目录声明平台适配版 GenerateContent，Messages、Responses 与 Chat 经分组转换开放（见[统一协议能力](protocol_capabilities.md)）；出站发往 `v1internal` 并封装 `project`、`model`、`request` 外壳。
 - 多端点优先级与回退：自动模式下已识别套餐的账号（Free / Plus / Pro / Ultra）在转发与配额查询中优先使用 `[daily-cloudcode-pa, cloudcode-pa]`，遇 `404`、URL 级 `429` 或连接错误回退至 `prod`（配额查询遇 `401` 或 `5xx` 同样回退）；套餐未知时固定走 `prod`。
 - 已移除静态接入：API Key 与历史 `upstream` 接入已移除，迁移 `286` 停用存量静态提供商并保留记录 ID、凭据、分组关联与历史用量引用。接入中转网关时应按对应协议创建 Anthropic 或 Gemini API Key 提供商（填完整网关前缀）；Google 官方 Gemini Key 使用 Gemini 提供商。
@@ -48,6 +48,7 @@ Claude Code 将 base URL 设为部署地址的 `/antigravity` 并填写 TokenRou
 - 统一单跳转换：Messages、Responses 与 Chat（含带顶层 `input` 的 Cursor 请求）选中 Antigravity OAuth 时，经 `protocol/convert`（Antigravity schema 方言与调用关联记忆）单跳编码为 `v1internal` 请求并由合并读取器转回原协议。
 - 系统归因与旧身份清理：Antigravity 出站身份补丁在判定与前置身份提示词前遍历全部 `systemInstruction.parts` 文本块，去掉前导 `x-anthropic-billing-header:` 首行（允许前导空白、冒号后可无空格），并把块首 Claude SDK/CLI、Codex GPT 系及无版本 Codex 身份句替换为 `You are an AI agent.`，保留后续任务正文。
 - 身份清理作用域与幂等：身份中性化仅作用于 Antigravity 出站身份补丁路径，不改用户消息、工具描述、part 其他成员或正文中的模型名提及；已有 Antigravity 标记时不重复注入身份（有清理则重编码）；官方 Antigravity 客户端原生请求仍按既有规则跳过补丁，原生 Anthropic 转发不受影响。
+- 工具配置：转换生成的请求总是带 `toolConfig`，没有指定时用 `VALIDATED`，不带工具的请求也一样；原生 Gemini 请求不改。依据来自 Sub2API，未用真实 Antigravity 账号核对。
 - 工具与搜索映射：按客户端显式 `tool_choice` 与 `stop_sequences` 映射，OpenAI 兼容入口保持原工具名直发，`web_search` 提升为标准 `googleSearch` 且保持已选模型；每次 failover 重建交换状态，真实语义输出提交后停止换号。
 - Gemini 原生链路：`/antigravity/v1beta/*` 保持 Google 错误与流格式，不经过 OpenAI envelope。
 - 请求压缩：官方生产/日常端点的 `streamGenerateContent` 使用可重放的 BestSpeed gzip，保留 `alt=sse`；最多两个压缩任务、正文上限 64 MiB，无收益、取消或繁忙时保留 JSON。自定义端点和非流式操作不由该规则压缩。
@@ -66,7 +67,7 @@ Claude Code 将 base URL 设为部署地址的 `/antigravity` 并填写 TokenRou
 - 模型解析顺序（最终模型不进行二次提供商映射）：
 
 1. 执行一次管理员配置的提供商模型映射（未命中沿用请求模型名）。
-2. 未命中映射的裸 Gemini 名称按请求 effort 选择档位（如 `gemini-3.8-flash` 选为 `gemini-3.8-flash-high`），省略 effort 用最高档；上游只提供带档位的名称。
+2. 未命中映射的裸 Gemini 名称和 `claude-opus-5-5`、`claude-sonnet-5-5` 按请求 effort 选择档位（如 `gemini-3.8-flash` 选为 `gemini-3.8-flash-high`），省略 effort 用最高档；上游只提供带档位的名称，计费仍用基础型号的价格。
 3. 附加本次请求的 thinking 后缀（若有）。
 4. 校验最终模型白名单（仅允许 thinking 变体时基础名加 thinking 通过；仅允许基础名时 thinking 请求被拒）。
 

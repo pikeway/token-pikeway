@@ -11,6 +11,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // request_encode.go serializes normalized ir.Request values into deterministic
@@ -171,7 +172,7 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 
 	encodeResponsesSamplingAndStop(req, dialect, &out, &losses)
 
-	encoded, err := marshalDeterministic(out)
+	encoded, err := wirejson.MarshalRequest(out)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal responses request: %w", err)
 	}

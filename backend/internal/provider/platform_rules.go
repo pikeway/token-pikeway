@@ -50,6 +50,10 @@ var platformRuleRegistry = map[string]platformRules{
 	},
 	capability.PlatformJev:      {apiKeyHeaderOverrides: true, explicitTestProtocol: true},
 	capability.PlatformOpenCode: openCodeRules(),
+
+	capability.PlatformOllamaCloud: ollamaCloudRules(),
+	capability.PlatformCommandCode: commandCodeRules(),
+	capability.PlatformCline:       clineRules(),
 }
 
 // platformRules holds independent choices consumed by provider workflow owners.

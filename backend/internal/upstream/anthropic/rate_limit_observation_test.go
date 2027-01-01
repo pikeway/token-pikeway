@@ -7,148 +7,63 @@ import (
 	"time"
 )
 
-// TestCalculateAnthropic429ResetTime_Only5hExceeded supplies an exhausted
-// session window and a nonexhausted weekly window. The selected reset is
-// five-hour timing, which is also retained separately for session accounting.
-func TestCalculateAnthropic429ResetTime_Only5hExceeded(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-utilization", "1.02")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400")
-	headers.Set("anthropic-ratelimit-unified-7d-utilization", "0.32")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1770998400)
-
-	if result.FiveHourReset == nil || !result.FiveHourReset.Equal(time.Unix(1770998400, 0)) {
-		t.Errorf("expected fiveHourReset=1770998400, got %v", result.FiveHourReset)
+// TestSelectRateLimitReset covers which header decides the provider-wide
+// cooldown of a 429 and whether it ends a quota window. The five-hour reset is
+// retained separately whenever a window decides.
+func TestSelectRateLimitReset(t *testing.T) {
+	now := time.Unix(1770980000, 0)
+	const prefix = "anthropic-ratelimit-unified-"
+	unix := func(after time.Duration) string { return strconv.FormatInt(now.Add(after).Unix(), 10) }
+	reset5h, reset7d := unix(3*time.Hour), unix(90*time.Hour)
+	tests := []struct {
+		name     string
+		headers  map[string]string
+		want     time.Duration // offset from now; zero expects no reset
+		window   bool          // whether a quota window decides
+		fiveHour bool          // whether the five-hour reset is retained
+	}{
+		{"no headers", nil, 0, false, false},
+		{"session window exhausted", map[string]string{prefix + "5h-utilization": "1.02", prefix + "5h-reset": reset5h, prefix + "7d-utilization": "0.32", prefix + "7d-reset": reset7d}, 3 * time.Hour, true, true},
+		{"session window exactly full", map[string]string{prefix + "5h-utilization": "1.0", prefix + "5h-reset": reset5h}, 3 * time.Hour, true, true},
+		{"session threshold surpassed", map[string]string{prefix + "5h-surpassed-threshold": "true", prefix + "5h-reset": reset5h, prefix + "7d-surpassed-threshold": "false", prefix + "7d-reset": reset7d}, 3 * time.Hour, true, true},
+		{"weekly window exhausted", map[string]string{prefix + "5h-utilization": "0.50", prefix + "5h-reset": reset5h, prefix + "7d-utilization": "1.05", prefix + "7d-reset": reset7d}, 90 * time.Hour, true, true},
+		{"weekly window rejected by status", map[string]string{prefix + "7d-status": "Rejected", prefix + "7d-reset": reset7d}, 90 * time.Hour, true, false},
+		{"both windows exhausted", map[string]string{prefix + "5h-utilization": "1.10", prefix + "5h-reset": reset5h, prefix + "7d-utilization": "1.02", prefix + "7d-reset": reset7d}, 90 * time.Hour, true, true},
+		{"both windows have quota", map[string]string{prefix + "5h-utilization": "0.95", prefix + "5h-reset": reset5h, prefix + "7d-utilization": "0.80", prefix + "7d-reset": reset7d, prefix + "reset": reset5h}, 0, false, false},
+		{"both windows have quota and Retry-After", map[string]string{"Retry-After": "20", prefix + "5h-utilization": "0.95", prefix + "5h-reset": reset5h, prefix + "7d-utilization": "0.80", prefix + "7d-reset": reset7d}, 20 * time.Second, false, false},
+		{"one window without evidence", map[string]string{prefix + "5h-utilization": "0.40", prefix + "5h-reset": reset5h, prefix + "7d-reset": reset7d}, 3 * time.Hour, true, true},
+		{"malformed utilization is no evidence of quota", map[string]string{prefix + "5h-utilization": "full", prefix + "5h-reset": reset5h}, 3 * time.Hour, true, true},
+		{"aggregate reset alone", map[string]string{prefix + "reset": reset5h}, 3 * time.Hour, true, false},
+		{"aggregate reset beyond every window", map[string]string{prefix + "reset": unix(20 * 24 * time.Hour)}, 0, false, false},
+		{"malformed aggregate reset", map[string]string{prefix + "reset": "tomorrow"}, 0, false, false},
+		{"Retry-After beyond every window", map[string]string{"Retry-After": "1728000"}, 0, false, false},
+		{"model-specific rejection with healthy shared windows", map[string]string{prefix + "status": "rejected", prefix + "7d_oi-status": "rejected", prefix + "5h-status": "allowed", prefix + "7d-status": "allowed", prefix + "reset": reset7d, "Retry-After": "324000"}, 0, false, false},
+		{"overage claim with an exhausted session window", map[string]string{prefix + "status": "rejected", prefix + "representative-claim": "overage", prefix + "5h-status": "rejected", prefix + "5h-reset": reset5h, prefix + "reset": reset7d, prefix + "overage-reset": reset7d}, 3 * time.Hour, true, true},
+		{"overage billing reset with unusable window evidence", map[string]string{prefix + "status": "rejected", prefix + "representative-claim": "overage", prefix + "5h-status": "unknown", prefix + "reset": reset7d, prefix + "overage-reset": reset7d, "Retry-After": "60"}, time.Minute, false, false},
 	}
-}
-
-// TestCalculateAnthropic429ResetTime_Only7dExceeded supplies weekly exhaustion
-// alongside a parsed five-hour reset. Weekly timing controls the selected
-// cooldown, while the shorter reset remains available in FiveHourReset.
-func TestCalculateAnthropic429ResetTime_Only7dExceeded(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-utilization", "0.50")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400")
-	headers.Set("anthropic-ratelimit-unified-7d-utilization", "1.05")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1771549200)
-
-	// fiveHourReset should still be populated for session window calculation
-	if result.FiveHourReset == nil || !result.FiveHourReset.Equal(time.Unix(1770998400, 0)) {
-		t.Errorf("expected fiveHourReset=1770998400, got %v", result.FiveHourReset)
-	}
-}
-
-// TestCalculateAnthropic429ResetTime_BothExceeded supplies exhausted five-hour
-// and seven-day windows with both resets. The selected cooldown follows the
-// weekly reset, recording its precedence when both windows report exhaustion.
-func TestCalculateAnthropic429ResetTime_BothExceeded(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-utilization", "1.10")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400")
-	headers.Set("anthropic-ratelimit-unified-7d-utilization", "1.02")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1771549200)
-}
-
-// TestCalculateAnthropic429ResetTime_NoPerWindowHeaders supplies an aggregate
-// reset without either per-window reset Header. This parser returns nil,
-// leaving aggregate handling to its caller rather than selecting that value
-// here.
-func TestCalculateAnthropic429ResetTime_NoPerWindowHeaders(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	if result != nil {
-		t.Errorf("expected nil result when no per-window headers, got resetAt=%v", result.ResetAt)
-	}
-}
-
-// TestCalculateAnthropic429ResetTime_NoHeaders passes an empty response Header
-// map to the 429 reset parser. It returns nil because neither per-window reset
-// can contribute an observation.
-func TestCalculateAnthropic429ResetTime_NoHeaders(t *testing.T) {
-	result := CalculateRateLimitReset(http.Header{}, nil)
-	if result != nil {
-		t.Errorf("expected nil result for empty headers, got resetAt=%v", result.ResetAt)
-	}
-}
-
-// TestCalculateAnthropic429ResetTime_SurpassedThreshold supplies true five-hour
-// and false seven-day threshold flags with reset values. The five-hour flag
-// selects its matching reset despite the other available endpoint.
-func TestCalculateAnthropic429ResetTime_SurpassedThreshold(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-surpassed-threshold", "true")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400")
-	headers.Set("anthropic-ratelimit-unified-7d-surpassed-threshold", "false")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1770998400)
-}
-
-// TestCalculateAnthropic429ResetTime_UtilizationExactlyOne reports utilization
-// exactly one for the five-hour window and below one for weekly usage. The
-// selected reset follows the fully utilized short window.
-func TestCalculateAnthropic429ResetTime_UtilizationExactlyOne(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-utilization", "1.0")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400")
-	headers.Set("anthropic-ratelimit-unified-7d-utilization", "0.5")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1770998400)
-}
-
-// TestCalculateAnthropic429ResetTime_NeitherExceeded_UsesShorter supplies two
-// nonexhausted windows with different reset endpoints. The selected result uses
-// the earlier five-hour reset when no exhaustion signal decides the window.
-func TestCalculateAnthropic429ResetTime_NeitherExceeded_UsesShorter(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-utilization", "0.95")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400") // sooner
-	headers.Set("anthropic-ratelimit-unified-7d-utilization", "0.80")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200") // later
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1770998400)
-}
-
-// TestCalculateAnthropic429ResetTime_Only5hResetHeader supplies five-hour
-// exhaustion and only its reset Header. That endpoint becomes the selected
-// result even though there is no weekly endpoint to compare.
-func TestCalculateAnthropic429ResetTime_Only5hResetHeader(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-5h-utilization", "1.05")
-	headers.Set("anthropic-ratelimit-unified-5h-reset", "1770998400")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1770998400)
-}
-
-// TestCalculateAnthropic429ResetTime_Only7dResetHeader supplies weekly
-// exhaustion and only its reset Header. The result selects weekly timing and
-// leaves FiveHourReset nil because no session reset was supplied.
-func TestCalculateAnthropic429ResetTime_Only7dResetHeader(t *testing.T) {
-	headers := http.Header{}
-	headers.Set("anthropic-ratelimit-unified-7d-utilization", "1.03")
-	headers.Set("anthropic-ratelimit-unified-7d-reset", "1771549200")
-
-	result := CalculateRateLimitReset(headers, nil)
-	assertAnthropicResult(t, result, 1771549200)
-
-	if result.FiveHourReset != nil {
-		t.Errorf("expected fiveHourReset=nil when no 5h headers, got %v", result.FiveHourReset)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := http.Header{}
+			for name, value := range tc.headers {
+				headers.Set(name, value)
+			}
+			got := SelectRateLimitReset(headers, now)
+			if tc.want == 0 {
+				if got != nil {
+					t.Fatalf("expected no reset, got %+v", got)
+				}
+				return
+			}
+			if got == nil {
+				t.Fatal("expected a reset")
+			}
+			if !got.ResetAt.Equal(now.Add(tc.want)) || got.QuotaWindow != tc.window {
+				t.Fatalf("got reset in %v (window %v), want %v (window %v)", got.ResetAt.Sub(now), got.QuotaWindow, tc.want, tc.window)
+			}
+			if (got.FiveHourReset != nil) != tc.fiveHour {
+				t.Fatalf("five-hour reset = %v, want present=%v", got.FiveHourReset, tc.fiveHour)
+			}
+		})
 	}
 }
 
@@ -374,21 +289,6 @@ func TestIsAnthropicWindowRejected(t *testing.T) {
 	}
 	if isWindowRejected(headers, "7d") {
 		t.Error("expected missing 7d status not rejected")
-	}
-}
-
-// assertAnthropicResult requires a nonnil rate-limit result and compares its
-// selected reset with wantUnix seconds. It marks the call as a helper and stops
-// the test before dereferencing an absent result.
-func assertAnthropicResult(t *testing.T, result *RateLimitReset, wantUnix int64) {
-	t.Helper()
-	if result == nil {
-		t.Fatal("expected non-nil result")
-		return // unreachable, but satisfies staticcheck SA5011
-	}
-	want := time.Unix(wantUnix, 0)
-	if !result.ResetAt.Equal(want) {
-		t.Errorf("expected resetAt=%v, got %v", want, result.ResetAt)
 	}
 }
 

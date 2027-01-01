@@ -29,6 +29,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/google"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/anthropic"
@@ -41,8 +42,7 @@ import (
 // OAuth v1internal upstreams. One convert.Exchange translates the inbound
 // payload into Gemini GenerateContent JSON parameterized by
 // gatewayprovider.ConversionDialect and scoped session.GeminiToolCalls
-// CallMemory, applies Antigravity's wire identity patch, CleanGeminiRequest
-// schema pass, and WrapV1InternalRequest envelope, and reads responses through
+// CallMemory, completes it with antigravity.PrepareConvertedRequest, and reads responses through
 // upstream/antigravity's merged ReadConvertedStreaming and ReadConvertedBuffered.
 //
 // Client validation, unsupported reasoning effort, non-OAuth provider types,
@@ -208,7 +208,7 @@ func (s *Antigravity) ForwardConverted(
 	if s.Gateway != nil {
 		customIdentityPrompt = s.Gateway.GetIdentityPatchPrompt(modelCtx)
 	}
-	geminiBody, wrappedBody, err := prepareAntigravityWireBody(projectID, mappedModel, customIdentityPrompt, rawGeminiBody)
+	geminiBody, wrappedBody, err := antigravity.PrepareConvertedRequest(projectID, mappedModel, customIdentityPrompt, rawGeminiBody)
 	if err != nil {
 		s.writeAntigravityConvertedClientError(c, source, originalModel, http.StatusBadRequest, "invalid_request_error", "", err.Error())
 		if errors.Is(err, antigravity.ErrProjectIDRequired) {
@@ -718,7 +718,7 @@ func replaceGeminiThoughtSignaturesLossless(body []byte, placeholder string) ([]
 	if len(body) == 0 {
 		return body, 0
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(body)
 	var out bytes.Buffer
 	var count int
 	enc := jsontext.NewEncoder(&out, jsontext.AllowInvalidUTF8(true))
@@ -802,28 +802,6 @@ func rewriteThoughtSignaturesTokens(dec *jsontext.Decoder, enc *jsontext.Encoder
 		}
 		return enc.WriteValue(val)
 	}
-}
-
-// prepareAntigravityWireBody runs Antigravity's wire-level identity injection
-// (using customIdentityPrompt when non-blank or the built-in default prompt),
-// best-effort schema cleanup, and v1internal project/model wrapping on
-// codec/generatecontent output bytes. Returning both the unwrapped Gemini body
-// and wrapped envelope preserves image-input size inspection before transport.
-func prepareAntigravityWireBody(projectID, mappedModel, customIdentityPrompt string, rawGeminiBody []byte) ([]byte, []byte, error) {
-	geminiBody, err := antigravity.InjectIdentityPatchToGeminiRequestWithPrompt(rawGeminiBody, customIdentityPrompt)
-	if err != nil {
-		return nil, nil, fmt.Errorf("inject antigravity identity patch: %w", err)
-	}
-	// Accept wire schema cleanup when it succeeds; a cleanup error leaves the
-	// already-cleaned codec/generatecontent schema intact for wrapping.
-	if cleaned, cleanErr := antigravity.CleanGeminiRequest(geminiBody); cleanErr == nil {
-		geminiBody = cleaned
-	}
-	wrappedBody, err := antigravity.WrapV1InternalRequest(projectID, mappedModel, geminiBody)
-	if err != nil {
-		return nil, nil, err
-	}
-	return geminiBody, wrappedBody, nil
 }
 
 // handleAntigravityConvertedHTTPError classifies an HTTP >= 400 Antigravity

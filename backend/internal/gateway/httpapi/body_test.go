@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -216,6 +217,7 @@ func TestRequestBodyReadFailureSeparatesClientCauses(t *testing.T) {
 		status int
 	}{
 		{"stalled", canceled, fmt.Errorf("read tcp: %w", os.ErrDeadlineExceeded), http.StatusRequestTimeout},
+		{"other network timeout", canceled, &net.DNSError{IsTimeout: true}, http.StatusRequestTimeout},
 		{"disconnected", canceled, io.ErrUnexpectedEOF, StatusClientClosedRequest},
 		{"reset", context.Background(), syscall.ECONNRESET, StatusClientClosedRequest},
 		{"short body", context.Background(), io.ErrUnexpectedEOF, http.StatusBadRequest},

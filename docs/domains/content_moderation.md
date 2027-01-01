@@ -41,6 +41,8 @@
 
 [DeepSeek 搜索](../interfaces/http_api.md#deepseek_search)的内联图片通过准入校验后仍借用请求中的 Base64，仅在命中审核范围时构造 Data URL。审核同步提取独立内容后再入队，队列不保留原始请求体或提取回调。
 
+`pre_block` 下，配置与送审内容完全相同的请求合并成一次外部审核。完整审核且未命中的结论在进程内保留 5 分钟，期间相同内容直接放行。含远程图片地址、开启记录未命中、审核不完整或已命中的请求不使用这项记忆。保存任何审核配置后，旧结论失效。
+
 多单元合并原则：任一单元确认命中阻断即拒绝请求（即使其他单元审核出错）；若无明确阻断但链路不完整，记为 `incomplete` 或 `error`，不视为「已审核且安全」。
 
 <a id="pikeway_user_exceptions"></a>
@@ -83,6 +85,12 @@
 ### 上游生图安全拒绝
 
 - 生图请求被上游安全系统以 HTTP 400 拒绝时，写入一条 `image_safety` 风控记录（提示词摘要与脱敏后的上游错误）。记录仅作留证：不计入自动封禁、不写 hash、不发邮件，给客户端的响应不变；受风控总开关与分组、模型范围约束。
+
+### 上游文本安全拒绝
+
+- 文本请求（HTTP、SSE、WS）被上游以内容安全为由报错时，写入一条 `upstream_safety` 风控记录，类别如 `upstream_safety:content_policy`、`upstream_safety:cyber`。覆盖 OpenAI 兼容、Claude、Bedrock、Gemini 等平台。
+- 记录仅作留证，与生图拒绝相同：不计入自动封禁，不屏蔽会话，不发邮件。模型在正常回答里婉拒（如 `stop_reason=refusal`）不算报错，不记录。
+- OpenAI 与 Grok 的 `cyber_policy` 仍走上面的 Cyber 流程，不重复记录。账号、地区和参数错误即使提到 policy 也不记录。同一请求只记第一次拒绝。
 
 ## 记录与数据保护
 

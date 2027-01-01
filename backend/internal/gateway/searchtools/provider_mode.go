@@ -25,6 +25,16 @@ const (
 	ModeDisabled = "disabled" // decline emulation for this provider
 )
 
+// modePlatforms lists platforms whose API-key providers may choose a mode.
+// Their Messages requests can reach an upstream without a web search tool. Keep
+// it equal to webSearchEmulationPlatforms in the frontend provider form.
+var modePlatforms = map[string]bool{
+	capability.PlatformAnthropic: true, capability.PlatformOpenAI: true, capability.PlatformDeepseek: true,
+	capability.PlatformKimi: true, capability.PlatformZhipu: true, capability.PlatformMinimax: true,
+	capability.PlatformOpenCode: true, capability.PlatformOllamaCloud: true, capability.PlatformCommandCode: true,
+	capability.PlatformCline: true,
+}
+
 // ProviderPolicy supplies candidate metadata and shared settings for
 // provider-mode interpretation.
 type ProviderPolicy struct {
@@ -43,15 +53,6 @@ type ModeSelection struct {
 	// LegacyBool is present when FeatureKey stored a bool. It points to a copied
 	// scalar, so later mutation leaves ProviderPolicy.Extra unchanged.
 	LegacyBool *bool // copied legacy feature boolean
-}
-
-// modePlatforms lists platforms whose API-key providers may choose a mode.
-// Their Messages requests can reach an upstream without a web search tool. Keep
-// it equal to webSearchEmulationPlatforms in the frontend provider form.
-var modePlatforms = map[string]bool{
-	capability.PlatformAnthropic: true, capability.PlatformOpenAI: true, capability.PlatformDeepseek: true,
-	capability.PlatformKimi: true, capability.PlatformZhipu: true, capability.PlatformMinimax: true,
-	capability.PlatformOpenCode: true,
 }
 
 // ProviderMode interprets FeatureKey for an API-key provider of a listed platform

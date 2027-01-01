@@ -95,7 +95,7 @@ func (m *ModelAttributeMatch) Validate() error {
 	if m == nil {
 		return nil
 	}
-	if m.Platform != "" && !slices.Contains([]string{"openai", "anthropic", "gemini", "antigravity", "grok", "qoder", "kimi", "zhipu", "deepseek", "minimax", "jev"}, m.Platform) {
+	if m.Platform != "" && !slices.Contains([]string{"openai", "anthropic", "gemini", "antigravity", "grok", "qoder", "kimi", "zhipu", "deepseek", "minimax", "jev", "ollama_cloud", "command_code", "cline"}, m.Platform) {
 		return fmt.Errorf("unknown platform %q", m.Platform)
 	}
 	if m.ProviderType != "" && !slices.Contains([]string{"apikey", "oauth", "setup-token", "bedrock", "service_account", "cosy", "upstream"}, m.ProviderType) {
@@ -113,7 +113,8 @@ func (m *ModelAttributeMatch) Validate() error {
 		}
 		found := false
 		for _, item := range capability.ProtocolCatalog() {
-			if string(item.ID) == value {
+			// Execution never carries an entry that is served as another protocol.
+			if string(item.ID) == value && capability.ExecutionProtocol(item.ID) == item.ID {
 				found = true
 				break
 			}

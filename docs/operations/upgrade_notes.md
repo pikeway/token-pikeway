@@ -28,6 +28,27 @@
 - 过去目录里的时段价不生效，DeepSeek 高峰时段仍按低谷价收费。升级后，未手填价格的 DeepSeek 型号在工作日北京时间 9:00–12:00、14:00–18:00 按两倍计费，用户费用和提供商成本同时变化。
 - 要全天保持一个价格，在价卡里手填该型号的单价。已经用价卡分时倍率模拟高峰价、但没有手填单价的，升级前先去掉分时倍率，否则会叠加。历史账单不重算。
 
+### Codex 清单的初始窗口
+
+- Codex 自动发现的 OpenAI 型号，初始上下文窗口从目录最大值改为官方默认值 272k 或 500k，客户端会更早压缩历史，也更少触发长上下文加价。需要原来的大窗口，在 Codex 配置里设置 `model_context_window`，上限见清单的 `max_context_window`。
+
+### Ollama Cloud、Command Code 与 Cline 平台
+
+- 新增三个 API Key 平台，无数据库迁移，已有提供商不变。规则见[模型聚合平台](../interfaces/model_aggregators_upstream.md)。
+- 新建提供商时切换平台，模式会回到该平台的第一个选项，不再沿用上一个平台选过的模式。
+- 旧程序不认识这三个平台。回退前停用并删除对应提供商。
+
+### Pikeway 迁移 9053：Gemini 显式上下文缓存
+
+- 9053 新建 `gemini_context_caches` 表，不改已有数据。规则与计费见[显式上下文缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)。
+- 升级后，生成请求只能引用经网关创建的缓存。以前直接在 Google 创建、再经网关引用的缓存会返回 `403`，需要通过网关重新创建。
+- 回退到旧程序后，网关创建的名称无法使用，缓存在 Google 按原定时间过期。
+
+### 旧版 Completions 入口
+
+- 新增 `POST /v1/completions` 与分组协议 `openai_completions`，无数据库迁移。已有分组和新建分组默认都不开放，需要时由管理员在分组协议中勾选，参数范围见[旧版文本补全](../interfaces/protocol_capabilities.md#legacy_completions)。
+- 旧程序不认识该协议标识。回退前从所有分组的 `allowed_protocols` 中移除 `openai_completions`，否则旧程序保存这些分组时会报告未知协议。
+
 ### Pikeway 迁移 9052：会话来源与选择原因
 
 - 9052 为 `usage_logs` 增加可空的 `session_resolution`，没有默认值，不重写表。取锁最多等待 5 秒，超时则启动失败且不留改动，结束长事务后重新启动即可。历史记录为 NULL，无需回填。

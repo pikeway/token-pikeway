@@ -16,6 +16,7 @@ const (
 	// These credential keys store independent capabilities, allowing bulk patches
 	// to change one endpoint without replacing the other endpoint's configured mode.
 	ImagesGIFEnabledKey      = "images_gif_enabled"
+	ImageSizeTiersKey        = "image_size_tiers"         // accepted size tiers; missing accepts every size
 	CodexImagesAPIEnabledKey = "codex_images_api_enabled" // false keeps OAuth images on the hosted tool
 	ImagesGenerationsModeKey = "images_generations_mode"
 	ImagesEditsModeKey       = "images_edits_mode"
@@ -42,6 +43,11 @@ func validateImageStreamModes(r *Record) error {
 	if value, exists := r.Extra[ImagesGIFEnabledKey]; exists {
 		if _, valid := value.(bool); !valid || r.Platform != capability.PlatformOpenAI || (r.Type != capability.ProviderTypeOAuth && r.Type != capability.ProviderTypeAPIKey) {
 			return apperror.BadRequest("IMAGE_GIF_SETTING_INVALID", "images_gif_enabled must be a boolean on an OpenAI OAuth or API key provider")
+		}
+	}
+	if value, exists := r.Extra[ImageSizeTiersKey]; exists {
+		if _, valid := readImageSizeTiers(value); !valid || r.Platform != capability.PlatformOpenAI || (r.Type != capability.ProviderTypeOAuth && r.Type != capability.ProviderTypeAPIKey) {
+			return apperror.BadRequest("IMAGE_SIZE_TIERS_INVALID", "image_size_tiers must be a list of 1K, 2K and 4K on an OpenAI OAuth or API key provider")
 		}
 	}
 	if value, exists := r.Extra[CodexImagesAPIEnabledKey]; exists {
@@ -84,6 +90,42 @@ func readImageStreamMode(credentials map[string]any, key string) (protocol.Image
 func (r *Record) CodexImagesEnabled() bool {
 	enabled, valid := r.Extra[CodexImagesAPIEnabledKey].(bool)
 	return !valid || enabled
+}
+
+// ImageSizeTiers returns the size tiers this provider accepts for image requests.
+// Nil means every size, which is also the meaning of a missing or empty list.
+func (r *Record) ImageSizeTiers() []string {
+	if r == nil || r.Platform != capability.PlatformOpenAI {
+		return nil
+	}
+	tiers, _ := readImageSizeTiers(r.Extra[ImageSizeTiersKey])
+	return tiers
+}
+
+// readImageSizeTiers parses a stored list. It reports false for other types and
+// for names outside 1K, 2K and 4K.
+func readImageSizeTiers(value any) ([]string, bool) {
+	var tiers []string
+	switch list := value.(type) {
+	case []string:
+		tiers = list
+	case []any:
+		for _, item := range list {
+			tier, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			tiers = append(tiers, tier)
+		}
+	default:
+		return nil, false
+	}
+	for _, tier := range tiers {
+		if tier != "1K" && tier != "2K" && tier != "4K" {
+			return nil, false
+		}
+	}
+	return tiers, true
 }
 
 // SupportsImageGIF reports configured GIF eligibility for one image operation.

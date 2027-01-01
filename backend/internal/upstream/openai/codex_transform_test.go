@@ -498,3 +498,37 @@ func TestCodexTransformKeepsCacheableDeveloperPrefix(t *testing.T) {
 		require.Equal(t, inInput, first["role"] == "developer", model)
 	}
 }
+
+// TestApplyCacheableDefaultInstructions checks that the default prompt opens a
+// new conversation after its setup items, and is not repeated for a
+// continuation or added before the client's own guidance.
+func TestApplyCacheableDefaultInstructions(t *testing.T) {
+	prompt := DefaultCodexSynthInstructions("gpt-6.2-sol")
+	require.NotEmpty(t, prompt)
+	user := map[string]any{"type": "message", "role": "user", "content": "hi"}
+	developer := map[string]any{"type": "message", "role": "developer", "content": "own rules"}
+	tools := map[string]any{"type": "additional_tools"}
+	for _, tc := range []struct {
+		name string         // conversation opening
+		body map[string]any // request fields
+		at   int            // expected prompt position, or -1 when absent
+		size int            // expected input length
+	}{
+		{"text", map[string]any{"input": "hi"}, 0, 2},
+		{"after tools", map[string]any{"input": []any{tools, user}}, 1, 3},
+		{"own guidance", map[string]any{"input": []any{developer, user}}, -1, 2},
+		{"continuation", map[string]any{"input": []any{user}, "previous_response_id": "resp_1"}, -1, 1},
+		{"setup only", map[string]any{"input": []any{tools}}, -1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ApplyCacheableDefaultInstructions(tc.body, "gpt-6.2-sol")
+			require.Empty(t, tc.body["instructions"])
+			input, _ := tc.body["input"].([]any)
+			require.Len(t, input, tc.size)
+			for i, raw := range input {
+				item, _ := raw.(map[string]any)
+				require.Equal(t, i == tc.at, ExtractTextFromContent(item["content"]) == prompt)
+			}
+		})
+	}
+}

@@ -42,7 +42,7 @@ type Protocol struct {
 // adapter ranges. Dedicated upstream entries are marked upstream-only so they
 // remain outside group client admission choices.
 func buildProtocolCatalog() []Protocol {
-	all := []string{PlatformAnthropic, PlatformOpenAI, PlatformGemini, PlatformAntigravity, PlatformGrok, PlatformQoder, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMinimax, PlatformOpenCode}
+	all := []string{PlatformAnthropic, PlatformOpenAI, PlatformGemini, PlatformAntigravity, PlatformGrok, PlatformQoder, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMinimax, PlatformOpenCode, PlatformOllamaCloud, PlatformCommandCode, PlatformCline}
 	openai := []string{PlatformOpenAI}
 	grok := []string{PlatformGrok}
 	both := []string{PlatformOpenAI, PlatformGrok}
@@ -51,8 +51,9 @@ func buildProtocolCatalog() []Protocol {
 		{ID: protocol.ProtocolAnthropicMessages, Name: "Anthropic Messages", Platforms: all},
 		{ID: protocol.ProtocolOpenAIResponses, Name: "OpenAI Responses", Platforms: all},
 		{ID: protocol.ProtocolOpenAIChatCompletions, Name: "Chat Completions", Platforms: all},
+		{ID: protocol.ProtocolOpenAICompletions, Name: "Completions (legacy)", Platforms: all},
 		{ID: protocol.ProtocolGeminiGenerateContent, Name: "Gemini GenerateContent", Platforms: all},
-		{ID: protocol.ProtocolSystemOne, Name: "SystemOne", Platforms: []string{PlatformJev, PlatformOpenCode}},
+		{ID: protocol.ProtocolSystemOne, Name: "SystemOne", Platforms: []string{PlatformJev, PlatformOpenCode, PlatformOllamaCloud}},
 		{ID: protocol.ProtocolEmbeddings, Name: "Embeddings", Platforms: openai},
 		{ID: protocol.ProtocolImagesGenerations, Name: "Images Generations", Platforms: images},
 		{ID: protocol.ProtocolImagesEdits, Name: "Images Edits", Platforms: images},
@@ -75,6 +76,17 @@ func buildProtocolCatalog() []Protocol {
 		{ID: protocol.ProtocolXSearch, Name: "X Search", Platforms: grok},
 		{ID: protocol.ProtocolQoderChat, Name: "Qoder Chat", Platforms: []string{PlatformQoder}, UpstreamOnly: true},
 	}
+}
+
+// ExecutionProtocol returns the protocol that serves a client entry. Legacy
+// Completions requests are converted to Chat before a provider is selected, so
+// they share Chat's native and conversion routes. Other entries serve themselves.
+// @project-doc docs/interfaces/protocol_capabilities.md#legacy_completions
+func ExecutionProtocol(source protocol.ProtocolID) protocol.ProtocolID {
+	if source == protocol.ProtocolOpenAICompletions {
+		return protocol.ProtocolOpenAIChatCompletions
+	}
+	return source
 }
 
 // NativeProtocolOptions returns a new catalogue-ordered list supported by a
@@ -106,7 +118,15 @@ func NativeProtocolOptions(platform, providerType, authMode string) []protocol.P
 				selected = append(selected, protocol.ProtocolAlphaSearch)
 			}
 		}
-	case PlatformKimi, PlatformMinimax:
+	case PlatformOllamaCloud:
+		if providerType == ProviderTypeAPIKey {
+			selected = []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIResponses, protocol.ProtocolSystemOne}
+		}
+	case PlatformCline:
+		if providerType == ProviderTypeAPIKey {
+			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIChatCompletions}
+		}
+	case PlatformKimi, PlatformMinimax, PlatformCommandCode:
 		if providerType == ProviderTypeAPIKey {
 			selected = []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIResponses}
 		}
@@ -174,8 +194,10 @@ func ProtocolFallbackTargets(platform string, source protocol.ProtocolID) []prot
 			}
 		case PlatformOpenCode:
 			targets = []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent}
-		case PlatformKimi, PlatformDeepseek, PlatformMinimax:
+		case PlatformKimi, PlatformDeepseek, PlatformMinimax, PlatformOllamaCloud, PlatformCommandCode:
 			targets = []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions}
+		case PlatformCline:
+			targets = []protocol.ProtocolID{protocol.ProtocolOpenAIChatCompletions}
 		case PlatformZhipu:
 			targets = []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions}
 		case PlatformGemini, PlatformAntigravity:

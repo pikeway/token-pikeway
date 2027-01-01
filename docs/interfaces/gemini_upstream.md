@@ -8,6 +8,7 @@
 
 - [提供商与认证](#提供商与认证)：OAuth 变体、官方与第三方 API Key、Vertex 凭据及限流差异。
 - [协议分派](#gemini_protocol_dispatch)：v1beta 原生路由、跨协议转换、thinking 策略与创作台图片限制。
+- [显式上下文缓存](#pikeway_explicit_cache)：`cachedContents` 接口、提供商绑定、存储费与失败处理。
 - [Google Search 与函数混用](#gemini_mixed_tools)：配置各提供商的混合工具支持并排查工具互斥错误。
 - [模型、会话与生图计费](#模型会话与生图计费)：模型链、schema 清理、工具签名缓存与图片计费。
 - [配额、调度与错误处理](#配额调度与错误处理)：Tier、429 冷却、Antigravity 同组调度与错误脱敏。
@@ -44,14 +45,27 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 ## 协议分派
 
 <a id="pikeway_explicit_cache"></a>
-### Pikeway 显式上下文缓存接入核查（未交付）
+### 显式上下文缓存
 
-- 核查来源为 Sub2API `d5a802f84a`、`05d7946af8`、`26b31a83e4`、`43a3c197cb`、`a207412375`。本次草稿已撤回，未注册缓存管理路由、资金参与者或缓存表迁移，不能视为已完成迁移。
-- 状态机缺口：上游创建已产生输入费并成功预占后，确认写入失败会进入整笔释放流程，无法区分不可退的输入处理费与可取消的存储费。须拆分持久费用义务及补偿状态。
-- 并发缺口：上游修改和恢复未用租约持有者令牌进行条件写入；过期请求可能覆盖恢复者结果。须在确认、补偿、释放和恢复认领处使用同一持有者校验并验证取消交错。
-- 待闭环项：复合 Key 管理接口须按缓存原分组重新授权；缓存费用须有可恢复的 Usage Log 归因；真实 PG 须覆盖混合订阅、钱包、团队限额、事务失败与重放；本地端到端须验证 REST 到生成引用。
-- 已有验证仅包括草稿核心编译、存储单价解析/克隆、格式与文档检查。资金集成测试在 Ent 编译阶段被终止，未执行数据库断言，不能作为结算正确性的证据。
-- 后续实现范围限定官方 AI Studio API Key 与 Vertex 服务账号；不得将 Vertex API Key 当作 SA，不扩展 Code Assist 或第三方缓存端点。恢复收费入口前须完成上述一致性证明和验证。
+`/v1beta/cachedContents` 支持创建、列举、查询、改有效期和删除，请求格式与 Google 一致。分组须允许 Gemini GenerateContent 协议；组合 Key 返回 `400 COMPOSITE_KEY_ENDPOINT_UNSUPPORTED`。
+
+| 事项 | 规则 |
+| --- | --- |
+| 可用提供商 | 官方地址的 AI Studio API Key 和 Vertex 服务账号。OAuth、Vertex API Key 和第三方中继不参与，中继可能把后续请求发到没有该缓存的账号 |
+| 名称 | 客户端只看到网关生成的名称，看不到 Google 的名称和提供商 |
+| 归属 | 只有创建它的 Key 在同一分组里能使用。其他名称一律返回 `403`，包括直接在 Google 创建的缓存 |
+| 有效期 | 不填为 1 小时，最长 24 小时。修改时从当前时间起算，`updateMask` 只接受 `ttl` 和 `expireTime` |
+| 使用 | 生成和计数请求的 `cachedContent` 会换成 Google 的名称，只发往持有缓存的提供商。该提供商失败时不换号；模型与缓存不一致返回 `400` |
+
+计费：
+
+- 创建时收输入费和整个有效期的存储费。存储单价按上游型号取：Pro 每百万 token 每小时 4.5 美元，Flash 和 Flash-Lite 为 1 美元，其他型号拒绝创建。存储费计入缓存写入费用，同样乘分组和用户倍率。
+- Google 写入后才返回 token 数，所以先创建再核对金额。余额、订阅、Key 额度或单次上限不够时，网关立即删除缓存，只收已发生的输入费。这项核对不受请求费用预估开关影响。
+- 延长只收增加的时长，按次计价的型号也不多收一次。提前删除和缩短不退费。
+
+创建遇到 `401`、`403`、`429` 或 5xx 时换提供商，最多试三个。连接中断时结果不明，不换号。同一缓存的修改依次进行，冲突返回 `409`；修改结果不明时，两分钟内不接受新的修改，也不收费。
+
+提供商停用或移出分组后，缓存无法使用，修改返回 `503`，删除只清除本地记录。实现见 `gateway/contextcache`，绑定保存在 `gemini_context_caches` 表。
 
 <a id="pikeway_imported_chat_history"></a>
 ### AI Studio Chat 导入历史
@@ -71,7 +85,7 @@ Gemini 正式支持三类提供商（其余通用导入类型无正式转发实�
 | 目标上游 | `:countTokens` 处理方式 |
 | --- | --- |
 | Anthropic（非 Bedrock）、官方 OpenAI 地址 | 调用对应上游计数接口（OpenAI OAuth 缺少计数权限时回退本地估算） |
-| 自定义 `base_url` OpenAI 中转、OpenCode、Grok、Kimi、Zhipu、DeepSeek、MiniMax | 执行本地估算 |
+| 自定义 `base_url` OpenAI 中转、OpenCode、Grok、Kimi、Zhipu、DeepSeek、MiniMax、Ollama Cloud、Command Code、Cline | 执行本地估算 |
 | Bedrock、Qoder | 返回 Google `404 NOT_FOUND` |
 
 - 入站兼容转换：Messages、Responses 与 Chat（含带顶层 `input` 的 Cursor 请求）统一经 `protocol/convert` 单跳编码为 Gemini 请求并由合并读取器转回原协议；`/v1/messages/count_tokens` 清空重放方案与占位签名后包装为 `countTokens` 请求。

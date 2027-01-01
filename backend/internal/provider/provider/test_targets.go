@@ -15,8 +15,8 @@ import (
 // administrative tests.
 // Provider test handles use the stored platform to choose execution after
 // loading the requested provider ID. OpenCode, Jev, Qoder, Gemini, Grok, OpenAI,
-// Kimi, Zhipu, DeepSeek, and Antigravity have explicit routes; remaining
-// platforms enter the Anthropic
+// Antigravity, and the platforms with declared text endpoints have explicit
+// routes; remaining platforms enter the Anthropic
 // executor, which validates supported provider types during execution. Automatic
 // text and image probes select their payload using declared final-model output;
 // explicit image probes require the same positive capability evidence.
@@ -71,7 +71,8 @@ func (t *TestTargets) LoadTestTarget(ctx context.Context, request provider.TestR
 		return t.Grok.Target(value), nil
 	case capability.PlatformOpenAI:
 		return t.OpenAI.Target(value), nil
-	case capability.PlatformKimi, capability.PlatformDeepseek, capability.PlatformZhipu, capability.PlatformMinimax:
+	case capability.PlatformKimi, capability.PlatformDeepseek, capability.PlatformZhipu, capability.PlatformMinimax,
+		capability.PlatformOllamaCloud, capability.PlatformCommandCode, capability.PlatformCline:
 		return t.Native.Target(value), nil
 	case capability.PlatformAntigravity:
 		return t.Antigravity.Target(value), nil

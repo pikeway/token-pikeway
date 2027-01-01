@@ -10,6 +10,8 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
+
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // tool_rewrite.go rewrites tool names across request declarations and history,
@@ -152,7 +154,7 @@ func ShouldMimicToolName(toolType string) bool {
 // the resulting mapping for the response associated with this prepared request;
 // the method constructs state and leaves body edits to its consumer.
 func BuildToolNameRewriteFromBody(body []byte) *ToolNameRewrite {
-	tools := gjson.GetBytes(body, "tools")
+	tools := wirejson.ParseView(body).Get("tools")
 	if !tools.IsArray() {
 		return nil
 	}
@@ -238,7 +240,7 @@ func ApplyToolsLastCacheBreakpoint(body []byte) []byte {
 	// breakpoint. Remove their markers first so cache selection uses eligible
 	// tools while earlier ordinary controls remain available.
 	body = StripDeferredToolCacheControl(body)
-	tools := gjson.GetBytes(body, "tools")
+	tools := wirejson.ParseView(body).Get("tools")
 	if !tools.IsArray() {
 		return body
 	}
@@ -292,7 +294,7 @@ func IsDeferredLoadingTool(tool gjson.Result) bool {
 // retain their bytes. Failed path deletions keep the current body and allow
 // later tools to be processed.
 func StripDeferredToolCacheControl(body []byte) []byte {
-	tools := gjson.GetBytes(body, "tools")
+	tools := wirejson.ParseView(body).Get("tools")
 	if !tools.IsArray() {
 		return body
 	}

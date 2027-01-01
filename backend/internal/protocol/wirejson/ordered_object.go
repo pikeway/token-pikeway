@@ -41,12 +41,21 @@ type Member struct {
 // caller's backing array, keeping untouched sibling values intact.
 type OrderedObject []Member
 
+// NewDecoder returns a decoder that reads raw in place. A decoder over any other
+// reader copies its input and doubles that copy until the largest value fits.
+// Invalid UTF-8 is tolerated and duplicate keys are rejected unless opts say
+// otherwise. Values it returns share raw's storage, so callers must not modify
+// raw or edit a returned value in place.
+func NewDecoder(raw []byte, opts ...jsontext.Options) *jsontext.Decoder {
+	return jsontext.NewDecoder(bytes.NewBuffer(slices.Clip(raw)), withPermissiveUTF8(opts)...)
+}
+
 // ParseOrderedObject parses raw as a single JSON object into encounter-ordered
 // members with cloned raw values. Duplicate keys are rejected and invalid UTF-8
 // bytes are tolerated unless overridden by opts. Non-object roots, truncated
 // tokens, or trailing data after the closing brace return an error.
 func ParseOrderedObject(raw []byte, opts ...jsontext.Options) (OrderedObject, error) {
-	dec := jsontext.NewDecoder(bytes.NewBuffer(slices.Clip(raw)), withPermissiveUTF8(opts)...)
+	dec := NewDecoder(raw, opts...)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return nil, err
@@ -86,7 +95,7 @@ func ParseOrderedObject(raw []byte, opts ...jsontext.Options) (OrderedObject, er
 // Invalid UTF-8 bytes are tolerated unless overridden by opts. Non-array roots,
 // malformed elements, or trailing data after the closing bracket return an error.
 func ParseRawArray(raw []byte, opts ...jsontext.Options) ([]jsontext.Value, error) {
-	dec := jsontext.NewDecoder(bytes.NewBuffer(slices.Clip(raw)), withPermissiveUTF8(opts)...)
+	dec := NewDecoder(raw, opts...)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return nil, err
@@ -117,8 +126,12 @@ func ParseRawArray(raw []byte, opts ...jsontext.Options) ([]jsontext.Value, erro
 // EncodeRawArray serializes raw JSON elements into a compact JSON array without
 // a trailing newline, emitting [] when elems is empty.
 func EncodeRawArray(elems []jsontext.Value, opts ...jsontext.Options) (jsontext.Value, error) {
-	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf, withPermissiveUTF8(opts)...)
+	size := len("[]\n")
+	for _, el := range elems {
+		size += len(el) + 1
+	}
+	buf := NewDocumentBuffer(size)
+	enc := jsontext.NewEncoder(buf, withPermissiveUTF8(opts)...)
 	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
 		return nil, err
 	}
@@ -143,8 +156,12 @@ func MarshalString(s string) jsontext.Value {
 // Encode serializes o into a compact JSON object in exact slice order without a
 // trailing newline. Invalid UTF-8 bytes are tolerated unless overridden by opts.
 func (o OrderedObject) Encode(opts ...jsontext.Options) (jsontext.Value, error) {
-	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf, withPermissiveUTF8(opts)...)
+	size := len("{}\n")
+	for _, m := range o {
+		size += len(m.Name) + len(m.Value) + len(`"":,`)
+	}
+	buf := NewDocumentBuffer(size)
+	enc := jsontext.NewEncoder(buf, withPermissiveUTF8(opts)...)
 	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
 		return nil, err
 	}

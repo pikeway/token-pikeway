@@ -105,13 +105,15 @@ Codex 默认文件导出继续使用 `auth.json`。显式 API Key 模式使用�
 - 仅考虑允许 Responses HTTP 的分组和实际承接该入口的路线（含转换），不将 Chat、WS 或 Compact 入口的属性混入。默认请求须有可用路线，各路线须明确支持文本输入输出、工具调用及正数上下文。沿用 [属性解析](#model_attributes) 和同一请求快照，不查询上游。
 - 先检查未指定 effort 的普通路线，再用分组映射后的型号匹配推理策略。工具条件按出站状态求值，显式 `none` 关闭思考，其他固定档位开启思考，省略或被组合映射剥离时采用路线默认值。省略会被改写、降档、拒绝、目标不支持或无法调用工具的选择。预算型思考不换算为档位。
 - 窗口、模态、默认档位与指令只汇总普通请求或至少一个可选档位能到达的路线。仅 high 可达的目标不会影响上限为 medium 的清单。订阅、计费、传输和最终请求准入仍由网关执行。
-- 模态只发布各路线共同接受的 text、image、audio，音频还须通过 Responses 编码能力检查。上下文取共同的最小已知窗口并受输入上限约束。仅所有路线声明一致且可选的默认推理档位才下发。
+- 模态只发布各路线共同接受的 text、image、audio，音频还须通过 Responses 编码能力检查。仅所有路线声明一致且可选的默认推理档位才下发。
+- `max_context_window` 取共同的最小已知窗口并受输入上限约束。`context_window` 是客户端的初始窗口：OpenAI 目标采用官方 Codex 默认值（GPT-6.1 Sol/Terra 与 GPT-6.2 Sol 为 500k，其他已登记型号为 272k），多条路线取较小值，其他目标等于最大窗口。需要更大窗口时在 Codex 配置 `model_context_window`。
+- 所有路线都是 OpenAI 型号且都声明 `priority` 时，`service_tiers` 提供 Fast 选项，否则为空数组。Ultrafast 需要订阅资格，不在清单中公布。
 
 ### 客户端行为
 
 - 完整公开请求名作为 `slug`，别名和带前缀的名称同时用作展示名。优先级沿用目录顺序。固定发送 Codex 所需的可见性、API 标记、Shell、工具截断、verbosity、推理选项和空实验工具数组，已验证的工具路线使用 freeform 补丁工具。
 - `model_messages.instructions_template` 只取已确认 OpenAI 目标的[内置模板](openai_upstream.md#codex_instructions)。跨厂商、模板不一致或未知型号使用中性编码指令。上游返回的指令、权限配置和内部路由身份均不对外传递。
-- 远程清单替代客户端内置清单，同名型号不合并。未发送的压缩阈值、加速档、审批、多代理、Lite、持续推理等配置采用客户端通用默认行为，可能与原生型号预设不同。
+- 远程清单替代客户端内置清单，同名型号不合并。未发送的压缩阈值、审批、多代理、Lite、持续推理等配置采用客户端通用默认行为，可能与原生型号预设不同。
 - Codex 默认导出保留原有两种鉴权方式。旧版可从密钥使用说明单独复制同源的 `model_catalog_url` 到 provider 配置中。分组关闭后，删除该行以恢复客户端默认发现。复合 Key 保持 HTTP 限制。
 
 <a id="marketplace_visibility"></a>
@@ -183,7 +185,7 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 
 除原厂记录外，运行时默认保留以下托管或套餐服务的完整属性与价格（其原厂身份仍按归属规则判断）：
 
-- `amazon-bedrock`、`google-vertex`、`google-vertex-anthropic`、`ollama-cloud`
+- `amazon-bedrock`、`google-vertex`、`google-vertex-anthropic`、`ollama-cloud`、`commandcode`、`cline-pass`
 - `kimi-code-plan-cn`、`kimi-code-plan-global`、`zhipuai-coding-plan`、`zai-coding-plan`、`minimax-coding-plan`、`minimax-cn-coding-plan`
 
 筛选与渠道隔离规则：
@@ -311,7 +313,7 @@ v2 目录按提供商和完整型号解析服务记录，通过 `canonical_id` �
 | Messages 转 OpenAI 兼容文本上游 | 客户端可通过 Fast 速度请求 Priority，分组规则可以改写最终档位。 |
 | Anthropic API Key、OAuth 或 Setup Token 走 Messages | 分组 `anthropic_fast_policy` 允许 Fast（`follow_request` 或 `force_fast`）且最终 beta header 允许 Fast 时展示 Fast 价。默认策略 `filter` 过滤 Fast；分组 `block` 始终拒绝，提供商覆盖 header 不能绕过分组 `filter` 或 `block`。 |
 | OpenCode 走原生 Messages | 可展示 Fast 价，提供商固定的 beta header 须包含 Fast。 |
-| Embeddings、独立搜索、媒体入口、Bedrock、Vertex Claude、Gemini、Antigravity、Qoder、SystemOne、Kimi、智谱、DeepSeek、MiniMax | 这些路线不贡献非标准 token 档位。 |
+| Embeddings、独立搜索、媒体入口、Bedrock、Vertex Claude、Gemini、Antigravity、Qoder、SystemOne、Kimi、智谱、DeepSeek、MiniMax、Ollama Cloud、Command Code、Cline | 这些路线不贡献非标准 token 档位。 |
 
 公开与个人广场均按分组报价。列表查询直接依据分组的 OpenAI 加速策略与 Anthropic 特性策略，按目标型号、认证方式和协议求出各路线的出站档位，再取并集。报价使用跟随请求的 Key 策略；Key 的例外按实际请求结算。[OpenAI 档位策略](openai_upstream.md#openai_fast_policy)
 

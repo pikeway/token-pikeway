@@ -82,14 +82,14 @@ func IsAntigravityAdaptiveClaudeModel(model string) bool {
 }
 
 // AntigravityModelTiers returns the thinking tiers under which Antigravity
-// serves a bare Gemini model, in order of preference. The upstream catalogue has only
-// the suffixed names of these families and answers 404 for the bare name. Other
-// models return nil.
+// serves a bare Gemini or Claude 5.5 model, in order of preference. The upstream
+// catalogue has only the suffixed names of these families and answers 404 for
+// the bare name. Other models return nil.
 func AntigravityModelTiers(model string) []string {
 	switch NormalizeAntigravityModel(model) {
 	case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash":
 		return []string{"high", "medium", "low", "tiered"}
-	case "gemini-4-argon", "gemini-4-carbon":
+	case "gemini-4-argon", "gemini-4-carbon", "claude-opus-5-5", "claude-sonnet-5-5":
 		return []string{"high", "medium", "low"}
 	case "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium":
 		return []string{"high", "medium", "low", "xhigh"}
@@ -98,7 +98,7 @@ func AntigravityModelTiers(model string) []string {
 	}
 }
 
-// AntigravityTierBase splits a tiered Gemini name into its bare model. It reports
+// AntigravityTierBase splits a tiered name into its bare model. It reports
 // false for bare names and for models without thinking tiers.
 func AntigravityTierBase(model string) (string, bool) {
 	name := NormalizeAntigravityModel(model)
@@ -122,7 +122,7 @@ func IsAntigravityGeminiThinkingModel(model string) bool {
 		return true
 	default:
 		_, tiered := AntigravityTierBase(base)
-		return tiered
+		return tiered && strings.HasPrefix(base, "gemini-")
 	}
 }
 
@@ -154,12 +154,10 @@ func (r *Resolution) antigravityPatch(patch *modelcatalog.Attributes) {
 		r.Rules.AdaptiveThinkingBudget = AntigravityAdaptiveBudget
 	}
 	if IsAntigravityGeminiThinkingModel(model) {
-		// Restrict sampling, empty toolConfig, and stop sequences on these Gemini
-		// thinking identities so ConversionDialect omits controls rejected by
-		// Antigravity v1internal endpoints.
+		// Restrict sampling and stop sequences on these Gemini thinking identities so
+		// ConversionDialect omits controls rejected by Antigravity v1internal endpoints.
 		patch.Temperature, patch.TopP = new(false), new(false)
 		r.Rules.DropFields = append(r.Rules.DropFields, "top_k")
-		r.Rules.OmitEmptyToolConfig = true
 		r.Rules.OmitStopSequences = true
 	}
 }

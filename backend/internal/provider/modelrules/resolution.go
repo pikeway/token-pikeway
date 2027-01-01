@@ -43,7 +43,6 @@ type ExecutionRules struct {
 	// these mappings.
 	EffortAliases          map[string]string `json:"effort_aliases,omitempty"`
 	DropFields             []string          `json:"drop_fields,omitempty"`              // request fields removed before forwarding
-	OmitEmptyToolConfig    bool              `json:"omit_empty_tool_config,omitempty"`   // omit empty Gemini tool configuration
 	OmitStopSequences      bool              `json:"omit_stop_sequences,omitempty"`      // omit transformed Gemini stop sequences
 	AdaptiveThinkingBudget int               `json:"adaptive_thinking_budget,omitempty"` // tokens
 	// BudgetPadding reserves output tokens above positive thinking budgets;
@@ -80,6 +79,10 @@ type Resolution struct {
 	Sources    map[string]string       `json:"sources"`    // effective attribute source labels
 	Rules      ExecutionRules          `json:"rules"`      // adapter message encoding decisions
 	Version    string                  `json:"version"`    // retained catalog publication version
+
+	// EffortCeiling is the admitted group's reasoning limit for one request.
+	// Encoders that round an effort to the levels of the model stay within it.
+	EffortCeiling string `json:"-"`
 }
 
 // View retains one catalog publication for consistent route metadata resolution.

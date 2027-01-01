@@ -9,6 +9,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 )
 
 // tools_responses_scan.go implements zero-IR fast-path scanning to detect
@@ -37,7 +38,7 @@ func NeedsResponsesToolAdaptation(dialect ir.Dialect, clientBody []byte, inherit
 		return false
 	}
 
-	dec := newZeroCopyDecoder(clientBody)
+	dec := wirejson.NewDecoder(clientBody)
 	needs, err := scanResponsesRootAdaptation(dec, clientBody, needCustom, needNamespace, needSearch, !inherited.IsEmpty())
 	if err != nil {
 		return false
@@ -193,7 +194,7 @@ func scanNestedResponseScopeAdaptation(
 	rawResp jsontext.Value,
 	needCustom, needNamespace, needSearch bool,
 ) (bool, error) {
-	dec := newZeroCopyDecoder(rawResp)
+	dec := wirejson.NewDecoder(rawResp)
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return false, err
@@ -371,7 +372,7 @@ func scanToolDeclObjectAdaptation(
 			childrenRaw = rawChildrenField
 		}
 		if len(childrenRaw) > 0 {
-			return scanToolsArrayAdaptation(newZeroCopyDecoder(childrenRaw), childrenRaw, needCustom, false, needSearch)
+			return scanToolsArrayAdaptation(wirejson.NewDecoder(childrenRaw), childrenRaw, needCustom, false, needSearch)
 		}
 	}
 	return false, nil
@@ -546,13 +547,13 @@ func scanToolChoiceObjectAdaptation(
 	}
 	if typ == "allowed_tools" {
 		if len(rawToolsList) > 0 {
-			matched, err := scanAllowedToolsArrayAdaptation(newZeroCopyDecoder(rawToolsList), needCustom, needNamespace, needSearch)
+			matched, err := scanAllowedToolsArrayAdaptation(wirejson.NewDecoder(rawToolsList), needCustom, needNamespace, needSearch)
 			if err != nil || matched {
 				return matched, err
 			}
 		}
 		if len(rawAllowedWrap) > 0 {
-			return scanAllowedToolsWrapperAdaptation(newZeroCopyDecoder(rawAllowedWrap), needCustom, needNamespace, needSearch)
+			return scanAllowedToolsWrapperAdaptation(wirejson.NewDecoder(rawAllowedWrap), needCustom, needNamespace, needSearch)
 		}
 	}
 	return false, nil

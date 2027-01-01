@@ -404,8 +404,8 @@ func (p *wsPassthroughAdapter) Recover(ctx context.Context) error {
 //
 // A generic policy decision produces an internal-error close instruction. A
 // status-bearing eligible decision produces a typed upstream failure with its
-// same-provider retry flag; remaining failures pass through cancellation,
-// timeout, busy and authentication close mapping. The caller invokes this
+// same-provider retry flag, and a network failure switches providers; remaining
+// failures pass through cancellation, busy and authentication close mapping. The caller invokes this
 // after its credential-recovery opportunity, so the selected presentation
 // describes the final initial dial failure.
 func (p *wsPassthroughAdapter) DialFailure(ctx context.Context, model string, result gatewayws.DialResult, err error) error {
@@ -415,8 +415,12 @@ func (p *wsPassthroughAdapter) DialFailure(ctx context.Context, model string, re
 	if result.Status != 0 && decision.ShouldReturnGenericError() {
 		return openAIWSGenericPolicyCloseError(result.Status)
 	}
-	if result.Status != 0 && decision.ShouldFailoverWithDefaults(health.ExecutionErrorPolicy(p.provider), result.Status, result.Status == http.StatusTooManyRequests, p.service.shouldFailoverOpenAIWSError(p.provider, result.Status, result.Body)) {
-		return health.NewOpenAIUpstreamFailure(p.provider, result.Status, result.Headers, result.Body, upstreamcore.ExtractErrorMessage(result.Body), decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), result.Status))
+	status := openai.AccountLimitStatus(result.Status, result.Body)
+	if status != 0 && decision.ShouldFailoverWithDefaults(health.ExecutionErrorPolicy(p.provider), status, status == http.StatusTooManyRequests, p.service.shouldFailoverOpenAIWSError(p.provider, status, result.Body)) {
+		return health.NewOpenAIUpstreamFailure(p.provider, status, result.Headers, result.Body, upstreamcore.ExtractErrorMessage(result.Body), decision.RetryableOnSameProvider(health.ExecutionErrorPolicy(p.provider), status))
+	}
+	if networkFailure := openAIWSDialNetworkFailure(ctx, p.provider, failure); networkFailure != nil {
+		return networkFailure
 	}
 	return p.service.mapOpenAIWSPassthroughDialError(err, result.Status, result.Headers)
 }

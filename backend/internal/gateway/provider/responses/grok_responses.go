@@ -78,7 +78,7 @@ func Forward(ctx context.Context, p Ports, o Options, in Input) (*gatewayexecuti
 		}
 		return nil, err
 	}
-	if !in.Compact && o.PrepareNativeReplay != nil {
+	if o.PrepareNativeReplay != nil {
 		// Unpack same-account trc1:xai envelopes or strip cross-account and
 		// foreign carriers before Grok body patching and cache-identity hashing.
 		rewritten, prepErr := o.PrepareNativeReplay(ctx, upstreamModel, body)

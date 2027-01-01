@@ -26,6 +26,8 @@ export default {
     delete: 'Delete',
     edit: 'Edit',
     create: 'Create',
+    creating: 'Creating...',
+    required: 'is required',
     update: 'Update',
     confirm: 'Confirm',
     reset: 'Reset',

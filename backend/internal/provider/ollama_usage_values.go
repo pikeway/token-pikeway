@@ -36,7 +36,7 @@ var (
 		"OLLAMA_CLOUD_USAGE_UNAVAILABLE", "Ollama Cloud usage is unavailable",
 	)
 	ErrOllamaCloudUsageProviderInvalid = apperror.BadRequest(
-		"OLLAMA_CLOUD_USAGE_PROVIDER_INVALID", "provider must be an OpenAI or Anthropic API key provider using https://ollama.com",
+		"OLLAMA_CLOUD_USAGE_PROVIDER_INVALID", "provider must be an Ollama Cloud provider, or an OpenAI or Anthropic API key provider using https://ollama.com",
 	)
 	ErrOllamaCloudUsageSessionRequired = apperror.BadRequest(
 		"OLLAMA_CLOUD_USAGE_SESSION_REQUIRED", "an Ollama web session must be configured first",

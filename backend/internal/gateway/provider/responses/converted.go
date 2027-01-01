@@ -23,6 +23,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -439,7 +440,7 @@ func cursorStreamOptionsHasDroppedKeys(rawVal jsontext.Value) bool {
 	if trimmed[0] != '{' {
 		return true
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(trimmed), jsontext.AllowInvalidUTF8(true))
+	dec := wirejson.NewDecoder(trimmed)
 	tok, err := dec.ReadToken()
 	if err != nil || tok.Kind() != '{' {
 		return true

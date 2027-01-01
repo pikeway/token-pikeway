@@ -45,6 +45,9 @@ export default {
       errorStack: 'Error and above',
       fatalStack: 'Fatal only',
       retention: 'System log retention (days)',
+      skipAccess: 'Do not store access logs in the database',
+      skipAccessHint:
+        'Saves one database row per request. Warnings, errors and audit logs are still stored, and the server log output does not change.',
       caller: 'Include caller file and line number',
       sampling: 'Sample repeated logs',
       samplingHint:

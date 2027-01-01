@@ -37,7 +37,7 @@
 生效与历史字段兼容：
 
 - 开关语义：管理表单无策略总开关，保存后直接生效；模型白名单保留独立开关。存储中的 `enabled` 字段仅兼容历史停用草稿：保存前不参与请求处理，重新编辑保存时写入 `true`，只打开弹窗不改服务端值；未配置策略的存量分组不受限。
-- 透传保留字段：`features`、`supported_model_scopes` 与 `mcp_xml_inject` 在表单不展示也不提交，运行时均不读取（路由不按模型系列过滤；Antigravity Claude 转换在工具名以 `mcp__` 开头时默认开启注入）。编辑其他策略时既有值原样保留。
+- 透传保留字段：`features`、`supported_model_scopes` 与 `mcp_xml_inject` 在表单不展示也不提交，运行时均不读取（路由不按模型系列过滤；Antigravity 转换不向系统提示词注入 MCP 说明）。编辑其他策略时既有值原样保留。
 
 模型映射、白名单与媒体策略：
 
@@ -54,7 +54,7 @@
 分组没有平台字段，协议能力按入口和转换目标控制：
 
 - 客户端入口与转换：`allowed_protocols` 控制客户端入口，`protocol_fallbacks` 按入口保存有序转换目标（未配置自动匹配，空数组仅原生协议，非空限定目标与顺序）。
-- 提供商原生协议：提供商 `credentials.upstream_protocols` 只勾选原生协议；完整的 26 项协议目录和默认值见[统一协议能力](../interfaces/protocol_capabilities.md)。
+- 提供商原生协议：提供商 `credentials.upstream_protocols` 只勾选原生协议；完整的 27 项协议目录和默认值见[统一协议能力](../interfaces/protocol_capabilities.md)。
 - 硬资格规则：候选先匹配原生协议，既无原生协议又无允许的单步转换路线时不参与评分；模型、配额、媒体和会话约束照常生效。换号时重新解析，请求失败后不临时换用其他协议。转换目标无需同时作为客户端入口开放。
 - 媒体与已有任务：Images 生成和编辑单独控制。Responses 图片工具使用 `responses_image_policy`，支持继承、开启桥接、关闭桥接、屏蔽四种状态（分组优先，继承时沿用提供商和全局设置）。已有视频任务资源按任务归属授权，新建入口开关不影响它们。
 

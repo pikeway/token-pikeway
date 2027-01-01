@@ -690,8 +690,8 @@ func (s *moderationWarningSpy) CyberSessionBlockGroupInScope(context.Context, *i
 	return false, nil
 }
 
-// RecordImageSafety is unused by the conversation fixtures.
-func (s *moderationWarningSpy) RecordImageSafety(context.Context, moderation.ImageSafetyRefusal) error {
+// RecordUpstreamRefusal is unused by the conversation fixtures.
+func (s *moderationWarningSpy) RecordUpstreamRefusal(context.Context, moderation.UpstreamRefusal) error {
 	return nil
 }
 

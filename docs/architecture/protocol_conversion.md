@@ -16,6 +16,7 @@
 - [上游方言能力](#dialect_capabilities)：按端点能力裁剪工具、推理预算或采样参数时读取。
 - [转换引擎与管线](#conversion_pipeline)：跟进请求与流式转换步骤或输出标记时读取。
 - [推理连续性](#reasoning_continuity)：维护 `trc1:` 信封、`CallMemory` 或原生路径重放时读取。
+- [转换目标上的远程压缩](#converted_compaction)：核对 Codex 压缩条目在非 Responses 上游的生成与续接时读取。
 - [工具身份降级与还原](#tool_adaptation)：修改跨协议或同协议客户端工具适配时读取。
 - [网关接线形态](#gateway_integration)：核对各上游协议族的合并入口、流控不变量或原生重放边界时读取。
 - [新增协议步骤](#adding_a_protocol)：接入新协议编解码器与测试套件时读取。
@@ -71,6 +72,7 @@ Gemini 的 `functionCall.id` 和 `functionResponse.id` 都可以省略。`gemini
 - 带 ID 的结果先匹配同 ID 的调用，其余按函数名和先后顺序匹配。
 - 只有一侧带 ID 时，另一侧采用该 ID。两侧都没有时，由位置和参数生成固定 ID。
 - 并行调用或结果分散在多个条目时仍属同一轮。未回答的调用不会带入下一轮，已出现过的 ID 不会分给第二个调用。
+- 发给 Gemini 时，同一轮里被用户文字隔开的并行工具结果会移到一起、排在文字之前；Gemini 把其他内容当作这批结果的结尾，隔开会报错。
 
 Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesOutputTokens` 显式传入非负值（`0` 禁止抬升）；同协议及未传上限不受影响。网关配置见 [Pikeway 兼容配置](../interfaces/configuration.md#pikeway_gateway_compatibility)。
 
@@ -109,12 +111,16 @@ Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesO
 | 容器 | 存放内容 | 消费与写出边界 |
 | --- | --- | --- |
 | 建模字段加方案标记 | 语义相同但取值互不通用的跨轮状态，当前为 `ReplayToken`（签名与加密推理载荷） | `convert` 按目标 `Dialect.ReplayScheme` 与提供商归属决定还原或丢弃 |
-| `OpaqueItem` | 仅来源协议可表达的完整条目或托管工具声明（如 `compaction`、`web_search_call`、`server_tool_use`） | 同源编码器原样写回，异源编码器丢弃并记录 `opaque_item_dropped` 或 `hosted_tool_dropped` |
+| `OpaqueItem` | 仅来源协议可表达的完整条目或托管工具声明（如 `compaction`、`web_search_call`、`server_tool_use`） | 同源编码器原样写回，异源编码器丢弃并记录 `opaque_item_dropped` 或 `hosted_tool_dropped`。`agent_message` 与可读的 `compaction` 先转为用户消息 |
 | `Extra` | 已建模 JSON 对象上未声明的额外成员（`Origin` 加 `map[string]jsontext.Value`） | 同源编码器整体写回，异源编码器丢弃并记录 `extra_dropped` |
 
 编解码器在私有线结构体上通过 `encoding/json/v2` 的 `json:",embed"` 自动收集未知成员，保留原始数字字面量与字符编码，`Extra.IsZero` 确保空映射在序列化时省略。
 
 请求解码显式开启 `jsontext.AllowInvalidUTF8(true)` 兼容非 UTF-8 历史字节，同时保持默认重名键拒绝，与网关入口 `wirejson` 校验一致。
+
+整份请求可达数十 MB，读写都要避免反复复制。扫描已有字节用 `wirejson.NewDecoder`，它直接读原字节；`jsontext.NewDecoder(bytes.NewReader(...))` 会复制并成倍扩容。返回的值与原字节共用存储，两者都不得原地修改。
+
+写出整份请求用 `wirejson.MarshalRequest`，重组对象用 `wirejson.NewDocumentBuffer` 预留空间。`protocol`、`protocol/ir` 与 `upstream/qoder` 不依赖 `wirejson`，只处理小片段或自带等价函数。
 
 为防止无类型扩展退化为隐式耦合通道，仓库通过测试执行三条约束：
 
@@ -282,6 +288,22 @@ flowchart LR
 | 常规 Messages | 删除对应思考块；assistant `content` 变空时填入 `(assistant content removed)` 文本块；若启用了 `thinking` 且当前工具循环末条 assistant 失去前导思考块，将剩余 `thinking` 块降级为文本块，并移除顶层 `thinking` 及 `context_management.edits` 中的 `clear_thinking_20251015` |
 | Responses HTTP 与 WS | 仍有非空可见 `summary` 或 `content` 且其后存在关联助手消息或工具调用（可跳过相邻 `reasoning`）时，删除 `encrypted_content` 与 `"content": null`（`store: false` 同步移除合成 `id`），否则删除整条 `reasoning` 条目；密文失败重试复用同一剥离规则 |
 | Gemini GenerateContent | `antigravity_claude` 方案将含可见文本的异源或 `plain` `thought` 部件降级为普通文本并移除 `generationConfig.thinkingConfig`，其余 Gemini 方言删除异源或 `plain` `thought` 部件（`parts` 变空时补 `(assistant content removed)` 文本部件）；普通文本剥离异源 `thoughtSignature`，失去异源信封或原本无签名的步骤首个 `functionCall` 在非计数请求上补方言占位签名 |
+
+<a id="converted_compaction"></a>
+### 转换目标上的远程压缩
+
+Codex 在 `input` 末尾放 `compaction_trigger`，并要求恰好收到一个 `compaction` 条目，用它替换此前的历史。OpenAI 与 Grok 有各自的实现。其他上游由 `convert/compaction.go` 处理：
+
+| 阶段 | 规则 |
+| --- | --- |
+| 请求 | 历史之后追加一条摘要提示。保留函数声明并禁止调用，移除托管工具、输出格式和停止序列。`input` 没有对话内容时返回 400 |
+| 响应 | 摘要与思考文本不逐段下发，正常结束后只输出一个 `compaction` 条目和完成事件，用量按这一轮实际值结算 |
+| 失败 | 截断、过滤、空文本、拒答或工具调用都返回 `compaction_failed`，不生成条目。残缺的摘要会让客户端丢失全部历史。不换提供商重试，不影响提供商健康，已产生的用量照常记录和结算 |
+| 续接 | 条目的 `encrypted_content` 是 `trc1:plain:` 信封，内容可读且不绑定提供商。转换目标和原生 Responses 上游都收到同一段 `<conversation_summary>` 用户消息，可以换提供商继续 |
+
+其他厂商的压缩密文只有原提供商能读取。转到别的上游时，有明文 `summary` 则使用它，否则按 `opaque_item_dropped` 记录。
+
+信封没有加密，内容与客户端自行填写的历史消息同等对待，不作为任何授权依据。
 
 <a id="tool_adaptation"></a>
 ## 工具身份降级与还原
