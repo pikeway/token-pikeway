@@ -68,6 +68,7 @@ URL 格式、scheme、allowlist 和字面量地址校验归 `egress`，DNS 查�
 | 普通上游请求 DNS 校验 | 仅在开启 allowlist 且 `allow_private_hosts=false` 时，发请求前与每次重定向均解析并校验目标 IP |
 | Images URL 回填下载 | 带请求级公网限制，无论全局 `allow_private_hosts` 为何，初次请求与每次重定向均拒绝本地/私网字面量及解析 IP，同时保留原重定向次数限制；普通请求不继承此标记 |
 
+- 带凭据的重定向：网关转发请求只在同一主机、其子域名或升级到 HTTPS 时跟随重定向，否则以网络错误结束，不把密钥和正文交给别的站点。凭据按请求头和查询参数的名称识别。不带凭据的下载不受限。余额查询等其他客户端不经过此规则。
 - DNS rebinding 边界：校验与实际连接执行两次独立解析，且代理可能自行解析 DNS，因此不能完全防住 DNS rebinding。
 - 上游域名与下载信任：默认官方 host 含 Kimi/Moonshot、Zhipu/Z.ai 与 DeepSeek（周期用量监控仅直连官方 host，自定义中继仅在开启 allowlist 且命中时访问）。上游返回 URL 均不盲信；服务端凭据代理下载（如 Grok 视频）须校验任务归属与最终目标。
 

@@ -81,7 +81,7 @@ type Client struct {
 // httpClientForEgressPolicy supplies request-specific redirect checks through a
 // shallow client copy. Disabled redirects return the last response; public-host
 // requests validate every hop before the existing callback, while ordinary
-// policy returns the supplied client and a nil client stays nil.
+// policy keeps credentials within one site and a nil client stays nil.
 func httpClientForEgressPolicy(s *Client, client *http.Client, policy egress.EgressPolicy) *http.Client {
 	if client == nil {
 		return nil
@@ -110,7 +110,7 @@ func httpClientForEgressPolicy(s *Client, client *http.Client, policy egress.Egr
 		}
 		return &clone
 	default:
-		return client
+		return pikewayGuardRedirects(client) // Pikeway: credentials stay with the site they were sent to.
 	}
 }
 
