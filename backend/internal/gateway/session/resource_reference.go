@@ -400,9 +400,8 @@ func replaceMembers(value gjson.Result, edits map[int]string) string {
 	if value.IsObject() {
 		brackets = "{}"
 	}
-	var out strings.Builder
-	out.Grow(len(value.Raw))
-	out.WriteByte(brackets[0])
+	out := make([]byte, 0, len(value.Raw))
+	out = append(out, brackets[0])
 	position := -1
 	value.ForEach(func(name, member gjson.Result) bool {
 		position++
@@ -413,16 +412,14 @@ func replaceMembers(value gjson.Result, edits map[int]string) string {
 		if raw == "" {
 			return true
 		}
-		if out.Len() > 1 {
-			out.WriteByte(',')
+		if len(out) > 1 {
+			out = append(out, ',')
 		}
 		if value.IsObject() {
-			out.WriteString(name.Raw)
-			out.WriteByte(':')
+			out = append(append(out, name.Raw...), ':')
 		}
-		out.WriteString(raw)
+		out = append(out, raw...)
 		return true
 	})
-	out.WriteByte(brackets[1])
-	return out.String()
+	return string(append(out, brackets[1]))
 }
