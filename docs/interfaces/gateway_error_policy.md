@@ -49,7 +49,7 @@ HTTP 文本终态使用失败时记录的上游平台匹配管理员规则。凭
 | 明确的参数、请求体、媒体类型及校验错误 | 分别保留 400、413、415、422。OpenAI 使用 `invalid_request_error`，Messages 413 使用 `request_too_large`，Google 保留数值错误码 |
 | 413 与 Google `RESOURCE_EXHAUSTED` 同时出现 | 按请求体过大处理。没有符号状态也保留 413。真实 429 仍表示限流 |
 | 资源缺失或明确的策略拒绝 | 保留 404 或 451 及安全提示。供应商端点、模型不可用和凭据异常仍按平台处理 |
-| Anthropic 线程状态缺失 | 返回 404、固定提示和 `error.details.error_code: "thread_not_found"`，客户端据此重发完整历史。上游原文与消息 ID 不返回。线程消息不属于当前用户时，网关在转发前返回相同内容，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership) |
+| Anthropic 线程状态缺失 | 返回 404、固定提示和 `error.details.error_code: "thread_not_found"`，客户端据此重发完整历史。上游原文与消息 ID 不返回。线程消息不属于当前用户，或请求需要转成其他协议时，网关在转发前返回相同内容，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership) |
 | 代理大小限制与上下文超限 | 保留原有换号资格。遇到 OpenAI 代理大小限制时，输出前可换号，禁止在同一账号原样重发。上下文超限应缩短输入，不按代理限制换号，也不影响提供商健康 |
 | 上下文超限的客户端格式 | Messages 的消息以 `prompt is too long` 开头，Chat 与 Responses 的 `code` 为 `context_length_exceeded`，Claude Code 与 Codex 据此自动压缩。识别 OpenAI、Anthropic 和 Google 的文案，输出 token 上限不算。管理员规则改写后不再添加 |
 
