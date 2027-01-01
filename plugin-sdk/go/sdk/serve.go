@@ -91,7 +91,19 @@ func (t *transport) GRPCServer(broker *goplugin.GRPCBroker, server *grpc.Server)
 	if _, ok := t.implementation.(TaskPlugin); ok {
 		pluginpb.RegisterTaskRunnerServer(server, adapter)
 	}
+	if implementsHook(t.implementation) {
+		pluginpb.RegisterGatewayHookServer(server, adapter)
+	}
 	return nil
+}
+
+// implementsHook reports whether the author contributes any model-traffic hook.
+func implementsHook(implementation Plugin) bool {
+	switch implementation.(type) {
+	case RequestHook, ResponseHook, StreamHook:
+		return true
+	}
+	return false
 }
 
 // GRPCClient rejects accidental use of the plugin-side adapter as a host client.

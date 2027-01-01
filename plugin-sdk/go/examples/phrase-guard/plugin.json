@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "example.phrase-guard",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minHostVersion": "0.11.0",
+  "name": { "en": "Phrase guard", "zh": "词语守卫" },
+  "description": {
+    "en": "Refuses requests that contain blocked phrases and masks phrases in replies.",
+    "zh": "拒绝包含指定词语的请求，并遮盖回复中的指定词语。"
+  },
+  "publisher": { "name": "TokenRouter examples" },
+  "license": "MIT",
+  "permissions": ["gateway.request", "gateway.response"],
+  "backend": { "executable": "bin/plugin", "hooks": ["request", "response", "stream"] },
+  "config": {
+    "fields": [
+      {
+        "key": "blocked",
+        "type": "textarea",
+        "label": { "en": "Blocked phrases", "zh": "拒绝的词语" },
+        "description": { "en": "One phrase per line.", "zh": "每行一个词语。" },
+        "default": ""
+      },
+      {
+        "key": "masked",
+        "type": "textarea",
+        "label": { "en": "Masked phrases", "zh": "遮盖的词语" },
+        "description": { "en": "One phrase per line.", "zh": "每行一个词语。" },
+        "default": ""
+      }
+    ]
+  }
+}

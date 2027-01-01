@@ -16,6 +16,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaytelemetry "github.com/TokenFlux/TokenRouter/internal/gateway/telemetry"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/traffichook"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
@@ -106,6 +107,12 @@ func (h *OpenAITokensHandler) ResponsesInputTokens(c *gin.Context) {
 	}
 	if len(body) == 0 {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		return
+	}
+	if body, ok = gatewayhttp.HookRequest(c, gatewayhttp.HookedRequest{
+		Protocol: protocol.ProtocolOpenAIResponses, Operation: traffichook.OperationCountTokens,
+		Key: apiKey, UserID: subject.UserID, Body: body,
+	}); !ok {
 		return
 	}
 	if err := requeststate.ValidateRequestObject(c.Request.Context(), body); err != nil {

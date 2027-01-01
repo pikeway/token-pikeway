@@ -90,6 +90,7 @@ type generation struct {
 	stats     *process.Process   // generation-owned resource sampling baseline
 	socketDir string             // owned broker socket metadata directory
 	leases    int                // retained generation lease count
+	requests  int                // leases that count against the request capacity
 	graceful  bool               // completed graceful shutdown callback
 	// configJSON records successful initialization or notification under the supervisor lock; failed notifications remain eligible for an identical later retry.
 	configJSON []byte
@@ -161,6 +162,16 @@ func newSupervisor(spec plugin.ProcessSpec, options plugin.RuntimeOptions, logge
 
 // Acquire admits a call through the selected supervisor without waiting for capacity.
 func (p *Processes) Acquire(ctx context.Context, id string) (*plugin.Lease, error) {
+	return p.admit(ctx, id, true)
+}
+
+// AcquireHook admits a hook call, whose caller bounds its own concurrency.
+func (p *Processes) AcquireHook(ctx context.Context, id string) (*plugin.Lease, error) {
+	return p.admit(ctx, id, false)
+}
+
+// admit finds the selected supervisor and applies the requested admission class.
+func (p *Processes) admit(ctx context.Context, id string, bounded bool) (*plugin.Lease, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -170,18 +181,19 @@ func (p *Processes) Acquire(ctx context.Context, id string) (*plugin.Lease, erro
 	if stopped || s == nil {
 		return nil, plugin.ErrPluginUnavailable
 	}
-	return s.acquire()
+	return s.acquire(bounded)
 }
 
 // acquire atomically checks admission and retains the current running generation.
 // Restarting and draining states fail immediately, and a full generation returns
-// busy. Successful leases retain the original version and connection until release.
+// busy to bounded callers. Successful leases retain the original version and
+// connection until release.
 //
 // The zero-to-one transition opens a new drain channel under the same mutex
 // used by stop admission. Each cleanup closure captures this generation rather
 // than consulting the current pointer, preserving capacity when a process
 // crashes and restarts before an older RPC has returned to its caller.
-func (s *supervisor) acquire() (*plugin.Lease, error) {
+func (s *supervisor) acquire(bounded bool) (*plugin.Lease, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || s.observation.State == plugin.StateDraining {
@@ -191,29 +203,36 @@ func (s *supervisor) acquire() (*plugin.Lease, error) {
 		return nil, plugin.ErrPluginUnavailable
 	}
 	g := s.current
-	if g.leases >= s.options.MaxLeases {
+	if bounded && g.requests >= s.options.MaxLeases {
 		return nil, plugin.ErrPluginBusy
 	}
-	return s.retainLocked(g), nil
+	return s.retainLocked(g, bounded), nil
 }
 
 // retainLocked retains a generation until an admitted operation releases it.
 // The caller holds the supervisor mutex and has checked its own admission rule.
-// Configuration notifications use this same drain ownership without competing
-// for the bounded request pool, so load cannot silently discard an update.
+// Configuration notifications and hook calls use this same drain ownership
+// without competing for the bounded request pool, so load cannot silently
+// discard an update.
 //
 // The zero-to-one transition and final release share the supervisor mutex with
 // shutdown. Release captures this generation rather than consulting current,
 // preventing an old operation from changing a replacement's capacity or drain signal.
-func (s *supervisor) retainLocked(g *generation) *plugin.Lease {
+func (s *supervisor) retainLocked(g *generation, bounded bool) *plugin.Lease {
 	if g.leases == 0 {
 		g.drained = make(chan struct{})
 	}
 	g.leases++
+	if bounded {
+		g.requests++
+	}
 	return plugin.NewLease(g.conn.services, s.spec.Version, func() {
 		// Return admission to the captured generation even after replacement; only its own final lease may close its drain signal.
 		s.mu.Lock()
 		g.leases--
+		if bounded {
+			g.requests--
+		}
 		if g.leases == 0 {
 			close(g.drained)
 		}
@@ -345,7 +364,7 @@ func (p *Processes) ApplyConfig(ctx context.Context, spec plugin.ProcessSpec) er
 		return nil
 	}
 	data := s.spec.ConfigJSON
-	lease := s.retainLocked(g)
+	lease := s.retainLocked(g, false)
 	s.mu.Unlock()
 	callCtx, cancel := context.WithTimeout(ctx, p.options.InitTimeout)
 	_, err := lease.Conn.Plugin.ConfigChanged(callCtx, &pluginpb.ConfigChangedRequest{ConfigJson: data})

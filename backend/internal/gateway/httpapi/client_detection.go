@@ -144,19 +144,7 @@ func ClaudeCodeBodyMapFromParsedRequest(parsedReq *requeststate.ParsedRequest) m
 // stream did not require coercion and version bounds pass, the parsed request
 // is published under parsedRequestContextKey for native preparation reuse.
 func PrepareMessageClientContext(c *gin.Context, body []byte, bounds func(context.Context) (string, string)) error {
-	// Coerce stream in the identity-parsing copy so client recognition can use
-	// the strict parsed shape while outbound forwarding still receives the caller's supplied bytes.
-	identityBody := body
-	streamCoerced := false
-	if value := gjson.GetBytes(body, "stream"); value.Exists() && value.Type != gjson.True && value.Type != gjson.False {
-		var err error
-		identityBody, err = sjson.SetBytes(body, "stream", value.Bool())
-		if err != nil {
-			return err
-		}
-		streamCoerced = true
-	}
-	parsed, err := requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRefWithContext(c.Request.Context(), identityBody), "anthropic")
+	parsed, streamCoerced, err := parseMessageIdentity(c.Request.Context(), body)
 	if err != nil {
 		return err
 	}
@@ -180,6 +168,35 @@ func PrepareMessageClientContext(c *gin.Context, body []byte, bounds func(contex
 		RememberMessagesRequest(c, parsed)
 	}
 	return nil
+}
+
+// RefreshMessageRequest publishes the parsed state of a body that an extension
+// changed. The client identity stays the one detected from the client's body.
+func RefreshMessageRequest(c *gin.Context, body []byte) error {
+	parsed, streamCoerced, err := parseMessageIdentity(c.Request.Context(), body)
+	if err != nil {
+		return err
+	}
+	c.Request = c.Request.WithContext(requeststate.WithThinkingEnabled(c.Request.Context(), parsed.ThinkingEnabled))
+	if streamCoerced {
+		parsed = nil
+	}
+	RememberMessagesRequest(c, parsed)
+	return nil
+}
+
+// parseMessageIdentity parses a Messages body for client recognition. It
+// coerces a nonboolean stream value in its own copy, so recognition can use the
+// strict parsed shape while forwarding keeps the supplied bytes.
+func parseMessageIdentity(ctx context.Context, body []byte) (parsed *requeststate.ParsedRequest, streamCoerced bool, err error) {
+	if value := gjson.GetBytes(body, "stream"); value.Exists() && value.Type != gjson.True && value.Type != gjson.False {
+		if body, err = sjson.SetBytes(body, "stream", value.Bool()); err != nil {
+			return nil, false, err
+		}
+		streamCoerced = true
+	}
+	parsed, err = requeststate.ParseGatewayRequest(requeststate.NewRequestBodyRefWithContext(ctx, body), "anthropic")
+	return parsed, streamCoerced, err
 }
 
 // ParseMessagesBody reuses admission parsing on an unchanged body. Each

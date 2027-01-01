@@ -164,18 +164,22 @@ func historyTargets() []historyTarget {
 }
 
 // newHistoryLab serves target to every client protocol.
-func newHistoryLab(t *testing.T, up *historyUpstream, target historyTarget) (*protocolLabRouter, *httptest.Server) {
+func newHistoryLab(t *testing.T, up *historyUpstream, target historyTarget, adjust ...func(*labOptions)) (*protocolLabRouter, *httptest.Server) {
 	t.Helper()
 	mapping := map[string]string{}
 	for _, m := range []string{"gpt-5", "gpt-5.4", "gpt-4o", "claude-sonnet-4-5", "gemini-2.5-pro"} {
 		mapping[m] = target.model
 	}
 	all := []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact, protocol.ProtocolOpenAICompletions}
-	lab := newProtocolLabRouter(t, labOptions{
+	options := labOptions{
 		Providers:        []labProvider{{ID: 700, Platform: target.platform, Type: target.typ, BaseURL: up.URL, Models: []string{target.model}, ModelMapping: mapping, EnabledProtocols: target.protos, Extra: target.extra, Credentials: target.creds}},
 		AllowedProtocols: all,
 		HostOverrides:    map[string]string{"chatgpt.com": up.URL, "api.anthropic.com": up.URL},
-	})
+	}
+	for _, change := range adjust {
+		change(&options)
+	}
+	lab := newProtocolLabRouter(t, options)
 	gw := httptest.NewServer(lab)
 	t.Cleanup(gw.Close)
 	return lab, gw

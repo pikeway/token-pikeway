@@ -14,6 +14,7 @@ SDK 使用 MIT 许可证，宿主使用 LGPL-3.0-or-later 许可证。
 - [HTTP 贡献与公开资源](#http_contributions)：路由鉴权、响应过滤与公开资源。
 - [页面入口](#standalone_pages)：自定义路径和独立网页交付。
 - [本人充值汇总](#recharge_summary)：查询范围、时间和精度。
+- [模型流量钩子](#gateway_hooks)：声明、权限、额度与返回值。
 - [进程协议与 SDK](#process_protocol)：宿主能力与 SDK。
 - [KV 接口](#kv_api)：版本、JSON、TTL 与分页。
 - [Web SDK 与示例](#web_sdk)：构建预设与示例。
@@ -93,7 +94,7 @@ SDK 使用 MIT 许可证，宿主使用 LGPL-3.0-or-later 许可证。
 | `POST /api/v1/admin/plugins/:id/rollback` | 交换完整版本快照 |
 | `PUT /api/v1/admin/plugins/:id/pages` | 设置页面地址 `{page, path, keep_redirect}`，需要二次验证 |
 | `GET/PUT /api/v1/admin/plugins/:id/config` | 读写配置 `{values: {...}}` |
-| `/api/v1/admin/plugins/:id/limits` | 配置 `wallet`、`redeem`、`subscription`、`email` 额度分组 |
+| `/api/v1/admin/plugins/:id/limits` | 配置 `wallet`、`redeem`、`subscription`、`email` 额度分组，以及 `gateway` [流量钩子策略](#gateway_hooks) |
 | `GET/PUT /api/v1/admin/plugins/:id/storage` | 按插件 ID 读取用量与配额，或经二次验证更新键数量和容量上限 |
 | `GET /api/v1/admin/plugin-catalog`、`/:indexId/:pluginId`、`POST /refresh` | 读取来源限定的目录条目、全部保留版本及兼容性，或刷新所有启用来源 |
 | `GET/POST /api/v1/admin/plugin-indexes`、`PUT/DELETE /:id` | 列表、新增、修改和删除索引来源 |
@@ -186,12 +187,43 @@ SDK 使用 MIT 许可证，宿主使用 LGPL-3.0-or-later 许可证。
 - `payment.self` 授权 `Orders.RechargeSummary(ctx, caller, sinceUnix)`，调用者必须携带匹配本插件及账号的有效票据。时间为含起点的 Unix 秒，0 表示所有留存订单。`payment.read` 订单列表接口保持原义。
 - `has_recharged` 表示曾完成实付余额充值，`credited` 是从指定时间起按履约完成时间汇总的到账数量，使用精确十进制字符串。两项来自同一次数据库读取，不包含订阅、普通兑换、赠送和插件加款。已完成的历史入账不因后续退款倒退，本接口不提供退款净额。
 
+<a id="gateway_hooks"></a>
+## 模型流量钩子
+
+`backend.hooks` 声明插件处理的阶段，不得重复，且必须同时声明对应权限。可见范围、时限和失败处理见[插件系统](../architecture/plugin_system.md#gateway_hooks)。
+
+| 钩子 | 权限 | 内容 | 可用结果 |
+| --- | --- | --- | --- |
+| `request` | `gateway.request` | 每个请求的 JSON 正文 | 保留、替换、拒绝 |
+| `response` | `gateway.response` | 成功的完整 JSON 回复 | 保留、替换、拒绝 |
+| `stream` | `gateway.response` | 成功流中的每个 JSON 事件 | 保留、替换、丢弃、拒绝 |
+
+`response` 收不到流，`stream` 收不到完整 JSON 回复，客户端可以任选其一。审核或脱敏插件应同时声明两者，否则另一种形式不受检查。token 计数只调用 `request`。错误回复不经过插件。
+
+替换内容必须是一个 JSON 对象，顶层字段不得重复。宿主另外执行以下规则，违反时按插件失败处理：
+
+- 请求不得改变 `type`、`model` 和 `stream`。型号决定权限与价格，改型号应使用分组的模型映射。
+- 流事件不得改变 `type` 和 `event_type`。带结束原因、用量或错误的事件不能丢弃。Gemini 多数分片都带用量，只能替换。
+- 回复和事件中的用量始终恢复为网关原值，不报错。插件不能改变客户端看到的用量，也不影响计费。
+
+拒绝状态限 400 至 499，其他值改为 `403`。说明文字最多 500 个字符，会直接显示给客户端。拒绝回复不退还已产生的上游费用。
+
+`PUT /limits` 的可选 `gateway` 字段保存策略，省略时恢复缺省值，也就是不启用：
+
+| 字段 | 取值 |
+| --- | --- |
+| `group_ids` | 正整数分组 ID，不得重复；缺省空，表示不启用 |
+| `on_failure` | `reject`（缺省）或 `skip` |
+| `timeout_ms` | 50 至 10000，缺省 2000 |
+
+旧宿主和旧打包工具会拒绝 `backend.hooks`、两项新权限和 `gateway` 字段。使用钩子的插件须把 `minHostVersion` 设为首个支持钩子的版本。没有声明钩子的插件无需修改或重新构建。
+
 <a id="process_protocol"></a>
 ## 进程协议与 SDK
 
 协议源为 `plugin-sdk/go/proto/tokenrouter/plugin/v1/plugin.proto`，通过 `make -C plugin-sdk/go proto` 用 `go.mod` 固定工具生成 `pluginpb/v1`。
 
-`Plugin` 为必需服务，`HTTPHandler` 和 `TaskRunner` 对应可选贡献，`Host` 由宿主经 `GRPCBroker` 提供。
+`Plugin` 为必需服务，`HTTPHandler`、`TaskRunner` 和 `GatewayHook` 对应可选贡献，`Host` 由宿主经 `GRPCBroker` 提供。
 
 SDK 的 `Serve` 负责握手、日志、请求转换、配置更新、panic 恢复和父进程看门狗。HTTP 处理器 panic 返回 HTTP 500，生命周期 panic 转为 gRPC `Internal`；插件自建 goroutine 需自行处理 panic。忽略取消且仍未返回的 HTTP 或任务回调会使 SDK 健康检查失败。
 

@@ -80,3 +80,34 @@ func TestLimitsNormalizeBrowserNumericNotation(t *testing.T) {
 		require.Equal(t, limits, again)
 	}
 }
+
+// TestGatewayLimitsBounds keeps hooks off by default, omits the default from
+// stored policy for older hosts, and rejects values outside the bounds.
+func TestGatewayLimitsBounds(t *testing.T) {
+	limits, err := ParseLimits(nil)
+	require.NoError(t, err)
+	require.Equal(t, GatewayLimits{GroupIDs: []int64{}, OnFailure: HookFailureReject, TimeoutMS: 2000}, limits.Gateway)
+	encoded, err := json.Marshal(limits)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "gateway")
+	limits, err = ParseLimits([]byte(`{"gateway":{"group_ids":[9,2],"on_failure":"skip","timeout_ms":50}}`))
+	require.NoError(t, err)
+	require.Equal(t, GatewayLimits{GroupIDs: []int64{2, 9}, OnFailure: HookFailureSkip, TimeoutMS: 50}, limits.Gateway)
+	encoded, err = json.Marshal(limits)
+	require.NoError(t, err)
+	again, err := ParseLimits(encoded)
+	require.NoError(t, err)
+	require.Equal(t, limits, again)
+	for _, input := range []string{
+		`{"gateway":null}`,
+		`{"gateway":{"group_ids":[0]}}`,
+		`{"gateway":{"group_ids":[1,1]}}`,
+		`{"gateway":{"on_failure":"ignore"}}`,
+		`{"gateway":{"timeout_ms":49}}`,
+		`{"gateway":{"timeout_ms":10001}}`,
+		`{"gateway":{"groups":[1]}}`,
+	} {
+		_, err := ParseLimits([]byte(input))
+		require.ErrorIs(t, err, ErrLimitsInvalid, input)
+	}
+}

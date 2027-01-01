@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"runtime"
@@ -35,6 +36,8 @@ type ManagerOptions struct {
 	MaxRunning  int    // native process reservation maximum
 	HostVersion string // host release compatibility version
 	StateRoot   string // disposable process state directory
+	// HookCaller derives the opaque caller handle of gateway hooks; nil leaves the handle empty.
+	HookCaller func(pluginID string, userID int64) string
 }
 
 // Loaded publishes a coherent installation and verified package to HTTP consumers.
@@ -57,6 +60,7 @@ type Manager struct {
 	configuration *Configuration           // schema and encrypted settings boundary
 	logger        *slog.Logger             // host diagnostic logging destination
 	tasks         *TaskScheduler           // declared task scheduling and recent outcomes
+	hooks         gatewayHooks             // published model-traffic hook policies
 	// mu protects locks, loaded, observations, blocked, slots, and lifecycle state. Per-plugin mutation channels serialize changes without blocking unrelated snapshot readers.
 	mu           sync.RWMutex
 	locks        map[string]chan struct{} // plugin ID to admission channel
@@ -100,6 +104,11 @@ func NewManager(options ManagerOptions, store InstallationStore, packages Packag
 		manager.siteRoots[root] = true
 	}
 	manager.tasks = NewTaskScheduler(manager, nil, logger)
+	manager.hooks.acquire = manager.acquireHook
+	manager.hooks.caller = options.HookCaller
+	manager.hooks.logger = logger
+	manager.hooks.entries = make(map[string]*hookEntry)
+	manager.hooks.warnings = make(map[string]time.Time)
 	return manager
 }
 
@@ -111,11 +120,22 @@ func NewManager(options ManagerOptions, store InstallationStore, packages Packag
 // and completion ownership before releasing its lock, so concurrent Stop can
 // prevent late process reservations even when a slow directory inspection or
 // database lookup has not returned. Repeated starts never create extra workers.
-func (m *Manager) Start(context.Context) error {
+// Hook policies are the exception: they are read before this method returns, so
+// a required plugin already refuses traffic when the host opens its listener.
+func (m *Manager) Start(startup context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.started || m.stopped {
 		return nil
+	}
+	if m.options.Enabled {
+		items, err := m.store.List(startup)
+		if err != nil {
+			return fmt.Errorf("read plugin hook policies: %w", err)
+		}
+		for i := range items {
+			m.hooks.set(items[i].PluginID, &items[i])
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel, m.done, m.started = cancel, make(chan struct{}), true
@@ -250,7 +270,11 @@ func (m *Manager) syncLocked(ctx context.Context, id string, retain ...PackageRe
 		}
 	}()
 	want, err := m.store.Get(ctx, id)
+	if err == nil && m.options.Enabled {
+		m.hooks.set(id, want)
+	}
 	if errors.Is(err, ErrPluginNotFound) {
+		m.hooks.set(id, nil)
 		if err := m.drainLocked(ctx, id); err != nil {
 			return err
 		}
@@ -612,18 +636,35 @@ func (m *Manager) Status(id string) Status {
 // It never waits for manager reconciliation. Global shutdown, administrative draining,
 // and unavailable snapshots fail before accessing the supervisor's bounded lease pool.
 func (m *Manager) Acquire(ctx context.Context, id string) (*Lease, error) {
+	if err := m.admitted(id); err != nil {
+		return nil, err
+	}
+	return m.processes.Acquire(ctx, id)
+}
+
+// acquireHook grants a hook lease under the same admission rules. Hook calls
+// bound their own memory and leave the page request capacity untouched.
+func (m *Manager) acquireHook(ctx context.Context, id string) (*Lease, error) {
+	if err := m.admitted(id); err != nil {
+		return nil, err
+	}
+	return m.processes.AcquireHook(ctx, id)
+}
+
+// admitted reports why an installation cannot receive calls at this moment.
+func (m *Manager) admitted(id string) error {
 	m.mu.RLock()
 	loaded, ok := m.loaded[id]
 	blocked := m.blocked[id] || m.stopped
 	enabled := m.options.Enabled
 	m.mu.RUnlock()
 	if !enabled {
-		return nil, ErrPluginsDisabled
+		return ErrPluginsDisabled
 	}
 	if !ok || blocked || !loaded.Installation.Enabled {
-		return nil, ErrPluginUnavailable
+		return ErrPluginUnavailable
 	}
-	return m.processes.Acquire(ctx, id)
+	return nil
 }
 
 // acceptedPermissions requires the administrator to confirm every requested capability once.

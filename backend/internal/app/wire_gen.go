@@ -486,7 +486,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	redeemCodes := providePluginRedeemCodes(writes, grants, plans, redeemService)
 	hostServices := providePluginHostServices(walletService, subscriptions, queries, emails, captchaVerifier, kv, redeemCodes, grants, auditLogService)
 	processes := providePluginProcesses(cfg, info, hostServices)
-	pluginManager := providePluginManager(cfg, info, devSource, configuration, packageFiles, processes)
+	pluginManager := providePluginManager(cfg, info, devSource, configuration, packageFiles, processes, grants)
 	catalogService, err := providePluginCatalog(cfg, info, store2, devSource)
 	if err != nil {
 		return nil, err
@@ -573,7 +573,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 		CodexAutoReset:  codexAutoReset,
 		Profit:          pikewayProfit,
 	}
-	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks)
+	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks, pluginManager)
 	appGatewayRouteMount := provideGatewayRouteMount(countTokensHandler, textHandler, openAITokensHandler, responsesWSHandler, handler4, operationRoutes, publicUsageHandler, routeMiddleware, errorPassthroughService)
 	paymentHandler := providePaymentHTTP(runtime, configService, plans)
 	paymentWebhookHandler := providePaymentWebhookHTTP(runtime)

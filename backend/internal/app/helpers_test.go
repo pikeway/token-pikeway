@@ -74,6 +74,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/telemetry"
 	gatewaytestkit "github.com/TokenFlux/TokenRouter/internal/gateway/testkit"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/traffichook"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/ws"
 	wshttp "github.com/TokenFlux/TokenRouter/internal/gateway/ws/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/identity"
@@ -901,6 +902,7 @@ type labOptions struct {
 	// StreamFailures receives final immutable snapshots after relay teardown.
 	StreamFailures func([]gatewayhttp.OpsStreamError)
 	SocketDialer   openai.WSClientDialer
+	TrafficHooks   traffichook.Registry // optional extension host
 
 	// LocalTarget forces all HTTP exchanges onto a disposable test server.
 	LocalTarget         string
@@ -3901,7 +3903,7 @@ func legacyRouteMiddleware(auth keyhttp.APIKeyAuthMiddleware, keys *apikey.APIKe
 	if keys != nil {
 		native = keys
 	}
-	value := provideGatewayRouteMiddleware(auth, native, subscriptions, ops, cfg, nil, nil, nil, nil, nil)
+	value := provideGatewayRouteMiddleware(auth, native, subscriptions, ops, cfg, nil, nil, nil, nil, nil, nil)
 	options := gatewayhttp.GroupAssignmentOptions{Access: func(c *gin.Context) gatewayhttp.GroupAssignmentAccess {
 		key, ok := keyhttp.GetAPIKeyFromContext(c)
 		if !ok || key == nil {
@@ -5874,6 +5876,7 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 		c.Request = c.Request.WithContext(routing.WithModelAttributes(c.Request.Context(), readers.Attributes))
 		c.Next()
 	}
+	middleware.TrafficHooks = opts.TrafficHooks
 	if keepaliveInterval > 0 {
 		middleware.DownstreamKeepalive = gatewayhttp.DownstreamSSEKeepalive(keepaliveInterval, stall)
 	}

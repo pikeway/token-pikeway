@@ -15,6 +15,7 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/traffichook"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/requestcontext"
@@ -127,6 +128,10 @@ func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 		reject(c, http.StatusBadRequest, "invalid_request_error", "Request body is empty")
 		return
 	}
+	// Messages can still change its group, so it runs its hooks after that decision.
+	if source != protocol.ProtocolAnthropicMessages && !in.hook(c) {
+		return
+	}
 	switch source {
 	case protocol.ProtocolOpenAICompletions:
 		h.serveCompletions(c, in)
@@ -141,6 +146,22 @@ func (h *TextHandler) serveText(c *gin.Context, source protocol.ProtocolID) {
 	case protocol.ProtocolGeminiInteractions:
 		h.prepareInteractions(c, in)
 	}
+}
+
+// hook passes the client body through the extensions of the effective group
+// before any other step reads its content. It reports false after writing the
+// client error.
+func (in *textIngress) hook(c *gin.Context) bool {
+	request := gatewayhttp.HookedRequest{
+		Protocol: in.source, Operation: traffichook.OperationGenerate, Model: in.model,
+		Stream: in.action == "streamGenerateContent", Key: in.key, UserID: in.subject.UserID, Body: in.body,
+	}
+	if in.action == "countTokens" {
+		request.Operation = traffichook.OperationCountTokens
+	}
+	body, ok := gatewayhttp.HookRequest(c, request)
+	in.body = body
+	return ok
 }
 
 // admitUser acquires the request lease before rechecking funds. The caller

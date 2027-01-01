@@ -53,6 +53,8 @@ type Backend struct {
 	Executable string  `json:"executable"`       // package-relative executable path
 	Routes     []Route `json:"routes,omitempty"` // ordered HTTP route declarations
 	Tasks      []Task  `json:"tasks,omitempty"`  // scheduled task declarations
+	// Hooks names the implemented model-traffic contributions: request, response, and stream.
+	Hooks []string `json:"hooks,omitempty"`
 }
 
 // Route describes one ordered HTTP authorization and forwarding rule.

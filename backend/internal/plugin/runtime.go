@@ -54,6 +54,7 @@ type Conn struct {
 	Plugin pluginpb.PluginClient // required lifecycle service client
 	HTTP   HTTPTransport         // optional HTTP contribution client
 	Tasks  TaskRunner            // optional scheduled task client
+	Hooks  HookTransport         // optional model-traffic hook client
 }
 
 // Lease retains one process generation until its caller releases admission.
@@ -110,6 +111,9 @@ type ProcessSpec struct {
 // Supervisors owns process generations while the manager owns desired installation state.
 type Supervisors interface {
 	Runtime
+	// AcquireHook returns a lease for a hook call outside the page request capacity.
+	// The caller bounds its own concurrency. Every other admission rule of Acquire applies.
+	AcquireHook(context.Context, string) (*Lease, error)
 	// Replace stops the old process before starting the supplied generation.
 	// The process lifetime is independent of this management request's context.
 	// Callers serialize changes for one plugin and observe readiness through Status.

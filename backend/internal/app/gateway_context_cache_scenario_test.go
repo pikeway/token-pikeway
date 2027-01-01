@@ -201,7 +201,7 @@ func newContextCacheLab(t *testing.T, affordable float64) *contextCacheLab {
 	recording.Dependencies.Prices = prices
 	recorders := GatewayCompletionRecorders{Forward: recording.Core(nil), OpenAI: recording.Core(nil)}
 
-	middleware := provideGatewayRouteMiddleware(provideAPIKeyAuth(keys, nil, cfg), keys, nil, nil, cfg, nil, nil, nil, nil, nil)
+	middleware := provideGatewayRouteMiddleware(provideAPIKeyAuth(keys, nil, cfg), keys, nil, nil, cfg, nil, nil, nil, nil, nil, nil)
 	choices := selection.NewGeneric(selection.GenericDependencies{Reads: selection.Reads{Providers: providers}, Shared: selection.Shared{Concurrency: concurrency}}, selection.DefaultOptions())
 	resources := provideOpenAIHTTPResources(concurrency, cfg)
 	runtime := provideGeminiForward(providers, nil, nil, nil, lab.google, nil, cfg, activity, nil, provideGeminiToolCalls())

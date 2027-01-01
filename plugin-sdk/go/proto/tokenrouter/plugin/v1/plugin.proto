@@ -139,6 +139,92 @@ message RunTaskRequest {
 // RunTaskResponse carries the result of its corresponding plugin protocol operation.
 message RunTaskResponse {}
 
+// GatewayHook inspects, changes, or rejects model traffic of administrator-selected groups.
+// Calls carry no credentials, request headers, account names, or upstream account data.
+service GatewayHook {
+  // HookRequest receives one accepted client request before the host checks and routes it.
+  rpc HookRequest(HookRequestRequest) returns (HookVerdict);
+  // HookResponse receives one complete successful JSON response before client delivery.
+  rpc HookResponse(HookResponseRequest) returns (HookVerdict);
+  // HookStreamEvent receives one JSON stream event before client delivery.
+  rpc HookStreamEvent(HookStreamEventRequest) returns (HookVerdict);
+  // HookStreamEnd releases plugin state kept for one finished or interrupted stream.
+  rpc HookStreamEnd(HookStreamEndRequest) returns (HookStreamEndResponse);
+}
+
+// HookCall identifies one client request with the minimum fields a hook needs.
+message HookCall {
+  // Random identity shared by every hook call of one client request.
+  string id = 1;
+  // Client wire protocol, such as openai_responses or anthropic_messages.
+  string protocol = 2;
+  // Requested operation: generate or count_tokens.
+  string operation = 3;
+  // Model name sent by the client.
+  string model = 4;
+  // Whether the client requested a stream.
+  bool stream = 5;
+  // Group that serves the request.
+  int64 group_id = 6;
+  // Opaque stable caller handle, different for every plugin and unusable with host capabilities.
+  string caller = 7;
+}
+
+// HookRequestRequest carries one client request body.
+message HookRequestRequest {
+  // Identity of the client request.
+  HookCall call = 1;
+  // Request JSON object.
+  bytes body = 2;
+}
+
+// HookResponseRequest carries one complete response body.
+message HookResponseRequest {
+  // Identity of the client request.
+  HookCall call = 1;
+  // Response JSON object.
+  bytes body = 2;
+}
+
+// HookStreamEventRequest carries one stream event.
+message HookStreamEventRequest {
+  // Identity of the client request.
+  HookCall call = 1;
+  // Event name sent beside the payload; empty for protocols without names.
+  string event = 2;
+  // Event JSON object.
+  bytes body = 3;
+  // Zero-based position among the events delivered to this plugin.
+  int64 index = 4;
+}
+
+// HookStreamEndRequest names a stream that delivers no further events.
+message HookStreamEndRequest {
+  // Identity of the client request.
+  string call_id = 1;
+}
+
+// HookStreamEndResponse carries the result of its corresponding plugin protocol operation.
+message HookStreamEndResponse {}
+
+// HookVerdict keeps, replaces, drops, or rejects the inspected content.
+message HookVerdict {
+  // Replacement JSON object; empty keeps the original bytes.
+  bytes body = 1;
+  // Whether a stream event is omitted; only valid for stream events.
+  bool drop = 2;
+  // Refusal of the client request; takes precedence over the other fields.
+  HookRejection reject = 3;
+}
+
+// HookRejection explains a refusal to the client.
+message HookRejection {
+  // HTTP client error status between 400 and 499; zero selects 403.
+  int32 status = 1;
+  // Client-visible explanation, limited to 500 characters.
+  string message = 2;
+}
+
 // Host exposes permission-checked capabilities on a connection bound to one plugin installation.
 service Host {
   // GetSiteInfo reads public site presentation context without requiring a permission.

@@ -2,12 +2,15 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PluginLimits } from '@/api/admin/plugins.types'
+import type { AdminGroup } from '@/api/groups.types'
 import type { SubscriptionPlan } from '@/api/payment.types'
 import Input from '@/components/common/Input.vue'
 import SettingRow from '@/components/common/settings/SettingRow.vue'
 import SettingsSection from '@/components/common/settings/SettingsSection.vue'
 import { pluginDecimalPlaces } from '@/components/plugin/configurationFields'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
+import { hasTrafficCapability } from './pluginPresentation'
+import PluginTrafficFields from './PluginTrafficFields.vue'
 
 // PluginLimitsForm.vue edits capability ceilings while retaining hidden policy groups.
 // Only granted write permissions expose controls, but saving starts from a complete
@@ -21,10 +24,11 @@ import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 // rejected save leaves the editor intact and cannot mutate its last persisted input.
 // Decimal precision is checked against the eight-place normalized value before submission.
 // Each field displays its own scope explanation beside the preserved policy value.
+// PluginTrafficFields edits the groups of a plugin that may inspect model traffic.
 
 /** LimitField identifies one native numeric control and its policy group. */
 interface LimitField {
-  group: keyof PluginLimits // Owning persisted policy group.
+  group: Exclude<keyof PluginLimits, 'gateway'> // Owning persisted policy group.
   key: string // Fixed backend field name.
   integer: boolean // Count rather than monetary amount.
   unlimited?: Extract<keyof PluginLimits['wallet'], `unlimited_${string}`> // Independent credit switch.
@@ -36,6 +40,7 @@ const props = defineProps<{
   value: PluginLimits // Last resolved backend policy.
   permissions: string[] // Approved plugin capability names.
   plans: SubscriptionPlan[] // Available administrator plan records.
+  routingGroups?: AdminGroup[] // Groups offered to a traffic plugin.
   disabled?: boolean // Parent save prevents editing.
 }>()
 
@@ -75,6 +80,8 @@ const definitions: LimitField[] = [
 const { t } = useI18n()
 const { balanceUnitName } = useBalanceDisplay()
 const root = ref<HTMLElement | null>(null)
+const traffic = ref<InstanceType<typeof PluginTrafficFields> | null>(null)
+const inspectsTraffic = computed(() => hasTrafficCapability(props.permissions))
 const draft = ref<Record<string, string>>({})
 const unlimited = ref<Record<string, boolean>>({})
 const errors = ref<Record<string, string>>({})
@@ -114,6 +121,7 @@ function resetDraft(): void {
     subscription: [...props.value.subscription.allowed_plan_ids],
   }
   errors.value = {}
+  traffic.value?.reset()
 }
 
 /** planChoices keeps retained unavailable plans visible alongside currently sold choices.
@@ -159,6 +167,9 @@ async function validate(): Promise<PluginLimits | null> {
     },
     email: { ...props.value.email },
   }
+  if (props.value.gateway) output.gateway = props.value.gateway
+  const inspected = traffic.value?.validate()
+  if (inspected) output.gateway = inspected
   const failures: Record<string, string> = {}
   for (const field of fields.value) {
     if (field.unlimited) {
@@ -180,7 +191,7 @@ async function validate(): Promise<PluginLimits | null> {
     else (output[field.group] as unknown as Record<string, number | number[]>)[field.key] = value
   }
   errors.value = failures
-  if (Object.keys(failures).length === 0) return output
+  if (Object.keys(failures).length === 0 && inspected !== null) return output
   await nextTick()
   root.value?.querySelector<HTMLElement>('[data-invalid="true"] input')?.focus()
   return null
@@ -195,6 +206,7 @@ function samePlans(left: number[], right: number[]): boolean {
 // policy, letting the owning tab show its save bar only while edits are pending.
 const dirty = computed(
   () =>
+    !!traffic.value?.dirty ||
     definitions.some((field) => {
       if (field.unlimited) {
         if (unlimited.value[field.key] !== !!props.value.wallet[field.unlimited]) return true
@@ -293,5 +305,12 @@ defineExpose({ validate, dirty, reset: resetDraft })
         </label>
       </fieldset>
     </SettingsSection>
+    <PluginTrafficFields
+      v-if="inspectsTraffic"
+      ref="traffic"
+      :value="value.gateway"
+      :groups="routingGroups ?? []"
+      :disabled="disabled"
+    />
   </div>
 </template>

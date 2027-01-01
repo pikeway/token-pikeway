@@ -28,6 +28,10 @@ const LIMITED_PERMISSIONS = [
   'notify.email',
 ]
 
+// TRAFFIC_PERMISSIONS lists the capabilities that read or change model traffic. They
+// take effect only for the groups selected in the same quota editor.
+const TRAFFIC_PERMISSIONS = ['gateway.request', 'gateway.response']
+
 /** installationIconURL encodes the declared package icon under its versioned public asset route.
  * An undeclared icon returns an empty string so the caller renders the native fallback.
  * The record timestamp revises the cache key after updates and rollbacks to the same version.
@@ -68,9 +72,17 @@ export function hasBackend(manifest: PluginManifest): boolean {
   return !!manifest.backend
 }
 
-/** hasLimitedCapability reports whether granted permissions include a quota-bounded write. */
+/** hasLimitedCapability reports whether the quota editor has settings for granted permissions. */
 export function hasLimitedCapability(permissions: readonly string[]): boolean {
-  return permissions.some((permission) => LIMITED_PERMISSIONS.includes(permission))
+  return (
+    permissions.some((permission) => LIMITED_PERMISSIONS.includes(permission)) ||
+    hasTrafficCapability(permissions)
+  )
+}
+
+/** hasTrafficCapability reports whether granted permissions include access to model traffic. */
+export function hasTrafficCapability(permissions: readonly string[]): boolean {
+  return permissions.some((permission) => TRAFFIC_PERMISSIONS.includes(permission))
 }
 
 /** pluginDefaultPath previews the manifest address before site-specific overrides. */

@@ -46,6 +46,7 @@ type processFixture struct {
 	replaceRelease chan struct{}     // optional replacement completion barrier
 	configCalls    int               // configuration reconciliation attempt count
 	configError    error             // injected configuration delivery failure
+	hooks          HookTransport     // controlled model-traffic hook client
 }
 
 // packageFixture records managed cleanup while returning deterministic verified package metadata.
@@ -172,6 +173,15 @@ func (f *processFixture) Acquire(_ context.Context, id string) (*Lease, error) {
 		return nil, ErrPluginUnavailable
 	}
 	return NewLease(&Conn{}, "1.0.0", func() {}), nil
+}
+
+// AcquireHook shares the fixture's admission and offers the configured hook client.
+func (f *processFixture) AcquireHook(ctx context.Context, id string) (*Lease, error) {
+	lease, err := f.Acquire(ctx, id)
+	if err == nil {
+		lease.Conn.Hooks = f.hooks
+	}
+	return lease, err
 }
 
 // Stop models actual callback draining and retains running state on injected failure.
@@ -443,4 +453,9 @@ func catalogJSON(t *testing.T, version string) []byte {
 	data, err := json.Marshal(document)
 	require.NoError(t, err)
 	return data
+}
+
+// testLogger writes one text line per record to the given buffer.
+func testLogger(output *bytes.Buffer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(output, nil))
 }
