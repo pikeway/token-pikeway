@@ -16,7 +16,7 @@ import (
 
 // text_interactions.go admits Gemini Interactions requests. The strict decoder
 // runs before moderation and provider selection, so a request for stored state,
-// background work, media or server tools costs nothing and affects no provider.
+// background work, audio, video or server tools costs nothing and affects no provider.
 
 // GeminiInteractions handles the creation of a stateless interaction.
 // @project-doc docs/interfaces/gemini_upstream.md#gemini_interactions_review
@@ -47,6 +47,8 @@ func (h *TextHandler) prepareInteractions(c *gin.Context, in *textIngress) {
 		gatewayhttp.WriteClientGroupFallbackError(c, err, h.errorResponse)
 		return
 	}
+	intent := request.ImageIntent()
+	c.Request = c.Request.WithContext(requeststate.WithImageIntent(c.Request.Context(), intent))
 	plan, admitted, err := gatewayhttp.BindTextRoute(c, apiKey.Group, h.Plan(c.Request.Context(), apiKey, request.Model), in.source, body)
 	if err != nil {
 		h.errorResponse(c, http.StatusForbidden, "permission_error", err.Error())
@@ -55,6 +57,15 @@ func (h *TextHandler) prepareInteractions(c *gin.Context, in *textIngress) {
 	reqLog = reqLog.With(zap.String("model", request.Model), zap.Bool("stream", request.Stream))
 	if !h.moderateText(c, in, apiKey, reqLog, request.Model, request.Stream, body) {
 		return
+	}
+	if intent.Explicit {
+		release, acquired := h.ImageSlot(c, in.started, true)
+		if !acquired {
+			return
+		}
+		if release != nil {
+			defer release()
+		}
 	}
 	h.dispatchText(c, in, apiKey, reqLog, &textSession{
 		groupMapping: plan.Mapping(), body: body, sessionHashBody: interactionSessionBody(request),

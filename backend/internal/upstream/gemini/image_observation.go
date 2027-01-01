@@ -15,31 +15,43 @@ import (
 // an image MIME label plus nonblank data or URI defines the counted image
 // observation and excludes empty image-shaped parts.
 
+const mimeSVG = "image/svg+xml"
+
 // CountGeminiImageOutputs counts qualifying image parts across
 // all candidates of one valid JSON payload. Empty or invalid JSON returns
 // zero; it counts parts per payload, while stream accumulation policy belongs
 // to callers.
+//
+// Draft images inside thoughts are free. A candidate that returns a drawing
+// together with its flattened bitmap preview delivers one image, so drawings and
+// bitmaps are counted apart and the larger number applies.
 func CountGeminiImageOutputs(payload []byte) int {
 	if len(payload) == 0 || !gjson.ValidBytes(payload) {
 		return 0
 	}
 	count := 0
 	gjson.GetBytes(payload, "candidates").ForEach(func(_, candidate gjson.Result) bool {
+		raster, svg := 0, 0
 		candidate.Get("content.parts").ForEach(func(_, part gjson.Result) bool {
-			if GeminiPartIsImage(part) {
-				count++
+			switch mimeType := imageMIME(part); {
+			case mimeType == "" || part.Get("thought").Bool():
+			case mimeType == mimeSVG:
+				svg++
+			default:
+				raster++
 			}
 			return true
 		})
+		count += max(raster, svg)
 		return true
 	})
 	return count
 }
 
-// GeminiPartIsImage recognizes an inline-data or file-data part with an image
-// MIME label and nonblank data or file URI, in camelCase or snake_case. One part
-// counts once; the bytes behind it are not decoded or fetched here.
-func GeminiPartIsImage(part gjson.Result) bool {
+// imageMIME returns the image MIME label of an inline-data or file-data part with
+// nonblank data or file URI, in camelCase or snake_case, or an empty string. The
+// bytes behind the part are not decoded or fetched here.
+func imageMIME(part gjson.Result) string {
 	for _, source := range []struct{ key, data, snake string }{
 		{"inlineData", "data", "data"},
 		{"inline_data", "data", "data"},
@@ -50,11 +62,12 @@ func GeminiPartIsImage(part gjson.Result) bool {
 		if !media.IsObject() {
 			continue
 		}
-		mimeType := media.Get("mimeType")
-		if !mimeType.Exists() {
-			mimeType = media.Get("mime_type")
+		label := media.Get("mimeType")
+		if !label.Exists() {
+			label = media.Get("mime_type")
 		}
-		if !geminiwire.NativeIsGeminiInlineImageMIMEType(strings.ToLower(strings.TrimSpace(mimeType.String()))) {
+		mimeType := strings.ToLower(strings.TrimSpace(label.String()))
+		if mimeType != mimeSVG && !geminiwire.NativeIsGeminiInlineImageMIMEType(mimeType) {
 			continue
 		}
 		// A MIME label alone carries no observed image.
@@ -63,8 +76,8 @@ func GeminiPartIsImage(part gjson.Result) bool {
 			data = media.Get(source.snake)
 		}
 		if strings.TrimSpace(data.String()) != "" {
-			return true
+			return mimeType
 		}
 	}
-	return false
+	return ""
 }

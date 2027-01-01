@@ -14,9 +14,10 @@ import (
 
 // request_decode.go turns a client request into IR and refuses what the gateway
 // cannot serve or bill. The service stores interactions unless told otherwise,
-// and it charges for server tools, media output, and other service tiers in ways
-// that token prices do not cover. An accepted request therefore uses only text,
-// function tools, and the standard tier, and never refers to stored state.
+// and it charges for server tools, audio, video, and other service tiers in ways
+// that the gateway's prices do not cover. An accepted request therefore uses only
+// text, inline images, function tools, and the standard tier, and never refers to
+// stored state.
 
 const (
 	// Extra members keep settings of this protocol that IR has no field for.
@@ -26,9 +27,15 @@ const (
 	extraShortDescription  = "short_description"
 	extraAnnotations       = "annotations"
 	extraResult            = "result"
+	extraResolution        = "resolution"
+	extraSummary           = "summary"
+	extraImageFormat       = "image_format"
+	extraImageConfig       = "image_config"
 
 	mimeJSON = "application/json"
 	mimeText = "text/plain"
+	mimePNG  = "image/png"
+	mimeJPEG = "image/jpeg"
 )
 
 // stepFields lists the members that each accepted step type may have besides type.
@@ -47,8 +54,8 @@ type wireRequest struct {
 	Input             jsontext.Value   `json:"input"`              // string, content, content list, or step list
 	SystemInstruction string           `json:"system_instruction"` // leading instruction
 	Tools             []jsontext.Value `json:"tools"`              // function declarations
-	GenerationConfig  jsontext.Value   `json:"generation_config"`  // sampling, thinking, and tool choice
-	ResponseFormat    jsontext.Value   `json:"response_format"`    // text format or a list with one
+	GenerationConfig  jsontext.Value   `json:"generation_config"`  // sampling, thinking, tool choice, and image task
+	ResponseFormat    jsontext.Value   `json:"response_format"`    // text format, image format, or a list of both
 	SafetySettings    jsontext.Value   `json:"safety_settings"`    // forwarded unchanged
 	CacheControl      jsontext.Value   `json:"cache_control"`      // only "off"
 	PromptCacheKey    string           `json:"prompt_cache_key"`   // cache routing key
@@ -79,6 +86,24 @@ type wireGenerationConfig struct {
 	StreamArguments   jsontext.Value `json:"stream_function_call_arguments,omitzero"` // split long arguments
 	ThinkingLevel     string         `json:"thinking_level,omitzero"`                 // reasoning effort
 	ThinkingSummaries string         `json:"thinking_summaries,omitzero"`             // "auto" or "none"
+	ImageConfig       jsontext.Value `json:"image_config,omitzero"`                   // image task and geometry
+}
+
+// wireImageConfig selects a special image operation. It can also carry geometry,
+// which response_format otherwise describes.
+type wireImageConfig struct {
+	Task        string `json:"task"`         // "svg_layering" or "upscale"
+	AspectRatio string `json:"aspect_ratio"` // requested proportions
+	ImageSize   string `json:"image_size"`   // requested size tier
+}
+
+// wireImageFormat is an image response format.
+type wireImageFormat struct {
+	Type        string `json:"type"`         // always "image"
+	MIMEType    string `json:"mime_type"`    // PNG or JPEG
+	AspectRatio string `json:"aspect_ratio"` // requested proportions
+	ImageSize   string `json:"image_size"`   // requested size tier
+	Background  string `json:"background"`   // transparent, opaque, or auto
 }
 
 // wireToolChoice is the object form of tool_choice.
@@ -129,15 +154,41 @@ func DecodeRequest(body []byte) (*ir.Request, error) {
 	if err := decodeGenerationConfig(req, wire.GenerationConfig, extra); err != nil {
 		return nil, err
 	}
-	if req.Output, err = decodeResponseFormat(wire.ResponseFormat); err != nil {
+	if err := decodeResponseFormat(req, wire.ResponseFormat, extra); err != nil {
 		return nil, err
 	}
 	req.Extra = newExtra(extra)
 	ir.Link(req)
+	setImageOperation(req)
 	if err := ir.Validate(req); err != nil {
 		return nil, err
 	}
 	return req, nil
+}
+
+// DecodeImageRequest parses a request for a model that answers with images even
+// when the client did not ask for them.
+func DecodeImageRequest(body []byte) (*ir.Request, error) {
+	req, err := DecodeRequest(body)
+	if err != nil {
+		return nil, err
+	}
+	if req.Image == nil {
+		req.Image = &ir.ImageOptions{N: 1}
+		setImageOperation(req)
+	}
+	return req, nil
+}
+
+// setImageOperation tells a new image from a change of the given ones.
+func setImageOperation(req *ir.Request) {
+	if req.Image == nil {
+		return
+	}
+	req.Image.Operation = "generate"
+	if len(req.ImageReferences()) > 0 {
+		req.Image.Operation = "edit"
+	}
 }
 
 // DecodeRequest parses a client request for the shared conversion pipeline.
@@ -247,20 +298,46 @@ func itemType(path string, raw jsontext.Value) (string, error) {
 	return item.Type, nil
 }
 
-// decodeContent reads one text block. Media needs separate accounting and is refused.
+// decodeContent reads one text or inline image block. Other media needs separate
+// accounting and is refused.
 func decodeContent(path string, raw jsontext.Value) (ir.Part, error) {
 	kind, err := itemType(path, raw)
 	if err != nil {
 		return ir.Part{}, err
 	}
-	if kind != contentText {
-		return ir.Part{}, fmt.Errorf("%s: content type %q is not supported by this gateway; only text is", path, kind)
+	switch kind {
+	case contentText:
+		var block wireText
+		if err := decodeStrict(path, raw, &block); err != nil {
+			return ir.Part{}, err
+		}
+		return textPart(block), nil
+	case contentImage:
+		var block wireImage
+		if err := decodeStrict(path, raw, &block); err != nil {
+			return ir.Part{}, err
+		}
+		if block.URI != "" {
+			return ir.Part{}, fmt.Errorf("%s.uri is not supported by this gateway; send the image in data", path)
+		}
+		if block.Data == "" || !strings.HasPrefix(block.MIMEType, "image/") {
+			return ir.Part{}, fmt.Errorf("%s: an image needs data and an image mime_type", path)
+		}
+		return imagePart(block), nil
+	default:
+		return ir.Part{}, fmt.Errorf("%s: content type %q is not supported by this gateway; only text and image are", path, kind)
 	}
-	var block wireText
-	if err := decodeStrict(path, raw, &block); err != nil {
-		return ir.Part{}, err
+}
+
+// decodeTextContents reads blocks at a place where only text has a meaning.
+func decodeTextContents(path string, items []jsontext.Value) ([]ir.Part, error) {
+	parts, err := decodeContents(path, items)
+	for i, part := range parts {
+		if part.Kind != ir.PartText {
+			return nil, fmt.Errorf("%s[%d]: only text content is supported here", path, i)
+		}
 	}
-	return textPart(block), nil
+	return parts, err
 }
 
 // decodeStep turns one step into one message, so the encoder can restore the
@@ -279,16 +356,15 @@ func decodeStep(path, kind string, raw jsontext.Value) (ir.Message, error) {
 			return ir.Message{}, unsupported(path + "." + name)
 		}
 	}
-	// Content is checked block by block, so a refused block is reported by type.
-	var step struct {
-		wireStep
-		Summary []jsontext.Value `json:"summary"`
-		Content []jsontext.Value `json:"content"`
-	}
+	var step wireStep
 	if err := decodeStrict(path, raw, &step); err != nil {
 		return ir.Message{}, err
 	}
-	content, err := decodeContents(path+".content", step.Content)
+	decode := decodeContents
+	if kind == stepSystemInput {
+		decode = decodeTextContents
+	}
+	content, err := decode(path+".content", step.Content)
 	if err != nil {
 		return ir.Message{}, err
 	}
@@ -300,15 +376,12 @@ func decodeStep(path, kind string, raw jsontext.Value) (ir.Message, error) {
 	case stepModelOutput:
 		return ir.Message{Role: ir.RoleAssistant, Parts: content}, nil
 	case stepThought:
-		summary, err := decodeContents(path+".summary", step.Summary)
-		if err != nil {
+		// A thought may show draft images, and the client sends back what it got.
+		if _, err := decodeContents(path+".summary", step.Summary); err != nil {
 			return ir.Message{}, err
 		}
-		reasoning := &ir.Reasoning{Summary: true, Token: replayToken(step.Signature)}
-		for _, part := range summary {
-			reasoning.Segments = append(reasoning.Segments, part.Text)
-		}
-		return ir.Message{Role: ir.RoleAssistant, Parts: []ir.Part{{Kind: ir.PartReasoning, Reasoning: reasoning}}}, nil
+		part, err := thoughtPart(step)
+		return ir.Message{Role: ir.RoleAssistant, Parts: []ir.Part{part}}, err
 	case stepFunctionCall:
 		if step.ID == "" || step.Name == "" {
 			return ir.Message{}, fmt.Errorf("%s: function_call needs an id and a name", path)
@@ -316,9 +389,9 @@ func decodeStep(path, kind string, raw jsontext.Value) (ir.Message, error) {
 		if !isNull(step.Arguments) && step.Arguments.Kind() != '{' {
 			return ir.Message{}, fmt.Errorf("%s.arguments must be an object", path)
 		}
-		return ir.Message{Role: ir.RoleAssistant, Parts: []ir.Part{callPart(step.wireStep)}}, nil
+		return ir.Message{Role: ir.RoleAssistant, Parts: []ir.Part{callPart(step)}}, nil
 	default:
-		part, err := decodeFunctionResult(path, step.wireStep)
+		part, err := decodeFunctionResult(path, step)
 		if err != nil {
 			return ir.Message{}, err
 		}
@@ -365,7 +438,7 @@ func decodeFunctionResult(path string, step wireStep) (ir.Part, error) {
 		if err := decodeStrict(path, step.Result, &items); err != nil {
 			return ir.Part{}, err
 		}
-		content, err := decodeContents(path, items)
+		content, err := decodeTextContents(path, items)
 		if err != nil {
 			return ir.Part{}, err
 		}
@@ -438,6 +511,9 @@ func decodeGenerationConfig(req *ir.Request, raw jsontext.Value, extra map[strin
 		}
 		extra[extraStreamArguments] = config.StreamArguments
 	}
+	if err := decodeImageConfig(req, config.ImageConfig, extra); err != nil {
+		return err
+	}
 	reasoning := ir.ReasoningConfig{Effort: config.ThinkingLevel}
 	switch config.ThinkingSummaries {
 	case "":
@@ -487,30 +563,68 @@ func decodeGenerationConfig(req *ir.Request, raw jsontext.Value, extra map[strin
 	return nil
 }
 
-// decodeResponseFormat accepts plain text and JSON output. Every other format,
-// including text MIME types that carry drawings, produces media.
-func decodeResponseFormat(raw jsontext.Value) (*ir.OutputFormat, error) {
+// decodeImageConfig reads the image task. A task asks for image output even when
+// response_format is left out.
+func decodeImageConfig(req *ir.Request, raw jsontext.Value, extra map[string]jsontext.Value) error {
 	if isNull(raw) {
-		return nil, nil
+		return nil
+	}
+	path := "generation_config.image_config"
+	var config wireImageConfig
+	if err := decodeStrict(path, raw, &config); err != nil {
+		return err
+	}
+	switch config.Task {
+	case "", "svg_layering", "upscale":
+	default:
+		return fmt.Errorf("%s.task %q is not supported by this gateway", path, config.Task)
+	}
+	req.Image = &ir.ImageOptions{N: 1, Size: config.ImageSize, AspectRatio: config.AspectRatio}
+	extra[extraImageConfig] = compact(raw)
+	return nil
+}
+
+// decodeResponseFormat accepts one text format, one image format, or a list with
+// one of each. Every other format produces media without a price.
+func decodeResponseFormat(req *ir.Request, raw jsontext.Value, extra map[string]jsontext.Value) error {
+	if isNull(raw) {
+		return nil
 	}
 	path := "response_format"
+	formats := []jsontext.Value{raw}
 	if raw.Kind() == '[' {
-		var formats []jsontext.Value
 		if err := decodeStrict(path, raw, &formats); err != nil {
-			return nil, err
+			return err
 		}
-		if len(formats) != 1 {
-			return nil, fmt.Errorf("%s must contain exactly one format", path)
+		if len(formats) == 0 {
+			return fmt.Errorf("%s must not be empty", path)
 		}
-		raw = formats[0]
 	}
-	kind, err := itemType(path, raw)
-	if err != nil {
-		return nil, err
+	for _, format := range formats {
+		kind, err := itemType(path, format)
+		if err != nil {
+			return err
+		}
+		switch {
+		case kind == contentText && req.Output == nil:
+			req.Output, err = decodeTextFormat(path, format)
+		case kind == contentImage && extra[extraImageFormat] == nil:
+			err = decodeImageFormat(path, req, format, extra)
+		case kind == contentText || kind == contentImage:
+			err = fmt.Errorf("%s must not repeat the %s type", path, kind)
+		default:
+			err = fmt.Errorf("%s type %q is not supported by this gateway; only text and image are", path, kind)
+		}
+		if err != nil {
+			return err
+		}
 	}
-	if kind != contentText {
-		return nil, fmt.Errorf("%s type %q is not supported by this gateway; only text is", path, kind)
-	}
+	return nil
+}
+
+// decodeTextFormat reads plain text or JSON output. Text MIME types that carry
+// drawings are refused.
+func decodeTextFormat(path string, raw jsontext.Value) (*ir.OutputFormat, error) {
 	var format wireFormat
 	if err := decodeStrict(path, raw, &format); err != nil {
 		return nil, err
@@ -526,6 +640,71 @@ func decodeResponseFormat(raw jsontext.Value) (*ir.OutputFormat, error) {
 	default:
 		return nil, fmt.Errorf("%s with MIME type %q is not supported by this gateway", path, format.MIMEType)
 	}
+}
+
+// decodeImageFormat records the requested image. Its size sets the price, so a
+// size that contradicts image_config is refused.
+func decodeImageFormat(path string, req *ir.Request, raw jsontext.Value, extra map[string]jsontext.Value) error {
+	var format wireImageFormat
+	if err := decodeStrict(path, raw, &format); err != nil {
+		return err
+	}
+	if format.MIMEType != "" && format.MIMEType != mimePNG && format.MIMEType != mimeJPEG {
+		return fmt.Errorf("%s with MIME type %q is not supported by this gateway", path, format.MIMEType)
+	}
+	if req.Image == nil {
+		req.Image = &ir.ImageOptions{N: 1}
+	}
+	if format.ImageSize != "" {
+		if req.Image.Size != "" && req.Image.Size != format.ImageSize {
+			return fmt.Errorf("%s.image_size contradicts generation_config.image_config.image_size", path)
+		}
+		req.Image.Size = format.ImageSize
+	}
+	if format.AspectRatio != "" {
+		req.Image.AspectRatio = format.AspectRatio
+	}
+	req.Image.Background = format.Background
+	extra[extraImageFormat] = compact(raw)
+	return nil
+}
+
+// imagePart converts an inline image block.
+func imagePart(block wireImage) ir.Part {
+	members := map[string]jsontext.Value{}
+	if !isNull(block.Annotations) {
+		members[extraAnnotations] = compact(block.Annotations)
+	}
+	if !isNull(block.Resolution) {
+		members[extraResolution] = compact(block.Resolution)
+	}
+	return ir.Part{
+		Kind:  ir.PartMedia,
+		Media: &ir.Media{Type: ir.MediaImage, Source: ir.MediaSourceBase64, MIME: block.MIMEType, Data: block.Data},
+		Extra: newExtra(members),
+	}
+}
+
+// thoughtPart converts a complete thought step. A summary with images is also
+// kept as received, because reasoning segments hold only text.
+func thoughtPart(step wireStep) (ir.Part, error) {
+	reasoning := &ir.Reasoning{Summary: true, Token: replayToken(step.Signature)}
+	part := ir.Part{Kind: ir.PartReasoning, Reasoning: reasoning}
+	for _, raw := range step.Summary {
+		var block wireText
+		if err := unmarshal(raw, &block); err != nil {
+			return ir.Part{}, err
+		}
+		if block.Type == contentText {
+			reasoning.Segments = append(reasoning.Segments, block.Text)
+		}
+	}
+	if len(reasoning.Segments) == len(step.Summary) {
+		return part, nil
+	}
+	raw, err := marshal(step.Summary)
+	part.Extra = newExtra(map[string]jsontext.Value{extraSummary: raw})
+	return part, err
 }
 
 // textPart converts a text block.

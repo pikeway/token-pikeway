@@ -773,8 +773,7 @@ func modelSupportsClientProtocol(target modelrules.Target, attrs modelcatalog.At
 	case protocol.ProtocolOpenAIResponses, protocol.ProtocolResponsesWebSocket:
 		return modelSupportsTextOrHostedImage(target.Platform, attrs)
 	case protocol.ProtocolGeminiInteractions:
-		// Models that also produce media need prices the stateless subset lacks.
-		return modelSupportsTextProtocol(attrs) && (attrs.OutputModalities == nil || attrs.OutputOnly("text"))
+		return !modelHasSpecializedNonTextOperation(attrs.Operation) && InteractionsOutput(attrs)
 	case protocol.ProtocolSystemOne:
 		return attrs.Operation == "decision" || (attrs.Operation == "" && modelSupportsTextProtocol(attrs))
 	case protocol.ProtocolGeminiGenerateContent:
@@ -792,6 +791,15 @@ func modelSupportsClientProtocol(target modelrules.Target, attrs modelcatalog.At
 	default:
 		return false
 	}
+}
+
+// InteractionsOutput reports whether the Gemini Interactions subset can bill what
+// a model produces: text and images, but not audio or video. Undeclared output
+// passes, because the gateway checks the model name before forwarding.
+func InteractionsOutput(attrs modelcatalog.Attributes) bool {
+	return attrs.OutputModalities == nil || !slices.ContainsFunc(*attrs.OutputModalities, func(modality string) bool {
+		return modality != "text" && modality != "image"
+	})
 }
 
 // modelHasSpecializedNonTextOperation reports whether a catalog operation

@@ -13,9 +13,10 @@ import (
 )
 
 // wire.go holds the JSON shapes of the Gemini Interactions API and the helpers
-// shared by both directions. The gateway serves the stateless text subset, so
-// the types contain only its fields: strict request decoding turns every other
-// field into an error, while upstream replies may carry fields we do not know.
+// shared by both directions. The gateway serves the stateless text and image
+// subset, so the types contain only its fields: strict request decoding turns
+// every other field into an error, while upstream replies may carry fields we do
+// not know.
 
 const (
 	stepUserInput      = "user_input"
@@ -34,6 +35,8 @@ const (
 	statusCancelled      = "cancelled"
 
 	contentText   = "text"
+	contentImage  = "image"
+	mimeSVG       = "image/svg+xml"
 	objectType    = "interaction"
 	emptyArgument = "{}"
 )
@@ -42,25 +45,36 @@ const (
 // Its zero value is ready for use by both sides of an exchange.
 type Codec struct{}
 
-// wireText is a text content block, the only content kind the gateway accepts.
+// wireText is a text content block.
 type wireText struct {
 	Type        string         `json:"type"`                 // always "text" in the supported subset
 	Text        string         `json:"text"`                 // visible text
 	Annotations jsontext.Value `json:"annotations,omitzero"` // citations, returned as received
 }
 
+// wireImage is an image content block. The service also accepts a URI, which the
+// gateway refuses in requests because it may name a file of another customer.
+type wireImage struct {
+	Type        string         `json:"type"`                 // always "image"
+	Data        string         `json:"data,omitzero"`        // base64 image bytes
+	MIMEType    string         `json:"mime_type,omitzero"`   // image encoding
+	URI         string         `json:"uri,omitzero"`         // remote location in replies
+	Resolution  jsontext.Value `json:"resolution,omitzero"`  // how closely the model looks
+	Annotations jsontext.Value `json:"annotations,omitzero"` // role of a reference, such as a mask
+}
+
 // wireStep is one conversation step. Each step type uses a few of the fields.
 type wireStep struct {
-	Type      string         `json:"type"`               // step discriminator
-	ID        string         `json:"id,omitzero"`        // function call identifier
-	CallID    string         `json:"call_id,omitzero"`   // call answered by a function_result
-	Name      string         `json:"name,omitzero"`      // function name
-	Arguments jsontext.Value `json:"arguments,omitzero"` // function arguments object
-	Result    jsontext.Value `json:"result,omitzero"`    // string, content list, or object
-	IsError   bool           `json:"is_error,omitzero"`  // whether the function failed
-	Signature string         `json:"signature,omitzero"` // continuity token to send back unchanged
-	Summary   []wireText     `json:"summary,omitzero"`   // thought summary
-	Content   []wireText     `json:"content,omitzero"`   // user, system, or model text
+	Type      string           `json:"type"`               // step discriminator
+	ID        string           `json:"id,omitzero"`        // function call identifier
+	CallID    string           `json:"call_id,omitzero"`   // call answered by a function_result
+	Name      string           `json:"name,omitzero"`      // function name
+	Arguments jsontext.Value   `json:"arguments,omitzero"` // function arguments object
+	Result    jsontext.Value   `json:"result,omitzero"`    // string, content list, or object
+	IsError   bool             `json:"is_error,omitzero"`  // whether the function failed
+	Signature string           `json:"signature,omitzero"` // continuity token to send back unchanged
+	Summary   []jsontext.Value `json:"summary,omitzero"`   // thought summary blocks
+	Content   []jsontext.Value `json:"content,omitzero"`   // user, system, or model blocks
 }
 
 // wireError is the error object of failed requests, interactions, and streams.
@@ -84,11 +98,11 @@ type wireInteraction struct {
 
 // wireDelta is the increment of a step.delta event.
 type wireDelta struct {
-	Type      string    `json:"type"`               // increment kind
-	Text      string    `json:"text,omitzero"`      // model text
-	Content   *wireText `json:"content,omitzero"`   // thought summary item
-	Signature string    `json:"signature,omitzero"` // thought signature
-	Arguments string    `json:"arguments,omitzero"` // piece of the arguments object
+	Type      string         `json:"type"`               // increment kind
+	Text      string         `json:"text,omitzero"`      // model text
+	Content   jsontext.Value `json:"content,omitzero"`   // thought summary block
+	Signature string         `json:"signature,omitzero"` // thought signature
+	Arguments string         `json:"arguments,omitzero"` // piece of the arguments object
 }
 
 // wireEvent is the payload of one stream event.
@@ -98,7 +112,7 @@ type wireEvent struct {
 	Status        string           `json:"status,omitzero"`         // status_update events
 	Index         *int             `json:"index,omitzero"`          // step position on step events
 	Step          jsontext.Value   `json:"step,omitzero"`           // step.start header
-	Delta         *wireDelta       `json:"delta,omitzero"`          // step.delta increment
+	Delta         jsontext.Value   `json:"delta,omitzero"`          // step.delta increment
 	Usage         *wireUsage       `json:"usage,omitzero"`          // running total on step.stop
 	Error         *wireError       `json:"error,omitzero"`          // error events
 	EventType     string           `json:"event_type"`              // event discriminator
@@ -187,7 +201,9 @@ func compact(raw jsontext.Value) jsontext.Value {
 }
 
 // textBlock builds a text content block.
-func textBlock(text string) wireText { return wireText{Type: contentText, Text: text} }
+func textBlock(text string) (jsontext.Value, error) {
+	return marshal(wireText{Type: contentText, Text: text})
+}
 
 // clientModel names the model as the client requested it.
 func clientModel(view ir.ClientView, upstream string) string {

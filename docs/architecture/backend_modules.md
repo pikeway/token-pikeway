@@ -154,7 +154,7 @@ backend/
 │   │   │   ├── chat/                                    OpenAI Chat Completions 请求、响应与流编解码
 │   │   │   ├── generatecontent/                         Google Gemini GenerateContent 请求、响应与流编解码
 │   │   │   ├── images/                                  Images 生成、编辑、Grok JSON 方言与托管图片工具编解码
-│   │   │   ├── interactions/                            Google Gemini Interactions 无状态文本子集的请求、响应与流编解码
+│   │   │   ├── interactions/                            Google Gemini Interactions 无状态文本与图片子集的请求、响应与流编解码
 │   │   │   ├── messages/                                Anthropic Messages 请求、响应与流编解码
 │   │   │   ├── qoderchat/                               Qoder 上游请求编码与包裹式 SSE 流解码
 │   │   │   └── responses/                               OpenAI Responses 请求、响应与流编解码

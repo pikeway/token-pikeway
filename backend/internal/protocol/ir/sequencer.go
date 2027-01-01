@@ -89,7 +89,7 @@ func (s *Sequencer) Push(events ...Event) []Event {
 			s.startSlot(ev.Index, ev.Part.Clone(), &out)
 
 		case EventPartDelta:
-			if ev.Delta == nil || (ev.Delta.Text == "" && ev.Delta.Arguments == "") {
+			if ev.Delta == nil || (ev.Delta.Text == "" && ev.Delta.Arguments == "" && ev.Delta.Opaque == nil) {
 				continue
 			}
 			s.ensureStarted(&out)
