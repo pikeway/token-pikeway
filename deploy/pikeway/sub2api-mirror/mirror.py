@@ -74,7 +74,8 @@ TABLES = [
         WHERE key IN ('pikeway_pool_status_visible_groups', 'pikeway_antigravity_client_gate')"""),
 ]
 
-# Append-only tables, copied by id: (table, page size, source query).
+# Append-only tables, copied by id: (table, page size, source query). Pages are held in
+# memory several times over; conversation rows are large, so their pages are small.
 USAGE = """
     SELECT u.*, u.account_id AS provider_id, u.account_rate_multiplier AS provider_rate_multiplier,
       u.account_stats_cost AS provider_stats_cost, u.user_id AS billing_user_id, 'user' AS request_source,
@@ -85,8 +86,8 @@ USAGE = """
 CONVERSATIONS = """
     SELECT u.*, u.account_id AS provider_id, u.client_request_id AS request_id
     FROM pikeway_conversation_requests u"""
-LOGS = [("usage_logs", 2000, USAGE), ("pikeway_conversation_requests", 500, CONVERSATIONS)]
-BLOB_PAGE = 2000
+LOGS = [("usage_logs", 2000, USAGE), ("pikeway_conversation_requests", 100, CONVERSATIONS)]
+BLOB_PAGE = 200
 
 SEQUENCES = ["proxies", "groups", "users", "api_keys", "providers", "auth_identities", "redeem_codes",
              "usage_logs", "pikeway_conversation_requests"]
