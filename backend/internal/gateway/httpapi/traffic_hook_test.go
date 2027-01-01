@@ -45,6 +45,9 @@ type hookChain struct {
 	event    func([]byte) ([]byte, error) // event hook, nil when absent
 }
 
+// benchmarkChain keeps every content without recording it.
+type benchmarkChain struct{}
+
 // Active and Open make the chain a registry for every group except 99.
 func (h *hookChain) Active() bool { return !h.inactive }
 
@@ -508,9 +511,6 @@ func BenchmarkHookedStream(b *testing.B) {
 	}
 }
 
-// benchmarkChain keeps every content without recording it.
-type benchmarkChain struct{}
-
 // The chain answers each step with the original content.
 func (benchmarkChain) Active() bool                            { return true }
 func (benchmarkChain) Open(traffichook.Call) traffichook.Chain { return benchmarkChain{} }
@@ -521,9 +521,11 @@ func (benchmarkChain) Close()                                  {}
 func (benchmarkChain) Request(_ context.Context, body []byte, _ traffichook.Check) ([]byte, error) {
 	return body, nil
 }
+
 func (benchmarkChain) Response(_ context.Context, body []byte, _ traffichook.Check) ([]byte, error) {
 	return body, nil
 }
+
 func (benchmarkChain) Event(_ context.Context, _ string, body []byte, _ traffichook.Check) ([]byte, error) {
 	return body, nil
 }

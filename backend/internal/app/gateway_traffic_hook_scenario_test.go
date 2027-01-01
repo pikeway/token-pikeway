@@ -53,6 +53,7 @@ type hookPlugin struct {
 func (p *hookPlugin) List(context.Context) ([]plugin.Installation, error) {
 	return []plugin.Installation{*p.item}, nil
 }
+
 func (p *hookPlugin) Get(context.Context, string) (*plugin.Installation, error) { return p.item, nil }
 
 // Ensure, Prune, and Remove satisfy package access without files.
@@ -73,6 +74,7 @@ func (p *hookPlugin) Status(string) plugin.Status                           { re
 func (p *hookPlugin) Acquire(ctx context.Context, id string) (*plugin.Lease, error) {
 	return p.AcquireHook(ctx, id)
 }
+
 func (p *hookPlugin) AcquireHook(context.Context, string) (*plugin.Lease, error) {
 	if p.status.State != plugin.StateRunning {
 		return nil, plugin.ErrPluginUnavailable
@@ -91,9 +93,11 @@ func (p *hookPlugin) call(hook string, call plugin.HookCall, body []byte) (plugi
 func (p *hookPlugin) Request(_ context.Context, call plugin.HookCall, body []byte) (plugin.HookVerdict, error) {
 	return p.call(manifest.HookRequest, call, body)
 }
+
 func (p *hookPlugin) Response(_ context.Context, call plugin.HookCall, body []byte) (plugin.HookVerdict, error) {
 	return p.call(manifest.HookResponse, call, body)
 }
+
 func (p *hookPlugin) Event(_ context.Context, call plugin.HookCall, _ string, body []byte, _ int64) (plugin.HookVerdict, error) {
 	return p.call(manifest.HookStream, call, body)
 }

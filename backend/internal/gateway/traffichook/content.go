@@ -15,19 +15,21 @@ import (
 // any hook runs; the copies shown to the client are restored here so that an
 // extension cannot make a client see other numbers than the ones it pays for.
 
-// errNotObject rejects replacements that are not one JSON object.
-var errNotObject = errors.New("replacement is not a JSON object")
+var (
+	// errNotObject rejects replacements that are not one JSON object.
+	errNotObject = errors.New("replacement is not a JSON object")
 
-// usagePaths lists every place where a client protocol reports usage.
-var usagePaths = []string{"usage", "usageMetadata", "response.usage", "message.usage", "interaction.usage"}
+	// usagePaths lists every place where a client protocol reports usage.
+	usagePaths = []string{"usage", "usageMetadata", "response.usage", "message.usage", "interaction.usage"}
 
-// terminalEvents end a stream or carry its outcome and can never be dropped.
-var terminalEvents = map[string]bool{
-	"error": true, "message_start": true, "message_delta": true, "message_stop": true,
-	"response.completed": true, "response.done": true, "response.failed": true, "response.incomplete": true,
-	"response.cancelled": true, "response.canceled": true,
-	"interaction.created": true, "interaction.completed": true,
-}
+	// terminalEvents end a stream or carry its outcome and can never be dropped.
+	terminalEvents = map[string]bool{
+		"error": true, "message_start": true, "message_delta": true, "message_stop": true,
+		"response.completed": true, "response.done": true, "response.failed": true, "response.incomplete": true,
+		"response.cancelled": true, "response.canceled": true,
+		"interaction.created": true, "interaction.completed": true,
+	}
+)
 
 // CheckRequest accepts a changed request that keeps its type, model, and stream choice.
 func CheckRequest(original, replacement []byte) ([]byte, error) {

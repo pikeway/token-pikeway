@@ -22,13 +22,6 @@ import (
 // value object for capability checks, and serialization records all resolved
 // defaults so an administrator can review the exact policy currently applied.
 
-// Monetary patterns distinguish the canonical operation string contract from JSON
-// numeric notation, whose exponent form can represent the same exact quota value.
-var (
-	limitAmountPattern     = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})(\.[0-9]{1,8})?$`)
-	limitJSONNumberPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
-)
-
 const (
 	// Failure policies state what happens to a client request when a selected plugin fails.
 	HookFailureReject = "reject" // refuse the request
@@ -39,6 +32,13 @@ const (
 	minHookTimeoutMS     = 50
 	maxHookTimeoutMS     = 10000
 	maxHookGroups        = 1000
+)
+
+// Monetary patterns distinguish the canonical operation string contract from JSON
+// numeric notation, whose exponent form can represent the same exact quota value.
+var (
+	limitAmountPattern     = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})(\.[0-9]{1,8})?$`)
+	limitJSONNumberPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 )
 
 // Limits combines the independently enforced capability groups for one installation.
