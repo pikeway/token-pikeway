@@ -1118,6 +1118,20 @@ func decodeContentPart(raw []byte, role ir.Role, insideToolResult bool, path str
 			Extra: toExtra(wp.Unknown),
 		}, nil
 
+	case "input_video":
+		if role == ir.RoleAssistant {
+			return ir.Part{}, fmt.Errorf("decode %s: input_video is not valid on assistant messages", path)
+		}
+		media, err := decodeInputVideoPart(wp, path)
+		if err != nil {
+			return ir.Part{}, err
+		}
+		return ir.Part{
+			Kind:  ir.PartMedia,
+			Media: media,
+			Extra: toExtra(wp.Unknown),
+		}, nil
+
 	case "input_audio":
 		if role == ir.RoleAssistant {
 			return ir.Part{}, fmt.Errorf("decode %s: input_audio is not valid on assistant messages", path)
@@ -1178,45 +1192,13 @@ func decodeContentPart(raw []byte, role ir.Role, insideToolResult bool, path str
 // decodeInputImagePart parses an input_image content block into an ir.Media value.
 func decodeInputImagePart(wp wireContentPart, path string) (*ir.Media, error) {
 	detail := wp.Detail
-	imgTrim := bytes.TrimSpace(wp.ImageURL)
-	if len(imgTrim) > 0 && !bytes.Equal(imgTrim, []byte("null")) {
-		var rawURL string
-		if imgTrim[0] == '"' {
-			if err := unmarshalJSONValue(imgTrim, &rawURL); err != nil {
-				return nil, fmt.Errorf("decode %s.image_url: %w", path, err)
-			}
-		} else {
-			var obj wireImageURLObject
-			if err := unmarshalJSONObject(imgTrim, &obj); err != nil {
-				return nil, fmt.Errorf("decode %s.image_url object: %w", path, err)
-			}
-			rawURL = obj.URL
-			if detail == "" {
-				detail = obj.Detail
-			}
+	if media, err := decodeMediaURL(wp.ImageURL, ir.MediaImage, path+".image_url"); err != nil {
+		return nil, err
+	} else if media != nil {
+		if detail != "" {
+			media.Detail = detail
 		}
-		if rawURL == "" {
-			return nil, fmt.Errorf("decode %s: empty image_url", path)
-		}
-		mime, b64, isData, valid := parseBase64DataURI(rawURL)
-		if isData {
-			if !valid {
-				return nil, fmt.Errorf("decode %s: malformed base64 data URI", path)
-			}
-			return &ir.Media{
-				Type:   ir.MediaImage,
-				MIME:   mime,
-				Source: ir.MediaSourceBase64,
-				Data:   b64,
-				Detail: detail,
-			}, nil
-		}
-		return &ir.Media{
-			Type:   ir.MediaImage,
-			Source: ir.MediaSourceURL,
-			Data:   rawURL,
-			Detail: detail,
-		}, nil
+		return media, nil
 	}
 	if wp.FileID != "" {
 		return &ir.Media{
@@ -1227,6 +1209,47 @@ func decodeInputImagePart(wp wireContentPart, path string) (*ir.Media, error) {
 		}, nil
 	}
 	return nil, fmt.Errorf("decode %s: input_image requires image_url or file_id", path)
+}
+
+// decodeInputVideoPart parses the input_video block of Responses-compatible
+// upstreams into an ir.Media value.
+func decodeInputVideoPart(wp wireContentPart, path string) (*ir.Media, error) {
+	media, err := decodeMediaURL(wp.VideoURL, ir.MediaVideo, path+".video_url")
+	if err != nil || media != nil {
+		return media, err
+	}
+	if wp.FileID != "" {
+		return &ir.Media{Type: ir.MediaVideo, Source: ir.MediaSourceFileID, Data: wp.FileID}, nil
+	}
+	return nil, fmt.Errorf("decode %s: input_video requires video_url or file_id", path)
+}
+
+// decodeMediaURL parses a string or {"url": ...} media reference and splits base64
+// data URIs. It returns nil for an absent or null reference.
+func decodeMediaURL(raw jsontext.Value, mediaType ir.MediaType, path string) (*ir.Media, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	var ref wireImageURLObject
+	if trimmed[0] == '"' {
+		if err := unmarshalJSONValue(trimmed, &ref.URL); err != nil {
+			return nil, fmt.Errorf("decode %s: %w", path, err)
+		}
+	} else if err := unmarshalJSONObject(trimmed, &ref); err != nil {
+		return nil, fmt.Errorf("decode %s object: %w", path, err)
+	}
+	if ref.URL == "" {
+		return nil, fmt.Errorf("decode %s: empty URL", path)
+	}
+	media := &ir.Media{Type: mediaType, Source: ir.MediaSourceURL, Data: ref.URL, Detail: ref.Detail}
+	if mime, payload, isData, valid := parseBase64DataURI(ref.URL); isData {
+		if !valid {
+			return nil, fmt.Errorf("decode %s: malformed base64 data URI", path)
+		}
+		media.MIME, media.Source, media.Data = mime, ir.MediaSourceBase64, payload
+	}
+	return media, nil
 }
 
 // decodeInputFilePart parses an input_file content block into a document ir.Media value.

@@ -751,7 +751,7 @@ func encodeMessagesTools(
 					Path: tPath + ".input_schema",
 				})
 			}
-			rawTool, err := marshalDeterministic(wireToolWrite{
+			tool := wireToolWrite{
 				Name:         name,
 				Description:  t.Description,
 				InputSchema:  schema,
@@ -759,7 +759,15 @@ func encodeMessagesTools(
 				DeferLoading: t.DeferLoading,
 				CacheControl: cache,
 				Unknown:      unknown,
-			})
+			}
+			if embedRefusedToolSchema(&tool) {
+				*losses = append(*losses, ir.Loss{
+					Kind:   ir.LossSchemaApproximated,
+					Path:   tPath + ".input_schema",
+					Detail: "property_names",
+				})
+			}
+			rawTool, err := marshalDeterministic(tool)
 			if err != nil {
 				return nil, nil, err
 			}

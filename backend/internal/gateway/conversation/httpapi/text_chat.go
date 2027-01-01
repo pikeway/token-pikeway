@@ -97,13 +97,17 @@ func (h *TextHandler) prepareChat(c *gin.Context, in *textIngress) {
 	if protocolopenai.ChatUsesFunctionTools(body) {
 		c.Request = c.Request.WithContext(requeststate.WithChatFunctionTools(c.Request.Context()))
 	}
-	groupMappingRoutePlan, admitted, err := gatewayhttp.BindTextRoute(c, apiKey.Group, h.Plan(c.Request.Context(), apiKey, reqModel), protocol.ProtocolOpenAIChatCompletions, body)
+	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
+	// Only the forwarded body loses its session hints; affinity still reads body.
+	forward, ok := gatewayhttp.AuthorizeHistory(c, h.bindings.History, gatewayhttp.HistoryCaller(apiKey, in.subject.UserID), protocol.ProtocolOpenAIChatCompletions, reqLog, body)
+	if !ok {
+		return
+	}
+	groupMappingRoutePlan, admitted, err := gatewayhttp.BindTextRoute(c, apiKey.Group, h.Plan(c.Request.Context(), apiKey, reqModel), protocol.ProtocolOpenAIChatCompletions, forward)
 	if err != nil {
 		h.errorResponse(c, http.StatusForbidden, "permission_error", err.Error())
 		return
 	}
-
-	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 
 	if !h.moderateText(c, in, apiKey, reqLog, reqModel, reqStream, body) {
 		return

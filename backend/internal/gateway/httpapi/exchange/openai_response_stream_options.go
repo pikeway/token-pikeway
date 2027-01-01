@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	egressadapter "github.com/TokenFlux/TokenRouter/internal/egress/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/moderationflow"
@@ -148,7 +149,9 @@ func (p *OpenAIResponseOutput) sharedStreamOptions(ctx context.Context, c *gin.C
 	}
 	options := openai.StreamOptions{
 		NativeOpenAI: provider != nil && provider.Record.Platform == capability.PlatformOpenAI,
-		MaxLineSize:  gatewayhttp.OpenAIResponseDefaultMaxLineSize,
+		HidePrivateEvents: c != nil && c.Request != nil &&
+			!clientmeta.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")),
+		MaxLineSize: gatewayhttp.OpenAIResponseDefaultMaxLineSize,
 		Logf: func(format string, values ...any) {
 			logging.LegacyPrintf("service.openai_gateway", format, values...)
 		},

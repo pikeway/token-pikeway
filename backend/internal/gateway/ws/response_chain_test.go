@@ -47,3 +47,27 @@ func TestResponseChainBranchesAndEviction(t *testing.T) {
 	require.True(t, chain.Owns("resp_3"))
 	require.True(t, chain.Owns("resp_4"))
 }
+
+// TestResponseChainDeliveredItems remembers delivered items up to the limit and
+// then replaces the oldest, while a completed response also counts as delivered.
+func TestResponseChainDeliveredItems(t *testing.T) {
+	chain := NewResponseChain(false)
+	chain.Record("resp_1", []byte(`{}`), nil)
+	require.True(t, chain.Delivered("resp_1"))
+	require.False(t, chain.Delivered("msg_0"))
+
+	chain.RecordItems([]string{"msg_0", "msg_1", "msg_0"})
+	require.True(t, chain.Delivered("msg_0"))
+	require.False(t, chain.Owns("msg_0"), "an item is not a response")
+	for i := range maxConnDeliveredItems - 1 {
+		chain.RecordItems([]string{fmt.Sprintf("msg_%d", i+2)})
+	}
+	require.False(t, chain.Delivered("msg_0"))
+	require.True(t, chain.Delivered("msg_1"))
+	require.True(t, chain.Delivered(fmt.Sprintf("msg_%d", maxConnDeliveredItems)))
+	require.Len(t, chain.items, maxConnDeliveredItems)
+
+	var absent *ResponseChain
+	absent.RecordItems([]string{"msg_0"})
+	require.False(t, absent.Delivered("msg_0"))
+}

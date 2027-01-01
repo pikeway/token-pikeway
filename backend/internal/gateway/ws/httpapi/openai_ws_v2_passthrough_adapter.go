@@ -61,6 +61,7 @@ type passthroughClientFrames struct {
 	gatewayhttp.WSClientFrames // underlying client WebSocket frame adapter
 	observeFailure             func(string, []byte)
 	bindResponse               func(string) // deduplicated response identity publisher
+	delivered                  func([]byte) // delivered item observer
 }
 
 // ReadFrame delegates one upstream frame read and converts its transport enum
@@ -92,6 +93,9 @@ func (f passthroughClientFrames) Write(ctx context.Context, typ int, body []byte
 	}
 	if typ == int(coderws.MessageText) {
 		body = openai.DropWSModelsETag(body)
+		if f.delivered != nil {
+			f.delivered(body)
+		}
 	}
 	if err := f.WSClientFrames.Write(ctx, typ, body); err != nil {
 		return err
@@ -147,6 +151,7 @@ func (s *OpenAIWebSocketExecutor) proxyResponsesWebSocketV2Passthrough(
 		coreHooks.IngressHooks = wsIngressHooks(hooks)
 		coreHooks.InitialRequestModel = hooks.InitialRequestModel
 		coreHooks.InitialTurnStartedAt = hooks.InitialTurnStartedAt
+		coreHooks.AuthorizeEvent = hooks.AuthorizeEvent
 		coreHooks.OnUpstreamError = hooks.OnUpstreamError
 		coreHooks.BeginPerformance = func(turn int, started time.Time) *timing.Performance {
 			turnCtx := ctx
@@ -165,6 +170,10 @@ func (s *OpenAIWebSocketExecutor) proxyResponsesWebSocketV2Passthrough(
 	}
 	if coreHooks.IngressHooks == nil {
 		coreHooks.IngressHooks = &gatewayws.IngressHooks{}
+	}
+	var delivered func([]byte)
+	if hooks != nil {
+		delivered = hooks.Delivered
 	}
 	var boundResponsesMu sync.Mutex
 	boundResponses := make(map[string]struct{}, 4)
@@ -209,6 +218,7 @@ func (s *OpenAIWebSocketExecutor) proxyResponsesWebSocketV2Passthrough(
 	return runtime.Run(ctx, passthroughClientFrames{
 		WSClientFrames: gatewayhttp.WSClientFrames{Conn: clientConn},
 		bindResponse:   bindResponseOnce,
+		delivered:      delivered,
 		observeFailure: func(event string, payload []byte) { markOpenAIWSClientVisibleFailure(c, event, payload, 0) },
 	}, firstClientMessage)
 }

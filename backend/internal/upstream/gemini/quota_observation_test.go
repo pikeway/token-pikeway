@@ -21,6 +21,10 @@ func TestParseGeminiRateLimitResetTime(t *testing.T) {
 		"retry info":        {`{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"39s"}]}}`, 39},
 		"retry info capped": {`{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"9h"}]}}`, 900},
 		"quota delay first": {`{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"39s"},{"metadata":{"quotaResetDelay":"5s"}}]}}`, 5},
+		"quota reset":       {`{"error":{"message":"Individual quota reached. Resets in 1h19m6s."}}`, 4746},
+		"localized reset":   {`[{"error":{"message":"Resource exhausted","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"8s"},{"@type":"type.googleapis.com/google.rpc.LocalizedMessage","message":"Your quota will reset in 5h30m."}]}}]`, 19800},
+		"reset over retry":  {`{"error":{"message":"Resets in 2h.","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"8s"}]}}`, 7200},
+		"not a duration":    {`{"error":{"message":"Quota resets in 2steps."}}`, -1},
 		"no delay":          {`{"error":{"message":"Resource exhausted"}}`, -1},
 	} {
 		t.Run(name, func(t *testing.T) {

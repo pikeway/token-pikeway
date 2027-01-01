@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// tool_schema.go repairs supported tool-schema patterns and parameter types
+// tool_schema.go repairs tool-schema patterns, integer bounds and parameter types
 // through bounded edits to request JSON bytes.
 // Tool schemas can need small compatibility repairs while request numeric
 // literals, key ordering, and unrelated data keep their existing spelling. A
@@ -79,17 +79,18 @@ type ToolSchemaSanitizeOptions struct {
 	// RepairParameterTypes enables explicit-null root replacement and bounded
 	// object-only union root type insertion.
 	RepairParameterTypes bool // repair parameter root type fields
-	// RemoveUnsupportedPatterns deletes schema regexes the upstream refuses:
-	// lookaround, and syntax its Python re module does not know.
-	RemoveUnsupportedPatterns bool
+	// RemoveUnsupportedConstraints deletes schema constraints the upstream
+	// refuses: regexes with lookaround or syntax its Python re module does not
+	// know, and integer bounds outside int64.
+	RemoveUnsupportedConstraints bool
 }
 
 // openAIResponsesToolSchemaOptions selects independent compatibility edits for
 // the scoped schema parser.
 type openAIResponsesToolSchemaOptions struct {
-	// removeUnsupportedPatterns selects deletion of refused regexes after
+	// removeUnsupportedConstraints selects deletion of refused constraints after
 	// traversal establishes a schema context; instance-valued keywords remain skipped.
-	removeUnsupportedPatterns bool
+	removeUnsupportedConstraints bool
 	// replaceNullParameterTypes replaces null only when a parameter root has
 	// one type member, retaining duplicate-key roots and nested property types.
 	replaceNullParameterTypes bool // replace explicit null root types
@@ -132,21 +133,21 @@ type openAIResponsesToolSchemaParser struct {
 	patternKeyDropped bool
 }
 
-// SanitizeToolSchemas runs the requested parameter-type and pattern repairs in
+// SanitizeToolSchemas runs the requested parameter-type and constraint repairs in
 // a single structural pass over body. Disabled options or empty input return
-// body unchanged; when only pattern removal is requested and the conservative
-// regex screen finds no candidate, source bytes pass through directly.
+// body unchanged; when only constraint removal is requested and the conservative
+// screen finds no candidate, source bytes pass through directly.
 func SanitizeToolSchemas(body []byte, options ToolSchemaSanitizeOptions) ([]byte, bool, error) {
-	if len(body) == 0 || (!options.RepairParameterTypes && !options.RemoveUnsupportedPatterns) {
+	if len(body) == 0 || (!options.RepairParameterTypes && !options.RemoveUnsupportedConstraints) {
 		return body, false, nil
 	}
-	removePatterns := options.RemoveUnsupportedPatterns && openAIResponsesBodyMayContainUnsupportedRegex(body)
+	removeConstraints := options.RemoveUnsupportedConstraints && openAIResponsesBodyMayContainUnsupportedConstraint(body)
 	repairTypes := options.RepairParameterTypes && openAIResponsesBodyMayNeedTypeRepair(body)
-	if !repairTypes && !removePatterns {
+	if !repairTypes && !removeConstraints {
 		return body, false, nil
 	}
 	return sanitizeOpenAIResponsesToolSchemas(body, openAIResponsesToolSchemaOptions{
-		removeUnsupportedPatterns:       removePatterns,
+		removeUnsupportedConstraints:    removeConstraints,
 		replaceNullParameterTypes:       repairTypes,
 		injectObjectUnionRootObjectType: repairTypes,
 	})
@@ -173,10 +174,13 @@ func openAIResponsesBodyMayNeedTypeRepair(body []byte) bool {
 	return false
 }
 
-// openAIResponsesBodyMayContainUnsupportedRegex screens for a group or an
-// escape (literal or Unicode-escaped) alongside a literal or escaped pattern
-// key, so that ordinary messages avoid the full scan.
-func openAIResponsesBodyMayContainUnsupportedRegex(body []byte) bool {
+// openAIResponsesBodyMayContainUnsupportedConstraint screens for a long integer
+// bound, or for a group or an escape (literal or Unicode-escaped) alongside a
+// literal or escaped pattern key, so that ordinary messages avoid the full scan.
+func openAIResponsesBodyMayContainUnsupportedConstraint(body []byte) bool {
+	if mayContainLargeBound(body) {
+		return true
+	}
 	if bytes.IndexByte(body, '(') < 0 && !bytes.Contains(body, []byte(`\\`)) && !bytes.Contains(body, openAIResponsesUnicodeKeyNeedle) {
 		return false
 	}
@@ -184,9 +188,46 @@ func openAIResponsesBodyMayContainUnsupportedRegex(body []byte) bool {
 		bytes.Contains(body, openAIResponsesUnicodeKeyNeedle)
 }
 
+// mayContainLargeBound reports whether a minimum, maximum, exclusiveMinimum or
+// exclusiveMaximum key is followed by a number with an exponent or with enough
+// characters to leave the int64 range.
+func mayContainLargeBound(body []byte) bool {
+	const minInt64Digits = 19
+	key := []byte(`imum"`)
+	for rest := body; ; {
+		at := bytes.Index(rest, key)
+		if at < 0 {
+			return false
+		}
+		rest = rest[at+len(key):]
+		value := bytes.TrimLeft(rest, ": \t\r\n")
+		end := 0
+		for end < len(value) && strings.IndexByte("+-.eE0123456789", value[end]) >= 0 {
+			end++
+		}
+		if end >= minInt64Digits || bytes.ContainsAny(value[:end], "eE") {
+			return true
+		}
+	}
+}
+
+// isIntegerOutsideInt64 reports whether a JSON number has an integer value that
+// int64 cannot hold. The upstream answers such a schema bound with a 500.
+func isIntegerOutsideInt64(raw []byte) bool {
+	text := string(raw)
+	if _, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return false
+	} else if errors.Is(err, strconv.ErrRange) {
+		return true
+	}
+	// Decimal and exponent spellings this large have no fractional part.
+	value, err := strconv.ParseFloat(text, 64)
+	return (err == nil || errors.Is(err, strconv.ErrRange)) && (value >= 1<<63 || value < -1<<63)
+}
+
 // hasUnsupportedRegex reports a regex the upstream refuses: lookaround, a
-// (?<name>) or (?'name') group, a letter escape unknown to Python's re, such as
-// \p or \R, or a trailing backslash. Inside a character class these group
+// (?<name>) or (?'name') group, the octal \0, a letter escape unknown to Python's
+// re, such as \p or \R, or a trailing backslash. Inside a character class these group
 // spellings are ordinary characters.
 func hasUnsupportedRegex(pattern string) bool {
 	inClass := false
@@ -205,7 +246,7 @@ func hasUnsupportedRegex(pattern string) bool {
 			if i == len(pattern) {
 				return true
 			}
-			if letter := pattern[i]; (letter|0x20 >= 'a' && letter|0x20 <= 'z') && !strings.ContainsRune("AbBdDsSwWZafnrtvxuUN", rune(letter)) {
+			if letter := pattern[i]; letter == '0' || (letter|0x20 >= 'a' && letter|0x20 <= 'z') && !strings.ContainsRune("AbBdDsSwWZafnrtvxuUN", rune(letter)) {
 				return true
 			}
 		}
@@ -394,12 +435,17 @@ func (p *openAIResponsesToolSchemaParser) parseObject(
 		}
 		// A pattern key is editable only in schema context. Keeping instance
 		// values in skipped contexts prevents deleting lookaround-like user data.
-		if context == openAIResponsesToolSchema && openAIResponsesJSONStringEquals(key, "pattern") && p.options.removeUnsupportedPatterns {
+		if context == openAIResponsesToolSchema && openAIResponsesJSONStringEquals(key, "pattern") && p.options.removeUnsupportedConstraints {
 			if pattern, ok := decodeOpenAIResponsesJSONStringValue(p.body[valueStart:valueEnd]); ok && hasUnsupportedRegex(pattern) {
 				deleteMember = true
 			}
 		}
-		if context == openAIResponsesToolSchemaPatternMap && p.options.removeUnsupportedPatterns {
+		if context == openAIResponsesToolSchema && p.options.removeUnsupportedConstraints &&
+			openAIResponsesJSONStringMatchesAny(key, "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum") &&
+			isIntegerOutsideInt64(p.body[valueStart:valueEnd]) {
+			deleteMember = true
+		}
+		if context == openAIResponsesToolSchemaPatternMap && p.options.removeUnsupportedConstraints {
 			if pattern, ok := decodeOpenAIResponsesJSONStringValue(key); ok && hasUnsupportedRegex(pattern) {
 				deleteMember = true
 				patternKeyDropped = true

@@ -87,11 +87,11 @@ type TokenFunding interface {
 // OpenAITokenPorts binds shared readers to request-local token counting
 // adapters.
 type OpenAITokenPorts struct {
-	Diagnoser         routing.ModelAvailabilityDiagnoser            // compatibility-count model availability reader
-	ResolvedDiagnoser routing.ModelAvailabilityDiagnoser            // routed preflight model availability reader
-	Execution         OpenAITokenExecution                          // app-bound route and counting selection
-	Funding           TokenFunding                                  // auxiliary funding admission checker
-	ResponseOwner     func() gatewaysession.HTTPResponseOwnerReader // grouped HTTP response ownership reader
+	Diagnoser         routing.ModelAvailabilityDiagnoser // compatibility-count model availability reader
+	ResolvedDiagnoser routing.ModelAvailabilityDiagnoser // routed preflight model availability reader
+	Execution         OpenAITokenExecution               // app-bound route and counting selection
+	Funding           TokenFunding                       // auxiliary funding admission checker
+	History           *gatewaysession.HistoryOwners      // stored upstream history ownership
 	// MissingDependencies stores app assembly failures. A nonempty list
 	// causes Dependencies to reject entry processing before any counting
 	// operation is called.

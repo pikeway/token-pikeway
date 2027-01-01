@@ -109,7 +109,7 @@ type Bindings struct {
 	Blocks          *session.CyberBlocks                                                                                                                        // shared blocked Cyber sessions
 	PlanRoute       func(context.Context, *apikey.APIKey, string) routing.RoutePlan                                                                             // Key and group route planner
 	Isolate         func(context.Context, *apikey.APIKey, int64, string, string) error                                                                          // session group ownership checker
-	ResponseOwner   func() session.HTTPResponseOwnerReader                                                                                                      // grouped response ownership reader
+	History         *session.HistoryOwners                                                                                                                      // stored history ownership records
 	ReportSelection func(*gatewayprovider.SelectionResult, int64, string, bool, *int)                                                                           // selected provider outcome reporter
 	Credential      func(context.Context, *gin.Context, *gatewayprovider.ExecutionProvider) (string, string, error)                                             // provider request credential resolver
 	ResolveRouting  func(context.Context, *int64, *gatewayprovider.ExecutionProvider, string, provider.OpenAIEndpointCapability) (string, error)                // selected provider eligibility resolver
@@ -429,17 +429,25 @@ func (p *openAIWSEntryAdapter) Isolate(ctx context.Context, source, hash string)
 	return nil
 }
 
-// ValidateOwner checks grouped continuation ownership for the connection Key
-// and authenticated subject. Missing Key returns false; group absence uses zero
-// and user identity falls back to Key owner fields before delegating comparison
-// to session.ValidateHTTPResponseOwner.
-func (p *openAIWSEntryAdapter) ValidateOwner(ctx context.Context, id string) (bool, error) {
+// AuthorizeHistory applies the shared stored-history check for the connection's
+// user, admitting identifiers that this connection received.
+func (p *openAIWSEntryAdapter) AuthorizeHistory(ctx context.Context, body []byte, delivered func(string) bool) ([]byte, *session.HistoryDenial) {
+	caller := p.historyCaller()
+	caller.Connection = delivered
+	return p.bindings.History.Authorize(ctx, caller, protocol.ProtocolOpenAIResponses, body)
+}
+
+// RecordHistory stores the connection user's ownership of delivered items.
+func (p *openAIWSEntryAdapter) RecordHistory(ctx context.Context, ids []string) {
+	caller := p.historyCaller()
+	gatewayhttp.LogHistoryRecordFailure(p.bindings.History.Record(ctx, caller, ids), caller)
+}
+
+// historyCaller identifies the connection's user. Without an authenticated
+// subject the Key owner is used; without a Key nothing is owned.
+func (p *openAIWSEntryAdapter) historyCaller() session.HistoryCaller {
 	if p.key == nil {
-		return false, nil
-	}
-	var group int64
-	if p.key.GroupID != nil {
-		group = *p.key.GroupID
+		return session.HistoryCaller{}
 	}
 	userID := p.subject.UserID
 	if userID <= 0 {
@@ -448,7 +456,7 @@ func (p *openAIWSEntryAdapter) ValidateOwner(ctx context.Context, id string) (bo
 	if userID <= 0 && p.key.User != nil {
 		userID = p.key.User.ID
 	}
-	return session.ValidateHTTPResponseOwner(ctx, p.bindings.ResponseOwner, group, id, userID, p.key.ID)
+	return gatewayhttp.HistoryCaller(p.key, userID)
 }
 
 // Guardian adds the shared HTTP Guardian parent-affinity hint to the request

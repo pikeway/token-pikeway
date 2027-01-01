@@ -36,12 +36,9 @@ const (
 	CLITokenAuthValue      = "xai-grok-cli"          // CLI token identity value
 	CLIClientVersionHeader = "x-grok-client-version" // CLI client version header
 	// CLIClientVersion is the shared version used to construct Grok CLI request identities.
-	// Billing request construction uses this value; CLI proxy transport can apply
-	// a validated environment override before dispatch.
+	// Billing request construction uses this value; CLI proxy transport applies the
+	// resolved validated override before dispatch.
 	CLIClientVersion = "1.0.67"
-	// billingCLIUserAgent advertises the pinned pager and shell billing identity;
-	// general forwarding obtains a separately resolved workspace User-Agent.
-	billingCLIUserAgent = "grok-pager/" + CLIClientVersion + " grok-shell/" + CLIClientVersion + " (macos; aarch64)"
 
 	BillingWeeklyPath  = "/billing?format=credits" // weekly credits request suffix
 	BillingMonthlyPath = "/billing"                // monthly billing request suffix
@@ -135,10 +132,10 @@ func BuildBillingURLWithValidator(baseURL string, formatCredits bool, validator 
 	return validatedBaseURL + BillingMonthlyPath, nil
 }
 
-// ApplyCLIBillingHeaders sets JSON headers and the pinned billing CLI
-// identity. A nonblank trimmed access token replaces Authorization; a blank
-// token leaves any existing value. Nil requests are ignored and other
-// requests need an allocated Header map.
+// ApplyCLIBillingHeaders sets JSON headers and the pinned interactive billing
+// CLI identity (pager/shell User-Agent and client mode). A nonblank trimmed
+// access token replaces Authorization; a blank token leaves any existing
+// value. Nil requests are ignored and other requests need an allocated Header map.
 func ApplyCLIBillingHeaders(req *http.Request, accessToken string) {
 	if req == nil {
 		return
@@ -151,7 +148,8 @@ func ApplyCLIBillingHeaders(req *http.Request, accessToken string) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(CLITokenAuthHeader, CLITokenAuthValue)
 	req.Header.Set(CLIClientVersionHeader, CLIClientVersion)
-	req.Header.Set("User-Agent", billingCLIUserAgent)
+	req.Header.Set("User-Agent", CLIUserAgent(CLIClientVersion))
+	req.Header.Set("x-grok-client-mode", CLIClientMode)
 }
 
 // ParseBillingPayload decodes the billing response into its optional config.

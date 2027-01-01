@@ -660,6 +660,7 @@ func buildCanonicalFieldsByScope() [fieldScopeCount]map[string]string {
 		"max_tokens", "max_completion_tokens", "max_output_tokens",
 		"thinking", "reasoning", "reasoning_effort", "output_config",
 		"service_tier", "speed", "previous_response_id", "metadata",
+		"conversation", "conversation_id", "thread", "previous_message_id",
 		"user", "user_id",
 		"prompt_cache_key", "background", "size", "quality", "n",
 		"output_format", "image", "images", "mask", "resolution",
@@ -700,7 +701,7 @@ func buildCanonicalFieldsByScope() [fieldScopeCount]map[string]string {
 	register(scopeToolCall, "type", "function")
 	register(scopeSystemBlock, "type", "text")
 	register(scopeInputItem,
-		"type", "role", "content", "output", "summary", "tools", "execution", "reasoning", "video_id", "file_id",
+		"id", "type", "role", "content", "output", "summary", "tools", "execution", "reasoning", "video_id", "file_id",
 	)
 	register(scopeInputContentPart,
 		"type", "text", "image_url", "file_url", "file_data", "audio_url", "input_audio", "file_id", "video_id", "execution", "format",

@@ -175,6 +175,9 @@ func TestCleanGeminiSchemaKeepsOnlyDocumentedFields(t *testing.T) {
 			"pair":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"}]},
 			"tuple":{"type":"array","items":[{"type":"string"},{"type":"number"}]},
 			"list":{"type":["array","null"]},
+			"any":true,
+			"anyList":{"type":"array","items":true},
+			"anyBranch":{"anyOf":[true,{"type":"string"}]},
 			"obj":{"type":"object","default":{"type":"x","$ref":"kept"}}
 		}
 	}`)
@@ -196,6 +199,9 @@ func TestCleanGeminiSchemaKeepsOnlyDocumentedFields(t *testing.T) {
 			"pair":{"type":"ARRAY","items":{"type":"NUMBER"},"description":"[Constraint: prefixItems: [{\"type\":\"number\"},{\"type\":\"number\"}]]"},
 			"tuple":{"type":"ARRAY","items":{"type":"STRING"},"description":"[Constraint: items: [{\"type\":\"string\"},{\"type\":\"number\"}]]"},
 			"list":{"type":"ARRAY","items":{"type":"STRING"}},
+			"any":{},
+			"anyList":{"type":"ARRAY","items":{"type":"STRING"}},
+			"anyBranch":{"anyOf":[{},{"type":"STRING"}]},
 			"obj":{"type":"OBJECT","default":{"type":"x","$ref":"kept"}}
 		}
 	}`, string(first))
