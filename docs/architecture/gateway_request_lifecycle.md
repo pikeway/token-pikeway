@@ -376,7 +376,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 
 | 配置项 | 默认值 | 生效范围与边界 |
 | --- | --- | --- |
-| `gateway.streaming.keepalive_interval_seconds` | 10 秒（允许 5-30 秒，0 关闭） | 按下游最近一次字节写入计时发送心跳 |
+| `gateway.streaming.keepalive_interval_seconds` | 10 秒（允许 5-30 秒，0 关闭） | 按下游最近一次字节写入计时发送心跳。Responses WebSocket 从握手起按同一间隔发 Ping，轮次之间也发，缺少 Pong 不关闭连接 |
 | `gateway.streaming.data_idle_timeout_seconds` | 180 秒（0 不限） | 仅限制已提交 SSE 正文停滞，不作用于上游响应头等待期（后者由传输层响应头超时和首输出保护限制） |
 
 两个可写入阶段：

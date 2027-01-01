@@ -55,7 +55,7 @@
 | 范围内的非合并提交 | 1982 |
 | 其中 `fix` 与 `perf` | 1340，1339 个有行，另 1 个只删 README 赞助信息 |
 | 标题不是修复、但含行为修复或与修复相关而有行 | 86 |
-| 有行的提交 | 1425：不移植 825，已有等效实现 462，暂缓 78，已移植 35，待移植 25 |
+| 有行的提交 | 1425：不移植 826，已有等效实现 463，暂缓 79，已移植 57，待移植 0 |
 | 读过 diff 摘录（`check` 为 `static`） | 982 |
 | 只按标题和路径判断（`check` 为 `-`） | 443 |
 
@@ -79,28 +79,31 @@
 | 会思考的图片型号返回草稿图时，转换后的响应失败 | 跳过草稿图 | `TestDraftMediaIsNotPartOfTheAnswer` |
 | Chat 上游的正文是含思考部件的数组时，解码失败 | 思考部件作为推理 | `TestThinkingContentPartsBecomeReasoning` |
 | Gemini 请求的 `role: function` 返回 400 | 按用户轮读取 | `TestDecodeRequestTurnRoles` |
-| Codex 私有事件发给其他 Responses 客户端 | HTTP 流只发给 Codex | `TestPrivateEventsReachOnlyCodex` |
+| Codex 私有事件发给其他 Responses 客户端 | HTTP 流与 WebSocket 都只发给 Codex | `TestPrivateEventsReachOnlyCodex`、`TestWSPrivateEventsReachOnlyCodex` |
 | 视频输入静默丢失 | 目标支持时转换，否则返回 400 | `TestVideoPartRoundTrip` |
 | HTTP 代理的 CONNECT 没有超时 | 30 秒超时，随请求取消 | `TestHTTPProxyDialerSilentProxy` |
 | Grok 拒绝 `web_search` 的部分选项与强制选择形式 | 删除或改写，没有用真实账号确认 | `TestSanitizeGrokResponsesToolsAdaptsWebSearch` |
 | 对话中途新增的工具在转换时丢失 | 并入顶层工具 | `TestToolChangesReachUpstream` |
+| Codex 的过程文字与最终回答连在一起，转往 GPT 时历史也不带阶段 | 消息之间分隔，[阶段](../architecture/protocol_conversion.md#message_phase)按历史补全 | `TestPhasedAnswer`、`TestPhaseHistory` |
+| 新型号拒绝强制工具、结构化输出或以助手轮结尾的转换请求 | 改写为[型号接受的写法](../architecture/protocol_conversion.md#model_request_limits) | `TestForcedToolsBecomeOptional`、`TestConversationEndsWithUserTurn`、`TestTrailingReasoningIsRemoved` |
+| 非 OpenAI 型号给 Codex 的整数参数返回小数 | 声明改为整数 | `TestCodexNumbersBecomeIntegers` |
+| Responses 客户端等待首个事件时，中间代理断开空闲的 WebSocket | 空闲时发 Ping | `TestOpenAIResponsesWebSocketPingsIdleClient` |
+| Claude 的拒答说明在转换后丢失 | Responses 与 Chat 客户端都能看到 | `TestRefusalExplanationReachesClient` |
+| 重新授权时登录另一个账号，原账号的凭据被替换 | 拒绝并提示新建提供商，见[重新授权](../operations/provider_maintenance.md#reauthorization_identity) | `TestReauthorizeKeepsUpstreamAccount` |
 
-另外修复了五项低影响问题，见表中对应行。规则见[协议转换](../architecture/protocol_conversion.md)、[Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
+其余低影响问题见表中对应行。规则见[协议转换](../architecture/protocol_conversion.md)、[Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
 
 <a id="pre_baseline_gaps"></a>
 ### 仍存在的问题
 
-按影响从大到小排列，每项的文件与做法见表中对应行。没有实测过的，修复前先确认上游行为。
+待移植的修复已全部处理。没有移植的两项：
 
-| 级别 | 问题 | CLIProxyAPI 提交 |
+| 提交 | 结论 | 缺少的证据 |
 | --- | --- | --- |
-| 待确认 | 较新的 Claude 拒绝强制工具、Antigravity 响应 schema 与预填充 | `1d45a5f332`、`c016622a6b`、`c813f779ec`、`33ec5502c3` |
-| 待确认 | Gemini 请求以 model 轮结尾、Vertex 的调用 ID、Responses 省略 `strict` | `ceb4397f1e`、`a27183143e`、`5dc428f392`、`eca828559c`、`d01516c120` |
-| 低 | 中途新增工具的 Claude 请求多一次提示缓存写入 | `4f105a70ea` |
-| 低 | Responses 的 `allowed_tools` 转 Claude 时没有限制工具 | `7075ec9eed` |
-| 低 | 助手消息的 `phase` 丢失，过程文字与最终回答混在一起 | `93ee0b4846`、`3d444a02b1`、`531721bfce`、`376015c35f` |
+| `4f105a70ea` | 暂缓。转往 Claude 时，中途新增的工具并入顶层列表，结果正确，只多一次提示缓存写入。测试版头可能使现在正常的兼容中转返回 400 | 真实 Anthropic 账号和兼容中转对该测试版头的反应 |
+| `eca828559c` | 不移植。Google 公布的 Vertex AI 接口定义中，函数调用与结果都有可选的 `id` | 真实 Vertex 账号因该字段报错的记录 |
 
-其余低影响的待移植项直接查表。涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。
+涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。
 
 ## 待移植
 
@@ -120,6 +123,5 @@
 | Grok 压缩已完成但结果不可用时的用量 | 保持不计；或按上游用量结算 | 只写入运维日志，暂不向用户收费 |
 | 粘性绑定按 API Key 隔离 | 保持按分组共享；或把 API Key 加入键 | 择期切换。目前同组的不同 Key 使用相同会话标识时会绑定到同一提供商，只影响选号，不共享状态。切换会使全部会话重选一次 |
 | Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按声明的会话选号 | 保持内容哈希；或改用声明的标识 | 择期切换。声明的标识在历史压缩后仍稳定，但切换会使这些客户端的现有会话重选一次，损失一次提示缓存 |
-| 重新授权时登录了另一个账号 | 保持现状，直接替换凭据；或账号不一致时拒绝 | 拒绝，并提示新建提供商。换成别的账号会沿用原提供商的用量、额度和会话绑定 |
 | Muse Code 辅助接口（20） | 不接；或新增 Meta 上游和凭据类型 | 没有 Meta 账号前不接 |
 | OpenAI Live 与 `realtime/calls`（17） | 保持移除；或恢复入口与计费 | 保持移除，当前接口文档已声明返回 404 |

@@ -18,6 +18,13 @@
 
 ## 未发布与近期升级
 
+### 重新授权核对账号与协议转换调整
+
+- 重新授权 OAuth 提供商时，登录另一个上游账号会返回 `409`，以前会直接替换凭据。要换账号请新建提供商，规则见[重新授权的账号核对](provider_maintenance.md#reauthorization_identity)。
+- 其他 WebSocket 客户端不再收到 Codex 私有事件，Codex 客户端不受影响。Responses WebSocket 空闲时会收到 Ping，间隔沿用现有的心跳配置，设为 `0` 可关闭。
+- 转换后的请求会避开新型号拒绝的写法，例如强制调用工具，见[型号拒绝的请求](../architecture/protocol_conversion.md#model_request_limits)。
+- 没有数据库迁移和新配置。
+
 ### Pikeway 历史引用归属检查
 
 - 引用上游已存历史的请求必须能确认归属，否则在本地拒绝，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)。没有数据库迁移和新配置。

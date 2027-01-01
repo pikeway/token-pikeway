@@ -115,7 +115,7 @@ database:
 
 | 配置键 | 默认值与范围 | 行为说明 |
 | --- | --- | --- |
-| `gateway.streaming.keepalive_interval_seconds` | 默认 `10` 秒，允许 `5` 到 `30` 秒，`0` 关闭 | 统一控制文本 SSE 下游空闲心跳间隔；Compact 专用 SSE 控制器复用此间隔。 |
+| `gateway.streaming.keepalive_interval_seconds` | 默认 `10` 秒，允许 `5` 到 `30` 秒，`0` 关闭 | 统一控制文本 SSE 下游空闲心跳间隔；Compact 专用 SSE 控制器和 Responses WebSocket 的客户端 Ping 复用此间隔。 |
 | `gateway.streaming.data_idle_timeout_seconds` | 默认 `180` 秒，允许 `30` 到 `300` 秒，`0` 关闭 | 收到上游响应头后，按上游活动与 handler 字节写入中较晚时间判断正文停滞，超限后停发心跳。等待上游响应头期间受传输层响应头超时和首输出保护限制，不因该上限中断心跳（读取器自行处理超时）。 |
 
 - 非流式断开：`gateway.nonstream_disconnect_timeout_seconds`（默认 `1800` 秒，允许 `30` 到 `3600` 秒，`0` 关闭）规定非流式文本请求在客户端断开后继续等待上游响应的上限。等待期间保留用户与提供商槽位，取得的用量照常结算；行为见[租约规则](../architecture/gateway_request_lifecycle.md#account_selection_and_failover)。
