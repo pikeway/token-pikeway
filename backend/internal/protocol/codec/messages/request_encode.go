@@ -52,6 +52,7 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 	if err != nil {
 		return nil, nil, err
 	}
+	thinking = requestThinkingText(thinking, req.Reasoning, dialect)
 
 	maxTokens := defaultMessagesMaxTokens
 	if req.MaxOutputTokens != nil && *req.MaxOutputTokens > 0 {
@@ -379,8 +380,7 @@ func resolveMessagesThinkingAndEffort(rc *ir.ReasoningConfig, dialect ir.Dialect
 		}
 	}
 
-	disabled := rc.Mode == "disabled" || effort == "none" || (rc.BudgetTokens != nil && *rc.BudgetTokens == 0)
-	if disabled {
+	if thinkingTurnedOff(rc, effort) {
 		outEffort, err := resolveMessagesOutputEffort(effort, caps)
 		if err != nil {
 			return nil, "", err
@@ -453,6 +453,34 @@ func resolveMessagesThinkingAndEffort(rc *ir.ReasoningConfig, dialect ir.Dialect
 	}
 
 	return outThinking, outEffort, nil
+}
+
+// requestThinkingText carries a client's wish to read the reasoning, such as
+// Responses reasoning.summary or Gemini includeThoughts, to Claude models that
+// otherwise return empty thinking blocks. A model that thinks by default may have
+// no thinking object yet; naming its default "adaptive" changes nothing else.
+// Without that wish, or when thinking is off, thinking is returned unchanged.
+func requestThinkingText(thinking *wireThinking, rc *ir.ReasoningConfig, dialect ir.Dialect) *wireThinking {
+	if rc == nil || rc.Summary == "" || !dialect.HidesThinking {
+		return thinking
+	}
+	if thinking == nil {
+		caps := dialect.Reasoning
+		if caps.OptIn || caps.Supported != nil && !*caps.Supported || thinkingTurnedOff(rc, protocol.NormalizeReasoningEffort(rc.Effort)) {
+			return nil
+		}
+		thinking = &wireThinking{Type: "adaptive"}
+	}
+	if thinking.Type != "disabled" {
+		thinking.Unknown = map[string]jsontext.Value{"display": jsontext.Value(`"summarized"`)}
+	}
+	return thinking
+}
+
+// thinkingTurnedOff reports whether any control in rc turns thinking off, given
+// its normalized effort.
+func thinkingTurnedOff(rc *ir.ReasoningConfig, effort string) bool {
+	return rc.Mode == "disabled" || effort == "none" || rc.BudgetTokens != nil && *rc.BudgetTokens == 0
 }
 
 // resolveMessagesOutputEffort resolves a normalized non-"none" effort string

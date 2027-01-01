@@ -605,7 +605,7 @@ func scanGatewayRequestTopLevelFields(jsonStr, protocol string) (scannedGatewayR
 				out.maxTokens = value
 				seen |= seenMaxTokens
 			}
-		case "systemInstruction":
+		case "systemInstruction", "system_instruction":
 			if protocol == capability.PlatformGemini && seen&seenSystem == 0 {
 				if sysParts := value.Get("parts"); sysParts.Exists() && sysParts.IsArray() {
 					out.systemRange = rangeFromBorrowedResult(jsonStr, sysParts)

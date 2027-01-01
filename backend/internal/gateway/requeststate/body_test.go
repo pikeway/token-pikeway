@@ -202,6 +202,15 @@ func TestParseGatewayRequest_GeminiSystemInstruction(t *testing.T) {
 	require.Len(t, gjson.ParseBytes(parsed.MessagesRaw()).Array(), 1)
 }
 
+// TestParseGatewayRequest_GeminiSnakeCaseSystemInstruction checks the other
+// spelling Google accepts, which must reach the same conversation identity.
+func TestParseGatewayRequest_GeminiSnakeCaseSystemInstruction(t *testing.T) {
+	body := []byte(`{"system_instruction":{"parts":[{"text":"Be brief."}]},"contents":[{"role":"user","parts":[{"text":"Hello"}]}]}`)
+	parsed, err := ParseGatewayRequest(NewRequestBodyRef(body), capability.PlatformGemini)
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"text":"Be brief."}]`, string(parsed.SystemRaw()))
+}
+
 // TestParseGatewayRequest_GeminiWithModel supplies an explicit model with one
 // Gemini content entry. The scalar model and MessagesRaw array must both remain
 // available after protocol-specific field extraction.
