@@ -932,6 +932,9 @@ func decodeContentPartArray(trimmed []byte, role ir.Role) ([]ir.Part, error) {
 // Unrecognized non-empty part types on non-tool messages preserve their raw JSON
 // inside an OpaqueItem, whereas tool_result only accepts text and media parts.
 func decodeOneContentPart(wcp wireContentPart, rawElem []byte, role ir.Role) (ir.Part, error) {
+	if wcp.Type == "thinking" && role == ir.RoleAssistant {
+		return decodeThinkingPart(wcp)
+	}
 	switch wcp.Type {
 	case "text":
 		return ir.Part{
@@ -952,7 +955,7 @@ func decodeOneContentPart(wcp wireContentPart, rawElem []byte, role ir.Role) (ir
 		}, nil
 
 	case "image_url":
-		media, err := decodeImageURLPart(wcp.ImageURL)
+		media, err := decodeMediaURLPart(wcp.ImageURL, "image_url", ir.MediaImage)
 		if err != nil {
 			return ir.Part{}, err
 		}
@@ -960,6 +963,24 @@ func decodeOneContentPart(wcp wireContentPart, rawElem []byte, role ir.Role) (ir
 			Kind:  ir.PartMedia,
 			Media: media,
 			Extra: toExtra(wcp.Unknown),
+		}, nil
+
+	case "video_url":
+		media, err := decodeMediaURLPart(wcp.VideoURL, "video_url", ir.MediaVideo)
+		if err != nil {
+			return ir.Part{}, err
+		}
+		// Vendors put sampling options such as fps next to the URL. Keep such an
+		// object whole for a Chat upstream.
+		unknown := wcp.Unknown
+		var members map[string]jsontext.Value
+		if unmarshalJSONObject(wcp.VideoURL, &members) == nil && len(members) > 1 {
+			unknown = insertRawMember(unknown, "video_url", wcp.VideoURL)
+		}
+		return ir.Part{
+			Kind:  ir.PartMedia,
+			Media: media,
+			Extra: toExtra(unknown),
 		}, nil
 
 	case "input_audio":
@@ -1003,36 +1024,57 @@ func decodeOneContentPart(wcp wireContentPart, rawElem []byte, role ir.Role) (ir
 	}
 }
 
-// decodeImageURLPart converts a Chat image_url field into an ir.Media image
+// decodeThinkingPart converts an assistant thinking part into reasoning. Mistral
+// and compatible upstreams send its text as an array of text parts, others as a
+// string. Parts of other types, such as citations, carry no reasoning text.
+func decodeThinkingPart(wcp wireContentPart) (ir.Part, error) {
+	parts, err := decodeMessageContentParts(wcp.Thinking, ir.RoleAssistant)
+	if err != nil {
+		return ir.Part{}, fmt.Errorf("decode thinking part: %w", err)
+	}
+	var text strings.Builder
+	for _, part := range parts {
+		if part.Kind == ir.PartText {
+			_, _ = text.WriteString(part.Text)
+		}
+	}
+	reasoning := &ir.Reasoning{}
+	if text.Len() > 0 {
+		reasoning.Segments = []string{text.String()}
+	}
+	return ir.Part{Kind: ir.PartReasoning, Reasoning: reasoning, Extra: toExtra(wcp.Unknown)}, nil
+}
+
+// decodeMediaURLPart converts a Chat image_url or video_url field into an ir.Media
 // value. Both canonical {"url": "..."} objects and compatible bare URL strings
 // are accepted, with base64 data URIs split into MIME and payload bytes.
-func decodeImageURLPart(raw jsontext.Value) (*ir.Media, error) {
+func decodeMediaURLPart(raw jsontext.Value, field string, mediaType ir.MediaType) (*ir.Media, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return nil, errors.New("missing image_url value")
+		return nil, fmt.Errorf("missing %s value", field)
 	}
 	var rawURL, detail string
 	if trimmed[0] == '"' {
 		if err := unmarshalJSONValue(trimmed, &rawURL); err != nil {
-			return nil, fmt.Errorf("decode image_url string: %w", err)
+			return nil, fmt.Errorf("decode %s string: %w", field, err)
 		}
 	} else {
 		var img wireImageURL
 		if err := unmarshalJSONObject(trimmed, &img); err != nil {
-			return nil, fmt.Errorf("decode image_url object: %w", err)
+			return nil, fmt.Errorf("decode %s object: %w", field, err)
 		}
 		rawURL = img.URL
 		detail = img.Detail
 	}
 	if strings.TrimSpace(rawURL) == "" {
-		return nil, errors.New("empty image_url.url")
+		return nil, fmt.Errorf("empty %s.url", field)
 	}
 	if mime, payload, isData, valid := parseBase64DataURI(rawURL); isData {
 		if !valid {
-			return nil, errors.New("malformed base64 image data URI")
+			return nil, fmt.Errorf("malformed base64 data URI in %s", field)
 		}
 		return &ir.Media{
-			Type:   ir.MediaImage,
+			Type:   mediaType,
 			MIME:   mime,
 			Source: ir.MediaSourceBase64,
 			Data:   payload,
@@ -1040,7 +1082,7 @@ func decodeImageURLPart(raw jsontext.Value) (*ir.Media, error) {
 		}, nil
 	}
 	return &ir.Media{
-		Type:   ir.MediaImage,
+		Type:   mediaType,
 		Source: ir.MediaSourceURL,
 		Data:   rawURL,
 		Detail: detail,

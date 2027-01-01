@@ -100,6 +100,14 @@ func TestShouldMarkCreditsExhausted(t *testing.T) {
 		}
 	})
 
+	t.Run("credit error reasons mark exhaustion", func(t *testing.T) {
+		resp := &http.Response{StatusCode: http.StatusTooManyRequests}
+		for _, reason := range []string{"INSUFFICIENT_CREDITS", "INSUFFICIENT_G1_CREDITS_BALANCE", "CREDITS_EXHAUSTED", "PREPAID_BALANCE_EXHAUSTED", "PREPAID_BALANCE_EXCEEDED"} {
+			body := []byte(`{"error":{"message":"Quota exceeded.","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"` + reason + `"}]}}`)
+			require.True(t, ShouldMarkCreditsExhausted(resp, body, nil), reason)
+		}
+	})
+
 	t.Run("无 credits 关键词时不标记", func(t *testing.T) {
 		resp := &http.Response{StatusCode: http.StatusForbidden}
 		body := []byte(`{"error":{"message":"permission denied"}}`)

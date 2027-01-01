@@ -55,7 +55,7 @@
 | 范围内的非合并提交 | 1982 |
 | 其中 `fix` 与 `perf` | 1340，1339 个有行，另 1 个只删 README 赞助信息 |
 | 标题不是修复、但含行为修复或与修复相关而有行 | 86 |
-| 有行的提交 | 1425：不移植 825，已有等效实现 461，暂缓 78，已移植 7，待移植 54 |
+| 有行的提交 | 1425：不移植 825，已有等效实现 462，暂缓 78，已移植 35，待移植 25 |
 | 读过 diff 摘录（`check` 为 `static`） | 982 |
 | 只按标题和路径判断（`check` 为 `-`） | 443 |
 
@@ -73,8 +73,19 @@
 | Claude 短时限流或超额计费的 429 使账号停用数小时甚至到月底 | 短时限流按 `Retry-After` 冷却，只有真正耗尽的窗口才等到重置 | `TestObserve429_AnthropicCooldownFollowsRejectedQuota` |
 | 共享订阅用量耗尽时，WebSocket 返回 400 且不换号 | 各传输方式都按 429 处理，读取重置时间并换号 | `TestSharedSubscriptionLimitReset`、`TestSharedSubscriptionLimitSwitchesProvider` |
 | 上下文超长的错误跨协议后无法识别 | 按客户端协议给出 Claude Code 与 Codex 能识别的错误 | `TestProtocolLabGatewayContextOverflow`、`TestContextOverflowErrorIsRecognizable` |
+| 429 的恢复时间没有读全 | 读取“Resets in”文字、通用上游的 `Retry-After` 和错误对象内嵌的响应头，最长 8 天 | `TestParseGeminiRateLimitResetTime`、`TestObserve429_FollowsRetryAfter`、`TestEventRetryAfterReachesFailover` |
+| 带 `$ref` 的工具结果使 Gemini 会话每一轮都返回 400 | 整个结果作为文本发送 | `TestFunctionResponseWrapsJSONReferences` |
+| 工具 schema 中的合法写法被上游拒绝 | 改为上游接受的等价或更宽写法 | `TestSanitizeToolSchemasUnsupportedBounds`、`TestStandardizeGeminiSchema` |
+| 会思考的图片型号返回草稿图时，转换后的响应失败 | 跳过草稿图 | `TestDraftMediaIsNotPartOfTheAnswer` |
+| Chat 上游的正文是含思考部件的数组时，解码失败 | 思考部件作为推理 | `TestThinkingContentPartsBecomeReasoning` |
+| Gemini 请求的 `role: function` 返回 400 | 按用户轮读取 | `TestDecodeRequestTurnRoles` |
+| Codex 私有事件发给其他 Responses 客户端 | HTTP 流只发给 Codex | `TestPrivateEventsReachOnlyCodex` |
+| 视频输入静默丢失 | 目标支持时转换，否则返回 400 | `TestVideoPartRoundTrip` |
+| HTTP 代理的 CONNECT 没有超时 | 30 秒超时，随请求取消 | `TestHTTPProxyDialerSilentProxy` |
+| Grok 拒绝 `web_search` 的部分选项与强制选择形式 | 删除或改写，没有用真实账号确认 | `TestSanitizeGrokResponsesToolsAdaptsWebSearch` |
+| 对话中途新增的工具在转换时丢失 | 并入顶层工具 | `TestToolChangesReachUpstream` |
 
-规则见 [Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
+另外修复了五项低影响问题，见表中对应行。规则见[协议转换](../architecture/protocol_conversion.md)、[Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
 
 <a id="pre_baseline_gaps"></a>
 ### 仍存在的问题
@@ -83,19 +94,10 @@
 
 | 级别 | 问题 | CLIProxyAPI 提交 |
 | --- | --- | --- |
-| 中 | 429 的恢复时间没有读全：Antigravity 的“Resets in”文字、通用上游的 `Retry-After`、错误对象内嵌的响应头 | `60be7d9eaf`、`6f16121554`、`deacbf2199`、`7dd360d9a2` |
-| 中 | 带 `$ref` 的工具结果使 Gemini 会话的后续每一轮都返回 400 | `5af6cd7582` |
-| 中 | 工具 schema 中的合法写法被上游拒绝：值为 `true` 的子 schema、超出 int64 的边界、字符串形式的数字、特殊参数名、`\0` 转义 | `c93978c4ea`、`57d005fe6c`、`ec06c3cb8b`、`f0c9c2d018`、`320100ecf7` |
-| 中 | 会思考的图片型号返回草稿图时，转换后的响应失败 | `6684f3b5d9` |
-| 中 | Chat 上游的正文是含思考部件的数组时，解码失败 | `c3a6c7416c`、`6044c5d142` |
-| 中 | Gemini 请求的 `role: function` 在转换时返回 400 | `55c05f7033`、`c888ff72d4` |
-| 中 | Codex 私有事件发给其他 Responses 客户端，严格解析的客户端整轮失败 | `86d951cd50`、`dd013f9e29` |
-| 中 | 视频输入转换时静默丢失 | `19e651fa51`、`4b5adbbe9a` |
-| 中 | HTTP 代理的 CONNECT 没有超时，代理不回应时请求一直挂住 | `cec8a7f390` |
-| 中 | Grok 拒绝 `web_search` 的部分选项与强制选择形式 | `bbfd7886ee`、`c616193a6c` |
-| 中 | 对话中途新增的工具在转换时丢失，或使提示缓存失效 | `12d97cfe19`、`4f105a70ea` |
 | 待确认 | 较新的 Claude 拒绝强制工具、Antigravity 响应 schema 与预填充 | `1d45a5f332`、`c016622a6b`、`c813f779ec`、`33ec5502c3` |
 | 待确认 | Gemini 请求以 model 轮结尾、Vertex 的调用 ID、Responses 省略 `strict` | `ceb4397f1e`、`a27183143e`、`5dc428f392`、`eca828559c`、`d01516c120` |
+| 低 | 中途新增工具的 Claude 请求多一次提示缓存写入 | `4f105a70ea` |
+| 低 | Responses 的 `allowed_tools` 转 Claude 时没有限制工具 | `7075ec9eed` |
 | 低 | 助手消息的 `phase` 丢失，过程文字与最终回答混在一起 | `93ee0b4846`、`3d444a02b1`、`531721bfce`、`376015c35f` |
 
 其余低影响的待移植项直接查表。涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。

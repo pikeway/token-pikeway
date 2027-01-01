@@ -426,6 +426,16 @@ func decodeSpeedField(raw jsontext.Value) (string, bool, error) {
 	return "", false, nil
 }
 
+// DecodeTools decodes a raw tools array that a client placed outside the
+// request's own tools member.
+func DecodeTools(raw jsontext.Value) ([]ir.Tool, error) {
+	var tools []jsontext.Value
+	if err := unmarshalJSONValue(raw, &tools); err != nil {
+		return nil, fmt.Errorf("tools: %w", err)
+	}
+	return decodeMessagesTools(tools)
+}
+
 // decodeMessagesTools parses tools[] declarations into ir.Tool entries. Entries
 // with omitted type or type="custom" become ToolFunction and require a non-empty
 // name plus an object input_schema, whereas other types become ToolHosted.

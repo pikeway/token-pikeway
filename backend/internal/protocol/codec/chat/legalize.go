@@ -767,6 +767,32 @@ func encodeUserMediaPart(m ir.Media, unknown map[string]jsontext.Value, path str
 		})
 		return jsontext.Value(partRaw), true, err
 
+	case ir.MediaVideo:
+		rawURL, sameOrigin := unknown["video_url"]
+		if !sameOrigin {
+			address := m.Data
+			switch m.Source {
+			case ir.MediaSourceBase64:
+				address = formatBase64DataURI(m.MIME, "video/mp4", m.Data)
+			case ir.MediaSourceURL:
+			default:
+				*losses = append(*losses, ir.Loss{
+					Kind:   ir.LossMediaUnsupported,
+					Path:   path,
+					Detail: "video:" + m.Source,
+				})
+				return nil, false, nil
+			}
+			encoded, err := marshalDeterministic(wireImageURL{URL: address})
+			if err != nil {
+				return nil, false, err
+			}
+			rawURL = encoded
+		}
+		delete(unknown, "video_url")
+		partRaw, err := marshalDeterministic(wireContentPart{Type: "video_url", VideoURL: rawURL, Unknown: unknown})
+		return jsontext.Value(partRaw), true, err
+
 	case ir.MediaAudio:
 		if m.Source != ir.MediaSourceBase64 {
 			*losses = append(*losses, ir.Loss{

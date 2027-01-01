@@ -31,6 +31,11 @@ import (
 // untouched bytes copied directly from the input. A later provider attempt
 // can still use the original history.
 
+const (
+	codexItemMetadataField     = "internal_chat_message_metadata_passthrough"
+	promptCacheBreakpointField = "prompt_cache_breakpoint"
+)
+
 // chatFieldEdit replaces one original JSON field value with encoded bytes.
 type chatFieldEdit struct {
 	start int    // inclusive byte offset
@@ -75,7 +80,7 @@ func NormalizeOpenAIOAuthResponsesCompatibilityFields(reqBody map[string]any) bo
 		changed = true
 	}
 	// Codex can attach a private metadata field to input items, and clients set
-	// cache breakpoints on items and content parts; ChatGPT refuses both.
+	// cache breakpoints on items and their parts; ChatGPT refuses both.
 	drop := func(raw any, fields ...string) map[string]any {
 		object, _ := raw.(map[string]any)
 		for _, field := range fields {
@@ -88,27 +93,25 @@ func NormalizeOpenAIOAuthResponsesCompatibilityFields(reqBody map[string]any) bo
 	}
 	input, _ := reqBody["input"].([]any)
 	for _, raw := range input {
-		content, _ := drop(raw, codexItemMetadataField, promptCacheBreakpointField)["content"].([]any)
-		for _, part := range content {
-			drop(part, promptCacheBreakpointField)
+		item := drop(raw, codexItemMetadataField, promptCacheBreakpointField)
+		for _, member := range []string{"content", "output"} {
+			parts, _ := item[member].([]any)
+			for _, part := range parts {
+				drop(part, promptCacheBreakpointField)
+			}
 		}
 	}
 	return changed
 }
 
-const (
-	codexItemMetadataField     = "internal_chat_message_metadata_passthrough"
-	promptCacheBreakpointField = "prompt_cache_breakpoint"
-)
-
 // StripInputCacheBreakpoints removes cache breakpoints from input items and
-// their content parts and reports whether any was found.
+// their content and output parts and reports whether any was found.
 func StripInputCacheBreakpoints(body []byte) ([]byte, bool, error) {
 	return stripInputFields(body, promptCacheBreakpointField)
 }
 
 // stripInputFields removes itemFields from input items and cache breakpoints
-// from their content parts. Changed items are edited on their own and the body
+// from their content and output parts. Changed items are edited on their own and the body
 // is rebuilt once, so a long history is not copied for every message.
 func stripInputFields(body []byte, itemFields ...string) ([]byte, bool, error) {
 	input := gjson.GetBytes(body, "input")
@@ -137,10 +140,14 @@ func stripInputFields(body []byte, itemFields ...string) ([]byte, bool, error) {
 			for _, field := range itemFields {
 				raw = strip(raw, field)
 			}
-			if content := gjson.Get(raw, "content"); content.IsArray() {
-				for n, part := range content.Array() {
+			for _, member := range []string{"content", "output"} {
+				parts := gjson.Get(raw, member)
+				if !parts.IsArray() {
+					continue
+				}
+				for n, part := range parts.Array() {
 					if part.IsObject() && part.Get(promptCacheBreakpointField).Exists() {
-						raw = strip(raw, fmt.Sprintf("content.%d.%s", n, promptCacheBreakpointField))
+						raw = strip(raw, fmt.Sprintf("%s.%d.%s", member, n, promptCacheBreakpointField))
 					}
 				}
 			}

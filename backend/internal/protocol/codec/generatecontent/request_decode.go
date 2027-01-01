@@ -222,10 +222,31 @@ func (p *toolPairing) settle() {
 	}
 }
 
+// decodeTurnRole returns the speaker of a content turn. Older Google SDKs send tool
+// results as "function" and some clients as "tool"; both are user turns. An omitted
+// role means "user", except that only the model can call a function.
+func decodeTurnRole(turn wireInboundContent) (string, error) {
+	switch role := strings.TrimSpace(turn.Role); role {
+	case geminiRoleUser, geminiRoleModel:
+		return role, nil
+	case "function", "tool":
+		return geminiRoleUser, nil
+	case "":
+		if turn.Parts != nil && slices.ContainsFunc(*turn.Parts, func(raw jsontext.Value) bool {
+			var part wirePart
+			return unmarshalJSONObject(raw, &part) == nil && part.FunctionCall != nil
+		}) {
+			return geminiRoleModel, nil
+		}
+		return geminiRoleUser, nil
+	default:
+		return "", fmt.Errorf("unsupported role %q", turn.Role)
+	}
+}
+
 // decodeRequestContents parses the top-level contents array into ordered IR
-// Messages while validating speaker roles and non-empty part slices. Omitted
-// content.role strings default to "user", whereas roles other than "user" and
-// "model" or functionResponse parts inside model turns return an error.
+// Messages while validating speaker roles and non-empty part slices.
+// functionResponse parts inside model turns return an error.
 //
 // Each model turn increments modelStepOrdinal. Identifiers that the wire leaves
 // out are settled once all turns are decoded. Mixed user turns containing both
@@ -241,14 +262,9 @@ func decodeRequestContents(rawContents []jsontext.Value) ([]ir.Message, error) {
 		if err := unmarshalJSONObject(rawTurn, &turn); err != nil {
 			return nil, fmt.Errorf("contents[%d]: %w", cIdx, err)
 		}
-		role := strings.TrimSpace(turn.Role)
-		// Default omitted content.role values to "user" when no functionCall is
-		// present; explicit roles other than "user" and "model" fail immediately.
-		if role == "" {
-			role = geminiRoleUser
-		}
-		if role != geminiRoleUser && role != geminiRoleModel {
-			return nil, fmt.Errorf("contents[%d].role: unsupported role %q", cIdx, turn.Role)
+		role, err := decodeTurnRole(turn)
+		if err != nil {
+			return nil, fmt.Errorf("contents[%d].role: %w", cIdx, err)
 		}
 		if turn.Parts == nil || len(*turn.Parts) == 0 {
 			return nil, fmt.Errorf("contents[%d].parts: must be a non-empty array", cIdx)
