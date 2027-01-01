@@ -1,7 +1,13 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -25,6 +31,9 @@ func HistoryCaller(key *apikey.APIKey, userID int64) session.HistoryCaller {
 	if key.GroupID != nil {
 		caller.GroupID = *key.GroupID
 	}
+	if key.Group != nil && key.Group.RoutingPolicy.Enabled {
+		caller.Shared = key.Group.RoutingPolicy.FeaturesConfig.SharedUpstreamResources()
+	}
 	return caller
 }
 
@@ -35,6 +44,32 @@ func AuthorizeHistory(c *gin.Context, owners *session.HistoryOwners, caller sess
 	if denial == nil {
 		return forwarded, true
 	}
+	writeHistoryDenial(c, client, log, denial)
+	return nil, false
+}
+
+// AuthorizeResources is AuthorizeHistory for entries that carry no stored
+// conversation but may name upstream resources: native Gemini, images and video.
+// A multipart form is checked as a whole and never changed.
+func AuthorizeResources(c *gin.Context, owners *session.HistoryOwners, caller session.HistoryCaller, client protocol.ProtocolID, log *zap.Logger, body []byte) ([]byte, bool) {
+	checked := body
+	fields, multipart := formFields(c.GetHeader("Content-Type"), body)
+	if multipart {
+		checked = fields
+	}
+	forwarded, denial := owners.AuthorizeResources(c.Request.Context(), caller, checked)
+	if denial != nil {
+		writeHistoryDenial(c, client, log, denial)
+		return nil, false
+	}
+	if multipart {
+		return body, true
+	}
+	return forwarded, true
+}
+
+// writeHistoryDenial answers a rejected request in the format of its client.
+func writeHistoryDenial(c *gin.Context, client protocol.ProtocolID, log *zap.Logger, denial *session.HistoryDenial) {
 	log.Warn("gateway.history_reference_rejected", zap.String("reason", denial.Reason), zap.NamedError("lookup_error", denial.Cause))
 	const kind = "invalid_request_error"
 	switch {
@@ -42,10 +77,42 @@ func AuthorizeHistory(c *gin.Context, owners *session.HistoryOwners, caller sess
 		WriteThreadNotFound(c)
 	case client == protocol.ProtocolAnthropicMessages:
 		WriteAnthropicError(c, http.StatusBadRequest, kind, denial.Code, denial.Message)
+	case client == protocol.ProtocolGeminiGenerateContent:
+		WriteGoogleError(c, http.StatusBadRequest, denial.Message)
 	default:
 		DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, http.StatusBadRequest, kind, denial.Code, denial.Message, false, false)
 	}
-	return nil, false
+}
+
+// formFields returns the text fields of a multipart form as a JSON object, and
+// whether the body is such a form. A field like mask[file_id] is listed under its
+// last part. Malformed forms list nothing; the entry has parsed them before.
+func formFields(contentType string, body []byte) ([]byte, bool) {
+	media, params, err := mime.ParseMediaType(contentType)
+	if err != nil || !strings.HasPrefix(media, "multipart/") {
+		return nil, false
+	}
+	fields := make(map[string][]string)
+	for reader := multipart.NewReader(bytes.NewReader(body), params["boundary"]); ; {
+		part, err := reader.NextPart()
+		if err != nil {
+			break
+		}
+		if part.FileName() != "" {
+			continue
+		}
+		value, err := io.ReadAll(part)
+		if err != nil {
+			break
+		}
+		names := strings.FieldsFunc(part.FormName(), func(c rune) bool { return c == '[' || c == ']' })
+		if len(names) > 0 {
+			name := names[len(names)-1]
+			fields[name] = append(fields[name], string(value))
+		}
+	}
+	listed, _ := json.Marshal(fields) // strings always encode
+	return listed, true
 }
 
 // ContinuesThread reports whether a Messages body continues a server-side
@@ -70,20 +137,24 @@ func WriteThreadNotFound(c *gin.Context) {
 // and records their ownership. It does nothing for requests whose answer cannot
 // be referenced later. The returned function must run before the handler returns.
 func RecordHistory(c *gin.Context, owners *session.HistoryOwners, caller session.HistoryCaller, client protocol.ProtocolID, body []byte) func() {
-	var extract func([]byte) []string
+	// Containers, files and audio outlive an answer that is not stored.
+	extract := session.DeliveredResourceIDs
+	both := func(other func([]byte) []string) func([]byte) []string {
+		return func(event []byte) []string { return append(other(event), session.DeliveredResourceIDs(event)...) }
+	}
 	switch client {
 	case protocol.ProtocolOpenAIResponses:
-		// A compaction only reuses items, and without storage nothing can be named.
-		if !IsOpenAIResponsesCompactPath(c) && gjson.GetBytes(body, "store").Type != gjson.False {
-			extract = session.DeliveredItemIDs
+		if IsOpenAIResponsesCompactPath(c) {
+			return func() {} // a compaction only repeats items of its request
+		}
+		// Without storage no item can be named.
+		if gjson.GetBytes(body, "store").Type != gjson.False {
+			extract = both(session.DeliveredItemIDs)
 		}
 	case protocol.ProtocolAnthropicMessages:
 		if gjson.GetBytes(body, "thread").IsObject() {
-			extract = session.DeliveredMessageID
+			extract = both(session.DeliveredMessageID)
 		}
-	}
-	if extract == nil {
-		return func() {}
 	}
 	ctx := c.Request.Context()
 	return ObserveDeliveredHistory(c, session.NewHistoryScanner(extract, func(ids []string) {

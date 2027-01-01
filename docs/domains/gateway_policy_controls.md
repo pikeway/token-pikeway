@@ -46,6 +46,10 @@
 - 分组 `default_image_model` 留空继承后端协议目录默认值。按最终有效分组解析缺省 Images 型号及 Responses 托管图片工具，保留显式选型和已确认的转换型号。图片能力、GIF、出站及计费共用解析结果。复合 Key 仍须先选组。
 - 图片与网页搜索：Codex 图片行为在分组「协议与访问」配置，优先级依次为分组协议设置、提供商设置、全局默认值（忽略 `routing_policy` 中旧桥接默认值）。网页搜索按全局门禁、提供商覆盖顺序判断。
 - 用户记录的[实际响应模型展示](routing_and_billing.md#usage_response_model)由 `features_config.expose_response_model` 显式开启，默认关闭；只公开最终模型，不公开中间映射链与提供商成本。
+- <a id="group_shared_upstream_resources"></a>共享上游资源：`features_config.shared_upstream_resources` 列出本组所有用户都能引用的[上游资源](../architecture/gateway_request_lifecycle.md#upstream_resource_ownership)标识，默认为空。
+  - 每项是完整标识，例如向量库、文件、Skill 或提示词，最多 1000 项，每项不超过 512 字节。Gemini 文件可填地址或 `files/…`。
+  - 单独一项 `*` 表示全部共享，只适用于用户彼此信任的分组，例如整组属于同一个团队。此时用户也能使用其他人的文件和容器。
+  - 标识只在持有它的账号上有效。分组有多个上游账号时，管理员需要自行保证请求选到该账号。
 - [Codex 模型清单](../interfaces/model_catalog_and_marketplace.md#codex_model_catalog)开关与自定义模型列表独立。复合 Key 按已授权绑定分别读取，关闭不会修改请求协议权限或别名。复制分组继承该设置，更新后沿用分组认证缓存失效流程。
 - 快照读取：策略经分组管理保存，普通 Key 和复合 Key 快照分别深拷贝。请求优先读取匹配分组的可信认证快照，回退与管理查询读取目标分组策略；读取或解码失败时，模型白名单按原样生效。
 

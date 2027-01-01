@@ -18,6 +18,13 @@
 
 ## 未发布与近期升级
 
+### Pikeway 上游资源归属检查
+
+- 请求只能引用网关交付给本用户的文件、容器和语音，其他标识在本地返回 `400`，WS 以 `1008` 关闭，见[上游资源归属](../architecture/gateway_request_lifecycle.md#upstream_resource_ownership)。没有数据库迁移。
+- 升级前检查：用户正在使用由管理员在上游创建的向量库、文件、Skill 或已保存提示词时，先把它们的标识填入分组的[共享上游资源](../domains/gateway_policy_controls.md#group_shared_upstream_resources)，否则升级后请求会被拒绝。整组属于同一团队时可填 `*`。旧版本会忽略该设置。
+- 升级前交付的容器和语音没有登记。升级后首次引用会被拒绝，客户端应改用新容器，或发送语音的文字内容。
+- Alpha Search 的会话 `id` 改为按 API Key 换算后转发。升级前的搜索会话不再延续，客户端重新搜索即可。
+
 ### 重新授权核对账号与协议转换调整
 
 - 重新授权 OAuth 提供商时，登录另一个上游账号会返回 `409`，以前会直接替换凭据。要换账号请新建提供商，规则见[重新授权的账号核对](provider_maintenance.md#reauthorization_identity)。

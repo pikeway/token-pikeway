@@ -107,27 +107,54 @@ func (s *HistoryScanner) event(event []byte) {
 // to name the output items in event, a stream event or a complete response. A
 // compaction repeats items of its own request and therefore yields none.
 func DeliveredItemIDs(event []byte) []string {
-	if !bytes.Contains(event, []byte(`"output`)) && !bytes.Contains(event, []byte(`response.output_item.done`)) {
+	var ids []string
+	for _, item := range deliveredItems(event) {
+		ids = itemIDs(ids, item)
+	}
+	return ids
+}
+
+// DeliveredResourceIDs returns the containers, generated files and generated
+// audio in event, a stream event or a complete answer of any text protocol. They
+// outlive the answer even when it is not stored. Files that a search merely found
+// are left out, because reading a passage does not make a user the owner.
+func DeliveredResourceIDs(event []byte) []string {
+	if !bytes.Contains(event, []byte(`"container`)) && !bytes.Contains(event, []byte(`"file_id"`)) && !bytes.Contains(event, []byte(`"audio"`)) {
 		return nil
 	}
-	root := wirejson.ParseView(event)
-	var items gjson.Result
-	switch root.Get("type").String() {
-	case "response.output_item.done":
-		return itemIDs(nil, root.Get("item"))
-	case "response.completed", "response.incomplete", "response.failed":
-		items = root.Get("response.output")
-	case "":
-		if root.Get("object").String() == "response" {
-			items = root.Get("output")
+	var ids []string
+	add := func(values ...gjson.Result) {
+		for _, value := range values {
+			if id := strings.TrimSpace(value.String()); id != "" {
+				ids = append(ids, strings.Clone(id))
+			}
 		}
 	}
-	var ids []string
-	if items.IsArray() {
-		items.ForEach(func(_, item gjson.Result) bool {
-			ids = itemIDs(ids, item)
-			return true
-		})
+	for _, item := range deliveredItems(event) {
+		add(item.Get("container_id"), item.Get("environment.container_id"))
+		for _, annotation := range item.Get("content.#.annotations|@flatten").Array() {
+			if annotation.Get("type").String() == "container_file_citation" {
+				add(annotation.Get("container_id"), annotation.Get("file_id"))
+			}
+		}
+	}
+	root := wirejson.ParseView(event)
+	switch root.Get("type").String() {
+	case "message_start":
+		add(root.Get("message.container.id"))
+	case "message_delta":
+		add(root.Get("delta.container.id"))
+	case "content_block_start":
+		add(generatedFiles(root.Get("content_block"))...)
+	case "message":
+		add(root.Get("container.id"))
+		for _, block := range root.Get("content").Array() {
+			add(generatedFiles(block)...)
+		}
+	case "":
+		for _, choice := range root.Get("choices").Array() {
+			add(choice.Get("message.audio.id"), choice.Get("delta.audio.id"))
+		}
 	}
 	return ids
 }
@@ -150,6 +177,42 @@ func DeliveredMessageID(event []byte) []string {
 		return nil
 	}
 	return []string{strings.Clone(id)}
+}
+
+// deliveredItems returns the output items in event, a Responses stream event or a
+// complete response.
+func deliveredItems(event []byte) []gjson.Result {
+	if !bytes.Contains(event, []byte(`"output`)) && !bytes.Contains(event, []byte(`response.output_item.done`)) {
+		return nil
+	}
+	root := wirejson.ParseView(event)
+	var output gjson.Result
+	switch root.Get("type").String() {
+	case "response.output_item.done":
+		return []gjson.Result{root.Get("item")}
+	case "response.completed", "response.incomplete", "response.failed":
+		output = root.Get("response.output")
+	case "":
+		if root.Get("object").String() == "response" {
+			output = root.Get("output")
+		}
+	}
+	if !output.IsArray() {
+		return nil
+	}
+	return output.Array()
+}
+
+// generatedFiles returns the IDs of the files that a code execution wrote, as a
+// Messages result block lists them.
+func generatedFiles(block gjson.Result) []gjson.Result {
+	var files []gjson.Result
+	for _, output := range block.Get("content.content").Array() {
+		if strings.HasSuffix(output.Get("type").String(), "code_execution_output") {
+			files = append(files, output.Get("file_id"))
+		}
+	}
+	return files
 }
 
 // itemIDs appends the item ID and, for a tool call, its call ID, because clients

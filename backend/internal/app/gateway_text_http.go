@@ -143,13 +143,21 @@ func textBindings(source *gatewayexchange.OpenAIResponsesExecutor, funding *admi
 		Cyber:               cyber,
 		IsolateSession:      messageSessionIsolation(cache),
 	}
-	if source != nil && source.Lineage != nil {
-		bindings.History = &session.HistoryOwners{Store: source.Lineage.Store}
-		if source.Output != nil {
-			bindings.History.TTL = source.Output.ResponseTTL
-		}
-	}
+	bindings.History = provideHistoryOwners(source)
 	return bindings
+}
+
+// provideHistoryOwners returns the ownership records of stored upstream content,
+// or nil when responses are not executed here. Nil owners reject every reference.
+func provideHistoryOwners(source *gatewayexchange.OpenAIResponsesExecutor) *session.HistoryOwners {
+	if source == nil || source.Lineage == nil {
+		return nil
+	}
+	owners := &session.HistoryOwners{Store: source.Lineage.Store}
+	if source.Output != nil {
+		owners.TTL = source.Output.ResponseTTL
+	}
+	return owners
 }
 
 // provideGeminiServices binds the sticky-session store and explicit caches.

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 
+	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	egressadapter "github.com/TokenFlux/TokenRouter/internal/egress/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
@@ -137,8 +138,8 @@ func alphaSearchResponsesSSE(output string) string {
 }
 
 // TestForwardAlphaSearchOAuthPreservesWire sends standalone OAuth search with a
-// matched TLS identity rule. It checks unchanged sanitized-compatible payload,
-// query forwarding, provider-scoped metadata, TLS profile, result identity, and
+// matched TLS identity rule. It checks a payload that changes only in its scoped
+// session ID, query forwarding, provider-scoped metadata, TLS profile, result identity, and
 // one per-call search billing unit.
 func TestForwardAlphaSearchOAuthPreservesWire(t *testing.T) {
 	body := []byte(`{
@@ -210,7 +211,38 @@ func TestForwardAlphaSearchOAuthPreservesWire(t *testing.T) {
 	require.Equal(t, "Built-in Default (Node.js 24.x)", upstream.lastTLSProfile.Name)
 	require.Equal(t, openai.ScopeCodexProviderIdentityValue(provideradapter.CodexIdentityNamespace(provider.View()), 0, "session", "search-session"), gjson.Get(upstream.lastReq.Header.Get("X-Codex-Turn-Metadata"), "session_id").String())
 	require.Equal(t, openai.ScopeCodexProviderIdentityValue(provideradapter.CodexIdentityNamespace(provider.View()), 0, "turn", "search-turn"), gjson.Get(upstream.lastReq.Header.Get("X-Codex-Turn-Metadata"), "turn_id").String())
-	require.JSONEq(t, string(body), string(upstream.lastBody))
+	// Only the client's session ID changes, to the one in the metadata header.
+	sessionID := gjson.Get(upstream.lastReq.Header.Get("X-Codex-Turn-Metadata"), "session_id").String()
+	require.JSONEq(t, strings.Replace(string(body), "search-session", sessionID, 1), string(upstream.lastBody))
+}
+
+// TestAlphaSearchSessionBelongsToTheKey sends one session ID from two API keys.
+// Each key reaches the same upstream session again, and never the other key's.
+func TestAlphaSearchSessionBelongsToTheKey(t *testing.T) {
+	for name, record := range map[string]providercore.Record{
+		"openai key":   {ID: 7, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"api_key": "sk-test", "base_url": "https://compat.example/v4"}},
+		"openai oauth": {ID: 7, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeOAuth, Credentials: map[string]any{"access_token": "token", "chatgpt_account_id": "account"}},
+		"deepseek":     {ID: 7, Platform: capability.PlatformDeepseek, Type: capability.ProviderTypeAPIKey, Credentials: map[string]any{"api_key": "sk-test", "base_url": "https://compat.example/v4"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			record.LoadLocation = time.LoadLocation
+			sent := func(keyID int64) string {
+				body := []byte(`{"id":"search-session","model":"gpt-5.6-sol","commands":{"open":[{"ref_id":"turn0search0"}]}}`)
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, "/alpha/search", bytes.NewReader(body))
+				c.Set("api_key", &apikey.APIKey{ID: keyID})
+				upstream := &auxiliaryHTTPRecorder{resp: &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"output":"x"}`))}}
+				_, err := newAuxiliaryFixture(auxiliaryFixtureInputs{transport: upstream}).ForwardAlphaSearch(t.Context(), c, &gatewayprovider.ExecutionProvider{Record: record}, body)
+				require.NoError(t, err)
+				return gjson.GetBytes(upstream.lastBody, "id").String()
+			}
+			first := sent(1)
+			require.NotEmpty(t, first)
+			require.NotContains(t, first, "search-session")
+			require.Equal(t, first, sent(1))
+			require.NotEqual(t, first, sent(2))
+		})
+	}
 }
 
 // TestForwardAlphaSearchPATUsesResponsesWebSearchFallback supplies PAT search

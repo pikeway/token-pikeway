@@ -273,17 +273,21 @@ func (s *entrySession) authorizeHistory(ctx context.Context, frame []byte) ([]by
 	return forward, nil
 }
 
-// observeDelivery records the items in a frame about to reach the client. The
-// connection may name them again at once; a stored record is written unless the
-// latest request disabled storage, because then no other connection can use them.
+// observeDelivery records the items and resources in a frame about to reach the
+// client. The connection may name them again at once. Items get no stored record
+// when the latest request disabled storage, because then no other connection can
+// use them; containers and files outlive the answer either way.
 func (s *entrySession) observeDelivery(ctx context.Context, frame []byte) {
-	ids := gatewaysession.DeliveredItemIDs(frame)
-	if len(ids) == 0 {
+	items, stored := gatewaysession.DeliveredItemIDs(frame), gatewaysession.DeliveredResourceIDs(frame)
+	if len(items)+len(stored) == 0 {
 		return
 	}
-	s.chain.RecordItems(ids)
+	s.chain.RecordItems(append(items, stored...))
 	if !s.stateless.Load() {
-		s.ports.RecordHistory(ctx, ids)
+		stored = append(stored, items...)
+	}
+	if len(stored) > 0 {
+		s.ports.RecordHistory(ctx, stored)
 	}
 }
 
