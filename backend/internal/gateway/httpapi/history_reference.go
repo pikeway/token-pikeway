@@ -39,13 +39,24 @@ func AuthorizeHistory(c *gin.Context, owners *session.HistoryOwners, caller sess
 	const kind = "invalid_request_error"
 	switch {
 	case denial.Thread:
-		c.Data(http.StatusNotFound, "application/json; charset=utf-8", []byte(anthropic.ThreadNotFoundBody))
+		WriteThreadNotFound(c)
 	case client == protocol.ProtocolAnthropicMessages:
 		WriteAnthropicError(c, http.StatusBadRequest, kind, denial.Code, denial.Message)
 	default:
 		DefaultOpenAIErrorOutput().WriteStreamingErrorWithCode(c, http.StatusBadRequest, kind, denial.Code, denial.Message, false, false)
 	}
 	return nil, false
+}
+
+// WriteThreadNotFound tells a Messages client to resend its full conversation.
+// An answer that has begun as an event stream ends with the same error object.
+func WriteThreadNotFound(c *gin.Context) {
+	if !CommittedSSE(c) {
+		c.Data(http.StatusNotFound, "application/json; charset=utf-8", []byte(anthropic.ThreadNotFoundBody))
+		return
+	}
+	MarkOpsStreamError(c, "not_found_error", "thread_not_found", http.StatusNotFound)
+	EmitLocalTerminalSSE(c, []byte("event: error\ndata: "+anthropic.ThreadNotFoundBody+"\n\n"))
 }
 
 // RecordHistory watches the answer for identifiers that the client may send back
