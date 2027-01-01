@@ -227,6 +227,9 @@ func (v View) resolve(route Target, override modelcatalog.Attributes, reference 
 		}
 	}
 	result.applyPlatform(entry, reference != "")
+	// Subscription defaults precede account discovery and administrator fields,
+	// so an explicit grant or restriction for this account stays authoritative.
+	result.applyOpenAIPlanServiceTiers(route.Model)
 	if target.ProviderModels != nil {
 		result.patch(providerAttrs, "provider")
 	}
