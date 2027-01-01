@@ -52,6 +52,11 @@ statuses. `make check-docs` checks the form. A `ported` row is in the code, not 
 `python3 tools/check_upstream_ledger.py --deployed <sha>` lists what a deployed commit lacks. The tables used until
 2026-12-31 are frozen in `docs/pikeway/archive/`.
 
+## Live copy of Sub2API
+
+Until customers move, `deploy/pikeway/sub2api-mirror/` copies the running Sub2API database into ours every 10
+seconds, one way and without provider tokens. Rules and the cutover order: `docs/pikeway/sub2api_mirror.md`.
+
 ## Deployment
 
 `TOKEN_PIKEWAY_DEPLOY_SSH=<user@host> deploy/pikeway/deploy.sh` from a clean checkout of a commit on `origin/main`:
