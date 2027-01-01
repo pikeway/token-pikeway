@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / 'docs' / 'pikeway'
 ARCHIVE = DOCS / 'archive'
 LEDGERS = {'sub2api': 'upstream-ledger.tsv', 'cliproxyapi': 'cliproxyapi-ledger.tsv',
-           'tokenrouter': 'tokenrouter-ledger.tsv'}
+           'tokenrouter': 'tokenrouter-ledger.tsv', 'magpie': 'magpie-ledger.tsv'}
 COLUMNS = ['source', 'commit', 'date', 'subject', 'source_pr', 'type', 'status', 'owner', 'our_commit', 'pr',
            'check', 'remaining', 'refusal', 'note']
 TYPES = {'fix', 'feature', 'perf', 'security', 'misc', 'merge', 'other'}

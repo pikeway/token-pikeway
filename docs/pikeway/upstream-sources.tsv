@@ -2,3 +2,4 @@ source	repository	base	reviewed_to	date
 sub2api	Wei-Shaw/sub2api	ab99d56e9626e6cd731592dae8553c9758a0efa2	73c6954c498473e98a166d2143d5653dae8458d3	2026-12-31
 cliproxyapi	router-for-me/CLIProxyAPI	d7cf8b619c3f817540e4b9ec5761bf1eec1cf7b2	96d7d7bb7bbfbd0501eb384e91cca9237ca26ac6	2027-01-01
 tokenrouter	TokenFlux/TokenRouter	d72473ef3d3d80cf866ca0192501bfc5ab1ec97e	ee8dfe09136ca63d5915d406f5ad94c00ecb1a32	2027-01-02
+magpie	yetone/magpie	0ef1d16d938afb3079d714ce6688d8533b9f8c34	0ef1d16d938afb3079d714ce6688d8533b9f8c34	2027-01-02
