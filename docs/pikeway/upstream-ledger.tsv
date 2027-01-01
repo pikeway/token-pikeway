@@ -1710,3 +1710,4 @@ sub2api	fed3873557	2026-12-30	fix(channel-monitor): retry failed V1 monitor load
 sub2api	73c6954c49	2026-12-31	chore: release v0.2.34	-	misc	skip	-	-	-	-	-	-	chore: release v0.2.34
 sub2api	d9713b0629	2026-12-31	fix(service): remove unused diagnosis cache set helper for golangci-lint	-	fix	skip	-	-	-	-	-	-	fix(service): remove unused diagnosis cache set helper for golangci-lint
 sub2api	ff649b3253	2026-12-31	fix(openai-ws): preserve HTTP sticky binding on transport mismatch in advanced scheduler	-	fix	ported	-	1512ef765e	#14	local	-	-	高级调度仅传输不匹配时保留会话绑定，选到其他提供商后更新。scheduler/platform_selection.go
+sub2api	e69d5d528f	2027-01-01	fix(batch-image): bill batch image jobs by per-image unit price and enforce group/channel pricing	#9921	fix	skip	-	-	-	static	-	-	批量生图入口、任务表和计价已由迁移 338 整体下线，没有这条结算路径。共用的图片计价也核对过：单张价与图片 token 价分字段保存，不互相代替；目录用 models.dev，内置快照没有源提交所说的文本型号误填单张价；缺价时报错，不套通用默认价。
