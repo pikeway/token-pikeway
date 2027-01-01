@@ -68,7 +68,7 @@ func TestResponsesInputTokens_PreviousResponseIDValidation(t *testing.T) {
 		require.NoError(t, store.BindHTTPResponseOwner(context.Background(), 0, "resp_owned_7", 7, 9, 0))
 
 		p, h, c, w, _ := newNativeTokenEntryProbe(t, `{"model":"gpt-5.4","previous_response_id":"resp_owned_7","input":"hi"}`)
-		h.backend.ResponseOwner = func() gatewaysession.HTTPResponseOwnerReader { return store }
+		h.backend.History = &gatewaysession.HistoryOwners{Store: store}
 		h.ResponsesInputTokens(c)
 		require.Equal(t, http.StatusOK, w.Code)
 		require.Contains(t, p.events, "select")
