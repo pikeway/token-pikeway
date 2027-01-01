@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ var codexResetOn = map[string]any{provider.PikewayCodexResetEnabledKey: true, pr
 type codexResetStub struct {
 	claudePlanRepoStub
 	used    float64
+	used5h  *float64 // nil: 100
 	credits []openai.OpenAIRateLimitResetCreditDetail
 	queries int
 	uses    [][2]string // credit, request ID
@@ -35,9 +37,13 @@ func (s *codexResetStub) GetByID(context.Context, int64) (*provider.Record, erro
 
 func (s *codexResetStub) QueryUsage(context.Context, int64) (*openai.OpenAIQuotaUsage, error) {
 	s.queries++
+	used5h := 100.0
+	if s.used5h != nil {
+		used5h = *s.used5h
+	}
 	return &openai.OpenAIQuotaUsage{
 		RateLimit: &openai.OpenAIRateLimit{
-			PrimaryWindow:   &openai.OpenAIRateLimitWindow{UsedPercent: 100, LimitWindowSeconds: 5 * 3600, ResetAfterSeconds: 600},
+			PrimaryWindow:   &openai.OpenAIRateLimitWindow{UsedPercent: used5h, LimitWindowSeconds: 5 * 3600, ResetAfterSeconds: 600},
 			SecondaryWindow: &openai.OpenAIRateLimitWindow{UsedPercent: s.used, LimitWindowSeconds: 7 * 86400, ResetAfterSeconds: 86400},
 		},
 		RateLimitResetCredits: &openai.OpenAIRateLimitResetCredits{AvailableCount: len(s.credits), Credits: s.credits},
@@ -166,4 +172,56 @@ func TestCodexAutoResetChecksLiveUsageFirst(t *testing.T) {
 	stub.code = "no_credit"
 	stub.round(job, 0)
 	require.Equal(t, "no_credit", stub.state(t).Status)
+}
+
+func codexExpiryStub(extra map[string]any) (*codexResetStub, *CodexAutoReset) {
+	settings := map[string]any{
+		provider.PikewayCodexResetEnabledKey: true, provider.PikewayCodexReset5hDisabledKey: true,
+		provider.PikewayCodexResetExpiryKey: true, "codex_7d_used_percent": 40.0,
+	}
+	maps.Copy(settings, extra)
+	stub, job := newCodexResetStub(settings)
+	stub.used = 40
+	return stub, job
+}
+
+func TestCodexAutoResetUsesACreditShortlyBeforeItExpires(t *testing.T) {
+	stub, job := codexExpiryStub(nil)
+	stub.round(job, 0)
+	require.Equal(t, 1, stub.queries, "looks for credits once")
+	require.Equal(t, stub.now.Add(24*time.Hour).UTC(), stub.state(t).NextExpiry)
+	stub.round(job, time.Hour)
+	require.Equal(t, 1, stub.queries, "nothing is due in between")
+	stub.round(job, 22*time.Hour)
+	require.Empty(t, stub.uses, "what is left of the windows is still usable")
+	stub.round(job, 31*time.Minute)
+	require.Len(t, stub.uses, 1)
+	require.Equal(t, "soon", stub.uses[0][0])
+	state := stub.state(t)
+	require.Equal(t, []string{"success", "expiry"}, []string{state.Status, state.TriggerWindow})
+	require.True(t, state.NextExpiry.After(stub.now.Add(24*time.Hour)), "waits for the next credit")
+}
+
+func TestCodexAutoResetLetsAnUnneededCreditExpire(t *testing.T) {
+	stub, job := codexExpiryStub(nil)
+	stub.credits[2].ExpiresAt = stub.now.Add(10 * time.Minute).Format(time.RFC3339)
+	stub.used, stub.used5h = 0, new(float64)
+	stub.round(job, 0)
+	require.Equal(t, 1, stub.queries)
+	require.Empty(t, stub.uses)
+}
+
+func TestCodexAutoResetExpirySwitch(t *testing.T) {
+	stub, job := codexExpiryStub(map[string]any{provider.PikewayCodexResetExpiryKey: false})
+	stub.round(job, 0)
+	require.Zero(t, stub.queries, "off by default")
+
+	stub, job = codexExpiryStub(map[string]any{provider.PikewayCodexReset7dDisabledKey: true})
+	stub.credits[2].ExpiresAt = stub.now.Add(10 * time.Minute).Format(time.RFC3339)
+	stub.round(job, 0)
+	require.Len(t, stub.uses, 1, "works without a usage threshold")
+
+	stub, job = codexExpiryStub(map[string]any{provider.PikewayCodexResetEnabledKey: false})
+	stub.round(job, 0)
+	require.Zero(t, stub.queries, "needs the main switch")
 }

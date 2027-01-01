@@ -18,6 +18,8 @@ const (
 	PikewayCodexReset5hDisabledKey  = "auto_reset_credit_5h_disabled"
 	PikewayCodexReset7dDisabledKey  = "auto_reset_credit_7d_disabled"
 	PikewayCodexResetStateKey       = "codex_auto_reset_credit_state"
+	// PikewayCodexResetExpiryKey is ours, not Sub2API's: also use a credit that is about to expire.
+	PikewayCodexResetExpiryKey = "pikeway_auto_reset_credit_before_expiry"
 )
 
 type pikewayTargetedReset struct {

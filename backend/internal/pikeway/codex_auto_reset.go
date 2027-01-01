@@ -27,6 +27,11 @@ import (
 // Credits cannot be given back, so it never uses a second one on a guess: the
 // credit is stored before the request, a retry repeats the same credit with the
 // same request ID, and another credit is out of reach for an hour.
+//
+// A second switch, off by default, also uses a credit that would expire unused.
+// It waits until shortly before the end, because a reset discards what is left
+// of the windows, and it lets a credit go when the windows were not used at all.
+// This idea comes from Magpie.
 
 const (
 	codexResetScanInterval = time.Minute
@@ -34,6 +39,9 @@ const (
 	codexResetRetry        = 2 * time.Minute  // after an error
 	codexResetNextCredit   = time.Hour
 	codexResetTimeout      = 50 * time.Second
+	codexExpiryLead        = 30 * time.Minute // how long before its end a credit is used
+	codexExpiryLook        = 6 * time.Hour    // how often to ask for new credits
+	codexExpiryRetry       = time.Hour        // after an error while nothing is urgent
 )
 
 var errCodexNoCredit = errors.New("no reset credit left")
@@ -64,6 +72,7 @@ type codexResetState struct {
 	AttemptCredit  string    `json:"attempt_credit_hash,omitempty"`
 	AttemptAt      time.Time `json:"attempt_at,omitzero"`
 	LastSuccessAt  time.Time `json:"last_success_at,omitzero"`
+	NextExpiry     time.Time `json:"next_expires_at,omitzero"` // earliest end of a credit, for the expiry switch
 }
 
 type CodexAutoReset struct {
@@ -138,6 +147,9 @@ func (s *CodexAutoReset) runOnce(ctx context.Context) {
 		one, cancel := context.WithTimeout(ctx, codexResetTimeout)
 		wait, err := s.handle(one, r.ID)
 		cancel()
+		if err != nil && !codexLimitReached(r, now) && !codexExpiryNear(codexResetStateOf(r), now) {
+			wait = codexExpiryRetry
+		}
 		s.next[r.ID] = s.now().Add(wait)
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("codex_auto_reset_failed", "provider_id", r.ID, "error", err)
@@ -145,14 +157,59 @@ func (s *CodexAutoReset) runOnce(ctx context.Context) {
 	}
 }
 
+// codexResetAllowed reports whether credits of this provider may be used at all.
+func codexResetAllowed(r *provider.Record) bool {
+	if r == nil || !r.IsOpenAIOAuth() || r.Status != provider.StatusActive || !r.Schedulable || r.PikewayUserOff() {
+		return false
+	}
+	// Only a real true may spend credits, not "true" or 1 from imported data.
+	on, _ := r.Extra[provider.PikewayCodexResetEnabledKey].(bool)
+	return on
+}
+
+// codexResetBeforeExpiry reports whether a credit about to expire may be used.
+func codexResetBeforeExpiry(r *provider.Record) bool {
+	if !codexResetAllowed(r) {
+		return false
+	}
+	on, _ := r.Extra[provider.PikewayCodexResetExpiryKey].(bool)
+	return on
+}
+
+// codexExpiryNear reports whether a known credit ends within the lead.
+func codexExpiryNear(state codexResetState, now time.Time) bool {
+	return !state.NextExpiry.IsZero() && !now.Before(state.NextExpiry.Add(-codexExpiryLead))
+}
+
+// codexWindowsUsed reports whether a reset would give anything back.
+func codexWindowsUsed(extra map[string]any) bool {
+	for _, window := range []string{"5h", "7d"} {
+		if used, known := provider.ResolveProviderExtraNumber(extra, "codex_"+window+"_used_percent"); known && used > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// codexFirstExpiry returns when the next of credits ends, ignoring the one whose
+// ID is used. Zero means that none is known to end.
+func codexFirstExpiry(credits []openai.OpenAIRateLimitResetCreditDetail, used string, now time.Time) (first time.Time) {
+	for _, credit := range credits {
+		ends, err := time.Parse(time.RFC3339, credit.ExpiresAt)
+		if err != nil || credit.ID == "" || credit.ID == used || !ends.After(now) {
+			continue
+		}
+		if first.IsZero() || ends.Before(first) {
+			first = ends.UTC()
+		}
+	}
+	return first
+}
+
 // codexResetRule returns the usage (0-1) at which each window triggers; a window
 // that must not trigger is absent.
 func codexResetRule(r *provider.Record) map[string]float64 {
-	if r == nil || !r.IsOpenAIOAuth() || r.Status != provider.StatusActive || !r.Schedulable || r.PikewayUserOff() {
-		return nil
-	}
-	// Only a real true may spend credits, not "true" or 1 from imported data.
-	if on, _ := r.Extra[provider.PikewayCodexResetEnabledKey].(bool); !on {
+	if !codexResetAllowed(r) {
 		return nil
 	}
 	rule := map[string]float64{}
@@ -186,8 +243,21 @@ func codexResetReached(extra map[string]any, rule map[string]float64, now time.T
 }
 
 // codexResetDue uses only stored data, so accounts below their limits cause no
-// requests to OpenAI. A cooldown may be news the snapshot does not have yet.
+// requests to OpenAI, except a rare look for credits with the expiry switch.
 func codexResetDue(r *provider.Record, now time.Time) bool {
+	if codexLimitReached(r, now) {
+		return true
+	}
+	if !codexResetBeforeExpiry(r) {
+		return false
+	}
+	state := codexResetStateOf(r)
+	return codexExpiryNear(state, now) || now.Sub(state.CheckedAt) >= codexExpiryLook
+}
+
+// codexLimitReached reads the stored usage. A cooldown may be news the snapshot
+// does not have yet.
+func codexLimitReached(r *provider.Record, now time.Time) bool {
 	rule := codexResetRule(r)
 	if len(rule) == 0 {
 		return false
@@ -255,14 +325,15 @@ func (s *CodexAutoReset) handle(ctx context.Context, id int64) (time.Duration, e
 	if err != nil {
 		return codexResetRetry, err
 	}
-	rule := codexResetRule(r)
-	if len(rule) == 0 {
+	rule, beforeExpiry := codexResetRule(r), codexResetBeforeExpiry(r)
+	if len(rule) == 0 && !beforeExpiry {
 		return 0, nil
 	}
 	now := s.now()
 	state := codexResetStateOf(r)
 	state.CheckedAt, state.ErrorCode, state.Status = now.UTC(), "", "available"
-	state.TriggerWindow = codexResetReached(provider.BuildOpenAIAutoResetUsageUpdates(usage, now), rule, now)
+	current := provider.BuildOpenAIAutoResetUsageUpdates(usage, now)
+	state.TriggerWindow = codexResetReached(current, rule, now)
 	var credits []openai.OpenAIRateLimitResetCreditDetail
 	state.AvailableCount = 0
 	if usage.RateLimitResetCredits != nil {
@@ -270,6 +341,10 @@ func (s *CodexAutoReset) handle(ctx context.Context, id int64) (time.Duration, e
 	}
 	if state.AvailableCount <= 0 {
 		state.Status = "no_credit"
+	}
+	state.NextExpiry = codexFirstExpiry(credits, "", now)
+	if state.TriggerWindow == "" && beforeExpiry && codexExpiryNear(state, now) && codexWindowsUsed(current) {
+		state.TriggerWindow = "expiry"
 	}
 	if state.TriggerWindow == "" || state.AvailableCount <= 0 {
 		return codexResetRecheck, s.save(ctx, id, state)
@@ -305,6 +380,7 @@ func (s *CodexAutoReset) handle(ctx context.Context, id int64) (time.Duration, e
 	}
 	state.Status, state.ErrorCode = "success", outcome.WarningCode
 	state.LastSuccessAt = s.now().UTC()
+	state.NextExpiry = codexFirstExpiry(credits, credit, now)
 	state.AvailableCount--
 	if outcome.Quota != nil && outcome.Quota.RateLimitResetCredits != nil {
 		state.AvailableCount = outcome.Quota.RateLimitResetCredits.AvailableCount
