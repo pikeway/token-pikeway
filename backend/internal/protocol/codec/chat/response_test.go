@@ -181,9 +181,9 @@ func TestThinkingContentPartsBecomeReasoning(t *testing.T) {
 		`{"content":[{"type":"text","text":"Fi"}]}`,
 		`{"content":"ne"}`,
 	} {
-		stream.WriteString(`data: {"id":"c","object":"chat.completion.chunk","model":"magistral","choices":[{"index":0,"delta":` + delta + `,"finish_reason":null}]}` + "\n\n")
+		_, _ = stream.WriteString(`data: {"id":"c","object":"chat.completion.chunk","model":"magistral","choices":[{"index":0,"delta":` + delta + `,"finish_reason":null}]}` + "\n\n")
 	}
-	stream.WriteString(`data: {"id":"c","object":"chat.completion.chunk","model":"magistral","choices":[{"index":0,"delta":{"content":null},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n")
+	_, _ = stream.WriteString(`data: {"id":"c","object":"chat.completion.chunk","model":"magistral","choices":[{"index":0,"delta":{"content":null},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n")
 	streamed, err := ir.Accumulate(decodeFullSSEStream(t, []byte(stream.String())))
 	require.NoError(t, err)
 	checkReply(streamed)

@@ -1,6 +1,7 @@
 package exchange
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestPrivateEventsStayWithCodexClients(t *testing.T) {
 		{hidden: true},
 	} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
-		c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 		c.Request.Header.Set("User-Agent", tc.userAgent)
 		c.Request.Header.Set("originator", tc.originator)
 		for _, passthrough := range []bool{false, true} {
