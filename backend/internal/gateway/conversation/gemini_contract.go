@@ -189,10 +189,10 @@ type GeminiPorts interface {
 	// observation adapter.
 	Observe(Notice)
 	// ShouldFailover reports whether the selected provider's policy permits
-	// recovery for this source status. Server-configuration 400 has its
+	// recovery for this source status and error body. Server-configuration 400 has its
 	// separate earlier path; a true result constructs a failover signal before
 	// client error-body output.
-	ShouldFailover(int) bool
+	ShouldFailover(int, []byte) bool
 	// TruncateBytes bounds captured body bytes and escapes CR/LF for a routine
 	// log excerpt. Escaping can expand the returned string beyond the
 	// source-byte budget, and no raw-response ownership is transferred.
