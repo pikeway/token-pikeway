@@ -59,6 +59,7 @@ type StreamDecoder struct {
 	maxToolKey         int                     // highest Sequencer key used in current tool group
 	toolSlots          map[int]*streamToolSlot // open tool group keyed by upstream index
 	negToolOffset      int                     // sequential key allocator for negative fuzz indices
+	toolIndexShift     int                     // added to upstream indices after one was reused
 }
 
 // NewStreamDecoder constructs a stateful StreamDecoder for one upstream Chat
@@ -355,9 +356,21 @@ func (d *StreamDecoder) consumeToolCallDelta(tc wireToolCall, out *[]ir.Event) e
 // OpenAI-compatible endpoints (Google AI Studio) send no index and stream each
 // parallel call whole under its own id. Such a delta continues the last call
 // when it has no id or repeats that call's id, and otherwise opens the next slot.
+//
+// Others give every call index 0. A new id and name after the indexed call's
+// arguments are complete also open the next slot, and later deltas follow it.
 func (d *StreamDecoder) toolCallIndex(tc wireToolCall) int {
 	if tc.Index != nil {
-		return *tc.Index
+		idx := *tc.Index + d.toolIndexShift
+		if slot := d.toolSlots[idx]; slot != nil && *tc.Index >= 0 && slot.endsBefore(tc) {
+			next := idx + 1
+			for d.toolSlots[next] != nil {
+				next++
+			}
+			d.toolIndexShift += next - idx
+			idx = next
+		}
+		return idx
 	}
 	last := -1
 	for idx := range d.toolSlots {
@@ -367,6 +380,17 @@ func (d *StreamDecoder) toolCallIndex(tc wireToolCall) int {
 		return last
 	}
 	return last + 1
+}
+
+// endsBefore reports whether tc starts another call although it addresses this
+// slot. Some gateways put a new id on every delta of one call, so the id alone
+// decides nothing until the collected arguments form a whole object.
+func (s *streamToolSlot) endsBefore(tc wireToolCall) bool {
+	if s.id == "" || tc.ID == "" || tc.ID == s.id || strings.TrimSpace(tc.Function.Name) == "" {
+		return false
+	}
+	args := strings.TrimSpace(s.accArgs.String())
+	return strings.HasPrefix(args, "{") && isValidSingleJSON([]byte(args))
 }
 
 // getOrCreateToolSlot returns the streamToolSlot for rawIdx inside the active
@@ -461,6 +485,7 @@ func (d *StreamDecoder) closeToolGroup(normal bool, out *[]ir.Event) bool {
 
 	d.nextSlot = max(d.nextSlot, d.maxToolKey+1)
 	d.toolSlots = nil
+	d.toolIndexShift = 0
 	return sawNameless
 }
 

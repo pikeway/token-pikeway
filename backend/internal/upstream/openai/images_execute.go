@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
+	"go.uber.org/zap"
+
+	logger "github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	wire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
@@ -191,7 +193,11 @@ func (ImagesExecutor) Execute(ctx context.Context, input upstream.AttemptInput, 
 	if _, local := errors.AsType[*upstream.ImageFailure](err); !local && err != nil &&
 		!errors.Is(err, context.Canceled) &&
 		!errors.Is(err, context.DeadlineExceeded) {
-		err = imagesProtocolError("Failed to read upstream image JSON response: " + logredact.SanitizeUpstreamQueries(err.Error()))
+		// The cause can name this server's or its proxy's address, so the client
+		// gets fixed text and the log keeps the cause.
+		logger.L().Warn("openai images response read failed", zap.Error(err))
+		_, message := ClassifyUpstreamStreamReadError(err)
+		err = imagesProtocolError("Failed to read upstream image JSON response: " + message)
 	}
 	observed := &imagesObservedSink{OutputSink: sink}
 	sink = observed

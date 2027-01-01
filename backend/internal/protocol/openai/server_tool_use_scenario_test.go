@@ -42,6 +42,32 @@ func TestOpenAIServerToolUseExtraction(t *testing.T) {
 	require.Equal(t, protocol.ServerToolUse{Search: 2, Fetch: 3, ImageSearch: 1}, got.ServerToolUse)
 }
 
+// TestHostedWebSearchCount reads OpenAI's own number of hosted searches, which sits
+// beside the usage object, from every reader that feeds billing. A later event
+// without tool usage keeps the count.
+func TestHostedWebSearchCount(t *testing.T) {
+	const response = `{"usage":{"input_tokens":9,"output_tokens":4,"total_tokens":13},"tool_usage":{"web_search":{"num_requests":3}}}`
+	terminal := []byte(`{"type":"response.completed","response":` + response + `}`)
+	want := protocol.ServerToolUse{WebSearch: 3}
+
+	buffered, ok := ExtractOpenAIUsageFromJSONBytes([]byte(response))
+	require.True(t, ok)
+	require.Equal(t, want, buffered.ServerToolUse)
+
+	var streamed ForwardUsage
+	require.True(t, ParseSSEUsageBytes(terminal, &streamed))
+	require.Equal(t, want, streamed.ServerToolUse)
+
+	var acc UsageAccumulator
+	acc.ObserveResponsesEvent(terminal, nil)
+	acc.Observe([]byte(`{"output_tokens":5}`))
+	require.Equal(t, want, acc.ForwardUsage().ServerToolUse)
+
+	invalid, ok := ExtractOpenAIUsageFromJSONBytes([]byte(`{"usage":{"input_tokens":9},"tool_usage":{"web_search":{"num_requests":-1}}}`))
+	require.True(t, ok)
+	require.Zero(t, invalid.ServerToolUse)
+}
+
 // TestOpenAIServerToolUseStreamingEdgeCases exercises terminal SSE usage frames
 // that omit server_tool_use or report zero tokens alongside positive tool calls.
 // It verifies that ParseSSEUsageBytes, ParseSSEUsageBytesWithType,

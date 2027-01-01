@@ -109,7 +109,7 @@ server:
   idle_timeout_seconds: 120
   # Wait for active HTTP requests before forced close (1–3600 seconds). External
   # service/container stop timeouts must also cover the separate 30-second cleanup.
-  graceful_shutdown_seconds: 5
+  graceful_shutdown_seconds: 25
 site:
   # Fallback public site URL when the database value is empty or unavailable.
   # Used for email links and MCP OAuth origins; it is not an upstream API address.

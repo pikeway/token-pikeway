@@ -41,6 +41,10 @@ const (
 	// toolMediaAttributionFmt formats the call-attributed user text part
 	// prepended ahead of relocated tool-result media attachments.
 	toolMediaAttributionFmt = "[Tool output media for call %s]" // user-side call attribution marker
+
+	// cacheControlMember is Anthropic's cache breakpoint, which Chat clients of
+	// Claude also write.
+	cacheControlMember = "cache_control"
 )
 
 // Codec implements client-side and upstream-side protocol encoding and decoding

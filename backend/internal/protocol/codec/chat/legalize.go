@@ -659,9 +659,13 @@ func collectSerializedRoleParts(role ir.Role, parts []trackedReqPart, losses *[]
 		p := tp.part
 		switch p.Kind {
 		case ir.PartText:
+			if p.Text == "" {
+				recordDroppedEmptyText(p, tp.path, losses)
+				continue
+			}
 			recordPartMetadataLosses(p, tp.path, true, losses)
 			pUnknown := restoreOrDropExtra(p.Extra, tp.path, losses)
-			if len(pUnknown) > 0 || p.Text == "" {
+			if len(pUnknown) > 0 {
 				plainCandidate = false
 			}
 			item, err := marshalDeterministic(wireContentPart{
@@ -936,9 +940,14 @@ func encodeAssistantStageTurn(
 			orderCheck = append(orderCheck, partGroupOrder{origOrder: origOrder, groupRank: 0})
 
 		case ir.PartText:
+			if p.Text == "" {
+				recordDroppedEmptyText(p, tp.path, losses)
+				hadDroppedParts = true
+				continue
+			}
 			recordPartMetadataLosses(p, tp.path, true, losses)
 			pUnknown := restoreOrDropExtra(p.Extra, tp.path, losses)
-			if len(pUnknown) > 0 || p.Text == "" {
+			if len(pUnknown) > 0 {
 				plainTextCandidate = false
 			}
 			rawItem, err := marshalDeterministic(wireContentPart{
@@ -1312,14 +1321,33 @@ func shouldRetainAssistantReasoning(mode ir.HistoryMode, hasToolCalls bool) bool
 	}
 }
 
+// recordCacheMarkLoss reports a breakpoint that the Chat request will not carry.
+// One that came from a Chat client is still in its Extra and is sent as it was.
+func recordCacheMarkLoss(mark *ir.CacheMark, extra ir.Extra, path string, losses *[]ir.Loss) {
+	if mark == nil || extra.Origin == protocol.ProtocolOpenAIChatCompletions && extra.Has(cacheControlMember) {
+		return
+	}
+	*losses = append(*losses, ir.Loss{Kind: ir.LossCacheMarkDropped, Path: path})
+}
+
+// recordDroppedEmptyText reports an empty text part that the request leaves out.
+// Claude Code can send an empty block that only carries a cache breakpoint, and
+// Chat upstreams refuse a text part without text.
+func recordDroppedEmptyText(p ir.Part, path string, losses *[]ir.Loss) {
+	if !p.Extra.IsZero() {
+		*losses = append(*losses, ir.Loss{Kind: ir.LossExtraDropped, Path: path})
+		p.Extra = ir.Extra{}
+	}
+	recordPartMetadataLosses(p, path, true, losses)
+	*losses = append(*losses, ir.Loss{Kind: ir.LossClientMarkerDropped, Path: path, Detail: "empty_text"})
+}
+
 // recordPartMetadataLosses emits cache_mark_dropped, id_rewritten,
 // annotation_dropped, and replay_token_dropped losses for part metadata
 // unsupported on Chat wire messages. Callers pass checkID=false when the
 // enclosing part kind handles IDs separately.
 func recordPartMetadataLosses(p ir.Part, path string, checkID bool, losses *[]ir.Loss) {
-	if p.Cache != nil {
-		*losses = append(*losses, ir.Loss{Kind: ir.LossCacheMarkDropped, Path: path})
-	}
+	recordCacheMarkLoss(p.Cache, p.Extra, path, losses)
 	if checkID && p.ID != "" {
 		*losses = append(*losses, ir.Loss{Kind: ir.LossIDRewritten, Path: path + ".id"})
 	}

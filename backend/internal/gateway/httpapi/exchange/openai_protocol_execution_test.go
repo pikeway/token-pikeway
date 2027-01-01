@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -2616,6 +2618,29 @@ func TestForwardAsChatCompletionsForGrokComposerBridgesImageInput(t *testing.T) 
 	require.Equal(t, 12, result.Usage.OutputTokens)
 	require.Equal(t, "It shows ABC.", gjson.Get(recorder.Body.String(), "choices.0.message.content").String())
 	require.NotNil(t, repo.updates[55]["grok_usage_snapshot"])
+}
+
+// TestGrokImageDescriptionHidesAddresses interrupts the image description. The
+// client learns that it failed, not which addresses the gateway connects through.
+func TestGrokImageDescriptionHidesAddresses(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	body := []byte(`{"model":"grok-composer-2.5-fast","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,QUJD"}}]}]}`)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+	c.Set("api_key", &apikey.APIKey{ID: 5502})
+	provider := gatewaytestkit.HealthyGrokOAuthProvider(55, "access-token")
+	repo := &grokQuotaProviderRepo{grokFixtureProviders: &grokFixtureProviders{providersByID: map[int64]*gatewayprovider.ExecutionProvider{55: provider}}}
+	reset := &net.OpError{Op: "read", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 9), Port: 443}, Err: errors.New("connection reset by peer")}
+	upstream := &auxiliaryHTTPRecorder{responses: []*http.Response{{
+		StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(iotest.ErrReader(reset)),
+	}}}
+	svc := newResponsesFixture(responsesFixtureInputs{grokTokens: newHTTPGrokTokenFixture(repo, nil), options: protocolHTTPOptions(), transport: upstream, providers: repo})
+
+	_, err := svc.Text.Chat(t.Context(), c, provider, body, "", "")
+	require.ErrorIs(t, err, reset)
+	require.Equal(t, http.StatusBadGateway, recorder.Code)
+	require.NotContains(t, recorder.Body.String(), "10.0.0.9")
+	require.Contains(t, recorder.Body.String(), "interrupted")
 }
 
 // forcedResponsesChatTestProvider creates an API-key target forcing Chat

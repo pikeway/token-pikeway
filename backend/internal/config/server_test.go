@@ -45,7 +45,7 @@ func TestLoadHTTPIngressSafetyDefaults(t *testing.T) {
 	require.Equal(t, 10, cfg.Server.ReadHeaderTimeoutSeconds)
 	require.Equal(t, 60, cfg.Server.RequestBodyIdleTimeoutSeconds)
 	require.Equal(t, 120, cfg.Server.ResponseWriteTimeoutSeconds)
-	require.Equal(t, 5, cfg.Server.GracefulShutdownSeconds)
+	require.Equal(t, 25, cfg.Server.GracefulShutdownSeconds)
 	require.Equal(t, 64*1024, cfg.Server.MaxHeaderBytes)
 	require.Empty(t, cfg.Server.ClientIP.TrustedProxies)
 	require.False(t, cfg.Server.ClientIP.TrustedProxiesConfigured)

@@ -317,6 +317,7 @@ Kimi、Zhipu、DeepSeek 等 Anthropic 兼容提供商实际并非 Claude 模型�
 
 - 视频：按输出秒数计价。价格配置 `video` 模式支持规范化自定义分辨率标签，先匹配分辨率再取显式默认每秒价（0 为免费，缺价不转 480p）；无有效价卡时查目录完整型号与分辨率单价。时长优先取完成响应、其次创建快照、全缺用 8 秒（正数均计费）；异步创建不扣费，首次观察到完成时以任务级稳定 request ID 结算。
 - 搜索：按 `search_price_per_1k` 与调用次数计费，附加在 token 费用上；独立 `/web_search` 与 `/x_search` 纯工具请求可单独结算。
+- OpenAI 与 Anthropic 托管联网搜索：次数取上游自己报告的 `tool_usage.web_search.num_requests` 和 `usage.server_tool_use.web_search_requests`，不按输出条目推算，上游没有报告就不收。只有分组设置了大于零的 `search_price_per_1k` 才收费，不使用目录默认价；其他平台返回的同名字段不计费。
 - 语音：Realtime、TTS、STT 分别按每分钟、每百万字符、每小时计价。Realtime 握手和纯文本会话不收费，任一方向出现非空音频后按连接会话时长结算。
 
 <a id="deepseek_tools_pricing"></a>

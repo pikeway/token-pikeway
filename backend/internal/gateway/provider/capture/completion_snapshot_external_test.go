@@ -69,6 +69,44 @@ func TestVertexUpstreamPricing(t *testing.T) {
 	require.InDelta(t, 1000*input+2*paid/1000, charge(gemini, "global", defaults, &paid), 1e-12)
 }
 
+// TestHostedWebSearchPricing charges the searches OpenAI and Anthropic report only
+// when the group sets a search price, and ignores the same field elsewhere.
+func TestHostedWebSearchPricing(t *testing.T) {
+	const model = "m"
+	const input = 1e-6
+	calculator := billingtestkit.Calculator(nil, map[string]*pricing.ModelPricing{model: {InputPricePerToken: input}})
+	recorder := completion.NewRecorder(completion.Dependencies{Calculator: calculator, Prices: billingtestkit.PriceResolver(nil, calculator)}, completion.RecorderOptions{DefaultMultiplier: 1})
+	searches := protocol.ServerToolUse{WebSearch: 2}
+	native := func(record *providercore.Record) *completion.Result {
+		return capture.ProjectMessagesCompletionResult(&gatewayexecution.NativeResult{Model: model, Usage: protocol.TokenUsage{InputTokens: 1000, ServerToolUse: searches}}, record)
+	}
+	forwarded := func(record *providercore.Record) *completion.Result {
+		return capture.ProjectOpenAICompletionResult(&gatewayexecution.Observation{Model: model, Usage: openai.ForwardUsage{InputTokens: 1000, ServerToolUse: searches}}, record)
+	}
+	paid := 10.0
+	for _, tt := range []struct {
+		name     string
+		platform string
+		project  func(*providercore.Record) *completion.Result
+		price    *float64
+		searches float64
+	}{
+		{"anthropic without price", capability.PlatformAnthropic, native, nil, 0},
+		{"anthropic", capability.PlatformAnthropic, native, &paid, 2},
+		{"openai without price", capability.PlatformOpenAI, forwarded, nil, 0},
+		{"openai", capability.PlatformOpenAI, forwarded, &paid, 2},
+		{"compatible provider", capability.PlatformZhipu, native, &paid, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			record := &providercore.Record{Platform: tt.platform, Type: capability.ProviderTypeAPIKey}
+			key := capture.ProjectCompletionKey(&apikey.APIKey{Group: &routing.Group{ID: 11}})
+			key.Group.SearchPricePer1k = tt.price
+			cost := recorder.CalculateRecordUsageCost(t.Context(), tt.project(record), key, capture.ProjectCompletionProvider(record), model, model, "", "", 1, 1, nil)
+			require.InDelta(t, 1000*input+tt.searches*paid/1000, cost.ActualCost, 1e-12)
+		})
+	}
+}
+
 // TestGoogleCompatibleEndpointIsDescribed checks that Google's OpenAI-compatible
 // endpoint is recognized from the provider, and that OpenAI itself is not.
 func TestGoogleCompatibleEndpointIsDescribed(t *testing.T) {
