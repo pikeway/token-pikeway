@@ -44,6 +44,20 @@ func TestShouldFailoverOpenAIResponseModelAndTimeout(t *testing.T) {
 	require.False(t, ShouldFailoverOpenAIResponse(http.StatusBadRequest, "", []byte(`{"error":{"message":"invalid temperature"}}`)))
 }
 
+// TestEventRetryAfterReachesFailover covers an error event that carries its
+// headers in the payload. A real response header wins.
+func TestEventRetryAfterReachesFailover(t *testing.T) {
+	for _, body := range []string{
+		`{"type":"error","headers":{"retry-after":"17"},"error":{"code":"server_is_overloaded"}}`,
+		`{"type":"error","error":{"code":"server_is_overloaded","headers":{"Retry-After":17}}}`,
+		`{"type":"response.failed","response":{"error":{"code":"server_is_overloaded","headers":{"Retry-After":"17"}}}}`,
+	} {
+		require.Equal(t, "17", NewOpenAIUpstreamFailure(nil, http.StatusServiceUnavailable, nil, []byte(body), "", false).ResponseHeaders["Retry-After"][0], body)
+		headers := http.Header{"Retry-After": {"3"}}
+		require.Equal(t, "3", NewOpenAIUpstreamFailure(nil, http.StatusServiceUnavailable, headers, []byte(body), "", false).ResponseHeaders["Retry-After"][0], body)
+	}
+}
+
 // TestSharedSubscriptionLimitSwitchesProvider covers a used-up shared
 // subscription that OpenAI reports as an HTTP 400 invalid request.
 func TestSharedSubscriptionLimitSwitchesProvider(t *testing.T) {

@@ -121,6 +121,26 @@ func TestSanitizeGrokResponsesToolsRemovesDeferredFlagsWithToolSearch(t *testing
 	require.True(t, gjson.GetBytes(patched, `tools.#(name=="apply_patch")`).Exists())
 }
 
+// TestSanitizeGrokResponsesToolsAdaptsWebSearch removes the web_search option that
+// Codex sends and Grok refuses, and expresses a forced web search in the form Grok
+// accepts. A function parameter with the same name stays.
+func TestSanitizeGrokResponsesToolsAdaptsWebSearch(t *testing.T) {
+	const function = `{"type":"function","name":"f","parameters":{"type":"object","properties":{"search_context_size":{"type":"string"}}}}`
+	const search = `{"type":"web_search","search_context_size":"medium","filters":{"allowed_domains":["example.com"]}}`
+	const cleaned = `{"type":"web_search","filters":{"allowed_domains":["example.com"]}}`
+	for choice, want := range map[string]string{
+		`"auto"`:                         `{"tools":[` + function + `,` + cleaned + `],"tool_choice":"auto"}`,
+		`{"type":"web_search"}`:          `{"tools":[` + cleaned + `],"tool_choice":"required"}`,
+		`{"type":"function","name":"f"}`: `{"tools":[` + function + `,` + cleaned + `],"tool_choice":{"type":"function","name":"f"}}`,
+		// Without the declaration there is nothing to force.
+		`{"type":"x_search"}`: `{"tools":[` + function + `,` + cleaned + `],"tool_choice":{"type":"x_search"}}`,
+	} {
+		patched, err := (BodyCodec{}).SanitizeGrokResponsesTools([]byte(`{"tools":[` + function + `,` + search + `],"tool_choice":` + choice + `}`))
+		require.NoError(t, err)
+		require.JSONEq(t, want, string(patched), choice)
+	}
+}
+
 // TestSanitizeGrokResponsesToolsSimplifiesInvalidRootUnion compares a mixed
 // object/null union with an object-only union. The mixed schema must become
 // permissive object parameters with strict=false. The object-only fixture must

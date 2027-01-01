@@ -19,8 +19,19 @@ import (
 // ReadStreamingResponse (enabled only for CodexFailureTerminal on
 // non-"response." events) and the OpenAI Responses RestoreClientTools error prefix.
 
+const completedTextSSE = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n" +
+	"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n"
+
 type streamTestSink struct {
 	buf bytes.Buffer
+}
+
+// hangingBody serves data and then blocks until Close, like an upstream that
+// keeps a connection open. A panic value replaces the block.
+type hangingBody struct {
+	data   io.Reader
+	closed chan struct{}
+	panics bool
 }
 
 func (*streamTestSink) Begin(upstream.OutputHead) error { return nil }
@@ -133,14 +144,6 @@ func TestReadStreamingResponse_RestoreClientToolsErrorMessage(t *testing.T) {
 	require.NotContains(t, err.Error(), "Grok")
 }
 
-// hangingBody serves data and then blocks until Close, like an upstream that
-// keeps a connection open. A panic value replaces the block.
-type hangingBody struct {
-	data   io.Reader
-	closed chan struct{}
-	panics bool
-}
-
 func (b *hangingBody) Read(p []byte) (int, error) {
 	if n, err := b.data.Read(p); err == nil {
 		return n, nil
@@ -160,9 +163,6 @@ func (b *hangingBody) Close() error {
 	}
 	return nil
 }
-
-const completedTextSSE = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n" +
-	"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n"
 
 func runHangingStream(t *testing.T, sse string, panics bool, opts StreamOptions) (string, *StreamingResult, error) {
 	t.Helper()
@@ -234,4 +234,47 @@ func TestReadStreamingResponse_ForwardsKeepalive(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{`{"type":"keepalive","sequence_number":1}`, `{"type":"keepalive"}`}, forwarded)
 	require.NotContains(t, out, "keepalive")
+}
+
+// TestPrivateEventsReachOnlyCodex withholds events of the Codex backend from
+// clients that parse a closed event list, while the gateway still observes them.
+func TestPrivateEventsReachOnlyCodex(t *testing.T) {
+	private := []string{"codex.rate_limits", "codex.response.metadata", "response.metadata", "responsesapi.websocket_timing"}
+	var sse strings.Builder
+	sse.WriteString("event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\n")
+	for _, name := range private {
+		sse.WriteString("event: " + name + "\ndata: {\"type\":\"" + name + "\"}\n\n")
+	}
+	sse.WriteString("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\ndata: {\"type\":\"codex.rate_limits\"}\n\n" + completedTextSSE)
+
+	for _, reader := range []string{"standard", "staged", "passthrough"} {
+		for _, hide := range []bool{false, true} {
+			var observed []string
+			observe := func(_ []byte, eventType string) { observed = append(observed, eventType) }
+			opts := newBaseStreamOptions(nil, false)
+			opts.HidePrivateEvents, opts.Observe = hide, observe
+			opts.NativeOpenAI, opts.StageFirstOutput = reader != "standard", reader == "staged"
+			sink := &streamTestSink{}
+			resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(sse.String()))}
+			output := upstream.NewOutputContext(sink)
+			var err error
+			if reader == "passthrough" {
+				_, err = ReadPassthroughStreaming(t.Context(), resp, output, PassthroughOptions{
+					StreamOptions: opts,
+					Headers:       func(http.Header, http.Header) {},
+					ObserveModel:  observe,
+					MissingUsage:  func(*http.Response, *wire.ForwardUsage, string, bool) {},
+				}, time.Now(), "gpt-5", "gpt-5")
+			} else {
+				_, err = ReadStreamingResponse(t.Context(), resp, output, opts, time.Now(), "gpt-5", "gpt-5", "")
+			}
+			require.NoError(t, err, reader)
+			require.Contains(t, sink.buf.String(), `"delta":"hi"`, reader)
+			require.NotContains(t, sink.buf.String(), "\n\n\n", reader)
+			for _, name := range private {
+				require.Contains(t, observed, name, reader)
+				require.Equal(t, !hide, strings.Contains(sink.buf.String(), name), "%s %s", reader, name)
+			}
+		}
+	}
 }

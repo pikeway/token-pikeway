@@ -358,6 +358,8 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
   - overload 规则匹配和原因只使用错误字段，排除 output、instructions 与 metadata。规则未命中、未启用或缺少模型时保留默认恢复。已输出或重试耗尽后，客户端副本改写为可重试的 `server_error`，原始事件保留给观测。
   - 结构化 `error` 或 `response.error` 的 `type`/`code=usage_limit_reached` 即使没有 reset 也表示额度耗尽，跳过瞬时同号重试并使用既有有限 429 冷却；普通 burst limit 不变。消息和输出中的同名字样不构成耗尽证据。
   - 共享订阅用量耗尽（`code=subscription_sharing_usage_limit_exceeded`）常以 400 `invalid_request_error` 返回。HTTP、SSE 和 WebSocket 都按 429 额度耗尽处理：未输出前换号，按 `resets_at` 或 `resets_in_seconds` 冷却；没有未来的重置时间时用默认冷却。
+  - 错误事件的 `headers` 或 `error.headers` 带有 `Retry-After` 时，按它冷却。
+  - `response.metadata`、`codex.*` 和 `responsesapi.*` 是 Codex 私有事件，HTTP 流只发给 Codex 官方客户端，其他客户端的严格解析器会拒绝它们。WebSocket 不过滤。
   - 仅含心跳字节的流仍允许未提交前重试，最终失败追加 `response.failed`（详见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
   - Responses 流若只收到前导事件和不含 output/usage/error 的空终态且未写出业务内容，按静默拒绝换号，不记 0/0 成功。
 - WS 退出顺序：入站下行写入不继承租约取消信号（仅受写超时限制），确保租约丢失时客户端先收到终态事件再收到 `1013` 关闭帧；上行写入继承控制面取消以快速回收上游连接。

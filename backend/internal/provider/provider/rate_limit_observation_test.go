@@ -146,6 +146,20 @@ func TestHandle429_FallbackUsesDBSeconds(t *testing.T) {
 	require.True(t, !providerRepo.lastRateLimitReset.Before(before.Add(12*time.Second)) && !providerRepo.lastRateLimitReset.After(after.Add(12*time.Second)))
 }
 
+// TestObserve429_FollowsRetryAfter covers platforms without a reset format of
+// their own. A wait longer than any quota window falls back to five seconds.
+func TestObserve429_FollowsRetryAfter(t *testing.T) {
+	for _, platform := range []string{capability.PlatformOpenAI, capability.PlatformKimi, capability.PlatformDeepseek, capability.PlatformGemini} {
+		for retryAfter, want := range map[string]time.Duration{"90": 90 * time.Second, "99999999": 5 * time.Second, "soon": 5 * time.Second} {
+			repo := &rateLimit429ProviderRepoStub{}
+			svc := &RateLimitObserver{Health: providercore.NewHealthService(repo, providercore.HealthOptions{})}
+			svc.Observe429(context.Background(), &providercore.Record{ID: 7, Platform: platform, Type: capability.ProviderTypeAPIKey}, http.Header{"Retry-After": {retryAfter}}, []byte(`{"error":{"message":"slow down"}}`))
+			require.Equal(t, 1, repo.rateLimitCalls)
+			require.WithinDuration(t, time.Now().Add(want), repo.lastRateLimitReset, 2*time.Second, "%s %s", platform, retryAfter)
+		}
+	}
+}
+
 // TestHandle429_FallbackDisabledSkipsLocalMark disables fallback despite a
 // configured twelve-second duration. A no-reset 429 must produce no provider
 // cooldown write when the enabled flag is false.

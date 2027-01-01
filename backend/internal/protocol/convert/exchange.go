@@ -294,6 +294,9 @@ func newDecodedExchange(decoded *ir.Request, opts Options, cCodec clientCodec, u
 		}
 	}
 
+	if !carriesVideo(effRoute) && hasVideoInput(decoded) {
+		return nil, fmt.Errorf("video input is not supported when converting to %s", effRoute.Upstream)
+	}
 	compaction := false
 	if effRoute.Upstream != protocol.ProtocolOpenAIResponses {
 		var err error

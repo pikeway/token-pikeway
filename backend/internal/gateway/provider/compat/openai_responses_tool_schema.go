@@ -15,9 +15,9 @@ import (
 // providers, while regex-pattern sanitization is limited to OpenAI; each stage
 // returns the original body if it fails.
 
-// ShouldSanitizeOpenAIResponsesToolSchemaPatterns enables Responses
+// ShouldRemoveUnsupportedToolSchemaConstraints enables Responses
 // regex-pattern sanitization for the OpenAI platform.
-func ShouldSanitizeOpenAIResponsesToolSchemaPatterns(platform string) bool {
+func ShouldRemoveUnsupportedToolSchemaConstraints(platform string) bool {
 	return platform == capability.PlatformOpenAI
 }
 
@@ -26,10 +26,10 @@ func ShouldSanitizeOpenAIResponsesToolSchemaPatterns(platform string) bool {
 // returns the original body and false, leaving partial repairs unpublished.
 func SanitizeOpenAIResponsesToolSchemasForPlatform(body []byte, platform string) ([]byte, bool, error) {
 	options := wire.ToolSchemaSanitizeOptions{
-		RepairParameterTypes:      provider.SupportsToolSchemaRepair(platform),
-		RemoveUnsupportedPatterns: ShouldSanitizeOpenAIResponsesToolSchemaPatterns(platform),
+		RepairParameterTypes:         provider.SupportsToolSchemaRepair(platform),
+		RemoveUnsupportedConstraints: ShouldRemoveUnsupportedToolSchemaConstraints(platform),
 	}
-	if !options.RepairParameterTypes && !options.RemoveUnsupportedPatterns {
+	if !options.RepairParameterTypes && !options.RemoveUnsupportedConstraints {
 		return body, false, nil
 	}
 	// Combine root-parameter repair and OpenAI lookaround removal in one streaming
