@@ -11,11 +11,11 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
 )
 
-const summaryOutput = `[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**One**"},{"type":"summary_text","text":"**Two**"},{"type":"summary_text","text":"\\nThree"}]},
+const (
+	summaryOutput = `[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**One**"},{"type":"summary_text","text":"**Two**"},{"type":"summary_text","text":"\\nThree"}]},
 	{"type":"reasoning","id":"rs_2","summary":[{"type":"summary_text","text":"Four"}]},
 	{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"done"}]}]`
 
-const (
 	chatReasoning     = "**One**\n\n**Two**\nThree\n\nFour"
 	messagesReasoning = "**One**\n\n**Two**\nThree|Four"
 )

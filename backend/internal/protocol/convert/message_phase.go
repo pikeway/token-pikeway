@@ -21,6 +21,24 @@ const (
 	phaseLossDetail  = "phase"        // names the dropped phase in a loss record
 )
 
+// messageStage adapts the messages of a Responses answer to other clients. Where
+// the client joins all text, a blank line separates messages. Where it asked for
+// JSON, commentary becomes reasoning, because it would make the text invalid.
+type messageStage struct {
+	off       bool   // messages reach the client as they are
+	joined    bool   // the client joins the text of all messages
+	jsonOnly  bool   // the client parses the text as JSON
+	id, phase string // message of the last text part
+	started   bool   // a text part was seen
+	boundary  bool   // a new message started since the last delivered text
+	last      rune   // last delivered rune, zero before the first text
+
+	open      bool   // a text part is being streamed
+	aside     bool   // the open part is delivered as reasoning
+	written   bool   // the open part has delivered text
+	separator string // blank line written before the open part
+}
+
 // adaptRequestPhases removes phases that the upstream protocol cannot carry. For
 // Responses models that use them it restores the phases of history from clients
 // without phases: text before a tool call is commentary, other text an answer.
@@ -68,24 +86,6 @@ func restorePhases(messages []ir.Message) {
 			}
 		}
 	}
-}
-
-// messageStage adapts the messages of a Responses answer to other clients. Where
-// the client joins all text, a blank line separates messages. Where it asked for
-// JSON, commentary becomes reasoning, because it would make the text invalid.
-type messageStage struct {
-	off       bool   // messages reach the client as they are
-	joined    bool   // the client joins the text of all messages
-	jsonOnly  bool   // the client parses the text as JSON
-	id, phase string // message of the last text part
-	started   bool   // a text part was seen
-	boundary  bool   // a new message started since the last delivered text
-	last      rune   // last delivered rune, zero before the first text
-
-	open      bool   // a text part is being streamed
-	aside     bool   // the open part is delivered as reasoning
-	written   bool   // the open part has delivered text
-	separator string // blank line written before the open part
 }
 
 // newMessageStage configures the stage for a client request.

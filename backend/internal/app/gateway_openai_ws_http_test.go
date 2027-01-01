@@ -492,7 +492,7 @@ func TestOpenAIResponsesWebSocketPingsIdleClient(t *testing.T) {
 func TestOpenAIResponsesWebSocketV2PassthroughPrivateEvents(t *testing.T) {
 	for userAgent, want := range map[string][]string{
 		"codex_cli_rs/0.180.0 (Ubuntu 24.4.0; x86_64) xterm": {"codex.rate_limits", "response.completed"},
-		"OpenAI/Python 2.9.0": {"response.completed"},
+		"OpenAI/Python 2.9.0":                                {"response.completed"},
 	} {
 		t.Run(userAgent, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
