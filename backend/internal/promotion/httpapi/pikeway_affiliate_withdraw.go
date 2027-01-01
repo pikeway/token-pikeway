@@ -13,7 +13,7 @@ import (
 )
 
 var pikewayAffiliateWithdrawOperation = adminapi.Define(adminapi.Operation{
-	ID: "affiliates.users.withdraw.create", Module: "affiliates",
+	ID: "affiliates.users.withdraw.create", Access: adminapi.SuperOnly, Module: "affiliates",
 	Title: "Register offline affiliate withdrawal", TitleZH: "登记线下返利提现",
 	Description: "Registers a payout already made outside this system; never sends money or credits balance. Requires confirm=true, a positive amount rounded to eight decimals and Idempotency-Key. Atomically thaws due rebates, deducts available quota and records snapshots with the administrator. Replays return the original receipt; changing user or amount for a key returns a conflict.",
 	Method:      "POST", Path: "/api/v1/admin/affiliates/users/:user_id/withdraw",

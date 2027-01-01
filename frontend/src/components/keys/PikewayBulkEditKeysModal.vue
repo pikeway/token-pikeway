@@ -219,7 +219,7 @@ import {
   type ModelMappingRow,
 } from '@/utils/modelMappingRules'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import BulkApplyField from '@/components/provider/form/BulkApplyField.vue'
+import BulkApplyField from '@/components/common/settings/BulkApplyField.vue'
 import Select from '@/components/common/Select.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import RuleListEditor from '@/components/common/RuleListEditor.vue'

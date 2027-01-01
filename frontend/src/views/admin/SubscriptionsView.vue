@@ -86,6 +86,7 @@
 
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <PikewaySubscriptionBulk
+              v-if="can('subscriptions.bulk_action.create')"
               :ids="pikewaySelectedSubscriptions"
               @completed="loadSubscriptions"
             /><!-- Pikeway -->
@@ -173,7 +174,11 @@
             >
               <Icon name="questionCircle" size="sm" />
             </button>
-            <button @click="showAssignModal = true" class="btn btn-primary whitespace-nowrap">
+            <button
+              v-if="can('subscriptions.assign.create')"
+              @click="showAssignModal = true"
+              class="btn btn-primary whitespace-nowrap"
+            >
               <Icon name="plus" size="sm" class="mr-2" />
               {{ t('admin.subscriptions.assignSubscription') }}
             </button>
@@ -185,7 +190,7 @@
         <DataTable
           column-order-storage-key="admin-subscriptions-column-order"
           v-model:selected-keys="pikewaySelectedSubscriptions"
-          :selectable="true"
+          :selectable="can('subscriptions.bulk_action.create')"
           row-key="id"
           :columns="columns"
           :data="subscriptions"
@@ -361,7 +366,10 @@
           <template #cell-actions="{ row }">
             <div class="flex items-center gap-1">
               <button
-                v-if="row.status === 'active' || row.status === 'expired'"
+                v-if="
+                  can('subscriptions.extend.create') &&
+                  (row.status === 'active' || row.status === 'expired')
+                "
                 @click="handleExtend(row)"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-surface-hover hover:text-gray-900 dark:hover:text-white"
               >
@@ -369,7 +377,7 @@
                 <span class="text-xs">{{ t('admin.subscriptions.adjust') }}</span>
               </button>
               <button
-                v-if="row.status === 'active'"
+                v-if="can('subscriptions.reset_quota.create') && row.status === 'active'"
                 @click="handleResetQuota(row)"
                 :disabled="resettingQuota && resettingSubscription?.id === row.id"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-900/20 dark:hover:text-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
@@ -378,7 +386,10 @@
                 <span class="text-xs">{{ t('admin.subscriptions.resetQuota') }}</span>
               </button>
               <button
-                v-if="row.status === 'active' || row.status === 'pending'"
+                v-if="
+                  can('subscriptions.revoke.create') &&
+                  (row.status === 'active' || row.status === 'pending')
+                "
                 @click="handleRevoke(row)"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
               >
@@ -386,7 +397,7 @@
                 <span class="text-xs">{{ revokeActionText(row) }}</span>
               </button>
               <button
-                v-if="row.status === 'revoked'"
+                v-if="can('subscriptions.restore.create') && row.status === 'revoked'"
                 @click="handleRestore(row)"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400"
               >
@@ -751,6 +762,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAdminPermission } from '@/composables/useAdminPermission'
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import PikewaySubscriptionBulk from '@/components/pikeway/PikewaySubscriptionBulk.vue' // Pikeway
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
@@ -801,6 +813,9 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 
 // Translations, application messages, and balance formatting supply labels and
 // operation feedback across subscription management controls.
+// can checks each administrative operation against the current session.
+const can = useAdminPermission()
+
 const { t } = useI18n()
 const appStore = useAppStore()
 const { formatBalanceAmount } = useBalanceDisplay()

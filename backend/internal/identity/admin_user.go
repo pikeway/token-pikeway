@@ -246,26 +246,18 @@ func (s *UserAdmin) CreateUser(ctx context.Context, input *CreateUserInput) (*Us
 	return user, nil
 }
 
-// AdminEnsureNotLastAdmin rejects demotion when the observed undeleted
-// administrator count is absent or at most one. It requests one row without
-// subscriptions but uses pagination Total for the full role count; disabled
-// administrators still participate because no status filter is supplied.
-//
-// A failed count returns a wrapped error. The count is separate from
-// UpdateUser's later role write, so concurrent demotions can both pass and
-// this check does not reserve a remaining active administrator. Callers
-// retain that limitation when assessing role-management policy rather than
-// treating success as a transactional last-administrator guarantee.
+// AdminEnsureNotLastAdmin checks the active count for the legacy update API.
+// The membership trigger serializes the final check with concurrent demotions.
 func (s *UserAdmin) AdminEnsureNotLastAdmin(ctx context.Context) error {
 	noSubs := false
 	_, result, err := s.Users.ListWithFilters(ctx,
 		pagination.PaginationParams{Page: 1, PageSize: 1},
-		UserListFilters{Role: RoleAdmin, IncludeSubscriptions: &noSubs},
+		UserListFilters{Role: RoleAdmin, Status: StatusActive, IncludeSubscriptions: &noSubs},
 	)
 	if err != nil {
 		return fmt.Errorf("count admin users: %w", err)
 	}
-	// This role-only count needs another record before admitting administrator demotion.
+	// A disabled administrator cannot take over the console.
 	if result == nil || result.Total <= 1 {
 		return apperror.BadRequest("LAST_ADMIN_DEMOTE_FORBIDDEN", "cannot demote the last admin user")
 	}
@@ -410,7 +402,7 @@ func (s *UserAdmin) UpdateUser(ctx context.Context, id int64, input *UpdateUserI
 		// Demotion requests a fresh administrator count before role persistence;
 		// this service check remains separate from that write, while the HTTP
 		// caller handles acting-user self-demotion.
-		if user.Role == RoleAdmin && role == RoleUser {
+		if user.Role == RoleAdmin && role == RoleUser && user.Status != StatusDisabled {
 			if err := s.AdminEnsureNotLastAdmin(ctx); err != nil {
 				return nil, err
 			}
@@ -597,20 +589,12 @@ func (s *UserAdmin) BatchUpdateConcurrency(ctx context.Context, userIDs []int64,
 	return affected, nil
 }
 
-// BatchUpdateLimits requires a supplied concurrency or RPM pointer,
-// deduplicates positive IDs and delegates the selected limits together. Empty
-// usable IDs returns zero without writing; PostgreSQL floors negative
-// selected values and retains nil fields.
-//
-// Repository failure returns before optional invalidation. A successful
-// return publishes every cleaned input ID regardless of the affected count,
-// then returns that count unchanged. Callers keep the input pointers stable
-// during the write and distinguish selected values, actual affected rows and
-// callback propagation rather than treating the count as a per-account
-// completion list.
-func (s *UserAdmin) BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error) {
-	if concurrency == nil && rpmLimit == nil {
-		return 0, fmt.Errorf("at least one of concurrency or rpm_limit is required")
+// BatchUpdateLimits updates the distinct positive account IDs in one write.
+// Only a successful write invalidates authentication snapshots. The repository
+// reports an affected count, so invalidation covers every requested account.
+func (s *UserAdmin) BatchUpdateLimits(ctx context.Context, userIDs []int64, patch UserLimitPatch) (int, error) {
+	if err := patch.Validate(); err != nil {
+		return 0, err
 	}
 
 	cleaned := make([]int64, 0, len(userIDs))
@@ -629,7 +613,7 @@ func (s *UserAdmin) BatchUpdateLimits(ctx context.Context, userIDs []int64, conc
 		return 0, nil
 	}
 
-	affected, err := s.Users.BatchUpdateLimits(ctx, cleaned, concurrency, rpmLimit)
+	affected, err := s.Users.BatchUpdateLimits(ctx, cleaned, patch)
 	if err != nil {
 		return 0, err
 	}

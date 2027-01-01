@@ -41,6 +41,7 @@ const (
 DROP TABLE IF EXISTS public.pikeway_user_platform_quotas;
 DROP TABLE IF EXISTS public.pikeway_subscription_command_items;
 DROP TABLE IF EXISTS public.pikeway_subscription_commands;
+DROP TABLE IF EXISTS public.user_admin_roles, public.admin_access_versions, public.admin_role_permissions, public.admin_roles;
 `
 )
 
@@ -150,7 +151,8 @@ func (d *PgDumper) Dump(ctx context.Context, opts backup.BackupDumpOptions) (io.
 	return &cmdReadCloser{ReadCloser: stdout, cmd: cmd, stderr: stderr, release: release}, nil
 }
 
-// Restore prefixes archive SQL with restorePrefix and supplies it to psql with single-transaction and stop-on-error options. Empty input is
+// Restore removes newer dependent tables with restorePrefix before replaying an archive and supplies
+// it to psql with single-transaction and stop-on-error options. Empty input is
 // rejected before starting the client; callers supply SQL suitable for that
 // transaction because embedded transaction control can override psql's grouping.
 //
@@ -162,7 +164,7 @@ func (d *PgDumper) Dump(ctx context.Context, opts backup.BackupDumpOptions) (io.
 // @project-doc docs/operations/deployment_and_migrations.md#maintenance_execution
 func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 	// Peek without consuming the first byte, rejecting empty or unreadable archives
-	// before a psql process can execute the table removal prefix against the database.
+	// before a psql process can execute the compatibility prelude against the database.
 	archive := bufio.NewReader(data)
 	if _, err := archive.Peek(1); err != nil {
 		return fmt.Errorf("read backup archive: %w", err)

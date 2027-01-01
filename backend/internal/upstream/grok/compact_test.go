@@ -51,8 +51,9 @@ func TestConvertGrokResponseToOpenAICompact(t *testing.T) {
 		"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}
 	}`)
 
-	converted, err := (BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact(body)
+	converted, losses, err := (BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact(body)
 	require.NoError(t, err)
+	require.Empty(t, losses)
 	require.Equal(t, "resp_grok_1", gjson.GetBytes(converted, "id").String())
 	require.Len(t, gjson.GetBytes(converted, "output").Array(), 1)
 	require.Equal(t, "compaction", gjson.GetBytes(converted, "output.0.type").String())
@@ -66,13 +67,13 @@ func TestConvertGrokResponseToOpenAICompact(t *testing.T) {
 // report the missing encrypted-content requirement instead of producing a
 // compaction item from that plaintext-only response.
 func TestConvertGrokResponseToOpenAICompactRequiresEncryptedContent(t *testing.T) {
-	_, err := (BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact([]byte(`{"output":[{"type":"message","content":[{"type":"output_text","text":"summary"}]}]}`))
+	_, _, err := (BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact([]byte(`{"output":[{"type":"message","content":[{"type":"output_text","text":"summary"}]}]}`))
 	require.ErrorContains(t, err, "reasoning.encrypted_content")
 }
 
 // TestConvertGrokResponseToOpenAICompactRequiresCompleted rejects a cut-off
 // summary, which would replace the whole conversation.
 func TestConvertGrokResponseToOpenAICompactRequiresCompleted(t *testing.T) {
-	_, err := (BodyCodec{NewID: func() string { return "id" }}).ConvertGrokResponseToOpenAICompact([]byte(`{"status":"incomplete","output":[{"type":"reasoning","encrypted_content":"x"}]}`))
+	_, _, err := (BodyCodec{NewID: func() string { return "id" }}).ConvertGrokResponseToOpenAICompact([]byte(`{"status":"incomplete","output":[{"type":"reasoning","encrypted_content":"x"}]}`))
 	require.ErrorContains(t, err, "not completed")
 }

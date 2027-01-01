@@ -26,7 +26,7 @@
 //   - validate.go: enforces the structural rules for requests, responses, and streams.
 //
 // File groups:
-//   - response.go, usage.go, image.go: buffered replies, token buckets, and image generation options and reference selection.
+//   - response.go, usage.go, image.go, search.go: buffered replies, token buckets, image options and results, and standalone search evidence.
 //   - sequencer.go, accumulator.go: ordering of interleaved upstream parts and folding of events into a Response.
 //   - dialect.go, pikeway_compatibility.go: endpoint capabilities, client view and runtime callbacks, and caller-supplied conversion options.
 //   - link.go, tool_name.go: tool result correlation, namespace flattening, and shared tool-lowering constants.

@@ -31,6 +31,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/querycache"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	openaiprotocol "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
@@ -132,10 +133,11 @@ func (s *InferenceExecutor) ForwardAlphaSearch(
 		if upstreamModel == "" {
 			upstreamModel = requestedModel
 		}
-		responsesBody, buildErr := openai.BuildOpenAIAlphaSearchResponsesWebSearchBody(body, upstreamModel)
+		responsesBody, losses, buildErr := convert.AlphaSearchRequest(body, upstreamModel)
 		if buildErr != nil {
 			return nil, buildErr
 		}
+		upstream.ObserveResponsesOperation(ctx, protocol.ProtocolAlphaSearch, provider.Record.Platform, losses)
 		req, err = s.buildOpenAIAlphaSearchResponsesWebSearchRequest(ctx, c, provider, body, responsesBody, token, tlsRouterMatch...)
 	} else {
 		if body, err = scopeAlphaSearchSession(c, provider, body); err != nil {
@@ -191,6 +193,7 @@ func (s *InferenceExecutor) ForwardAlphaSearch(
 		ToolResult:      gatewayexecution.ToolResult{WebSearchCalls: 1},
 	}
 	if hosted {
+		output.ProtocolConversion = result.ProtocolConversion
 		output.UpstreamEndpoint = "/v1/responses"
 		output.ResponseHeaders = result.UpstreamHeaders.Clone()
 	}

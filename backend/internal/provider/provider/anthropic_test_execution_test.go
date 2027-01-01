@@ -18,6 +18,17 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 )
 
+// anthropicProbeTransport records the prepared probe and answers with an error
+// status, which ends the run before any response parsing.
+type anthropicProbeTransport struct {
+	httpclient.UpstreamTransport               // embedded unused transport methods
+	request                      *http.Request // last probe
+	body                         []byte        // last probe body
+}
+
+// discardTestEvents accepts probe output that a test does not inspect.
+type discardTestEvents struct{}
+
 // anthropic_test_execution_test.go checks sampling fields for the final probe
 // model across credential families. The controlled lookup verifies group
 // forwarding and catalogue conditions while payload assertions protect the
@@ -57,14 +68,6 @@ func TestAnthropicProbeUsesServiceSamplingCapabilities(t *testing.T) {
 	}
 }
 
-// anthropicProbeTransport records the prepared probe and answers with an error
-// status, which ends the run before any response parsing.
-type anthropicProbeTransport struct {
-	httpclient.UpstreamTransport               // embedded unused transport methods
-	request                      *http.Request // last probe
-	body                         []byte        // last probe body
-}
-
 func (p *anthropicProbeTransport) DoWithTLS(req *http.Request, _ string, _ int64, _ int, _ *tlsfingerprint.Profile) (*http.Response, error) {
 	p.request = req
 	p.body, _ = io.ReadAll(req.Body)
@@ -87,9 +90,27 @@ func TestAnthropicAPIKeyProbeIsPlainOnOfficialAPI(t *testing.T) {
 	}
 }
 
-// discardTestEvents accepts probe output that a test does not inspect.
-type discardTestEvents struct{}
-
 func (discardTestEvents) Begin(context.Context, bool) error { return nil }
 
 func (discardTestEvents) Emit(context.Context, providercore.TestEvent) error { return nil }
+
+// TestAnthropicCredentialProbeMapping verifies non-API-key probes use the
+// same single hop for attribute lookup, provider payload and displayed model.
+func TestAnthropicCredentialProbeMapping(t *testing.T) {
+	for _, kind := range []string{"oauth", "setup-token"} {
+		transport := &codexInviteResetHTTPUpstreamStub{responses: []*http.Response{{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("data: {\"type\":\"message_stop\"}\n\n"))}}}
+		record := &providercore.Record{ID: 1, Platform: "anthropic", Type: kind, Credentials: map[string]any{
+			"access_token": "fixture", "model_mapping": map[string]any{"CLAUDE-*-alias": "claude-sonnet-4-5", "claude-sonnet-4-5": "wrong-second-hop"},
+		}}
+		probe := &AnthropicProviderTest{Transport: transport, Attributes: func(_ context.Context, _ *providercore.Record, _ int64, model, _ string) (modelrules.Resolution, error) {
+			require.Equal(t, "claude-sonnet-4-5", model)
+			return modelrules.Resolution{}, nil
+		}}
+		sink := &imageProbeSink{}
+		err := probe.Target(record).Execute(t.Context(), providercore.PreparedTestRequest{TestRequest: providercore.TestRequest{Model: "Claude-4-alias"}}, sink)
+		require.NoError(t, err)
+		require.Len(t, transport.bodies, 1)
+		require.Equal(t, "claude-sonnet-4-5", gjson.Get(transport.bodies[0], "model").String())
+		require.Equal(t, "claude-sonnet-4-5", sink.events[0].Model)
+	}
+}

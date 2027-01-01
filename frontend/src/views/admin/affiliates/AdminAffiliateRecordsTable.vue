@@ -15,7 +15,7 @@
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <PikewayAffiliateWithdraw
-              v-if="props.type === 'transfers'"
+              v-if="props.type === 'transfers' && can('affiliates.users.withdraw.create')"
               @completed="refreshRecords"
             /><!-- Pikeway -->
             <DateRangePicker
@@ -158,7 +158,7 @@
       width="normal"
       @close="overviewDialog = false"
     >
-      <ContentSkeleton v-if="overviewLoading" variant="detail" :rows="6" class="py-4" />
+      <ContentSkeleton v-if="overviewLoading" variant="detail" :rows="6" />
       <div v-else-if="selectedOverview" class="space-y-4">
         <div
           class="rounded-surface border border-gray-100 bg-surface-subtle p-4 dark:border-dark-700"
@@ -230,6 +230,7 @@ import {
   type ListAffiliateRecordsParams,
 } from '@/api/admin/affiliates'
 import type { PaginatedResponse } from '@/api/common.types'
+import { useAdminPermission } from '@/composables/useAdminPermission' // Pikeway
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { formatPaymentAmount } from '@/utils/payment/currency'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -266,6 +267,7 @@ const props = defineProps<{
 // its optional affiliate overview dialog.
 const { t } = useI18n()
 const appStore = useAppStore()
+const can = useAdminPermission() // Pikeway
 const { balanceUnitName, formatBalanceAmount } = useBalanceDisplay()
 // List rows, search/date filters, pagination, and dialog state track the table and
 // independently loaded user overview.

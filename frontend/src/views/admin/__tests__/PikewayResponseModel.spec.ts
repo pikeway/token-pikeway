@@ -29,6 +29,9 @@ const { groups, providers, showError } = vi.hoisted(() => ({
 }))
 vi.mock('@/api/admin', () => ({ adminAPI: { groups, providers } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess: vi.fn() }) }))
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({ isAdmin: true, user: { role: 'admin' } }),
+}))
 vi.mock('@/stores/onboarding', () => ({
   useOnboardingStore: () => ({ isCurrentStep: vi.fn(() => false), nextStep: vi.fn() }),
 }))

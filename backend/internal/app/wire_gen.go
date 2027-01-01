@@ -228,13 +228,18 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	authCacheInvalidationWorker := apikey.ProvideAuthCacheInvalidationWorker(authCacheInvalidationOutboxRepository, apiKeyCache, apiKeyService)
 	opsService := provideOpsService(opsRepository, store, opsOptions, providerStore, userStore, concurrencyService, opsSystemLogSink, quotaSettingsCache, authCacheInvalidationWorker, apiKeyService, preAggregationSettingsService)
 	usageRuntimeSettings := provideUsageSettings(store)
+	mcpoAuthServer, err := provideMCPOAuth(db, userService, cfg, store, manager)
+	if err != nil {
+		return nil, err
+	}
+	mcpTokenService := provideMCPTokens(db, userService, secretEncryptor, cfg, mcpoAuthServer)
 	usageExportRepository := provideUsageExportRepository(client, db)
 	usageExportArtifactStore, err := provideUsageExportArtifactStore(cfg, manager)
 	if err != nil {
 		return nil, err
 	}
 	wheel := timingwheel.New()
-	usageExportService := provideUsageExport(usageExportRepository, postgresStore, usageExportArtifactStore, store, wheel, usageOptions)
+	usageExportService := provideUsageExport(userService, mcpTokenService, usageExportRepository, postgresStore, usageExportArtifactStore, store, wheel, usageOptions)
 	usageHandler := provideUsageHTTP(usageService, keyReader, opsService, usageRuntimeSettings, usageExportService, calendar)
 	teamInvitationLimiter := rediscache5.NewTeamInvitationLimiter(redisClient)
 	teamService := provideTeam(teamRepository, userStore, mailer, apiKeyCache, apiKeyService, teamInvitationLimiter, displaySettings, cfg)
@@ -463,7 +468,11 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	adminUsageHandler := provideAdminUsageHTTP(usageService, keyReader, portsUserReader, usageCleanupService, usageExportService, opsService, calendar)
 	promoHandler := providePromotionPromoHTTP(promoService)
 	adminHandler := httpapi3.NewAdminHandler(teamService)
-	adminUserHandler := provideIdentityAdminHTTP(userAdmin, apikeyAdmin, concurrencyService, totpService, userService, runtimeSettings)
+	handler2, err := provideMCPHTTP(mcpoAuthServer, mcpTokenService, redisClient, secretEncryptor, totpService, userService, runtimeSettings, store, cfg)
+	if err != nil {
+		return nil, err
+	}
+	adminUserHandler := provideIdentityAdminHTTP(userAdmin, apikeyAdmin, concurrencyService, totpService, userService, runtimeSettings, userStore, handler2)
 	opsHandler := httpapi11.NewOpsHandler(opsService)
 	store2 := postgres13.New(client)
 	configuration := providePluginConfiguration(cfg, secretEncryptor)
@@ -492,10 +501,10 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 		return nil, err
 	}
 	pluginService := providePluginService(pluginManager, packageFiles, catalogService, processes)
-	handler2 := httpapi12.NewHandler(pluginService, pluginManager, processes, catalogService)
+	handler3 := httpapi12.NewHandler(pluginService, pluginManager, processes, catalogService)
 	searchRegistry := provideSearchRegistry()
 	searchConfigService := provideSearchRuntime(store, proxyStore, redisClient, searchRegistry, manager)
-	handler3 := provideSearchHTTP(searchConfigService)
+	handler4 := provideSearchHTTP(searchConfigService)
 	conversationLog := providePikewayConversationLog(db, store, manager)
 	conversationHandler := httpapi5.NewConversationHandler(conversationLog)
 	idempotencyRepository := provideIdempotencyRepository(db)
@@ -508,7 +517,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	platformQuotaHandler := httpapi5.NewPlatformQuotaHandler(platformQuotaService)
 	clientVersionService := providePikewayClientVersion(store, cfg, manager)
 	clientVersionHandler := httpapi5.NewClientVersionHandler(clientVersionService)
-	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler2, handler3, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler, platformQuotaHandler, clientVersionHandler)
+	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler3, handler4, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler, platformQuotaHandler, clientVersionHandler)
 	routePlanner := provider5.NewRoutePlanner(pricingConfigService)
 	messageCredentialSource := provideMessageCredentials(claudeTokenSource)
 	requestFingerprint := anthropic.NewRequestFingerprint(fingerprintCache)
@@ -553,17 +562,17 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	openAIWebSocketExecutor := provideOpenAIWebSockets(wsRuntime, cfg, openAIWSConnections, openAITextExecutor, promptpolicyService, compatible, openAIEncryptedLineage, responseImagePolicy, gatewayCache)
 	requestCredentialExecutor := provideRequestCredentialExecutor(resolver)
 	responsesWSHandler := provideResponsesWSHTTP(openAIWebSocketExecutor, requestCredentialExecutor, fundingAdmission, apiKeyService, appTransportBindings, promptpolicyService, cyberBlocks, cfg, appGatewayRequestActivity, compatible, routePlanner, subscriptionService, priceResolver, apiCostGuard)
-	handler4 := provideModelsHTTP(providerService, requestableCatalogue, appGatewayRequestActivity, modelAttributeService)
+	handler5 := provideModelsHTTP(providerService, requestableCatalogue, appGatewayRequestActivity, modelAttributeService)
 	operation := provideOperationAdmission(appTransportBindings, openAIResponsesExecutor, apiKeyService, fundingAdmission, openAIHTTPResources, routePlanner, cfg, appGatewayRequestActivity)
 	videoTasks := provideGrokVideoTasks(gatewayCache, cfg)
 	inferenceExecutor := provideInferenceExecutor(openAITextExecutor, openAIAuthorization, appGatewayRequestActivity)
-	handler5 := provideGenerationHTTP(operation, appTransportBindings, apiCostGuard, priceResolver, openAIHTTPResources, grokQuotaService, cfg, grokExecutor, videoTasks, openAIImagesExecutor, inferenceExecutor, gatewayCache)
+	handler6 := provideGenerationHTTP(operation, appTransportBindings, apiCostGuard, priceResolver, openAIHTTPResources, grokQuotaService, cfg, grokExecutor, videoTasks, openAIImagesExecutor, inferenceExecutor, gatewayCache)
 	httpapiExecutor := provideSystemOneExecutor(cfg, upstreamTransport, compiledHeaderFilter, upstreamHealth, priceResolver, appGatewayRequestActivity)
 	executor2 := provideDeepSeekToolsExecutor(cfg, upstreamTransport, tlsProfiles, compiledHeaderFilter, upstreamHealth, appGatewayRequestActivity)
 	grokSearchExecutor := provideGrokSearchExecutor(transportClient, runtimeReaders)
-	handler6 := ProvideGatewaySearchHTTP(grokSearchExecutor, compatible, fundingAdmission, concurrencyService, apiKeyService, contentModerationService, usageRecordWorkerPool, cfg, emulator, appGatewayRequestActivity, gatewayCompletionRecorders)
-	handler7 := provideContextCacheHTTP(operation, appTransportBindings, caches, gemini, apiCostGuard)
-	operationRoutes := provideOperationHTTP(operation, appTransportBindings, handler5, httpapiExecutor, executor2, inferenceExecutor, grokExecutor, requestCredentialExecutor, handler6, handler7)
+	handler7 := ProvideGatewaySearchHTTP(grokSearchExecutor, compatible, fundingAdmission, concurrencyService, apiKeyService, contentModerationService, usageRecordWorkerPool, cfg, emulator, appGatewayRequestActivity, gatewayCompletionRecorders)
+	handler8 := provideContextCacheHTTP(operation, appTransportBindings, caches, gemini, apiCostGuard)
+	operationRoutes := provideOperationHTTP(operation, appTransportBindings, handler6, httpapiExecutor, executor2, inferenceExecutor, grokExecutor, requestCredentialExecutor, handler7, handler8)
 	publicUsageHandler := providePublicUsage(usageService, keyUsageStore, userService, store, calendar)
 	apiKeyAuthMiddleware := provideAPIKeyAuth(apiKeyService, subscriptionService, cfg)
 	codexAutoReset := providePikewayCodexAutoReset(providerStore, openAIQuotaService, recoveryService, admin, manager)
@@ -574,7 +583,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 		Profit:          pikewayProfit,
 	}
 	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks, pluginManager)
-	appGatewayRouteMount := provideGatewayRouteMount(countTokensHandler, textHandler, openAITokensHandler, responsesWSHandler, handler4, operationRoutes, publicUsageHandler, routeMiddleware, errorPassthroughService)
+	appGatewayRouteMount := provideGatewayRouteMount(countTokensHandler, textHandler, openAITokensHandler, responsesWSHandler, handler5, operationRoutes, publicUsageHandler, routeMiddleware, errorPassthroughService)
 	paymentHandler := providePaymentHTTP(runtime, configService, plans)
 	paymentWebhookHandler := providePaymentWebhookHTTP(runtime)
 	exchangeRateSync := providePaymentExchangeRateSync(store, manager, cfg)
@@ -586,19 +595,10 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	idempotencyCleanupService := provideIdempotencyCleanupService(idempotencyRepository, cfg)
 	appHttpRouteMount := provideHTTPRouteMount(appPublicRouteMount, appAuthRouteMount, appUserRouteMount, appAdminRouteMount, appGatewayRouteMount, appPaymentRouteMount, appPluginRouteMount, idempotencyCoordinator, idempotencyCleanupService)
 	jwtAuthMiddleware := provideJWTAuth(appIdentityAuthGraph, userService, runtimeSettings, auditLogService)
-	mcpoAuthServer, err := provideMCPOAuth(db, userService, cfg, store, manager)
-	if err != nil {
-		return nil, err
-	}
-	mcpTokenService := provideMCPTokens(db, userService, secretEncryptor, cfg, mcpoAuthServer)
 	adminAuthMiddleware := provideAdminAuth(appIdentityAuthGraph, userService, runtimeSettings, auditLogService, mcpTokenService)
 	auditLogMiddleware := provideAuditMiddleware(auditLogService, redactor)
 	stepUpAuthMiddleware := provideStepUpAuth(totpService, userService, runtimeSettings)
-	handler8, err := provideMCPHTTP(mcpoAuthServer, mcpTokenService, redisClient, secretEncryptor, totpService, userService, runtimeSettings, store, cfg)
-	if err != nil {
-		return nil, err
-	}
-	routerRuntime, err := provideRouterRuntime(service, publicService, pageHandler, backendMode, store, redisClient, manager, cfg, appHttpRouteMount, panelSettings, opsService, jwtAuthMiddleware, adminAuthMiddleware, auditLogMiddleware, stepUpAuthMiddleware, handler8, httpapiPublicHandler, pluginManager)
+	routerRuntime, err := provideRouterRuntime(service, publicService, pageHandler, backendMode, store, redisClient, manager, cfg, appHttpRouteMount, panelSettings, opsService, jwtAuthMiddleware, adminAuthMiddleware, auditLogMiddleware, stepUpAuthMiddleware, handler2, httpapiPublicHandler, pluginManager)
 	if err != nil {
 		return nil, err
 	}

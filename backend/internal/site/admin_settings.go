@@ -22,9 +22,8 @@ import (
 // AdminSettings contains site display and login agreement settings.
 type AdminSettings struct {
 	PikewayFrontendURLSettings        // Pikeway
-	APIBaseURL                 string `json:"api_base_url"`           // advertised API base
 	ContactInfo                string `json:"contact_info"`           // displayed contact details
-	CustomEndpoints            string `json:"custom_endpoints"`       // configured endpoint JSON
+	APIEndpoints               string `json:"api_endpoints"`          // configured endpoint JSON
 	CustomMenuItems            string `json:"custom_menu_items"`      // configured menu JSON
 	DocURL                     string `json:"doc_url"`                // documentation link URL
 	FooterLinks                string `json:"footer_links"`           // configured footer JSON
@@ -104,7 +103,6 @@ func PrepareAdminSettings(settings *AdminSettings) (map[string]string, error) {
 	updates[settingvalues.SettingKeySiteName] = settings.SiteName
 	updates[SettingKeySiteLogo] = settings.SiteLogo
 	updates[SettingKeySiteSubtitle] = settings.SiteSubtitle
-	updates[SettingKeyAPIBaseURL] = settings.APIBaseURL
 	updates[SettingKeyContactInfo] = settings.ContactInfo
 	updates[SettingKeyDocURL] = settings.DocURL
 	updates[SettingKeyHomeContent] = settings.HomeContent
@@ -123,7 +121,7 @@ func PrepareAdminSettings(settings *AdminSettings) (map[string]string, error) {
 	}
 	updates[SettingKeyTablePageSizeOptions] = string(tablePageSizeOptionsJSON)
 	updates[SettingKeyCustomMenuItems] = settings.CustomMenuItems
-	updates[SettingKeyCustomEndpoints] = settings.CustomEndpoints
+	updates[SettingKeyAPIEndpoints] = settings.APIEndpoints
 	updates[SettingKeyFooterLinks] = settings.FooterLinks
 	updates[SettingKeyFooterText] = strings.TrimSpace(settings.FooterText)
 	updates[SettingKeyHomeFeaturedModels] = settings.HomeFeaturedModels
@@ -156,7 +154,6 @@ func ReadAdminSettings(settings map[string]string) *AdminSettings {
 	result.SiteLogo = settings[SettingKeySiteLogo]
 	result.SiteShareImage = settings[SettingKeySiteShareImage]
 	result.SiteSubtitle = settingvalues.StringOrDefault(settings, SettingKeySiteSubtitle, "Subscription to API Conversion Platform")
-	result.APIBaseURL = settings[SettingKeyAPIBaseURL]
 	result.ContactInfo = settings[SettingKeyContactInfo]
 	result.DocURL = settings[SettingKeyDocURL]
 	result.HomeContent = settings[SettingKeyHomeContent]
@@ -165,7 +162,7 @@ func ReadAdminSettings(settings map[string]string) *AdminSettings {
 	result.PurchaseSubscriptionEnabled = settings[SettingKeyPurchaseSubscriptionEnabled] == "true"
 	result.PurchaseSubscriptionURL = strings.TrimSpace(settings[SettingKeyPurchaseSubscriptionURL])
 	result.CustomMenuItems = settings[SettingKeyCustomMenuItems]
-	result.CustomEndpoints = settings[SettingKeyCustomEndpoints]
+	result.APIEndpoints = settings[SettingKeyAPIEndpoints]
 	result.FooterLinks = settings[SettingKeyFooterLinks]
 	result.FooterText = settings[SettingKeyFooterText]
 	result.HomeFeaturedModels = settings[SettingKeyHomeFeaturedModels]

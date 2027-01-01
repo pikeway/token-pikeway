@@ -70,6 +70,7 @@
               </MotionTransition>
             </div>
             <button
+              v-if="can('groups.sort_order.update')"
               class="btn btn-secondary shrink-0 btn-icon"
               :title="t('admin.groups.sortOrder')"
               @click="openSortModal"
@@ -77,6 +78,7 @@
               <Icon name="arrowsUpDown" size="sm" :animate-on-hover="false" />
             </button>
             <button
+              v-if="can('groups.create')"
               class="btn btn-primary whitespace-nowrap"
               data-tour="groups-create-btn"
               @click="openCreateModal"
@@ -257,6 +259,7 @@
           <template #cell-actions="{ row }">
             <div class="flex items-center gap-1">
               <button
+                v-if="can('groups.update')"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-surface-hover hover:text-gray-900 dark:hover:text-white"
                 @click="handleEdit(row)"
               >
@@ -407,6 +410,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAdminPermission } from '@/composables/useAdminPermission'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { VueDraggable } from 'vue-draggable-plus'
@@ -453,6 +457,9 @@ import PoolUserSwitchToggle from '@/components/pikeway/PoolUserSwitchToggle.vue'
 // superseded reads via AbortController and optional usage or capacity summaries
 // run only when their corresponding columns are visible.
 
+// can checks each administrative operation against the current session.
+const can = useAdminPermission()
+
 const { t } = useI18n()
 const appStore = useAppStore()
 const { formatBalanceAmount } = useBalanceDisplay()
@@ -485,9 +492,14 @@ const allColumns = computed<Column[]>(() => [
   { key: 'capacity', label: t('admin.groups.columns.capacity'), sortable: false },
   { key: 'usage', label: t('admin.groups.columns.usage'), sortable: false },
   { key: 'status', label: t('admin.groups.columns.status'), sortable: true },
-  { key: 'pool_visible', label: t('poolStatus.column'), sortable: false }, // Pikeway
-  { key: 'pool_user_switch', label: t('poolStatus.userSwitch.column'), sortable: false }, // Pikeway
-  { key: 'antigravity_gate', label: t('antigravityGate.column'), sortable: false }, // Pikeway
+  // Pikeway: these columns edit endpoints reserved for super administrators.
+  ...(can('pool_status.config.list')
+    ? [
+        { key: 'pool_visible', label: t('poolStatus.column'), sortable: false },
+        { key: 'pool_user_switch', label: t('poolStatus.userSwitch.column'), sortable: false },
+        { key: 'antigravity_gate', label: t('antigravityGate.column'), sortable: false },
+      ]
+    : []),
   { key: 'actions', label: t('admin.groups.columns.actions'), sortable: false },
 ])
 

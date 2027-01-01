@@ -2,13 +2,13 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <div class="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:justify-between">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-2">
             <input
               v-model="searchQuery"
               type="text"
               :placeholder="t('admin.redeem.searchCodes')"
-              class="input min-w-0 flex-1 sm:flex-none sm:w-56 lg:w-40 xl:w-64"
+              class="input min-w-0 flex-1 sm:max-w-64"
               @input="handleSearch"
             />
             <FilterDropdown :active-count="activeFilterCount" @reset="resetRedeemFilters">
@@ -29,7 +29,7 @@
             </FilterDropdown>
           </div>
 
-          <div class="flex w-full flex-wrap items-center justify-end gap-2 lg:w-auto lg:shrink-0">
+          <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <button
               @click="loadCodes"
               :disabled="loading"
@@ -38,19 +38,15 @@
             >
               <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
             </button>
-            <button @click="handleExportCodes" class="btn btn-secondary shrink-0 whitespace-nowrap">
+            <button
+              v-if="can('redeem_codes.export.list')"
+              @click="handleExportCodes"
+              class="btn btn-secondary shrink-0 whitespace-nowrap"
+            >
               {{ t('admin.redeem.exportCsv') }}
             </button>
             <button
-              data-testid="batch-update-open"
-              @click="openBatchUpdateDialog"
-              :disabled="selectedCount === 0 || batchUpdating"
-              class="btn btn-secondary shrink-0 whitespace-nowrap"
-            >
-              <Icon name="edit" size="sm" class="mr-2" />
-              {{ t('admin.redeem.batchUpdate') }}
-            </button>
-            <button
+              v-if="can('redeem_codes.generate.create')"
               data-testid="generate-open"
               @click="showGenerateDialog = true"
               class="btn btn-primary shrink-0 whitespace-nowrap"
@@ -59,6 +55,25 @@
             </button>
           </div>
         </div>
+        <TableSelectionBar
+          v-if="canBatchUpdate"
+          :count="selectedCount"
+          :summary="t('admin.redeem.selectedCount', { count: selectedCount })"
+          :page-disabled="loading || !codes.length"
+          @select-page="selectVisible"
+          @clear="clearSelectedCodes"
+        >
+          <button
+            type="button"
+            data-testid="batch-update-open"
+            class="btn btn-secondary btn-sm"
+            :disabled="batchUpdating"
+            @click="openBatchUpdateDialog"
+          >
+            <Icon name="edit" size="sm" />
+            {{ t('admin.redeem.batchUpdate') }}
+          </button>
+        </TableSelectionBar>
       </template>
 
       <template #table>
@@ -66,37 +81,20 @@
           column-order-storage-key="admin-redeem-column-order"
           :columns="columns"
           :data="codes"
+          row-key="id"
+          :selectable="canBatchUpdate"
+          :selected-keys="selectedIds"
+          :selection-label="(row) => t('common.selectRow', { name: row.code })"
+          @update:selected-keys="setSelectedIds"
           :loading="loading"
           :server-side-sort="true"
           default-sort-key="id"
           default-sort-order="desc"
           @sort="handleSort"
         >
-          <template #header-select>
-            <input
-              data-testid="select-all-codes"
-              type="checkbox"
-              class="h-4 w-4 cursor-pointer rounded-compact border-gray-300"
-              :checked="allVisibleSelected"
-              @click.stop
-              @change="toggleSelectAllVisible($event)"
-            />
-          </template>
-
-          <template #cell-select="{ row }">
-            <input
-              data-testid="select-code"
-              type="checkbox"
-              class="h-4 w-4 cursor-pointer rounded-compact border-gray-300"
-              :checked="selectedCodeIds.has(row.id)"
-              @click.stop
-              @change="toggleSelectRow(row.id, $event)"
-            />
-          </template>
-
           <template #cell-code="{ value, row }">
             <div class="flex items-center space-x-2">
-              <code class="font-mono text-sm text-gray-900 dark:text-gray-100">{{ value }}</code>
+              <code class="min-w-0 break-all font-mono text-sm text-ink">{{ value }}</code>
               <span v-if="row.requires_payment" class="badge badge-warning">
                 {{ t('admin.redeem.requiresPayment') }}
               </span>
@@ -186,7 +184,7 @@
           <template #cell-actions="{ row }">
             <div class="flex items-center space-x-2">
               <button
-                v-if="canEditCode(row)"
+                v-if="can('redeem_codes.update') && canEditCode(row)"
                 @click="handleEdit(row)"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-surface-hover hover:text-gray-900 dark:hover:text-white"
                 :title="t('admin.redeem.editCode')"
@@ -195,7 +193,7 @@
                 <span class="text-xs">{{ t('common.edit') }}</span>
               </button>
               <button
-                v-if="row.status === 'unused'"
+                v-if="can('redeem_codes.delete') && row.status === 'unused'"
                 @click="handleDelete(row)"
                 class="flex flex-col items-center gap-0.5 rounded-control p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
               >
@@ -222,29 +220,12 @@
           @update:pageSize="handlePageSizeChange"
         />
 
-        <div
-          v-if="selectedCount > 0"
-          class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-black/8 bg-surface-subtle p-3 dark:border-dark-600"
-        >
-          <span class="text-sm font-medium text-gray-700 dark:text-dark-200">
-            {{ t('admin.redeem.selectedCount', { count: selectedCount }) }}
-          </span>
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class="text-xs font-medium text-gray-600 transition-colors hover:text-gray-900 hover:underline dark:text-dark-300 dark:hover:text-white"
-              @click="clearSelectedCodes"
-            >
-              {{ t('admin.redeem.clearSelection') }}
-            </button>
-            <button type="button" class="btn btn-primary btn-sm" @click="openBatchUpdateDialog">
-              {{ t('admin.redeem.batchUpdate') }}
-            </button>
-          </div>
-        </div>
-
         <div v-if="filters.status === 'unused'" class="flex justify-end">
-          <button @click="showDeleteUnusedDialog = true" class="btn btn-danger">
+          <button
+            v-if="can('redeem_codes.batch_delete.create')"
+            @click="showDeleteUnusedDialog = true"
+            class="btn btn-danger"
+          >
             {{ t('admin.redeem.deleteAllUnused') }}
           </button>
         </div>
@@ -669,6 +650,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAdminPermission } from '@/composables/useAdminPermission'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -690,6 +672,7 @@ import type { Column } from '@/components/common/table/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/table/DataTable.vue'
+import TableSelectionBar from '@/components/common/table/TableSelectionBar.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
@@ -715,6 +698,9 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 
 // Translation, application messages, clipboard access, and balance formatting support
 // the redeem-code table and its editor dialogs.
+// can checks each administrative operation against the current session.
+const can = useAdminPermission()
+
 const { t } = useI18n()
 const appStore = useAppStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
@@ -817,7 +803,6 @@ const downloadGeneratedCodes = () => {
 // Column definitions and localized type, status, and expiry selectors supply the table
 // and supported editor choices.
 const columns = computed<Column[]>(() => [
-  { key: 'select', label: '' },
   { key: 'code', label: t('admin.redeem.columns.code') },
   { key: 'type', label: t('admin.redeem.columns.type'), sortable: true },
   { key: 'value', label: t('admin.redeem.columns.value'), sortable: true },
@@ -925,16 +910,14 @@ const deletingCode = ref<RedeemCode | null>(null)
 const editingCode = ref<RedeemCode | null>(null)
 const copiedCode = ref<string | null>(null)
 
-// The selection composable tracks code identifiers across table pages and exposes
-// visible-row selection and explicit clearing operations.
+// Only the batch editor uses selected codes. CSV export follows the filters.
+const canBatchUpdate = computed(() => can('redeem_codes.batch_update.create'))
 const {
-  selectedSet: selectedCodeIds,
+  selectedIds,
   selectedCount,
-  allVisibleSelected,
-  select,
-  deselect,
+  setSelectedIds,
+  selectVisible,
   clear: clearSelectedCodes,
-  toggleVisible,
 } = useTableSelection<RedeemCode>({
   rows: codes,
   getId: (code) => code.id,
@@ -1181,26 +1164,6 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_order = order
   pagination.page = 1
   loadCodes()
-}
-
-// toggleSelectRow applies a row checkbox's checked state to the selected code
-// identifiers. Checking adds that identifier and returns immediately; clearing the
-// checkbox removes it while leaving other selections unchanged.
-const toggleSelectRow = (id: number, event: Event) => {
-  const target = event.target as HTMLInputElement
-  if (target.checked) {
-    select(id)
-    return
-  }
-  deselect(id)
-}
-
-// toggleSelectAllVisible forwards the header checkbox state to the table-selection
-// composable. The composable receives the current visible code rows, so this action
-// changes their selection while retaining identifiers from other pages.
-const toggleSelectAllVisible = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  toggleVisible(target.checked)
 }
 
 // openBatchUpdateDialog opens a reset batch draft when codes are selected. With an
@@ -1496,7 +1459,7 @@ const confirmDeleteUnused = async () => {
 // fields before submission. A successful request closes the dialog, clears selection,
 // and reloads the list; validation or request failure retains the current selection.
 const handleBatchUpdate = async () => {
-  const ids = Array.from(selectedCodeIds.value)
+  const ids = selectedIds.value
   if (ids.length === 0) {
     appStore.showInfo(t('admin.redeem.selectCodesFirst'))
     return
