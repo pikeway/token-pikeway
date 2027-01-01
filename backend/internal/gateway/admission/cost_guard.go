@@ -12,6 +12,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
 // cost_guard.go enforces pre-flight single-request cost caps and acquires
@@ -46,6 +47,7 @@ type APICostGuardInput struct {
 	Body            []byte                    // raw client request payload
 	ServiceTier     string                    // effective service tier (fast, ultrafast, or empty)
 	ReasoningEffort string                    // effective reasoning effort label
+	GoogleRequest   protocol.GoogleRequest    // request Google bills itself, otherwise empty
 }
 
 // APICostGuard evaluates global request cost caps and acquires in-flight holds.
@@ -116,6 +118,7 @@ func (g *APICostGuard) CheckAndHold(ctx context.Context, input APICostGuardInput
 		1,
 		input.ServiceTier,
 		input.ReasoningEffort,
+		input.GoogleRequest,
 		now,
 	)
 	if pricing.AppliesPeak(input.ResolvedPricing.Mode) {

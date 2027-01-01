@@ -93,6 +93,10 @@ const messages: Record<string, string> = {
   'requests.copy': 'Copy request ID',
   'requests.copied': 'Request ID copied',
   'admin.usage.cacheWriteAnomalyBadge': 'Anomaly',
+  'usage.cacheWriteEstimatedBadge': 'Est.',
+  'usage.cacheWriteEstimatedLabel': 'Write count',
+  'usage.cacheWriteEstimatedValue': 'Estimated',
+  'usage.cacheWriteEstimatedHint': 'Not reported upstream',
   'admin.usage.cacheWriteAnomalyLabel': 'Cache Write Anomaly',
   'admin.usage.cacheWriteAnomalyKindPartial': 'Partial split',
   'admin.usage.cacheWriteAnomalyKindExceeds': 'Exceeds total',
@@ -1376,6 +1380,46 @@ it.each([
     wrapper.unmount()
   },
 )
+
+// Estimated cache writes are labelled in the cell and the detail tooltip, and
+// the total counts them once. Reported writes carry no such label.
+it('labels cache writes that the gateway estimated', async () => {
+  const row = {
+    ...baseImageRow,
+    request_id: 'req-estimated',
+    model: 'gemini-4-neon',
+    billing_mode: 'token',
+    image_count: 0,
+    input_tokens: 0,
+    output_tokens: 1000,
+    cache_read_tokens: 10000,
+    cache_creation_tokens: 20000,
+    cache_creation_5m_tokens: 20000,
+    cache_creation_1h_tokens: 0,
+  }
+  const wrapper = mount(UsageTable, {
+    props: {
+      data: [{ ...row, cache_write_estimated: true }],
+      columns: [{ key: 'tokens', label: 'Tokens' }],
+      loading: false,
+    },
+    global: {
+      stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true },
+    },
+  })
+
+  const badge = wrapper.get('[data-testid="cache-write-estimated-badge"]')
+  expect(badge.text()).toBe('Est.')
+  expect(badge.attributes('title')).toBe('Not reported upstream')
+  await wrapper.find('.group.relative').trigger('mouseenter')
+  await nextTick()
+  const detail = wrapper.get('[data-testid="cache-write-estimated-detail"]')
+  expect(detail.text()).toContain('Estimated')
+  expect(wrapper.text()).toContain('31,000')
+
+  await wrapper.setProps({ data: [row] })
+  expect(wrapper.find('[data-testid="cache-write-estimated-badge"]').exists()).toBe(false)
+})
 
 // An administrator usage row carries cache_write_anomaly metadata while an ordinary row omits
 // that field. Rendering exposes the anomaly badge and raw upstream detail tooltip only when

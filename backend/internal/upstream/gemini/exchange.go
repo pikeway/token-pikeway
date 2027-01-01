@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
@@ -65,7 +66,8 @@ type ExchangeOptions struct {
 // ExchangeResult carries a selected response or a separate native token
 // estimate.
 type ExchangeResult struct {
-	CandidateCount int // final request candidate count
+	CandidateCount int                    // final request candidate count
+	Generation     protocol.GoogleRequest // final generation request, zero for other actions
 
 	// Response and EstimatedTokens represent alternative outcomes. A nonnil
 	// response body belongs to the caller; a native estimate outcome has no
@@ -79,6 +81,7 @@ func exchange(ctx context.Context, options ExchangeOptions) (ExchangeResult, err
 	requestIDHeader := options.RequestIDHeader
 	var resp *http.Response
 	candidateCount := 1
+	var generation protocol.GoogleRequest
 	repairedReplay := false
 
 	for {
@@ -96,6 +99,7 @@ func exchange(ctx context.Context, options ExchangeOptions) (ExchangeResult, err
 			requestIDHeader = idHeader
 		}
 		candidateCount = requestCandidateCount(upstreamReq)
+		generation, _ = upstreamReq.Context().Value(generationRequestContextKey{}).(protocol.GoogleRequest)
 
 		resp, err = options.Do(upstreamReq)
 		if err != nil {
@@ -195,5 +199,5 @@ func exchange(ctx context.Context, options ExchangeOptions) (ExchangeResult, err
 		}
 		break
 	}
-	return ExchangeResult{Response: resp, RequestIDHeader: requestIDHeader, CandidateCount: candidateCount}, nil
+	return ExchangeResult{Response: resp, RequestIDHeader: requestIDHeader, CandidateCount: candidateCount, Generation: generation}, nil
 }

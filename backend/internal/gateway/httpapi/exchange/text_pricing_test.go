@@ -889,3 +889,41 @@ func TestCheckAPICostGuardResolvesServiceTierViaPolicy(t *testing.T) {
 		require.Equal(t, "fast", resolveEstimatedServiceTier(ctx, &apikey.APIKey{Group: forceGroup}, anthropicTarget, protocol.ProtocolAnthropicMessages, "", resolved, "claude-opus-4-8", []byte(`{}`)))
 	})
 }
+
+// TestExpectedGoogleRequest checks which attempts reserve the cache-write
+// surcharge. It follows the mapped model and the same exclusions as completion.
+func TestExpectedGoogleRequest(t *testing.T) {
+	record := func(platform string, credentials map[string]any) provider.Record {
+		credentials["model_mapping"] = map[string]any{"alias": "gemini-4-neon"}
+		return provider.Record{Platform: platform, Type: capability.ProviderTypeAPIKey, Credentials: credentials}
+	}
+	direct := record(capability.PlatformGemini, map[string]any{})
+	charged := protocol.GoogleRequest{Surface: protocol.GoogleGeminiAPI, Model: "gemini-4-neon"}
+	refused := charged
+	refused.CacheWriteOff = true
+	refusing := `{"cacheControl":{"mode":"OFF"}}`
+	for _, tc := range []struct {
+		name     string
+		record   provider.Record
+		upstream protocol.ProtocolID
+		source   protocol.ProtocolID
+		body     string
+		want     protocol.GoogleRequest
+	}{
+		{"native", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, charged},
+		{"converted", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolAnthropicMessages, refusing, charged},
+		{"client refuses writes", direct, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, refusing, refused},
+		{"interactions", direct, protocol.ProtocolGeminiInteractions, protocol.ProtocolGeminiInteractions, `{}`, protocol.GoogleRequest{}},
+		{"relay", record(capability.PlatformGemini, map[string]any{"base_url": "https://relay.example.com"}), protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiGenerateContent, `{}`, protocol.GoogleRequest{}},
+		{"OpenAI-compatible endpoint", record(capability.PlatformOpenAI, map[string]any{"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}), protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolOpenAIChatCompletions, `{}`, charged},
+	} {
+		tc.record.Credentials[provider.UpstreamProtocolsKey] = []string{string(tc.upstream)}
+		group := &routing.Group{ID: 7, ProtocolFallbacks: map[protocol.ProtocolID][]protocol.ProtocolID{tc.source: {tc.upstream}}}
+		ctx := requeststate.WithClientProtocol(requeststate.WithGroup(t.Context(), group), tc.source)
+		ctx = requeststate.WithRoutePlan(ctx, routing.Plan(routing.PlanInput{Group: group, ClientProtocol: tc.source}))
+		target, err := gatewayprovider.ProviderForProtocolAttempt(ctx, gatewayprovider.NewExecutionProvider(&tc.record))
+		require.NoError(t, err, tc.name)
+		require.Equal(t, tc.upstream, target.Route.Protocol(), tc.name)
+		require.Equal(t, tc.want, expectedGoogleRequest(ctx, target, tc.source, "alias", []byte(tc.body)), tc.name)
+	}
+}

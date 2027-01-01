@@ -468,6 +468,7 @@ func NativeTextResult(value *gatewayexecution.NativeResult, endpoint string) *ga
 		Timings:            value.Timings,
 		ProtocolConversion: value.ProtocolConversion,
 		ClientDisconnect:   value.ClientDisconnect,
+		GoogleRequest:      value.GoogleRequest,
 		ConversationResult: gatewayexecution.ConversationResult{ReasoningEffort: value.ReasoningEffort, RequestedReasoningEffort: value.RequestedReasoningEffort, ServiceTier: value.ServiceTier, UpstreamResponseServiceTier: value.UpstreamResponseServiceTier},
 		ImageResult:        gatewayexecution.ImageResult{ImageCount: value.ImageCount, ImageFrameCount: value.ImageFrameCount, ImageSize: value.ImageSize, ImageInputSize: value.ImageInputSize, ImageOutputSize: value.ImageOutputSize, ImageOutputSizes: value.ImageOutputSizes, ImageSizeSource: value.ImageSizeSource, ImageSizeBreakdown: value.ImageSizeBreakdown},
 		ToolResult:         gatewayexecution.ToolResult{SearchCount: value.SearchCount},

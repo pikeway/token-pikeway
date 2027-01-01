@@ -358,6 +358,7 @@ func (s *Gemini) ForwardNative(ctx context.Context, output Output, provider *gat
 		ImageSize:             imageSize,
 		ImageInputSize:        imageInputSize,
 		SearchCount:           searchCount,
+		GoogleRequest:         result.GoogleRequest,
 	}, executeErr
 }
 

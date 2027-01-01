@@ -84,6 +84,9 @@ type NativeResult struct {
 	// AudioUsage supplies mode-specific pricing quantities when audio was
 	// observed. NativeResult copies retain this pointer, so mutation requires a caller-owned copy.
 	AudioUsage *protocol.AudioUsage
+	// GoogleRequest describes the sent generateContent request; billing derives
+	// unreported cache writes from it. It is zero for other upstreams.
+	GoogleRequest protocol.GoogleRequest
 }
 
 // TextAttempt freezes the caller-visible evidence of a conversation. It
@@ -117,6 +120,7 @@ func FromAttempt(result upstream.AttemptResult) *NativeResult {
 		ClientDisconnect:   result.ClientDisconnect,
 		Timings:            result.Timings,
 		ProtocolConversion: result.ProtocolConversion,
+		GoogleRequest:      result.GoogleRequest,
 	}
 }
 

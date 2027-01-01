@@ -49253,6 +49253,7 @@ type UsageLogMutation struct {
 	cache_write_anomaly          *map[string]interface{}
 	protocol_conversion          *map[string]interface{}
 	session_resolution           *map[string]interface{}
+	cache_write_estimated        *bool
 	input_cost                   *float64
 	addinput_cost                *float64
 	output_cost                  *float64
@@ -51204,6 +51205,42 @@ func (m *UsageLogMutation) ResetSessionResolution() {
 	delete(m.clearedFields, usagelog.FieldSessionResolution)
 }
 
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (m *UsageLogMutation) SetCacheWriteEstimated(b bool) {
+	m.cache_write_estimated = &b
+}
+
+// CacheWriteEstimated returns the value of the "cache_write_estimated" field in the mutation.
+func (m *UsageLogMutation) CacheWriteEstimated() (r bool, exists bool) {
+	v := m.cache_write_estimated
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCacheWriteEstimated returns the old "cache_write_estimated" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldCacheWriteEstimated(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCacheWriteEstimated is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCacheWriteEstimated requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCacheWriteEstimated: %w", err)
+	}
+	return oldValue.CacheWriteEstimated, nil
+}
+
+// ResetCacheWriteEstimated resets all changes to the "cache_write_estimated" field.
+func (m *UsageLogMutation) ResetCacheWriteEstimated() {
+	m.cache_write_estimated = nil
+}
+
 // SetInputCost sets the "input_cost" field.
 func (m *UsageLogMutation) SetInputCost(f float64) {
 	m.input_cost = &f
@@ -52932,7 +52969,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 64)
+	fields := make([]string, 0, 65)
 	if m.image_frame_count != nil {
 		fields = append(fields, usagelog.FieldImageFrameCount)
 	}
@@ -53037,6 +53074,9 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.session_resolution != nil {
 		fields = append(fields, usagelog.FieldSessionResolution)
+	}
+	if m.cache_write_estimated != nil {
+		fields = append(fields, usagelog.FieldCacheWriteEstimated)
 	}
 	if m.input_cost != nil {
 		fields = append(fields, usagelog.FieldInputCost)
@@ -53203,6 +53243,8 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.ProtocolConversion()
 	case usagelog.FieldSessionResolution:
 		return m.SessionResolution()
+	case usagelog.FieldCacheWriteEstimated:
+		return m.CacheWriteEstimated()
 	case usagelog.FieldInputCost:
 		return m.InputCost()
 	case usagelog.FieldOutputCost:
@@ -53340,6 +53382,8 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldProtocolConversion(ctx)
 	case usagelog.FieldSessionResolution:
 		return m.OldSessionResolution(ctx)
+	case usagelog.FieldCacheWriteEstimated:
+		return m.OldCacheWriteEstimated(ctx)
 	case usagelog.FieldInputCost:
 		return m.OldInputCost(ctx)
 	case usagelog.FieldOutputCost:
@@ -53651,6 +53695,13 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSessionResolution(v)
+		return nil
+	case usagelog.FieldCacheWriteEstimated:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCacheWriteEstimated(v)
 		return nil
 	case usagelog.FieldInputCost:
 		v, ok := value.(float64)
@@ -54548,6 +54599,9 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldSessionResolution:
 		m.ResetSessionResolution()
+		return nil
+	case usagelog.FieldCacheWriteEstimated:
+		m.ResetCacheWriteEstimated()
 		return nil
 	case usagelog.FieldInputCost:
 		m.ResetInputCost()

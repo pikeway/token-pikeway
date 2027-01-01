@@ -171,7 +171,7 @@ OpenAI API Key 图片流模式：
 | --- | --- |
 | Anthropic Messages | `input_tokens` 仅含普通输入；缓存读写分放 `cache_read_input_tokens` 与 `cache_creation_input_tokens`（分档明细在 `cache_creation`） |
 | OpenAI Chat / Responses | `prompt_tokens` / `input_tokens` 包含普通输入、缓存读取与缓存写入三桶之和 |
-| Gemini | `promptTokenCount` 包含三桶之和，`cachedContentTokenCount` 映射缓存读取（流式与非流式一致，不单独暴露缓存写入） |
+| Gemini | `promptTokenCount` 包含三桶之和，`cachedContentTokenCount` 映射缓存读取（流式与非流式一致，不单独暴露缓存写入）。Gemini 4 的写入数由[计费估算](../domains/routing_and_billing.md#gemini_cache_write)，不写进客户端响应 |
 
 - 用量证据独立保存计数、输入口径和字段状态。Messages 和 Responses 读取器区分缺失、非法与有效上报，显式零值属于有效上报。无效尾帧不覆盖之前有效证据。状态只供内部观测，不改变计价单位、金额计算或客户端字段。
 - Messages 流尾帧占位零：`message_delta` 的输入、输出和缓存总量只接受正数，零视为兼容上游的占位值，不清除 `message_start` 已报的计数。只有缓存写入的 TTL 分档接受显式零，用于在分档间移动。

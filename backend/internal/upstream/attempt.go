@@ -109,6 +109,9 @@ type AttemptResult struct {
 	// ProtocolConversion carries bounded protocol transformation diagnostics when
 	// this exchange ran IR conversion, client-tool lowering, or trc1 carrier replay.
 	ProtocolConversion *telemetry.ProtocolConversion
+	// GoogleRequest describes the generateContent request that was sent. It is zero
+	// for every other upstream.
+	GoogleRequest protocol.GoogleRequest
 	// ServiceTier: recorded service tier. ReasoningEffort: recorded reasoning effort.
 	ServiceTier, ReasoningEffort string
 }

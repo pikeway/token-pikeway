@@ -137,6 +137,7 @@ var (
 		{name: "image_pricing", dataType: "jsonb"},
 		{name: "protocol_conversion", dataType: "jsonb"},
 		{name: "session_resolution", dataType: "jsonb"},
+		{name: "cache_write_estimated", dataType: "boolean"},
 	}
 
 	// usageLogInsert caches fixed SQL metadata once for the direct and batch
@@ -1343,6 +1344,7 @@ func prepareUsageLogInsert(log *usage.UsageLog) usageLogInsertPrepared {
 			imagePricingArg,
 			conversionArg,
 			resolutionArg,
+			log.CacheWriteEstimated,
 		},
 	}
 }

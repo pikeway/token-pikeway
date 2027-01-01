@@ -155,6 +155,8 @@ func (UsageLog) Fields() []ent.Field {
 		field.JSON("session_resolution", map[string]any{}).
 			Optional().
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}),
+		// Cache creation counts derived by the gateway instead of reported upstream.
+		field.Bool("cache_write_estimated").Default(false),
 
 		// USD input-token cost.
 		field.Float("input_cost").

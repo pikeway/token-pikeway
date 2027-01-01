@@ -75,6 +75,7 @@ type CacheWriteSettlement struct {
 	Billed30m   *int               // billed thirty-minute tokens when positive total
 	Billed12h   *int               // billed twelve-hour tokens when positive total
 	Anomaly     *CacheWriteAnomaly // nil when reported counters were consistent
+	Estimated   bool               // the gateway estimated the tokens
 }
 
 // EffectiveCacheWriteTotal returns the authoritative cache-write token count
@@ -192,6 +193,7 @@ func SettleCacheWrite(rates CacheWriteRates, tokens UsageTokens, defaultFamily C
 		Cost:        (float64(billedShort)*shortRate + float64(billedLong)*longRate) * multiplier,
 		BilledTotal: billedTotal,
 		Family:      family,
+		Estimated:   tokens.CacheWriteEstimated && billedTotal > 0,
 	}
 	if billedTotal > 0 {
 		if family == CacheWriteFamilyOpenAI {
@@ -288,6 +290,9 @@ func saturatingAddInt(a, b int) int {
 // TTL amounts unless that specific TTL is also supplied at the same level,
 // while independent 5m or 30m overrides leave sibling long-TTL prices intact.
 func applyCacheWriteCardOverrides(pricing *ModelPricing, uniform, p5m, p1h, p30m, p12h *float64) {
+	if uniform != nil || p5m != nil || p1h != nil || p30m != nil || p12h != nil {
+		pricing.CacheWritePriceConfigured = true
+	}
 	if uniform != nil {
 		priority := ConfigTierOverridePrice(pricing.CacheCreationPricePerToken, pricing.CacheCreationPricePerTokenPriority, *uniform)
 		pricing.CacheCreationPricePerToken = *uniform

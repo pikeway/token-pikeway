@@ -456,6 +456,20 @@ func (_c *UsageLogCreate) SetSessionResolution(v map[string]interface{}) *UsageL
 	return _c
 }
 
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (_c *UsageLogCreate) SetCacheWriteEstimated(v bool) *UsageLogCreate {
+	_c.mutation.SetCacheWriteEstimated(v)
+	return _c
+}
+
+// SetNillableCacheWriteEstimated sets the "cache_write_estimated" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableCacheWriteEstimated(v *bool) *UsageLogCreate {
+	if v != nil {
+		_c.SetCacheWriteEstimated(*v)
+	}
+	return _c
+}
+
 // SetInputCost sets the "input_cost" field.
 func (_c *UsageLogCreate) SetInputCost(v float64) *UsageLogCreate {
 	_c.mutation.SetInputCost(v)
@@ -943,6 +957,10 @@ func (_c *UsageLogCreate) defaults() {
 		v := usagelog.DefaultCacheCreation1hTokens
 		_c.mutation.SetCacheCreation1hTokens(v)
 	}
+	if _, ok := _c.mutation.CacheWriteEstimated(); !ok {
+		v := usagelog.DefaultCacheWriteEstimated
+		_c.mutation.SetCacheWriteEstimated(v)
+	}
 	if _, ok := _c.mutation.InputCost(); !ok {
 		v := usagelog.DefaultInputCost
 		_c.mutation.SetInputCost(v)
@@ -1104,6 +1122,9 @@ func (_c *UsageLogCreate) check() error {
 	}
 	if _, ok := _c.mutation.CacheCreation1hTokens(); !ok {
 		return &ValidationError{Name: "cache_creation_1h_tokens", err: errors.New(`ent: missing required field "UsageLog.cache_creation_1h_tokens"`)}
+	}
+	if _, ok := _c.mutation.CacheWriteEstimated(); !ok {
+		return &ValidationError{Name: "cache_write_estimated", err: errors.New(`ent: missing required field "UsageLog.cache_write_estimated"`)}
 	}
 	if _, ok := _c.mutation.InputCost(); !ok {
 		return &ValidationError{Name: "input_cost", err: errors.New(`ent: missing required field "UsageLog.input_cost"`)}
@@ -1333,6 +1354,10 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SessionResolution(); ok {
 		_spec.SetField(usagelog.FieldSessionResolution, field.TypeJSON, value)
 		_node.SessionResolution = value
+	}
+	if value, ok := _c.mutation.CacheWriteEstimated(); ok {
+		_spec.SetField(usagelog.FieldCacheWriteEstimated, field.TypeBool, value)
+		_node.CacheWriteEstimated = value
 	}
 	if value, ok := _c.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)
@@ -2225,6 +2250,18 @@ func (u *UsageLogUpsert) UpdateSessionResolution() *UsageLogUpsert {
 // ClearSessionResolution clears the value of the "session_resolution" field.
 func (u *UsageLogUpsert) ClearSessionResolution() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldSessionResolution)
+	return u
+}
+
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (u *UsageLogUpsert) SetCacheWriteEstimated(v bool) *UsageLogUpsert {
+	u.Set(usagelog.FieldCacheWriteEstimated, v)
+	return u
+}
+
+// UpdateCacheWriteEstimated sets the "cache_write_estimated" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateCacheWriteEstimated() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldCacheWriteEstimated)
 	return u
 }
 
@@ -3502,6 +3539,20 @@ func (u *UsageLogUpsertOne) UpdateSessionResolution() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearSessionResolution() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearSessionResolution()
+	})
+}
+
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (u *UsageLogUpsertOne) SetCacheWriteEstimated(v bool) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetCacheWriteEstimated(v)
+	})
+}
+
+// UpdateCacheWriteEstimated sets the "cache_write_estimated" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateCacheWriteEstimated() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateCacheWriteEstimated()
 	})
 }
 
@@ -5029,6 +5080,20 @@ func (u *UsageLogUpsertBulk) UpdateSessionResolution() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearSessionResolution() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearSessionResolution()
+	})
+}
+
+// SetCacheWriteEstimated sets the "cache_write_estimated" field.
+func (u *UsageLogUpsertBulk) SetCacheWriteEstimated(v bool) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetCacheWriteEstimated(v)
+	})
+}
+
+// UpdateCacheWriteEstimated sets the "cache_write_estimated" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateCacheWriteEstimated() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateCacheWriteEstimated()
 	})
 }
 

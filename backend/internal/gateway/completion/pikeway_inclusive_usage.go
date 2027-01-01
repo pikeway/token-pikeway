@@ -17,6 +17,7 @@ func pikewayInclusiveUsageTokens(result *Result) pricing.UsageTokens {
 		CacheCreation12hTokens: u.CacheCreation12hTokens,
 		CacheReadTokens:        u.CacheReadInputTokens,
 		ImageOutputTokens:      u.ImageOutputTokens,
+		CacheWriteEstimated:    u.CacheWriteEstimated,
 	}
 	tokens.InputTokens = max(u.InputTokens-u.CacheReadInputTokens-pricing.EffectiveCacheWriteTotal(tokens), 0)
 	return tokens

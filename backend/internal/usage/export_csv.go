@@ -157,6 +157,7 @@ func usageExportHeaders(scope, locale, balanceUnit string) []string {
 				"Cost completeness",
 				"User-Agent",
 				"IP",
+				"Cache creation estimated",
 			}
 		}
 		return []string{
@@ -200,6 +201,7 @@ func usageExportHeaders(scope, locale, balanceUnit string) []string {
 			"费用完整性",
 			"User-Agent",
 			"IP",
+			"缓存创建为估算",
 		}
 	}
 
@@ -224,6 +226,7 @@ func usageExportHeaders(scope, locale, balanceUnit string) []string {
 			"Timing mode",
 			"Duration",
 			"TPS (tok/s)",
+			"Cache creation estimated",
 		}
 	}
 	return []string{
@@ -246,10 +249,11 @@ func usageExportHeaders(scope, locale, balanceUnit string) []string {
 		"统计口径",
 		"耗时",
 		"TPS (tok/s)",
+		"缓存创建为估算",
 	}
 }
 
-// fillUserRow populates the 19 user-facing CSV columns in w.recordBuf.
+// fillUserRow populates the 20 user-facing CSV columns in w.recordBuf.
 // The rate cell stays empty for hidden groups and for records whose group
 // ID cannot be resolved. Ungrouped records keep their original multiplier.
 func (w *usageExportCSVWriter) fillUserRow(log *UsageLog) {
@@ -286,9 +290,10 @@ func (w *usageExportCSVWriter) fillUserRow(log *UsageLog) {
 	w.recordBuf[16] = formatTimingModeLabel(log.Timings, w.locale)
 	w.recordBuf[17] = formatOptionalInt(log.DurationMs)
 	w.recordBuf[18] = formatOptionalTPS(log.Timings.TPS(log.OutputTokens))
+	w.recordBuf[19] = formatOptionalBoolLabel(&log.CacheWriteEstimated, w.locale)
 }
 
-// fillAdminRow populates the 40 administrator CSV columns into w.recordBuf.
+// fillAdminRow populates the 41 administrator CSV columns into w.recordBuf.
 func (w *usageExportCSVWriter) fillAdminRow(log *UsageLog) {
 	userEmail := ""
 	if log.User != nil {
@@ -359,6 +364,7 @@ func (w *usageExportCSVWriter) fillAdminRow(log *UsageLog) {
 	w.recordBuf[37] = sanitizeSpreadsheetCell(costState)
 	w.recordBuf[38] = sanitizeSpreadsheetCell(optionalString(log.UserAgent))
 	w.recordBuf[39] = sanitizeSpreadsheetCell(optionalString(log.IPAddress))
+	w.recordBuf[40] = formatOptionalBoolLabel(&log.CacheWriteEstimated, w.locale)
 }
 
 // sanitizeSpreadsheetCell neutralizes spreadsheet formula prefixes in untrusted

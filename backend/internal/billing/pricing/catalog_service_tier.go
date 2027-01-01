@@ -387,7 +387,7 @@ func displayServiceTierQuote(pricing *ModelPricing, tier string, multiplier floa
 	}
 	short5m, long1h := displayClaudeWriteRates(selected, multiplier)
 	short30m, long12h := displayOpenAIWriteRates(selected, multiplier)
-	cacheWrite, _ := CacheCreationDisplayPrices(selected)
+	cacheWrite, _ := CacheCreationDisplayPrices(selected, at)
 	return &ServiceTierTokenQuote{
 		Input:         selected.InputPricePerToken * multiplier,
 		Output:        selected.OutputPricePerToken * multiplier,
