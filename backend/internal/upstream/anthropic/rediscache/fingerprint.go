@@ -46,27 +46,17 @@ func maskedSessionKey(providerID int64) string {
 	return fmt.Sprintf("%s%d", maskedSessionKeyPrefix, providerID)
 }
 
-// NewFingerprintStore wraps a supplied Redis client as a FingerprintCache. The
-// client remains caller-owned and must stay usable during operations; the store
-// does not add creation locks or compare-and-set behavior.
+// NewFingerprintStore wraps a caller-owned Redis client as a FingerprintCache
+// with Pikeway atomic initialization and identity-preserving refresh support.
 func NewFingerprintStore(rdb *redis.Client) anthropic.FingerprintCache {
 	return &FingerprintStore{rdb: rdb}
 }
 
-// GetFingerprint loads provider JSON and returns a newly decoded fingerprint.
-// Missing keys propagate redis.Nil, malformed data returns a decoding error,
-// and stored null decodes to a zero-valued fingerprint.
+// GetFingerprint returns a decoded identity or a classified missing/cache error.
+// Missing keys match both redis.Nil and anthropic.ErrFingerprintMissing;
+// malformed JSON and snapshots without ClientID remain errors.
 func (c *FingerprintStore) GetFingerprint(ctx context.Context, providerID int64) (*anthropic.Fingerprint, error) {
-	key := fingerprintKey(providerID)
-	val, err := c.rdb.Get(ctx, key).Result()
-	if err != nil {
-		return nil, err
-	}
-	var fp anthropic.Fingerprint
-	if err := json.Unmarshal([]byte(val), &fp); err != nil {
-		return nil, err
-	}
-	return &fp, nil
+	return c.pikewayGetFingerprint(ctx, providerID) // Pikeway: distinguish absence from unavailable or invalid data.
 }
 
 // SetFingerprint serializes fp and replaces the provider's fingerprint with a

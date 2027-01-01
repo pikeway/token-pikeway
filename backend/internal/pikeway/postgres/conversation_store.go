@@ -49,12 +49,12 @@ func (s *ConversationStore) Save(ctx context.Context, e *pikeway.ConversationEnt
 	var id int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO pikeway_conversation_requests
 		(created_at,user_id,api_key_id,group_id,provider_id,request_id,conversation_key,protocol,path,model,
-		 ip_address,user_agent,status_code,duration_ms,message_count,preview,envelope,parts,response,request_headers)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+		 ip_address,user_agent,status_code,duration_ms,message_count,preview,envelope,parts,response,request_headers,outbound_attempts)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
 		e.At, e.UserID, e.APIKeyID, e.GroupID, e.ProviderID, pikeway.ConversationText([]byte(e.RequestID)), key, e.Protocol,
 		pikeway.ConversationText([]byte(e.Path)), pikeway.ConversationText([]byte(e.Model)), e.IP, pikeway.ConversationText([]byte(e.UserAgent)),
 		e.Status, e.Duration.Milliseconds(), len(req.Parts.Items), req.Preview, req.Envelope, string(parts),
-		pikeway.ReadableConversationResponse(e.Response), e.RequestHeaders).Scan(&id)
+		pikeway.ReadableConversationResponse(e.Response), e.RequestHeaders, nullableOutboundAttempts(e.OutboundAttempts)).Scan(&id)
 	if err != nil {
 		return fmt.Errorf("insert request: %w", err)
 	}
@@ -103,7 +103,7 @@ func (s *ConversationStore) Usage(ctx context.Context) (pikeway.ConversationUsag
 	var oldest sql.NullTime
 	err := s.db.QueryRowContext(ctx, `SELECT r.n, r.bytes + b.bytes, r.oldest FROM
 		(SELECT COUNT(*) AS n, MIN(created_at) AS oldest, COALESCE(SUM(300 + pg_column_size(envelope) + pg_column_size(parts)
-			+ pg_column_size(response) + pg_column_size(request_headers)), 0)::bigint AS bytes FROM pikeway_conversation_requests) r,
+			+ pg_column_size(response) + pg_column_size(request_headers) + COALESCE(pg_column_size(outbound_attempts), 0)), 0)::bigint AS bytes FROM pikeway_conversation_requests) r,
 		(SELECT COALESCE(SUM(100 + pg_column_size(body)), 0)::bigint AS bytes FROM pikeway_conversation_blobs) b`).
 		Scan(&u.Requests, &u.Bytes, &oldest)
 	if oldest.Valid {
@@ -153,9 +153,11 @@ const conversationRowJoins = ` LEFT JOIN users u ON u.id = r.user_id LEFT JOIN a
 	LEFT JOIN providers p ON p.id = r.provider_id`
 
 func conversationRowDest(r *pikeway.ConversationRow) []any {
-	return []any{&r.ID, &r.CreatedAt, &r.UserID, &r.UserEmail, &r.APIKeyID, &r.APIKeyName, &r.ProviderID, &r.ProviderName,
+	return []any{
+		&r.ID, &r.CreatedAt, &r.UserID, &r.UserEmail, &r.APIKeyID, &r.APIKeyName, &r.ProviderID, &r.ProviderName,
 		&r.RequestID, &r.Conversation, &r.Protocol, &r.Path, &r.Model, &r.IP, &r.UserAgent, &r.Status, &r.DurationMS,
-		&r.MessageCount, &r.Preview}
+		&r.MessageCount, &r.Preview,
+	}
 }
 
 // List returns matching entries, newest first.
@@ -223,8 +225,9 @@ func (s *ConversationStore) List(ctx context.Context, f pikeway.ConversationFilt
 func (s *ConversationStore) Get(ctx context.Context, id int64) (*pikeway.ConversationDetail, error) {
 	var d pikeway.ConversationDetail
 	var envelope, partsRaw, headers string
-	dest := append(conversationRowDest(&d.ConversationRow), &envelope, &partsRaw, &d.Response, &headers)
-	err := s.db.QueryRowContext(ctx, conversationRowSelect+", r.envelope, r.parts, r.response, r.request_headers FROM pikeway_conversation_requests r"+
+	var outbound []byte
+	dest := append(conversationRowDest(&d.ConversationRow), &envelope, &partsRaw, &d.Response, &headers, &outbound)
+	err := s.db.QueryRowContext(ctx, conversationRowSelect+", r.envelope, r.parts, r.response, r.request_headers, r.outbound_attempts FROM pikeway_conversation_requests r"+
 		conversationRowJoins+" WHERE r.id = $1", id).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, pikeway.ErrConversationNotFound
@@ -235,6 +238,7 @@ func (s *ConversationStore) Get(ctx context.Context, id int64) (*pikeway.Convers
 	if headers != "" {
 		d.RequestHeaders = json.RawMessage(headers)
 	}
+	d.OutboundAttempts = json.RawMessage(outbound)
 	var parts pikeway.ConversationParts
 	if err := json.Unmarshal([]byte(partsRaw), &parts); err != nil {
 		return nil, err

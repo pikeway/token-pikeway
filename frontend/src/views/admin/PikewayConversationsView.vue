@@ -192,6 +192,7 @@
             class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-control bg-surface-subtle p-3 font-mono text-xs"
             >{{ JSON.stringify(detail.request_headers, null, 2) }}</pre>
         </Disclosure>
+        <PikewayOutboundAttempts :attempts="detail.outbound_attempts" />
         <Disclosure v-if="system" summary-class="text-sm">
           <template #summary>{{ t('conversations.system') }}</template>
           <ConversationParts class="mt-2" :parts="[{ kind: 'text', text: system }]" />
@@ -259,6 +260,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import ConversationParts from '@/components/pikeway/ConversationParts.vue'
 import ConversationSettingsDialog from '@/components/pikeway/ConversationSettingsDialog.vue'
+import PikewayOutboundAttempts from '@/components/pikeway/PikewayOutboundAttempts.vue'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { replyParts, requestMessages, systemText } from '@/utils/pikewayConversationView'

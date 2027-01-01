@@ -493,9 +493,10 @@ func TestGetOrCreateFingerprintFloorWriteFailureLeavesBorrowedCacheUnchanged(t *
 
 	fingerprint, err := NewRequestFingerprint(cache).GetOrCreateFingerprint(context.Background(), 11, nil)
 
-	require.NoError(t, err)
-	require.Equal(t, "claude-cli/"+CLIVersion()+" (external, cli)", fingerprint.UserAgent)
-	require.Equal(t, "retained", fingerprint.ClientID)
+	var cacheErr *FingerprintCacheError
+	require.ErrorAs(t, err, &cacheErr)
+	require.Equal(t, "refresh", cacheErr.Operation)
+	require.Nil(t, fingerprint)
 	require.Equal(t, before, *borrowed)
 }
 

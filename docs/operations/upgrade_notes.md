@@ -18,6 +18,11 @@
 
 ## 未发布与近期升级
 
+### Pikeway 迁移 9055：逐次出站诊断
+
+- 为对话日志增加可空 `outbound_attempts` JSONB，历史不回填。新记录随原日志开关、容量和保留期限管理；升级后用本地测试请求核对首次发送、重试／重定向及脱敏，详见[逐次出站诊断](upstream_transport_security.md#pikeway_outbound_diagnostics)。
+- 新后端依赖该列，按通用流程完成迁移再接流量；旧后端忽略新列。回退只停止新字段采集和展示，不需删除已存诊断；撤销 schema 仍遵循既有恢复规则。
+
 ### Pikeway 插件流量钩子
 
 - 插件可在授权后检查和修改所选分组的模型请求与回复，缺省关闭，见[模型流量插件](plugin_operations.md#gateway_hooks)。已安装的插件不受影响，没有数据库迁移和新配置。
