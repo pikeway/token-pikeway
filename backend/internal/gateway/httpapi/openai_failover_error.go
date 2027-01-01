@@ -89,6 +89,7 @@ func WriteOpenAIFailoverExhausted(c *gin.Context, failure *OpenAIFailoverError, 
 	}
 	if out.Status != failure.Status && errorpolicy.RequestRejection(out.Status) && c != nil && c.Writer != nil && !c.Writer.Written() {
 		c.Writer.Header().Del("Retry-After")
+		c.Writer.Header().Del("X-Should-Retry") // Pikeway
 	}
 	write(c, out.Status, out.Type, out.Message, started)
 }
@@ -108,6 +109,7 @@ func CopyFailoverRetryAfter(c *gin.Context, headers http.Header) {
 		return
 	}
 	c.Header("Retry-After", retryAfter)
+	pikewayNoteWait(c, pikewayRetryAfterWait(retryAfter)) // Pikeway
 }
 
 // IsSafeRetryAfter accepts decimal delays up to seven days or HTTP dates no

@@ -52,6 +52,7 @@ HTTP 文本终态使用失败时记录的上游平台匹配管理员规则。凭
 | Anthropic 线程状态缺失 | 返回 404、固定提示和 `error.details.error_code: "thread_not_found"`，客户端据此重发完整历史。上游原文与消息 ID 不返回。线程消息不属于当前用户，或请求需要转成其他协议时，网关在转发前返回相同内容，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership) |
 | 代理大小限制与上下文超限 | 保留原有换号资格。遇到 OpenAI 代理大小限制时，输出前可换号，禁止在同一账号原样重发。上下文超限应缩短输入，不按代理限制换号，也不影响提供商健康 |
 | 上下文超限的客户端格式 | Messages 的消息以 `prompt is too long` 开头，Chat 与 Responses 的 `code` 为 `context_length_exceeded`，Claude Code 与 Codex 据此自动压缩。识别 OpenAI、Anthropic 和 Google 的文案，输出 token 上限不算。管理员规则改写后不再添加 |
+| 额度要等 5 分钟以上才恢复 | 加 `X-Should-Retry: false`，使 Anthropic 与 OpenAI SDK 及 Claude Code 立即结束本轮。Responses 的 429 限流另把类型改为 `usage_limit_reached` 并带 `resets_at`、`resets_in_seconds`，Codex 据此报告而不再等待重试，提示文字放在 `X-Codex-Promo-Message`。上游给出的 `Retry-After` 原样保留，供前置网关冷却；没有可用提供商时仍最多 300 秒。已开始的流不改写 |
 
 上游 HTTP 200 下，原生 Chat、Messages、Responses 和 Gemini 读取器在发布成功结果前识别协议错误。Responses 优先读取嵌套和顶层明确的 400–599 状态，再按错误标识和文案分类。上下文超限独立阻止自动重放。Messages 按事件类型区分请求拒绝、限流和提供商故障，只有真实权限故障才进入 403 健康策略。
 

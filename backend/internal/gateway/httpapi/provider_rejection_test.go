@@ -389,6 +389,7 @@ func TestDiagnoseRequestSelectionSetsRetryAfter(t *testing.T) {
 			diagnoser := &fakeDiagnoser{resp: routing.ModelAvailabilityDiagnosis{HasProvidersInPool: true, HasModelSupport: tc.model, RetryAfter: tc.wait}}
 			cls := DiagnoseRequestSelection(c, diagnoser, &apikey.APIKey{GroupID: ptrInt64(7)}, "claude-test", "claude-test", "")
 			require.Equal(t, tc.want, c.Writer.Header().Get("Retry-After"))
+			require.Equal(t, tc.wait > longWait && tc.model, c.Writer.Header().Get("X-Should-Retry") == "false")
 			if tc.model {
 				refined := RefineSelectionError(fmt.Errorf("no available providers (rate_limited=2)"), cls)
 				require.Equal(t, http.StatusTooManyRequests, refined.Status)
