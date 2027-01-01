@@ -22,7 +22,7 @@ type wireRequestWrite struct {
 	SystemInstruction string                `json:"system_instruction,omitzero"` // leading instruction
 	Tools             []wireTool            `json:"tools,omitzero"`              // function declarations
 	GenerationConfig  *wireGenerationConfig `json:"generation_config,omitzero"`  // model controls
-	ResponseFormat    *wireFormat           `json:"response_format,omitzero"`    // text or JSON output
+	ResponseFormat    jsontext.Value        `json:"response_format,omitzero"`    // text, JSON, or image output
 	SafetySettings    jsontext.Value        `json:"safety_settings,omitzero"`    // client value
 	PromptCacheKey    string                `json:"prompt_cache_key,omitzero"`   // cache routing key
 	CacheControl      wireCacheControl      `json:"cache_control"`               // always off
@@ -79,7 +79,9 @@ func EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Loss, erro
 		return nil, nil, err
 	}
 	out.GenerationConfig = config
-	out.ResponseFormat = encodeResponseFormat(req.Output)
+	if out.ResponseFormat, err = encodeResponseFormat(req); err != nil {
+		return nil, nil, err
+	}
 	body, err := marshal(out)
 	return body, losses, err
 }
@@ -93,9 +95,9 @@ func (Codec) EncodeRequest(req *ir.Request, dialect ir.Dialect) ([]byte, []ir.Lo
 func encodeMessage(message ir.Message) ([]wireStep, error) {
 	switch message.Role {
 	case ir.RoleUser:
-		return textStep(stepUserInput, message.Parts)
+		return contentStep(stepUserInput, message.Parts)
 	case ir.RoleDeveloper, ir.RoleSystem:
-		return textStep(stepSystemInput, message.Parts)
+		return contentStep(stepSystemInput, message.Parts)
 	}
 	var steps []wireStep
 	for _, part := range message.Parts {
@@ -106,15 +108,17 @@ func encodeMessage(message ir.Message) ([]wireStep, error) {
 				return nil, err
 			}
 			steps = append(steps, step)
-		case ir.PartText:
-			// Text blocks of one answer stay together in one step.
-			if last := len(steps) - 1; last >= 0 && steps[last].Type == stepModelOutput {
-				steps[last].Content = append(steps[last].Content, encodeText(part))
+		case ir.PartText, ir.PartMedia, ir.PartReasoning, ir.PartToolCall:
+			step, err := encodeOutputStep(part)
+			if err != nil {
+				return nil, err
+			}
+			// The blocks of one answer stay together in one step.
+			if last := len(steps) - 1; last >= 0 && step.Type == stepModelOutput && steps[last].Type == stepModelOutput {
+				steps[last].Content = append(steps[last].Content, step.Content...)
 				continue
 			}
-			steps = append(steps, encodeOutputStep(part))
-		case ir.PartReasoning, ir.PartToolCall:
-			steps = append(steps, encodeOutputStep(part))
+			steps = append(steps, step)
 		default:
 			return nil, fmt.Errorf("unsupported %s content", part.Kind)
 		}
@@ -122,33 +126,57 @@ func encodeMessage(message ir.Message) ([]wireStep, error) {
 	return steps, nil
 }
 
-func textStep(kind string, parts []ir.Part) ([]wireStep, error) {
-	step := wireStep{Type: kind, Content: []wireText{}}
+func contentStep(kind string, parts []ir.Part) ([]wireStep, error) {
+	step := wireStep{Type: kind, Content: []jsontext.Value{}}
 	for _, part := range parts {
-		if part.Kind != ir.PartText {
-			return nil, fmt.Errorf("unsupported %s content", part.Kind)
+		block, err := encodeContent(part)
+		if err != nil {
+			return nil, err
 		}
-		step.Content = append(step.Content, encodeText(part))
+		step.Content = append(step.Content, block)
 	}
 	return []wireStep{step}, nil
 }
 
-func encodeText(part ir.Part) wireText {
-	return wireText{Type: contentText, Text: part.Text, Annotations: retained(part.Extra, extraAnnotations)}
+// encodeContent writes a text or inline image block.
+func encodeContent(part ir.Part) (jsontext.Value, error) {
+	annotations := retained(part.Extra, extraAnnotations)
+	switch {
+	case part.Kind == ir.PartText:
+		return marshal(wireText{Type: contentText, Text: part.Text, Annotations: annotations})
+	case part.Kind == ir.PartMedia && part.Media.Type == ir.MediaImage && part.Media.Source == ir.MediaSourceBase64:
+		return marshal(wireImage{
+			Type:        contentImage,
+			Data:        part.Media.Data,
+			MIMEType:    part.Media.MIME,
+			Resolution:  retained(part.Extra, extraResolution),
+			Annotations: annotations,
+		})
+	default:
+		return nil, fmt.Errorf("unsupported %s content", part.Kind)
+	}
 }
 
-// encodeOutputStep writes text, reasoning, or a function call as one step.
-func encodeOutputStep(part ir.Part) wireStep {
+// encodeOutputStep writes model content, reasoning, or a function call as one step.
+func encodeOutputStep(part ir.Part) (wireStep, error) {
 	switch part.Kind {
 	case ir.PartReasoning:
 		step := wireStep{Type: stepThought}
-		if part.Reasoning != nil {
-			for _, segment := range part.Reasoning.Segments {
-				step.Summary = append(step.Summary, textBlock(segment))
-			}
-			step.Signature = tokenData(part.Reasoning.Token)
+		if part.Reasoning == nil {
+			return step, nil
 		}
-		return step
+		step.Signature = tokenData(part.Reasoning.Token)
+		if raw := retained(part.Extra, extraSummary); len(raw) > 0 {
+			return step, unmarshal(raw, &step.Summary)
+		}
+		for _, segment := range part.Reasoning.Segments {
+			block, err := textBlock(segment)
+			if err != nil {
+				return wireStep{}, err
+			}
+			step.Summary = append(step.Summary, block)
+		}
+		return step, nil
 	case ir.PartToolCall:
 		arguments := jsontext.Value(part.Call.Arguments)
 		if isNull(arguments) {
@@ -160,9 +188,10 @@ func encodeOutputStep(part ir.Part) wireStep {
 			Name:      part.Call.Tool.Name,
 			Arguments: arguments,
 			Signature: tokenData(part.Call.Token),
-		}
+		}, nil
 	default:
-		return wireStep{Type: stepModelOutput, Content: []wireText{encodeText(part)}}
+		block, err := encodeContent(part)
+		return wireStep{Type: stepModelOutput, Content: []jsontext.Value{block}}, err
 	}
 }
 
@@ -177,12 +206,13 @@ func encodeFunctionResult(part ir.Part) (wireStep, error) {
 	if len(step.Result) > 0 {
 		return step, nil
 	}
-	content := []wireText{}
+	content := []jsontext.Value{}
 	for _, child := range part.Result.Content {
-		if child.Kind != ir.PartText {
-			return wireStep{}, fmt.Errorf("unsupported %s in a function result", child.Kind)
+		block, err := encodeContent(child)
+		if err != nil {
+			return wireStep{}, fmt.Errorf("function result: %w", err)
 		}
-		content = append(content, encodeText(child))
+		content = append(content, block)
 	}
 	raw, err := marshal(content)
 	step.Result = raw
@@ -199,6 +229,7 @@ func encodeGenerationConfig(req *ir.Request, dialect ir.Dialect, losses *[]ir.Lo
 		MaxOutputTokens: req.MaxOutputTokens,
 		StopSequences:   req.Stop,
 		StreamArguments: retained(req.Extra, extraStreamArguments),
+		ImageConfig:     retained(req.Extra, extraImageConfig),
 	}
 	drop := func(kind ir.LossKind, path string) { *losses = append(*losses, ir.Loss{Kind: kind, Path: path}) }
 	if dialect.DropTemperature && out.Temperature != nil {
@@ -265,18 +296,24 @@ func encodeToolChoice(choice *ir.ToolChoice) (jsontext.Value, error) {
 	return marshal(wireToolChoice{AllowedTools: allowed})
 }
 
-func encodeResponseFormat(output *ir.OutputFormat) *wireFormat {
-	if output == nil {
-		return nil
+// encodeResponseFormat writes the requested formats, as a list when there are two.
+func encodeResponseFormat(req *ir.Request) (jsontext.Value, error) {
+	image := retained(req.Extra, extraImageFormat)
+	if req.Output == nil {
+		return image, nil
 	}
-	switch output.Kind {
+	format := wireFormat{Type: contentText, MIMEType: mimeText}
+	switch req.Output.Kind {
 	case "json_schema":
-		return &wireFormat{Type: contentText, MIMEType: mimeJSON, Schema: output.Schema}
+		format.MIMEType, format.Schema = mimeJSON, req.Output.Schema
 	case "json_object":
-		return &wireFormat{Type: contentText, MIMEType: mimeJSON}
-	default:
-		return &wireFormat{Type: contentText, MIMEType: mimeText}
+		format.MIMEType = mimeJSON
 	}
+	text, err := marshal(format)
+	if err != nil || image == nil {
+		return text, err
+	}
+	return marshal([]jsontext.Value{text, image})
 }
 
 func tokenData(token *ir.ReplayToken) string {

@@ -129,7 +129,12 @@ func decodeOutputStep(raw []byte) ([]ir.Part, error) {
 	switch step.Type {
 	case stepModelOutput:
 		parts := make([]ir.Part, 0, len(step.Content))
-		for _, block := range step.Content {
+		for _, content := range step.Content {
+			var block wireText
+			if err := unmarshal(content, &block); err != nil {
+				return nil, err
+			}
+			// Images stay with the text, preview, and layers of the same step.
 			if block.Type != contentText {
 				return []ir.Part{opaqueStep(step.Type, raw)}, nil
 			}
@@ -137,11 +142,8 @@ func decodeOutputStep(raw []byte) ([]ir.Part, error) {
 		}
 		return parts, nil
 	case stepThought:
-		reasoning := &ir.Reasoning{Summary: true, Token: replayToken(step.Signature)}
-		for _, block := range step.Summary {
-			reasoning.Segments = append(reasoning.Segments, block.Text)
-		}
-		return []ir.Part{{Kind: ir.PartReasoning, Reasoning: reasoning}}, nil
+		part, err := thoughtPart(step)
+		return []ir.Part{part}, err
 	case stepFunctionCall:
 		return []ir.Part{callPart(step)}, nil
 	default:
@@ -169,7 +171,11 @@ func encodeStep(part ir.Part) ([]byte, error) {
 	if part.Kind == ir.PartOpaque && part.Opaque != nil {
 		return part.Opaque.Raw, nil
 	}
-	return marshal(encodeOutputStep(part))
+	step, err := encodeOutputStep(part)
+	if err != nil {
+		return nil, err
+	}
+	return marshal(step)
 }
 
 // finishReason maps an interaction status.

@@ -495,6 +495,14 @@ func validateStreamDelta(open *openStreamPart, d Delta, path string) error {
 	if d.Text != "" && d.Arguments != "" {
 		return fmt.Errorf("%s: delta cannot carry both text and arguments simultaneously", path)
 	}
+	if d.Opaque != nil {
+		if d.Text != "" || d.Arguments != "" {
+			return fmt.Errorf("%s: opaque delta cannot carry text or arguments", path)
+		}
+		if err := validateOpaqueItem(*d.Opaque, path+".opaque"); err != nil {
+			return err
+		}
+	}
 	switch open.startPart.Kind {
 	case PartText, PartRefusal, PartReasoning:
 		if d.Arguments != "" {

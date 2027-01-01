@@ -79,7 +79,7 @@ func (o *outputObserver) observeAndAnnotate(ev ir.Event, frames []sse.Frame) {
 			if ev.Delta.Text != "" {
 				o.hasContent = true
 			}
-			if ev.Delta.Arguments != "" {
+			if ev.Delta.Arguments != "" || ev.Delta.Opaque != nil {
 				o.hasContent = true
 			}
 		}

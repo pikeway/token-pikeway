@@ -2,9 +2,11 @@ package interactions
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"errors"
 	"strings"
 
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/sse"
 )
@@ -66,7 +68,9 @@ func (d *StreamDecoder) Decode(frame sse.Frame) ([]ir.Event, error) {
 			return nil, err
 		}
 	case "step.delta":
-		events = d.delta(index, event.Delta)
+		if events, err = d.delta(index, event.Delta); err != nil {
+			return nil, err
+		}
 	case "step.stop":
 		events = d.stop(index)
 		if usage != nil {
@@ -113,19 +117,21 @@ func (d *StreamDecoder) start(index int, raw []byte) ([]ir.Event, error) {
 	}
 	open := &openStep{}
 	d.steps[index] = open
-	var initial []*wireDelta
+	var initial []jsontext.Value
 	switch step.Type {
 	case stepModelOutput:
 		open.part = ir.Part{Kind: ir.PartText}
-		for _, block := range step.Content {
-			initial = append(initial, &wireDelta{Type: contentText, Text: block.Text})
-		}
+		// Text and image blocks have the shape of their deltas.
+		initial = step.Content
 	case stepThought:
 		open.part = ir.Part{Kind: ir.PartReasoning, Reasoning: &ir.Reasoning{Summary: true}}
 		for _, block := range step.Summary {
-			initial = append(initial, &wireDelta{Type: "thought_summary", Content: &block})
+			delta, err := marshal(wireDelta{Type: "thought_summary", Content: block})
+			if err != nil {
+				return nil, err
+			}
+			initial = append(initial, delta)
 		}
-		initial = append(initial, &wireDelta{Type: "thought_signature", Signature: step.Signature})
 	case stepFunctionCall:
 		open.part = callPart(step)
 		open.arguments = open.part.Call.Arguments
@@ -134,45 +140,72 @@ func (d *StreamDecoder) start(index int, raw []byte) ([]ir.Event, error) {
 		open.part = opaqueStep(step.Type, raw)
 	}
 	skeleton := open.part.Clone()
+	if step.Type == stepThought {
+		// Like the other parts of a step, the signature belongs to its end.
+		open.part.Reasoning.Token = replayToken(step.Signature)
+	}
 	events := []ir.Event{{Kind: ir.EventPartStart, Index: index, Part: &skeleton}}
-	for _, delta := range initial {
-		events = append(events, d.delta(index, delta)...)
+	for _, raw := range initial {
+		added, err := d.delta(index, raw)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, added...)
 	}
 	return events, nil
 }
 
-// delta adds content to a step. Media and unknown increments are skipped: only
-// refused requests can cause them, and their tokens still appear in usage.
-func (d *StreamDecoder) delta(index int, delta *wireDelta) []ir.Event {
+// delta adds content to a step. Images and other increments without an IR form
+// reach the client as received, at their place between the text of the step.
+func (d *StreamDecoder) delta(index int, raw jsontext.Value) ([]ir.Event, error) {
 	open := d.steps[index]
-	if open == nil || delta == nil {
-		return nil
+	if open == nil || isNull(raw) {
+		return nil, nil
+	}
+	var delta wireDelta
+	if err := unmarshal(raw, &delta); err != nil {
+		return nil, err
 	}
 	var out ir.Delta
 	switch open.part.Kind {
 	case ir.PartText:
 		if delta.Type != "" && delta.Type != contentText {
-			return nil
+			out.Opaque = opaqueDelta(delta.Type, raw)
+			break
 		}
 		out.Text = delta.Text
 	case ir.PartReasoning:
 		if delta.Signature != "" {
 			open.part.Reasoning.Token = replayToken(delta.Signature)
 		}
-		if delta.Content == nil || delta.Content.Text == "" {
-			return nil
+		if isNull(delta.Content) {
+			return nil, nil
 		}
-		out = ir.Delta{Text: delta.Content.Text, Segment: len(open.summary)}
-		open.summary = append(open.summary, delta.Content.Text)
+		var block wireText
+		if err := unmarshal(delta.Content, &block); err != nil {
+			return nil, err
+		}
+		if block.Type != "" && block.Type != contentText {
+			out.Opaque = opaqueDelta(delta.Type, raw)
+			break
+		}
+		if block.Text != "" {
+			out = ir.Delta{Text: block.Text, Segment: len(open.summary)}
+			open.summary = append(open.summary, block.Text)
+		}
 	case ir.PartToolCall:
 		out.Arguments = delta.Arguments
 	}
-	if out.Text == "" && out.Arguments == "" {
-		return nil
+	if out == (ir.Delta{}) {
+		return nil, nil
 	}
 	_, _ = open.text.WriteString(out.Text)
 	_, _ = open.text.WriteString(out.Arguments)
-	return []ir.Event{{Kind: ir.EventPartDelta, Index: index, Delta: &out}}
+	return []ir.Event{{Kind: ir.EventPartDelta, Index: index, Delta: &out}}, nil
+}
+
+func opaqueDelta(kind string, raw jsontext.Value) *ir.OpaqueItem {
+	return &ir.OpaqueItem{Origin: protocol.ProtocolGeminiInteractions, Type: kind, Raw: compact(raw)}
 }
 
 // stop closes a step with its complete content.
