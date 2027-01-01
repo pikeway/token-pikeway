@@ -50,17 +50,24 @@ type StreamFailure struct {
 }
 
 // OpenAIStreamEventIsPreamble recognizes trimmed created and in-progress
-// Responses lifecycle event types.
+// Responses lifecycle event types, and private events.
 func OpenAIStreamEventIsPreamble(eventType string) bool {
 	switch strings.TrimSpace(eventType) {
 	// Queue, metadata and limit events carry no model output, so an overload
 	// after them can still be retried on another provider.
-	case "response.created", "response.queued", "response.in_progress", "response.metadata",
-		"codex.rate_limits", "codex.response.metadata":
+	case "response.created", "response.queued", "response.in_progress":
 		return true
 	default:
-		return false
+		return IsPrivateResponsesEvent(eventType)
 	}
+}
+
+// IsPrivateResponsesEvent reports an event that only the Codex backend sends, with
+// account limits, moderation metadata or timing telemetry. The public Responses API
+// does not define it, and clients with a closed event list fail on it.
+func IsPrivateResponsesEvent(eventType string) bool {
+	eventType = strings.TrimSpace(eventType)
+	return eventType == "response.metadata" || strings.HasPrefix(eventType, "codex.") || strings.HasPrefix(eventType, "responsesapi.")
 }
 
 // OpenAIStreamAddedEventStartsClientOutput distinguishes populated
@@ -344,6 +351,34 @@ func retryDelayFields(errorNode gjson.Result) []string {
 		return true
 	})
 	return fields
+}
+
+// WithEventRetryAfter adds the Retry-After that an error event carries in its
+// own headers object, so that recovery and cooldowns see the same delay as for
+// an HTTP response. A Retry-After in headers wins, and headers is not modified.
+func WithEventRetryAfter(headers http.Header, payload []byte) http.Header {
+	if headers.Get("Retry-After") != "" || !gjson.ValidBytes(payload) {
+		return headers
+	}
+	value := ""
+	for _, path := range []string{"headers", "error.headers", "response.error.headers"} {
+		gjson.GetBytes(payload, path).ForEach(func(key, item gjson.Result) bool {
+			if strings.EqualFold(strings.ReplaceAll(key.String(), "_", "-"), "Retry-After") {
+				value = strings.TrimSpace(item.String())
+			}
+			return value == ""
+		})
+		if value == "" {
+			continue
+		}
+		merged := headers.Clone()
+		if merged == nil {
+			merged = http.Header{}
+		}
+		merged.Set("Retry-After", value)
+		return merged
+	}
+	return headers
 }
 
 // ClassifyStreamFailure distinguishes a numeric event from an inferred status.

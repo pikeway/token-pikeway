@@ -26,7 +26,7 @@ func WriteAPICostRejectedError(c *gin.Context, source protocol.ProtocolID, err e
 		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
 	}
 	rejection, detailed := errors.AsType[*admission.APICostRejection](err)
-	if source == protocol.ProtocolGeminiGenerateContent {
+	if source == protocol.ProtocolGeminiGenerateContent || source == protocol.ProtocolGeminiInteractions {
 		if !detailed {
 			WriteGoogleError(c, status, msg)
 			return

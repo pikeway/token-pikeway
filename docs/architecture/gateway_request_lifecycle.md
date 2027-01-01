@@ -250,13 +250,15 @@ Messages、Chat、Responses HTTP 与 WS、Gemini 入口各调用一次 `ResolveC
 | 用途 | 取值 | 隔离 |
 | --- | --- | --- |
 | 用量记录 | 仅客户端声明的会话，不含 `prompt_cache_key`、`previous_response_id` 和内容摘要 | 随用量行的 Key |
-| 选号 | 优先用入口已有的会话哈希，保持现有绑定；没有哈希时用声明的会话 | 分组 |
+| 选号 | 优先用入口已有的会话哈希，保持现有绑定；没有哈希时用声明的会话。下列客户端改用声明的会话 | 分组；改用声明的会话时另加 API Key |
 | 状态读写 | 仅声明的会话，并区分线程和 Agent。用于 Codex 回合状态、WS 执行范围和 Messages 回合状态 | API Key |
 | 亲和提示 | 声明或推断的标识，前缀固定为 API Key | API Key |
 
 亲和提示用于父子会话亲和，以及剔除已被上游拒绝的加密推理。后者只删除相同的密文，不读取任何状态。
 
-`TestSessionInfo_RoutingKeepsStoredBindings` 用接入前的代码算出的 375 个哈希对照选号结果。原来有哈希的请求必须得到相同的值。
+Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 声明了会话时，按声明的会话选号，因为它在历史压缩后仍然不变。标识带 API Key 前缀，不同 Key 使用相同标识也不会共用绑定。入口哈希本来就取自该标识时，沿用现有绑定。没有声明时规则不变。Gemini CLI 的工作目录哈希仍用于会话归属和转换后的提示缓存键。
+
+`TestSessionInfo_RoutingKeepsStoredBindings` 用接入前的代码算出的 375 个哈希对照其他客户端的选号结果。原来有哈希的请求必须得到相同的值。`TestSessionInfo_DeclaredSessionRoutes` 检查上述客户端。
 
 Cyber 会话封禁、会话分组归属和上游提示缓存键仍用各自的取值顺序。改变它们会使已保存的封禁或归属失效，或降低缓存命中。
 
@@ -376,7 +378,7 @@ Gemini 优先使用显式 CLI 会话，再使用包含来源、系统提示和�
 
 | 配置项 | 默认值 | 生效范围与边界 |
 | --- | --- | --- |
-| `gateway.streaming.keepalive_interval_seconds` | 10 秒（允许 5-30 秒，0 关闭） | 按下游最近一次字节写入计时发送心跳 |
+| `gateway.streaming.keepalive_interval_seconds` | 10 秒（允许 5-30 秒，0 关闭） | 按下游最近一次字节写入计时发送心跳。Responses WebSocket 从握手起按同一间隔发 Ping，轮次之间也发，缺少 Pong 不关闭连接 |
 | `gateway.streaming.data_idle_timeout_seconds` | 180 秒（0 不限） | 仅限制已提交 SSE 正文停滞，不作用于上游响应头等待期（后者由传输层响应头超时和首输出保护限制） |
 
 两个可写入阶段：
@@ -493,12 +495,15 @@ Qoder 提供商参与普通文本入口的提供商循环，在尚未写出业�
 | `conversation_id` | 只作会话提示，读取后从转发内容中删除 |
 | Messages `thread.previous_message_id` 和顶层 `previous_message_id` | 须为已交付给本用户的线程消息 |
 
+线程只有 Anthropic 上游能读取。选中的提供商需要把 Messages 转成其他协议时，对话和 `count_tokens` 同样返回 `404` 和 `thread_not_found`，不再转发缺少历史的内容。`thread` 的 `create` 照常转换。
+
 `diagnostics.previous_message_id` 只比较提示缓存前缀，不加载历史，因此照常转发。
 
 - 拒绝方式：HTTP 返回 `400`，WS 以 `1008` 关闭，Messages 线程返回 `404` 和 `thread_not_found`，客户端随后重发完整历史。未知、过期和他人的标识得到相同回答。查询失败时同样拒绝。请求不会到达上游，不换号，不影响提供商健康，也不计费。
 - 条目登记：回答写给客户端之前，登记其中的条目、工具调用和线程消息标识，复用响应归属的存储与有效期。会话继续引用时续期。`store:false`、Compact 和不带 `thread` 的 Messages 不登记。客户端自己发来的标识不能作为归属证据。
 - 移除密文：密文失效或属于其他提供商时，网关会从推理条目中删除密文，并同时删除 `id`。否则条目会变成一个未经核对的引用。
 - 其他入口：旧版 Completions 不接受这些字段，返回 `400`。Gemini `cachedContent` 由[显式缓存](../interfaces/gemini_upstream.md#pikeway_explicit_cache)自行核对归属。
+- [Gemini Interactions](../interfaces/gemini_upstream.md#gemini_interactions_review) 只接无状态请求，`previous_interaction_id` 等未支持字段一律返回 `400`。
 - WS 连接：本连接收到过的响应和条目直接放行，不要求存储记录。上限为 2048 个响应和 8192 个条目。独立转发模式下，`response.create` 以外的事件也要核对。
 
 ### 观测、风控与平台特性

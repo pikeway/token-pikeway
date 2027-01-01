@@ -69,6 +69,7 @@ Visit the service officially operated by TokenFlux at [tokenflux.com](https://to
 | OpenAI Responses / Chat | `POST /v1/responses`, `POST /v1/chat/completions` |
 | OpenAI Completions (legacy) | `POST /v1/completions`, enabled per group |
 | Gemini | `POST /v1beta/models/{model}:generateContent`, `POST /v1beta/models/{model}:streamGenerateContent` |
+| Gemini Interactions | `POST /v1beta/interactions`, stateless text and function tools, enabled per group |
 | WebSocket | `GET /v1/responses`, `GET /v1/realtime` |
 | Embeddings | `POST /v1/embeddings` |
 | Images | `/v1/images/generations`, `/v1/images/edits` |

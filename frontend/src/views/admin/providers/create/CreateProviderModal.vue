@@ -1821,6 +1821,7 @@ import { openCodeDraft, openCodeCredentials } from '@/components/provider/form/o
 import ProviderProtocolSelector from '../../../../components/provider/ProviderProtocolSelector.vue'
 import {
   loadProtocolCatalog,
+  defaultNativeProtocols,
   nativeProtocolOptions,
   protocolName,
 } from '@/api/admin/protocolCapabilities'
@@ -3092,14 +3093,11 @@ async function createProtocolProvider(payload: CreateProviderRequest) {
     payload.extra = { ...payload.extra, gemini_mixed_tools_enabled: geminiMixedToolsEnabled.value }
   }
   await loadProtocolCatalog()
-  const options = nativeProtocolOptions(
-    payload.platform,
-    payload.type,
-    String(payload.credentials?.auth_mode ?? ''),
-  )
-  const resolvedProtocols = (upstreamProtocols.value ?? options).filter((id) =>
-    options.includes(id),
-  )
+  const authMode = String(payload.credentials?.auth_mode ?? '')
+  const options = nativeProtocolOptions(payload.platform, payload.type, authMode)
+  const resolvedProtocols = (
+    upstreamProtocols.value ?? defaultNativeProtocols(payload.platform, payload.type, authMode)
+  ).filter((id) => options.includes(id))
   payload.credentials = {
     ...payload.credentials,
     upstream_protocols: resolvedProtocols,

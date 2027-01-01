@@ -1560,6 +1560,7 @@ export default {
       verifying: '验证中...',
       pleaseEnterSessionKey: '请输入至少一个有效的 sessionKey',
       authFailed: '授权失败',
+      accountMismatch: '登录的是另一个上游账号，未更新本提供商。请登录原账号，或为新账号新建提供商',
       cookieAuthFailed: 'Cookie 授权失败',
       keyAuthFailed: '密钥 {index}: {error}',
       successCreated: '成功创建 {count} 个提供商',

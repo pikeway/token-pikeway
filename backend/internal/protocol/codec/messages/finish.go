@@ -81,6 +81,34 @@ func decodeStopReason(rawReason string, stopSeq *string, hasToolUse bool) ir.Fin
 	}
 }
 
+// addRefusal copies the explanation of a refusal onto finish.
+func addRefusal(finish *ir.Finish, details *wireStopDetails) {
+	if finish.Reason != ir.FinishContentFilter || details == nil {
+		return
+	}
+	if details.Category != nil {
+		finish.Refusal.Category = *details.Category
+	}
+	if details.Explanation != nil {
+		finish.Refusal.Explanation = *details.Explanation
+	}
+}
+
+// encodeRefusal returns the stop_details of refusal, or nil when it is unexplained.
+func encodeRefusal(refusal ir.Refusal) *wireStopDetails {
+	if refusal == (ir.Refusal{}) {
+		return nil
+	}
+	details := &wireStopDetails{Type: "refusal"}
+	if refusal.Category != "" {
+		details.Category = &refusal.Category
+	}
+	if refusal.Explanation != "" {
+		details.Explanation = &refusal.Explanation
+	}
+	return details
+}
+
 // encodeStopReason maps a canonical ir.Finish value onto Anthropic Messages'
 // stop_reason string and optional stop_sequence pointer. Blank Finish.Reason
 // values infer "tool_use" when hasToolUse is true and "end_turn" otherwise.

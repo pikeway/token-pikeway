@@ -83,14 +83,14 @@ var (
 		"gateway/searchtools/httpapi":   {Production: "apikey apikey/httpapi billing moderation protocol/wirejson provider scheduler upstream/grok", Tests: "identity modelcatalog/provider routing"},
 		"gateway/realtime/httpapi":      {Production: "apikey apikey/httpapi egress provider upstream upstream/grok", Tests: "billing routing scheduler"},
 		"gateway/inference/httpapi":     {Production: "apikey apikey/httpapi billing egress protocol/wirejson provider routing", Tests: "identity scheduler"},
-		"gateway/generation/httpapi":    {Production: "apikey apikey/httpapi billing egress moderation protocol protocol/ir provider routing scheduler upstream upstream/grok upstream/openai", Tests: "billing/testkit"},
+		"gateway/generation/httpapi":    {Production: "apikey apikey/httpapi billing egress moderation protocol protocol/ir provider routing scheduler upstream upstream/ark upstream/grok upstream/openai", Tests: "billing/testkit"},
 		"gateway/contextcache/httpapi":  {Production: "apikey apikey/httpapi billing billing/pricing egress protocol protocol/gemini protocol/openai provider routing upstream"},
 		"gateway/deepseektools/httpapi": {Production: "apikey apikey/httpapi billing egress egress/provider infra/httpclient infra/httpclient/tlsfingerprint moderation ops protocol provider provider/provider scheduler upstream upstream/deepseek"},
 		"gateway/audio/httpapi":         {Production: "apikey apikey/httpapi billing egress moderation protocol/wirejson provider", Tests: ""},
 		"gateway/counting/httpapi":      {Production: "apikey apikey/httpapi billing egress protocol protocol/convert protocol/ir protocol/openai protocol/wirejson provider routing scheduler upstream upstream/gemini usage", Tests: "identity infra/httpclient infra/httpclient/tlsfingerprint provider/provider"},
-		"gateway/conversation/httpapi":  {Production: "apikey apikey/httpapi billing egress moderation ops protocol protocol/codec/generatecontent protocol/gemini protocol/ir protocol/openai protocol/wirejson provider routing scheduler upstream upstream/openai usage", Tests: "billing/testkit identity upstream/anthropic"},
+		"gateway/conversation/httpapi":  {Production: "apikey apikey/httpapi billing egress moderation ops protocol protocol/codec/generatecontent protocol/codec/interactions protocol/gemini protocol/ir protocol/openai protocol/wirejson provider routing scheduler upstream upstream/openai usage", Tests: "billing/testkit identity upstream/anthropic"},
 		"apikey":                        {Production: "protocol", Tests: "config creative scheduler"},
-		"apikey/httpapi":                {Production: "billing idempotency/httpapi identity routing team", Tests: "routing/httpapi/dto"},
+		"apikey/httpapi":                {Production: "billing idempotency/httpapi identity protocol/gemini routing team", Tests: "routing/httpapi/dto"},
 		"apikey/postgres":               {Production: "billing identity routing team"},
 		"apikey/testkit":                {Production: "billing config identity routing"},
 		"audit/httpapi":                 {Production: "identity/httpapi"},
@@ -175,7 +175,7 @@ var (
 		// independent permissions. A codec needed for one path stays local.
 		"gateway/httpapi": {
 			Production: `apikey apikey/httpapi billing egress egress/provider infra/httpclient moderation ops protocol protocol/anthropic
-				protocol/convert protocol/grok protocol/openai protocol/systemone protocol/wirejson provider routing
+				protocol/convert protocol/gemini protocol/grok protocol/openai protocol/systemone protocol/wirejson provider routing
 				scheduler upstream upstream/anthropic upstream/openai usage`,
 			Tests: "identity protocol/ir server/middleware settings team",
 		},
@@ -183,7 +183,7 @@ var (
 			Production: `apikey apikey/httpapi billing egress egress/provider infra/httpclient infra/httpclient/tlsfingerprint modelcatalog ops
 				protocol protocol/anthropic protocol/codec/generatecontent protocol/codec/images protocol/convert protocol/google protocol/grok protocol/ir
 				protocol/openai protocol/sse protocol/wirejson provider provider/provider routing scheduler upstream upstream/anthropic
-				upstream/antigravity upstream/deepseek upstream/gemini upstream/grok upstream/openai upstream/qoder`,
+				upstream/antigravity upstream/ark upstream/deepseek upstream/gemini upstream/grok upstream/openai upstream/qoder`,
 			Tests: `billing/testkit identity moderation protocol/testkit settings settings/testkit
 				upstream/grok/testkit upstream/ollama upstream/openai/ws usage`,
 		},
@@ -213,9 +213,9 @@ var (
 			Tests:      "billing egress ops protocol/grok upstream/grok",
 		},
 		"gateway/provider/generatecontent": {
-			Production: `egress ops protocol protocol/codec/generatecontent protocol/convert protocol/gemini protocol/google protocol/ir protocol/wirejson provider
+			Production: `egress modelcatalog ops protocol protocol/codec/generatecontent protocol/convert protocol/gemini protocol/google protocol/ir protocol/wirejson provider
 				provider/provider routing upstream upstream/anthropic upstream/antigravity upstream/gemini upstream/gemini/codeassist upstream/vertex`,
-			Tests: "apikey billing modelcatalog protocol/sse protocol/testkit settings",
+			Tests: "apikey billing protocol/sse protocol/testkit settings",
 		},
 		"gateway/provider/grok": {
 			Production: "protocol protocol/openai provider provider/provider upstream upstream/grok",

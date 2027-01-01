@@ -197,6 +197,7 @@ export default {
       openai_responses_websocket: 'Responses WebSocket',
       openai_chat_completions: 'Chat Completions',
       gemini_generate_content: 'Gemini GenerateContent',
+      gemini_interactions: 'Gemini Interactions',
       qoder_chat: 'Qoder Chat',
     },
     lossKinds: {
@@ -205,6 +206,7 @@ export default {
       candidate_count_ignored: 'Candidate count ignored',
       client_marker_dropped: 'Client marker stripped',
       extra_dropped: 'Unmodeled field dropped',
+      final_turn_added: 'Continue instruction added as final user turn',
       hosted_tool_dropped: 'Hosted tool dropped',
       id_rewritten: 'Identifier rewritten',
       media_relocated: 'Attachment relocated',
@@ -224,6 +226,7 @@ export default {
       tool_choice_approximated: 'Tool choice approximated',
       tool_history_inlined: 'Tool history inlined as text',
       tool_lowered: 'Client tool lowered',
+      tool_not_allowed: 'Tool outside the allowed list dropped',
       tool_pairing_repaired: 'Tool call pairing repaired',
     },
   },

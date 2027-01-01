@@ -454,6 +454,11 @@ func (e *StreamEncoder) handleResponseEnd(ev ir.Event, frames *[]sse.Frame) erro
 	if ev.Finish != nil {
 		fin = *ev.Finish
 	}
+	if fin.Refusal.Explanation != "" {
+		if err := e.emitRefusalDelta(fin.Refusal.Explanation, frames); err != nil {
+			return err
+		}
+	}
 	fr := encodeFinishReason(fin)
 	finishBytes, err := e.marshalDeltaChunk(wireDeltaWrite{}, &fr)
 	if err != nil {

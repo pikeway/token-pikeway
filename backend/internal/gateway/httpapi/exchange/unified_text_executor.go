@@ -46,6 +46,10 @@ import (
 // completion capture creates its own recording input before later request state
 // can change.
 
+// errThreadUnavailable stops a thread continuation that no candidate of the
+// selected protocol can resume.
+var errThreadUnavailable = errors.New("messages thread is unavailable on the selected upstream")
+
 // UnifiedTextExecutor executes one exchange on the selected provider; the caller owns selection and failover.
 type UnifiedTextExecutor struct {
 	Images *ImageConversion // image-producing GenerateContent routes
@@ -202,11 +206,30 @@ func (e *UnifiedTextExecutor) prepare(c *gin.Context, target *gatewayadapter.Exe
 	if err != nil {
 		return nil, &TextPreparationError{Cause: err, Message: "Failed to prepare provider route"}
 	}
+	if source == protocol.ProtocolAnthropicMessages && lostThread(target, body) {
+		gatewayhttp.MarkOpsClientBusinessLimited(c, gatewayhttp.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		gatewayhttp.WriteThreadNotFound(c)
+		gatewayhttp.MarkResponseCommitted(c)
+		return nil, &TextPreparationError{Cause: errThreadUnavailable}
+	}
 	// @project-doc docs/domains/routing_and_billing.md#missing_model_pricing
 	if err := e.checkPricing(c, target, body, source); err != nil {
 		return nil, &TextPreparationError{Cause: err, Message: "Failed to check model pricing"}
 	}
 	return target, nil
+}
+
+// lostThread reports a Messages continuation that would be converted to another
+// protocol. The body holds only the newest messages; the rest is in a thread
+// that no such upstream can read, so forwarding it would silently drop history.
+// @project-doc docs/architecture/gateway_request_lifecycle.md#history_reference_ownership
+func lostThread(target *gatewayadapter.ExecutionProvider, body []byte) bool {
+	converted := target.Route.Protocol() != protocol.ProtocolAnthropicMessages
+	if target.Route.Protocol() == "" {
+		// Callers without a protocol plan use the only protocol of the platform.
+		converted = target.Record.Platform != capability.PlatformAnthropic
+	}
+	return converted && gatewayhttp.ContinuesThread(body)
 }
 
 // compatibleTextTarget selects a wire adapter before consulting platform
@@ -218,7 +241,7 @@ func compatibleTextTarget(target *gatewayadapter.ExecutionProvider) bool {
 		return true
 	case protocol.ProtocolAnthropicMessages:
 		return target.Record.Platform != capability.PlatformAnthropic
-	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolQoderChat:
+	case protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions, protocol.ProtocolQoderChat:
 		return false
 	default:
 		return target.View().IsOpenAICompatible()
@@ -285,7 +308,11 @@ func (e *UnifiedTextExecutor) native(ctx context.Context, c *gin.Context, target
 // records the Gemini endpoint before dispatching through ForwardConverted;
 // partial results remain available alongside errors for caller conversion.
 func (e *UnifiedTextExecutor) forwardGemini(ctx context.Context, c *gin.Context, target *gatewayadapter.ExecutionProvider, body []byte, source protocol.ProtocolID) (*gatewayexecution.NativeResult, error) {
-	gatewayhttp.SetActualUpstreamEndpoint(c, gatewayhttp.EndpointGeminiModels)
+	endpoint := gatewayhttp.EndpointGeminiModels
+	if source == protocol.ProtocolGeminiInteractions {
+		endpoint = gatewayhttp.EndpointGeminiInteractions
+	}
+	gatewayhttp.SetActualUpstreamEndpoint(c, endpoint)
 	return e.Gemini.ForwardConverted(ctx, c, target, source, body)
 }
 

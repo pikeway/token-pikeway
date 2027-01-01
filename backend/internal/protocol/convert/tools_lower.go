@@ -920,6 +920,22 @@ func lowerSingleToolChoiceRef(
 	return ref, changed, nil
 }
 
+// restoreCallNamespaces adds the namespace to historical calls that lack it, so
+// they carry the same name as the declaration.
+func restoreCallNamespaces(messages []ir.Message, tm *ToolMap) {
+	for _, msg := range messages {
+		for _, part := range msg.Parts {
+			if part.Kind != ir.PartToolCall || part.Call == nil || part.Call.Tool.Namespace != "" ||
+				part.Call.Tool.Kind != ir.ToolFunction && part.Call.Tool.Kind != ir.ToolCustom {
+				continue
+			}
+			if ident, ok := tm.scopedIdentity(part.Call.Tool.Name); ok {
+				part.Call.Tool.Namespace = ident.Namespace
+			}
+		}
+	}
+}
+
 // rewriteIRToolHistory rewrites historical custom, search, namespaced, and
 // sanitized cross-protocol PartToolCall, correlated PartToolResult, and nested
 // PartToolReference items across req.Messages in place, appending
@@ -945,6 +961,9 @@ func rewriteIRToolHistory(
 	needCustom, needNamespace, needSearch, needSanitize, alphaStart bool,
 	losses *[]ir.Loss,
 ) error {
+	if needNamespace {
+		restoreCallNamespaces(req.Messages, tm)
+	}
 	historyNames, err := allocateIRHistoryNames(req.Messages, tm, maxBytes, needNamespace, alphaStart)
 	if err != nil {
 		return err

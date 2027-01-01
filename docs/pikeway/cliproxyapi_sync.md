@@ -9,13 +9,13 @@
 | 项目 | 值 |
 | --- | --- |
 | 基线 | `d7cf8b619c3f817540e4b9ec5761bf1eec1cf7b2` |
-| 最后审查 | `c4aacbfdb7c41613685b4f5be3c5f8c1686c6708` |
-| 审查日期 | 2026-12-31 |
-| 提交 | 18 个，其中 2 个合并提交 |
+| 最后审查 | `7579374b5a6bc70ab6c6c7999efeb835c3417f41` |
+| 审查日期 | 2027-01-01 |
+| 提交 | 26 个，其中 2 个合并提交 |
 
 [CLIProxyAPI 表](cliproxyapi-ledger.tsv)的行分两类：`cap-01` 至 `cap-22` 为 22 项审计能力在当前代码中的状态，其余为逐个审查的提交。基线之后的提交全部有行，基线之前只有[下述范围](#pre_baseline_fixes)内的提交有行。基线与最后审查的 SHA 保存在[来源表](upstream-sources.tsv)。
 
-提交判定：已移植 8，已有等效实现 4，不移植 6，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。合并提交 `c4aacbfdb7` 没有额外的冲突解决，内容即 `afbee6fe3a`，表中不单列。
+提交判定：已移植 10，已有等效实现 6，不移植 10，待移植 0。判定依据是逐个阅读 diff 和本库对应实现，没有运行 CLIProxyAPI。合并提交 `c4aacbfdb7` 没有额外的冲突解决，内容即 `afbee6fe3a`，表中不单列。
 
 ## 本轮移植
 
@@ -26,13 +26,18 @@
 | Claude 线程缺失 | 可恢复的 404 被改写成通用提示，客户端不重发历史 | `TestThreadNotFoundReachesClient` |
 | `/v1/audio/speech`（17） | 只有 Grok 原生 `/v1/tts`，OpenAI SDK 的语音调用得到 404 | `TestOpenAISpeechHTTP`、`TestConvertOpenAISpeech` |
 | 转换目标的远程压缩 | Codex 的压缩触发条目被丢弃，模型照常回答，客户端收不到 `compaction` 条目 | `TestProtocolLabCodexCompaction` |
+| Antigravity 偶发 404 | 上游对正常型号偶尔返回不说明原因的 404，直接传给客户端，一次重试通常就能成功 | `TestProtocolLabAntigravityTransientNotFound` |
+| Codex 客户端版本 | 声明的版本停在 0.177.4 | `TestCodexVersionConstants_Consistency` |
 | Antigravity Hub 版本 | 声明的版本下限停在 2.42.0 | `TestBuildUserAgent_VersionFloorAndChangelist` |
+| Gemini Interactions（16） | 没有该入口。只接无状态的文本和函数工具请求，其余在本地返回 400 | `TestInteractionsBuffered`、`TestInteractionsRefusals`、`TestInteractionsFailover` |
 | 会话接入（1–4） | 统一解析只写调试日志，用量、选号和状态各自识别会话。没有父子亲和，也看不到选择原因 | `TestSessionInfo_RoutingKeepsStoredBindings`、`TestSessionFamily_ChildFollowsParentProvider`、`TestSelectionReason_ExplainsProvider`、`TestMigration9052AddsSessionResolutionWithoutRewrite` |
 | 旧 Completions（21） | 没有 `/v1/completions`，旧客户端得到 404 | `TestCompletionsMatchesChat`、`TestCompletionsAccess`、`TestCompletionsRejectsUnsupported` |
+| 声明会话选号（1–2） | 历史压缩改写首条消息后，Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 的会话会换提供商 | `TestSessionInfo_DeclaredSessionRoutes`、`TestSessionInfoDeclaredRouting` |
+| 转换上游的 `thread` 续接 | 网关忽略续接，只转发最新消息，上游回答时缺少历史 | `TestAnthropicThreadsNeedAnAnthropicUpstream` |
 
 旧 Completions 的参数范围与开放方式见[旧版文本补全](../interfaces/protocol_capabilities.md#legacy_completions)。
 
-会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变。
+会话规则见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。默认设置下，已有会话哈希的请求选号不变，改用声明会话的六种客户端除外。
 
 其他规则：
 
@@ -53,7 +58,7 @@
 | 范围内的非合并提交 | 1982 |
 | 其中 `fix` 与 `perf` | 1340，1339 个有行，另 1 个只删 README 赞助信息 |
 | 标题不是修复、但含行为修复或与修复相关而有行 | 86 |
-| 有行的提交 | 1425：不移植 825，已有等效实现 461，暂缓 78，已移植 7，待移植 54 |
+| 有行的提交 | 1425：不移植 826，已有等效实现 463，暂缓 79，已移植 57，待移植 0 |
 | 读过 diff 摘录（`check` 为 `static`） | 982 |
 | 只按标题和路径判断（`check` 为 `-`） | 443 |
 
@@ -71,51 +76,97 @@
 | Claude 短时限流或超额计费的 429 使账号停用数小时甚至到月底 | 短时限流按 `Retry-After` 冷却，只有真正耗尽的窗口才等到重置 | `TestObserve429_AnthropicCooldownFollowsRejectedQuota` |
 | 共享订阅用量耗尽时，WebSocket 返回 400 且不换号 | 各传输方式都按 429 处理，读取重置时间并换号 | `TestSharedSubscriptionLimitReset`、`TestSharedSubscriptionLimitSwitchesProvider` |
 | 上下文超长的错误跨协议后无法识别 | 按客户端协议给出 Claude Code 与 Codex 能识别的错误 | `TestProtocolLabGatewayContextOverflow`、`TestContextOverflowErrorIsRecognizable` |
+| 429 的恢复时间没有读全 | 读取“Resets in”文字、通用上游的 `Retry-After` 和错误对象内嵌的响应头，最长 8 天 | `TestParseGeminiRateLimitResetTime`、`TestObserve429_FollowsRetryAfter`、`TestEventRetryAfterReachesFailover` |
+| 带 `$ref` 的工具结果使 Gemini 会话每一轮都返回 400 | 整个结果作为文本发送 | `TestFunctionResponseWrapsJSONReferences` |
+| 工具 schema 中的合法写法被上游拒绝 | 改为上游接受的等价或更宽写法 | `TestSanitizeToolSchemasUnsupportedBounds`、`TestStandardizeGeminiSchema` |
+| 会思考的图片型号返回草稿图时，转换后的响应失败 | 跳过草稿图 | `TestDraftMediaIsNotPartOfTheAnswer` |
+| Chat 上游的正文是含思考部件的数组时，解码失败 | 思考部件作为推理 | `TestThinkingContentPartsBecomeReasoning` |
+| Gemini 请求的 `role: function` 返回 400 | 按用户轮读取 | `TestDecodeRequestTurnRoles` |
+| Codex 私有事件发给其他 Responses 客户端 | HTTP 流与 WebSocket 都只发给 Codex | `TestPrivateEventsReachOnlyCodex`、`TestWSPrivateEventsReachOnlyCodex` |
+| 视频输入静默丢失 | 目标支持时转换，否则返回 400 | `TestVideoPartRoundTrip` |
+| HTTP 代理的 CONNECT 没有超时 | 30 秒超时，随请求取消 | `TestHTTPProxyDialerSilentProxy` |
+| Grok 拒绝 `web_search` 的部分选项与强制选择形式 | 删除或改写，没有用真实账号确认 | `TestSanitizeGrokResponsesToolsAdaptsWebSearch` |
+| 对话中途新增的工具在转换时丢失 | 并入顶层工具 | `TestToolChangesReachUpstream` |
+| Codex 的过程文字与最终回答连在一起，转往 GPT 时历史也不带阶段 | 消息之间分隔，[阶段](../architecture/protocol_conversion.md#message_phase)按历史补全 | `TestPhasedAnswer`、`TestPhaseHistory` |
+| 新型号拒绝强制工具、结构化输出或以助手轮结尾的转换请求 | 改写为[型号接受的写法](../architecture/protocol_conversion.md#model_request_limits) | `TestForcedToolsBecomeOptional`、`TestConversationEndsWithUserTurn`、`TestTrailingReasoningIsRemoved` |
+| 非 OpenAI 型号给 Codex 的整数参数返回小数 | 声明改为整数 | `TestCodexNumbersBecomeIntegers` |
+| Responses 客户端等待首个事件时，中间代理断开空闲的 WebSocket | 空闲时发 Ping | `TestOpenAIResponsesWebSocketPingsIdleClient` |
+| Claude 的拒答说明在转换后丢失 | Responses 与 Chat 客户端都能看到 | `TestRefusalExplanationReachesClient` |
+| 重新授权时登录另一个账号，原账号的凭据被替换 | 拒绝并提示新建提供商，见[重新授权](../operations/provider_maintenance.md#reauthorization_identity) | `TestReauthorizeKeepsUpstreamAccount` |
 
-规则见 [Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
+其余低影响问题见表中对应行。规则见[协议转换](../architecture/protocol_conversion.md)、[Claude 429 冷却](../interfaces/anthropic_upstream.md)、[OpenAI 上游](../interfaces/openai_upstream.md)和[错误响应策略](../interfaces/gateway_error_policy.md)。
 
 <a id="pre_baseline_gaps"></a>
 ### 仍存在的问题
 
-按影响从大到小排列，每项的文件与做法见表中对应行。没有实测过的，修复前先确认上游行为。
+待移植的修复已全部处理。没有移植的两项：
 
-| 级别 | 问题 | CLIProxyAPI 提交 |
+| 提交 | 结论 | 缺少的证据 |
 | --- | --- | --- |
-| 中 | 429 的恢复时间没有读全：Antigravity 的“Resets in”文字、通用上游的 `Retry-After`、错误对象内嵌的响应头 | `60be7d9eaf`、`6f16121554`、`deacbf2199`、`7dd360d9a2` |
-| 中 | 带 `$ref` 的工具结果使 Gemini 会话的后续每一轮都返回 400 | `5af6cd7582` |
-| 中 | 工具 schema 中的合法写法被上游拒绝：值为 `true` 的子 schema、超出 int64 的边界、字符串形式的数字、特殊参数名、`\0` 转义 | `c93978c4ea`、`57d005fe6c`、`ec06c3cb8b`、`f0c9c2d018`、`320100ecf7` |
-| 中 | 会思考的图片型号返回草稿图时，转换后的响应失败 | `6684f3b5d9` |
-| 中 | Chat 上游的正文是含思考部件的数组时，解码失败 | `c3a6c7416c`、`6044c5d142` |
-| 中 | Gemini 请求的 `role: function` 在转换时返回 400 | `55c05f7033`、`c888ff72d4` |
-| 中 | Codex 私有事件发给其他 Responses 客户端，严格解析的客户端整轮失败 | `86d951cd50`、`dd013f9e29` |
-| 中 | 视频输入转换时静默丢失 | `19e651fa51`、`4b5adbbe9a` |
-| 中 | HTTP 代理的 CONNECT 没有超时，代理不回应时请求一直挂住 | `cec8a7f390` |
-| 中 | Grok 拒绝 `web_search` 的部分选项与强制选择形式 | `bbfd7886ee`、`c616193a6c` |
-| 中 | 对话中途新增的工具在转换时丢失，或使提示缓存失效 | `12d97cfe19`、`4f105a70ea` |
-| 待确认 | 较新的 Claude 拒绝强制工具、Antigravity 响应 schema 与预填充 | `1d45a5f332`、`c016622a6b`、`c813f779ec`、`33ec5502c3` |
-| 待确认 | Gemini 请求以 model 轮结尾、Vertex 的调用 ID、Responses 省略 `strict` | `ceb4397f1e`、`a27183143e`、`5dc428f392`、`eca828559c`、`d01516c120` |
-| 低 | 助手消息的 `phase` 丢失，过程文字与最终回答混在一起 | `93ee0b4846`、`3d444a02b1`、`531721bfce`、`376015c35f` |
+| `4f105a70ea` | 暂缓。转往 Claude 时，中途新增的工具并入顶层列表，结果正确，只多一次提示缓存写入。测试版头可能使现在正常的兼容中转返回 400 | 真实 Anthropic 账号和兼容中转对该测试版头的反应 |
+| `eca828559c` | 不移植。Google 公布的 Vertex AI 接口定义中，函数调用与结果都有可选的 `id` | 真实 Vertex 账号因该字段报错的记录 |
 
-其余低影响的待移植项直接查表。涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。
+涉及客户端身份或计费声明的提交一律为暂缓，由用户决定。
 
 ## 待移植
 
 | 能力 | 方案 |
 | --- | --- |
-| Gemini Interactions（16） | 先只接 `store=false`、非后台、文本与工具，拒绝续接和 SVG。归属、后台结算和 Vertex 契约按[接入核查](../interfaces/gemini_upstream.md#gemini_interactions_review)补证据后再开 |
-| 视频文件上传（17） | 需要临时文件归属、容量上限和过期清理，单独设计存储后再接 `/v1/files` |
+| Gemini Interactions 其余部分（16） | 续接、后台、媒体、服务端工具和 Vertex 需要的证据见[尚未开放的部分](../interfaces/gemini_upstream.md#gemini_interactions_review) |
+| 视频文件上传（17） | 不只是临时存储，还要把用户视频存进上游账号。见[方案](#codex_video_proposal)，等用户决定 |
 | 协议扩展插件（18） | 先定义插件可见的请求字段和超时行为，再开放请求规范化。流分片拦截最后做 |
 | Decisions（19） | 新增协议标识和分组开关，转发给声明该能力的上游。先确认可用上游与计费单位 |
+
+<a id="codex_video_proposal"></a>
+## Codex 视频上传方案
+
+**结论**：暂不实现，需要用户先决定。CPA 的 `/v1/files` 只是入口，整个功能还会把用户的视频交给新的外部服务，并长期留在上游账号里。
+
+CPA 默认关闭它，标为实验功能，并提醒不要在共享实例上直接开启。一次请求的过程是：
+
+1. 客户端用 `POST /v1/files` 上传 MP4，CPA 只放在内存里，15 分钟过期。
+2. 客户端发送带 `video_read` 工具和 `file_id` 的 Responses 请求。
+3. CPA 把视频传到所选 ChatGPT 账号的文件服务，实际字节写入 Azure Blob 或 `oaiusercontent.com`。
+4. CPA 以 Codex 客户端的身份连接 `chatgpt.com/backend-api/ps/mcp`，调用内部工具截帧，再多次请求模型，最多读取 4 次。
+
+### 为什么不能直接移植
+
+| 问题 | 说明 |
+| --- | --- |
+| 数据留存 | 删除本地文件不会删除上游的副本，CPA 没有上游删除接口。用户的视频会留在站点所有者的 ChatGPT 账号里，留存时间未知 |
+| 外部服务 | 新增文件服务、Azure Blob 和 Codex 应用的 MCP 服务。它们没有公开文档，是否可用取决于账号 |
+| 客户端身份 | 需要声明 `codex-mcp-client` 身份和产品标识 |
+| 计费 | 一次请求包含多次推理。截帧工具是否占用账号额度没有依据 |
+| 验证 | 没有带视频权限的真实账号，无法确认上传和截帧成功 |
+
+目前可用的替代：客户端自行截帧的[视频理解](../interfaces/openai_upstream.md#responses_native_features)（`execution="client"`），以及转往 Chat 和 Gemini 的[视频输入](../architecture/protocol_conversion.md#video_input)。两者都不在网关保存文件。
+
+### 同意后的实现
+
+| 方面 | 做法 |
+| --- | --- |
+| 开关 | 全局设置，默认关闭。关闭时 `POST` 和 `DELETE /v1/files` 返回 404。分组另设开关，只允许专用的 OpenAI OAuth 分组 |
+| 归属 | 与[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)相同，绑定分组、用户和 API Key。别人的文件一律返回 404，查不到归属时拒绝 |
+| 容量 | 单个 32 MiB，每用户 64 MiB，每实例 128 MiB。上传中的字节也计入，超出时返回 429 或 503 |
+| 存留 | 只放内存，15 分钟过期。请求日志和审计不记录文件内容 |
+| 格式 | 只收 MP4，校验文件结构和视频轨道。每个请求一个视频 |
+| 换号 | 上传开始前可以换号，开始后失败直接返回错误，不把视频发给第二个账号 |
+| 计费 | 每次推理的用量相加后结算一次，费用保护按最多 5 次推理估算 |
+| 多实例 | 文件编号只在接收它的实例上有效 |
+
+需要用户回答三个问题：
+
+- 是否接受用户视频长期留在上游账号中，并在服务条款里说明。
+- 是否接受声明 Codex MCP 客户端身份。
+- 能否提供一个带视频权限的 ChatGPT 账号用于验收。
 
 ## 需要用户决定
 
 | 事项 | 选项 | 建议 |
 | --- | --- | --- |
 | `84cdca5a25` 的计费头计数与连续性，`ca3da71e2d` 的指纹取样 | 保持现状；或向上游声明更多客户端计数 | 保持现状。它改变计费归因和客户端身份声明 |
-| 转换到非 Anthropic 上游时的 `thread` 续接 | 保持现状；或返回 404 `thread_not_found` | 返回 404。目标上游没有该线程，继续转发会缺少历史，但这会改变现有接口行为 |
 | Grok 压缩已完成但结果不可用时的用量 | 保持不计；或按上游用量结算 | 只写入运维日志，暂不向用户收费 |
 | 粘性绑定按 API Key 隔离 | 保持按分组共享；或把 API Key 加入键 | 择期切换。目前同组的不同 Key 使用相同会话标识时会绑定到同一提供商，只影响选号，不共享状态。切换会使全部会话重选一次 |
-| Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按声明的会话选号 | 保持内容哈希；或改用声明的标识 | 择期切换。声明的标识在历史压缩后仍稳定，但切换会使这些客户端的现有会话重选一次，损失一次提示缓存 |
-| 重新授权时登录了另一个账号 | 保持现状，直接替换凭据；或账号不一致时拒绝 | 拒绝，并提示新建提供商。换成别的账号会沿用原提供商的用量、额度和会话绑定 |
 | Muse Code 辅助接口（20） | 不接；或新增 Meta 上游和凭据类型 | 没有 Meta 账号前不接 |
+| Codex 视频上传（17） | 不接；或按[方案](#codex_video_proposal)实现，默认关闭 | 不接。视频会留在上游账号且无法删除，客户端截帧已经可用 |
 | OpenAI Live 与 `realtime/calls`（17） | 保持移除；或恢复入口与计费 | 保持移除，当前接口文档已声明返回 404 |

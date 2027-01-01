@@ -71,6 +71,7 @@ func DecodeResponse(body []byte) (*ir.Response, error) {
 		Usage:  usage,
 		Extra:  toExtra(raw.Unknown),
 	}
+	addRefusal(&resp.Finish, raw.StopDetails)
 
 	if err := ir.ValidateResponse(resp); err != nil {
 		return nil, fmt.Errorf("validate decoded messages response: %w", err)
@@ -439,6 +440,7 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 		Content:      content,
 		StopReason:   &stopReason,
 		StopSequence: stopSeq,
+		StopDetails:  encodeRefusal(resp.Finish.Refusal),
 		Usage:        encodeMessagesUsage(resp.Usage),
 		Unknown:      unknown,
 	}

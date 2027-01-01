@@ -66,12 +66,18 @@ func ExtractClientSession(c *gin.Context, body []byte) gatewaysession.SessionInf
 
 // RouteClientSession records the affinity key an ingress derived and returns the
 // key routing uses. Stored bindings are found under existing keys, so a nonempty
-// key always wins. Only a request the ingress could not identify is keyed by its
-// resolved session, which derive turns into a key of the same form.
+// key wins unless the client belongs to those that route by the session they
+// declare. A request the ingress could not identify is keyed by its resolved
+// session. derive turns either identifier into a key of the same form.
 func RouteClientSession(c *gin.Context, key string, derive func(id string) string) string {
 	info := ClientSession(c)
 	info.RoutingKey = key
-	if key == "" {
+	if id, ok := info.DeclaredRouting(); ok {
+		// A key that already names the declared session keeps its binding.
+		if key == "" || key != derive(info.ClientSessionID) {
+			info.RoutingKey = derive(id)
+		}
+	} else if key == "" {
 		if id, ok := info.ForPurpose(gatewaysession.Routing); ok {
 			info.RoutingKey = derive(id)
 		}

@@ -219,7 +219,7 @@ func Gemini(ctx context.Context, p GeminiPorts, in GeminiInput) (*gatewayexecuti
 			return true, p.Failover(resp.StatusCode, unwrappedForOps, true)
 		}
 
-		if p.ShouldFailover(resp.StatusCode) {
+		if p.ShouldFailover(resp.StatusCode, unwrappedForOps) {
 			p.Observe(Notice{
 				RuleBody:           unwrappedForOps,
 				Platform:           in.Platform,

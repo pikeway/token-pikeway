@@ -45,6 +45,8 @@ type Handler struct {
 	ImageConversion  *gatewayexchange.ImageConversion
 	BoundVideo       func(context.Context, *int64, int64) (*gatewayadapter.SelectionResult, error)
 	UpdateCodexUsage func(context.Context, int64, http.Header)
+	BoundArkTask     func(context.Context, *int64, int64) (*gatewayadapter.SelectionResult, error)
+	ForwardArkTask   func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, gatewayexchange.ArkTaskInput) (*gatewayexecution.Observation, error)
 
 	gatewayhttp.Operation
 	CostGuard         *admission.APICostGuard

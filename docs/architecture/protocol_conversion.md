@@ -10,10 +10,12 @@
 
 - [中间表示与不变量](#ir_model)：核对消息结构、用量分桶或流事件顺序时读取。
 - [文本协议映射](#text_protocol_mapping)：核对各协议的消息边界、工具配对与流式增量时读取。
+- [消息阶段与多条消息](#message_phase)：核对 Codex 过程文字、最终回答和消息分隔时读取。
 - [图像生成与编辑](#image_conversion)：生图意图、IR 载荷、跨协议损失与交付边界。
 - [扩展机制与防滥用规则](#extension_mechanisms)：处理协议特有条目、未知字段或普查快照时读取。
 - [信息丢失上报](#loss_accounting)：增改编码器取舍规则或语义摘要校验时读取。
 - [上游方言能力](#dialect_capabilities)：按端点能力裁剪工具、推理预算或采样参数时读取。
+- [型号拒绝的请求](#model_request_limits)：核对强制工具、结构化输出和以助手轮结尾的请求时读取。
 - [转换引擎与管线](#conversion_pipeline)：跟进请求与流式转换步骤或输出标记时读取。
 - [推理连续性](#reasoning_continuity)：维护 `trc1:` 信封、`CallMemory` 或原生路径重放时读取。
 - [转换目标上的远程压缩](#converted_compaction)：核对 Codex 压缩条目在非 Responses 上游的生成与续接时读取。
@@ -30,7 +32,7 @@
 | --- | --- |
 | `Request` | 承载模型、带外 `System`、有序 `Messages`、工具声明、`Namespaces`、采样与推理配置、结构化输出和会话标识 |
 | `Message` | 取值 `system`、`developer`、`user`、`assistant`、`tool` 五种角色，保留消息内 `Parts` 原始顺序 |
-| `Part` | 按 `Kind` 精确激活一个载荷分支（`text`、`reasoning`、`tool_call`、`tool_result`、`tool_reference`、`media`、`refusal`、`opaque`），assistant 或响应 `text` 可带 `ReplayToken`，各分支可附 `CacheMark` 与 `Extra` |
+| `Part` | 按 `Kind` 精确激活一个载荷分支（`text`、`reasoning`、`tool_call`、`tool_result`、`tool_reference`、`media`、`refusal`、`opaque`），assistant 或响应 `text` 可带 `ReplayToken`，`text` 和 `refusal` 可带[消息阶段](#message_phase) `Phase`，各分支可附 `CacheMark` 与 `Extra` |
 | `Response` | 承载响应标识、有序 `Parts`、归一化结束原因 `Finish`、客户端可见 `Usage` 和 `ServiceTier` |
 | `Usage` | 保存互不相交的输入桶（新鲜 `Input`、`CacheRead`、`CacheWrite` 及 TTL 分档）和包含 `Reasoning` 的 `Output`，换算口径见[客户端用量与缓存](../interfaces/protocol_capabilities.md#client_usage_cache) |
 
@@ -60,8 +62,9 @@
 | --- | --- | --- |
 | Messages | 同一 `user` 消息按连续的 `tool_result` 和普通内容切段，分别形成 `tool` 与 `user` 消息，保留段序 | 系统与开发者指令归入 `system`，合并相邻同角色轮次。工具结果放在调用后紧邻的用户轮开头，图片留在结果块内 |
 | Responses | `instructions` 独立保留。连续的推理、可合并的助手消息与调用归入助手轮，连续的工具结果归入工具轮，保留条目 ID 和顺序 | 按顺序展开 `input`，区分条目 `id` 和配对用的 `call_id`。工具调用和结果须按种类与调用 ID 对应 |
-| Chat Completions | 将 `reasoning_content`、正文、拒答与工具调用分开，兼容旧式 `function_call` 和 `function` 消息 | 跨协议设置推理历史策略时合并相邻助手轮，让推理和工具调用同轮。按调用顺序紧接工具回复，附件移到后续用户轮并标明归属 |
-| Gemini GenerateContent | `model` 对应助手，用户轮中的 `functionResponse` 拆为工具结果。区分普通文本、`thought` 和各自携带的签名 | 首个模型轮之前的指令归入 `systemInstruction`，之后的指令以 `<system-reminder>` 用户文本留在原位，使前缀缓存保持有效。连续结果按调用顺序配对，结果后的文本和媒体对标准 Gemini 拆为单独的用户条目，对 Antigravity 留在同一条目。模型与流模式取自[客户端入口](../interfaces/gemini_upstream.md#gemini_protocol_dispatch) |
+| Chat Completions | 将 `reasoning_content`、正文、拒答与工具调用分开，兼容旧式 `function_call` 和 `function` 消息。助手正文数组中的 `thinking` 部件作为推理 | 跨协议设置推理历史策略时合并相邻助手轮，让推理和工具调用同轮。按调用顺序紧接工具回复，附件移到后续用户轮并标明归属 |
+| Gemini GenerateContent | `model` 对应助手，用户轮中的 `functionResponse` 拆为工具结果。区分普通文本、`thought` 和各自携带的签名。`role: function` 按用户轮读取。思考阶段的草稿图不属于回答，直接跳过 | 首个模型轮之前的指令归入 `systemInstruction`，之后的指令以 `<system-reminder>` 用户文本留在原位，使前缀缓存保持有效。连续结果按调用顺序配对，结果后的文本和媒体对标准 Gemini 拆为单独的用户条目，对 Antigravity 留在同一条目。模型与流模式取自[客户端入口](../interfaces/gemini_upstream.md#gemini_protocol_dispatch) |
+| Gemini Interactions | 只接受[无状态子集](../interfaces/gemini_upstream.md#gemini_interactions_review)，未知字段和步骤直接报错。每个步骤对应一条消息，未知的响应步骤保留原文 | 只与自身直通，仍经 IR 重建请求。固定写入 `store:false` 并关闭缓存写入 |
 | Qoder | 仅用作上游，解码结构化调用和文本编码的工具调用 | 客户端须提交完整历史。状态字段、孤立结果和能力拒绝条件见[无状态历史](../interfaces/qoder_upstream.md#qoder_execution_boundary) |
 
 目标协议要求的移位、重排、配对修复和附件迁移都按[原始坐标记账](#loss_accounting)。同协议直编保留本协议允许的结构，例如连续的 Chat 助手消息。跨协议默认值只在转换管线注入。
@@ -82,6 +85,27 @@ Responses 正数输出下限默认 `128`，可经 `Dialect.Pikeway.MinResponsesO
 - **Responses** 的 `sequence_number` 连续递增。连续文本与拒答共用消息条目，每个内容块递增 `content_index`。工具参数增量省略 `name`，防止客户端合并时覆盖已有名称。
 - **Chat** 按 `index` 跟踪调用，名称到达前暂存参数，后续空 ID 或空名称不能覆盖已有值。向客户端输出时首片声明身份，后续参数片仅携带索引和参数增量。
 - **Gemini** 区分相邻批次重发和同名并行调用。已闭合调用收到补签时按上游 ID 更新绑定，重复前缀、缺失 ID 和尾帧处理见[流生命周期](../interfaces/gemini_upstream.md#gemini_stream_lifecycle)。
+
+Claude 拒绝请求时，`stop_details` 的类别和说明存入 `Finish.Refusal`：
+
+- Responses 的状态仍是 `incomplete`（`content_filter`），`error` 写入类别和说明。上游没有说明时不写 `error`。
+- Chat 把说明写入 `refusal`。上游已返回拒答文字时不重复。
+- Messages 原样写回 `stop_details`。
+
+<a id="message_phase"></a>
+### 消息阶段与多条消息
+
+Codex 型号一次回复可含多条助手消息：`commentary` 说明正在做什么，`final_answer` 是最终回答。阶段存于 `Part.Phase`，处理集中在 `convert/message_phase.go`：
+
+| 方向 | 规则 |
+| --- | --- |
+| Responses 客户端 | 阶段和消息边界原样保留 |
+| Chat、Gemini 客户端 | 两条消息之间补一个空行，已有空白时不补。引用标注的位置随之调整 |
+| Messages 客户端 | 每条消息仍是单独的文本块 |
+| 客户端要求 JSON 输出 | 过程文字转为推理内容，避免混入 JSON |
+| 其他协议转往 GPT-5.3 及以后的 Responses | 为历史助手文本补上阶段：后面还有工具调用的是 `commentary`，其余是 `final_answer`。缺少阶段时，模型可能把过程文字当成最终回答而提前结束 |
+
+阶段无法写给对方时记录 `extra_dropped`，说明为 `phase`。
 
 <a id="image_conversion"></a>
 ## 图像生成与编辑
@@ -164,6 +188,7 @@ Antigravity 恢复重试把工具历史转为文本时记录 `tool_history_inlin
 | 连续性与推理历史 | `ReplayScheme`、`ProviderID`、`ReasoningHistory`、`PlaceholderToken` | 指定端点签发与接受的令牌方案、账号绑定提供商 ID、明文推理回传范围（`none`、`tool_turns`、`all`）及无签名调用占位符 |
 | 推理预算与档位 | `Reasoning`、`StripEffort` | 提供模型支持的思考开关、是否默认关闭（`OptIn`）、档位集合、预算上下限与输出余量，并在需要时剥离出站线级 `effort` |
 | Schema 与参数过滤 | `SchemaDialect`、`DropTemperature`、`DropTopP`、`DropTopK`、`OmitStopSequences` | 选择 JSON Schema 清洗方言（标准透传、Gemini 大写类型子集、Antigravity 小写七键白名单加描述约束提示）并按模型属性剔除禁用的采样和停止序列参数 |
+| 型号请求限制 | `RejectsForcedTools`、`RejectsFinalModelTurn`、`MessagePhases` | 标记会拒绝强制工具或助手结尾的型号，以及区分[消息阶段](#message_phase)的型号，见[型号拒绝的请求](#model_request_limits) |
 | 协议附加开关 | `OmitStoreAndInclude`、`AllowBillingHeader`、`StatelessResponses` | 控制跨协议 Responses 默认字段注入、客户端计费头文本保留，以及面向无状态上游的 Responses 来源状态与工具配对门禁 |
 
 <a id="thinking_intent"></a>
@@ -176,6 +201,20 @@ Antigravity 恢复重试把工具历史转为文本时记录 `tool_history_inlin
 - 已知不支持思考的模型删除全部思考字段并记 `thinking_dropped`，不拒绝请求。能力未知时不删。
 - `OptIn` 表示模型只在请求启用后才思考。关闭思考时省略字段即可，不因缺少 `none` 档位报错。
 - 同协议路线保留客户端原有的矛盾字段，由上游自行裁决。
+
+<a id="model_request_limits"></a>
+### 型号拒绝的请求
+
+有些写法协议允许，但所选型号会返回 400。`convert/model_limits.go` 在跨协议时改写它们。同协议请求不改，由客户端按上游报错调整。
+
+| 情况 | 型号 | 处理 |
+| --- | --- | --- |
+| 必须调用工具，或指定某个工具 | Claude Opus 与 Sonnet 5.5 起，Fable 与 Mythos 5.1 起 | 改为自动选择，记 `tool_choice_approximated` |
+| 同时要求 JSON Schema 输出 | 上述型号在 Antigravity 上 | Schema 改写为系统指令，记 `output_format_approximated`。上游会用强制调用实现 Schema，所以也会被拒绝 |
+| 以助手回答结尾 | Claude Opus 与 Sonnet 4.6 起、Haiku 5 起、全部 Fable 与 Mythos。Antigravity 的全部 Gemini，其他 Gemini 平台的 3 代起 | 末尾补一条继续作答的用户消息，记 `final_turn_added` |
+| 以只有推理的助手轮结尾 | 所有 Messages 与 Gemini 上游 | 删除末尾推理。Codex 中断后会留下这种历史 |
+
+以托管工具调用结尾的助手轮是上游暂停的工作，保持原样。
 
 <a id="conversion_pipeline"></a>
 ## 转换引擎与管线
@@ -218,6 +257,7 @@ flowchart LR
 6. 应用 `Dialect` 采样、停止词、`StripEffort` 与跨协议默认参数（单协议直编不注入跨协议默认值以保持往返不动点）：
    - Messages 或 Gemini `thinkingBudget: 0` 关闭思考转往 Responses/Chat 时，经 `Dialect.Reasoning` 校验能力，仅在模型支持 `"none"` 时输出 `effort="none"`，否则按能力回退 `"minimal"`、最低推理档位或直接省略。
    - Gemini 客户端转往其他协议时，工具与输出 Schema 的 `OBJECT`、`STRING` 等类型枚举改写为 JSON Schema 的小写名称，并记 `schema_approximated`。同协议路线保留原写法。
+   - 上游会拒绝的 Schema 写法改为等价或更宽的形式：Gemini 的布尔子 Schema 改为 `{}`，字符串形式的数字边界改为数字。Messages 的特殊参数名使整份 Schema 改写进工具说明，并记 `schema_approximated`。
 7. 跨协议时检查调用 ID。Anthropic 只收字母、数字、下划线与连字符，OpenAI Responses 与 Chat 最长 64 字节。不合规的 ID 换成可读前缀加内容摘要，调用与结果同步改写并记 `id_rewritten`，再执行 `ir.Link` 补齐结果归属。
 8. 调用上游协议 `EncodeRequest`，开启 `json.Deterministic(true)` 保证键序确定，缺失历史条目 ID 一律由内容 SHA-256 派生，保证相同输入在同版本内逐字节稳定以命中提示缓存。
 
@@ -317,7 +357,21 @@ Responses 客户端支持 `custom` 自由语法工具、`namespace` 作用域工
 | `namespace` | 按确定性规则扁平化为单层函数名（默认 `functions` 作用域还原裸名，超长名带哈希后缀截断至上限并做冲突检测） | 按 `ToolMap` 将扁平函数名拆分还原为原命名空间与工具名 |
 | Messages `tool_reference` | 同协议 Messages 保留块数组结构；跨协议发往非 Messages 上游时按 `ToolMap` 或目标名称规则同步改写工具名并内联为 `text` 部件（记录 `tool_lowered`），剥离孤立 `defer_loading`，且不将历史已移除工具反向注入当前轮 `tools` 声明 | 超长延迟工具名若发生截断清洗，按 `ToolMap` 将上游返回的函数调用名还原为客户端原始工具名 |
 
+<a id="message_tool_changes"></a>
+Messages 客户端可以在系统消息中用 `tool_addition` 和 `tool_removal` 块改变工具。转往其他协议时，`message_tools.go` 按先后顺序并入顶层工具列表：同名定义原位替换，移除的工具不再声明。同协议路线原样保留这些块，不影响提示缓存。
+
+<a id="video_input"></a>
+视频输入来自 Chat 的 `video_url`、Responses 的 `input_video` 或 Gemini 的视频媒体。目标为 Chat 或 Gemini 时转换，其他目标返回 400，不会丢掉视频后继续请求。
+
 声明、`tool_choice`、历史调用和关联结果使用同一套名称映射。工具名须符合目标字符集和字节上限。同版本内相同声明与历史生成相同名称，已从声明中删除的历史工具也要分配无冲突的重放名。
+
+历史调用缺少命名空间、且只有一个已声明工具与它同名时，按该声明补全。同名不止一个时保留原名。返回给 Responses 客户端的调用按同一规则带上命名空间。
+
+Responses 的 `allowed_tools` 转往 Messages 时，只声明允许的工具，其余记 `tool_not_allowed`。允许列表含未声明的工具，或历史引用了按需加载的工具时，不删减声明。
+
+Codex 把行数、毫秒数等参数声明为 `number`，却按整数解析。从 Responses 转往其他协议时，`convert/integer_parameters.go` 按工具名和参数名改为 `integer`，避免模型返回 `1000.0`。坐标等可以带小数的参数不改。
+
+Responses 工具结果的 `status` 为 `incomplete` 且没有写明成败时，转往其他协议按失败的结果发送。
 
 `ToolMap` 支持序列化并保存降级后的工具声明切片 `LoweredTools`，可通过 `Options.Tools` 跨轮传入，满足 Responses WebSocket 首轮预热后次轮省略 `tools` 字段的续接需求。
 

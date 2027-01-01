@@ -248,6 +248,11 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 		omitStop = true
 	}
 
+	claudeModel := routeTarget.Model
+	if platform == "antigravity" {
+		claudeModel = antigravityModel
+	}
+
 	placeholderToken := ""
 	if upstream == protocol.ProtocolGeminiGenerateContent && !countTokens {
 		// Antigravity claude-* and unrecognized families reject Gemini dummy
@@ -282,9 +287,44 @@ func ConversionDialect(ctx context.Context, target *gatewayprovider.ExecutionPro
 		LeadingSystemOnly:    upstream == protocol.ProtocolOpenAIChatCompletions && routeTarget.ServiceID() != "openai",
 		ReasoningPlaceholder: upstream == protocol.ProtocolOpenAIChatCompletions && servedByDeepSeek(routeTarget, platform),
 
+		MessagePhases:      platform == "openai" && upstream == protocol.ProtocolOpenAIResponses && usesMessagePhases(routeTarget.Model),
+		RejectsForcedTools: modelrules.ClaudeRejectsForcedTools(claudeModel),
+		RejectsFinalModelTurn: modelrules.ClaudeRejectsPrefill(claudeModel) ||
+			upstream == protocol.ProtocolGeminiGenerateContent && rejectsFinalModelTurn(platform, antigravityModel),
+
 		GoogleSearchStandaloneOnly: upstream == protocol.ProtocolGeminiGenerateContent && platform == capability.PlatformGemini && googleSearchStandaloneOnly(target, shortModel),
 		PreserveSearchToolMode:     upstream == protocol.ProtocolGeminiGenerateContent && (platform == capability.PlatformAntigravity || platform == capability.PlatformOpenCode),
 	}
+}
+
+// usesMessagePhases reports whether an OpenAI model labels its messages as
+// commentary or final answer, which GPT-5.3 introduced.
+func usesMessagePhases(model string) bool {
+	version, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-")
+	if !ok {
+		return false
+	}
+	version, _, _ = strings.Cut(version, "-")
+	major, minor, _ := strings.Cut(version, ".")
+	first, err := strconv.Atoi(major)
+	if err != nil {
+		return false
+	}
+	second, _ := strconv.Atoi(minor)
+	return first > 5 || first == 5 && second >= 3
+}
+
+// rejectsFinalModelTurn reports whether a Gemini model refuses a request ending
+// with a model turn. Antigravity and Vertex AI answer "Requests ending with a
+// model turn are not supported" for the Gemini 3 generation and later. Older
+// models continue the unfinished turn, so their requests stay as they are.
+func rejectsFinalModelTurn(platform, model string) bool {
+	version, ok := strings.CutPrefix(model, "gemini-")
+	if !ok {
+		return false
+	}
+	return platform == capability.PlatformAntigravity ||
+		!strings.HasPrefix(version, "1") && !strings.HasPrefix(version, "2")
 }
 
 // codexSearchesTools lists the Codex models whose published description says
@@ -975,6 +1015,10 @@ func ModelRequestState(body []byte) modelrules.RequestState {
 			thinking := false
 			state.Thinking = &thinking
 		}
+	}
+	// Interactions names the level directly in generation_config.
+	if level := snakeConfig.Get("thinking_level"); level.Type == gjson.String {
+		state = modelrules.StateForEffort(strings.Clone(level.String()))
 	}
 	// Gemini aliases are read after ordinary controls. Their loop order supplies
 	// later-observation precedence when both camel and snake spellings occur in one body.

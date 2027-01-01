@@ -107,6 +107,10 @@ func AnthropicErrorWriter(c *gin.Context, status int, message string) {
 // status name comes from HTTPStatusToGoogleStatus, allowing admission callers
 // to supply one status and retain Google's protocol-specific presentation.
 func GoogleErrorWriter(c *gin.Context, status int, message string) {
+	if InboundIsInteractions(c) {
+		writeInteractionsError(c, status, message)
+		return
+	}
 	c.JSON(status, gin.H{
 		"error": gin.H{
 			"code":    status,
@@ -193,13 +197,8 @@ func (g *RouteGuards) EnforceGroupClientProtocol(c *gin.Context, protocol wirepr
 	message := groupClientProtocolDeniedMessage(protocol)
 	switch format {
 	case GroupClientProtocolErrorGoogle:
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-			"error": gin.H{
-				"code":    http.StatusForbidden,
-				"message": message,
-				"status":  "PERMISSION_DENIED",
-			},
-		})
+		GoogleErrorWriter(c, http.StatusForbidden, message)
+		c.Abort()
 	case GroupClientProtocolErrorOpenAI:
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 			"error": gin.H{
@@ -222,7 +221,7 @@ func (g *RouteGuards) EnforceGroupClientProtocol(c *gin.Context, protocol wirepr
 }
 
 // groupClientProtocolDeniedMessage returns the protocol-specific group
-// rejection message when defined. Messages, Responses, Chat and Gemini have
+// rejection message when defined. Messages, Responses, Chat and both Gemini entries have
 // dedicated wording; other protocols receive the shared client-protocol
 // rejection text.
 func groupClientProtocolDeniedMessage(protocol wireprotocol.ProtocolID) string {
@@ -237,6 +236,8 @@ func groupClientProtocolDeniedMessage(protocol wireprotocol.ProtocolID) string {
 		return "This group does not allow OpenAI Completions requests"
 	case wireprotocol.ProtocolGeminiGenerateContent:
 		return "This group does not allow Gemini GenerateContent requests"
+	case wireprotocol.ProtocolGeminiInteractions:
+		return "This group does not allow Gemini Interactions requests"
 	default:
 		return "This group does not allow the requested client protocol"
 	}

@@ -102,6 +102,7 @@ func BuildResponsesRequest(ctx context.Context, body []byte, promptCacheKey stri
 			}
 		}
 	}
+	ForwardStreamExclusions(req.Header, options.ForwardHeaders())
 	// Reject known turn state from a previous provider before rebuilding sessions,
 	// preventing an opaque continuation value from being reused under another credential identity.
 	options.GuardTurnState(req.Header)

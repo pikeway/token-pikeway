@@ -54,6 +54,7 @@ type streamContentSlot struct {
 	seqKey      int             // allocated slot key inside ir.Sequencer
 	kind        ir.PartKind     // PartText or PartRefusal
 	partID      string          // message or content part identifier
+	phase       string          // phase of the owning message
 	annotations []ir.Annotation // latest decoded citations
 	extra       ir.Extra        // Extra captured on content_part
 	emittedText strings.Builder // concatenated Delta.Text already pushed to Sequencer
@@ -66,6 +67,7 @@ type streamOutputItemSlot struct {
 	outputIndex   int                        // upstream zero-based output_index
 	itemType      string                     // message, reasoning, function_call, custom_tool_call, tool_search_call, or opaque
 	itemID        string                     // upstream item.id identifier string
+	phase         string                     // message phase such as commentary
 	msgExtra      ir.Extra                   // message-level Extra to attach to first surviving content part
 	usedMsgExtra  bool                       // whether msgExtra was attached to a content part
 	seqKey        int                        // Sequencer slot key for non-message items
@@ -677,6 +679,7 @@ func (d *StreamDecoder) handleOutputItemAdded(ev wireStreamEvent) ([]ir.Event, e
 
 	switch item.Type {
 	case "message":
+		slot.phase = item.Phase
 		slot.msgExtra = extractResponseMessageExtra(item.Unknown)
 		for cIdx, pb := range parsedBlocks {
 			out = append(out, d.openOrSeedMessageBlock(slot, cIdx, pb)...)
@@ -917,6 +920,7 @@ func (d *StreamDecoder) getOrCreateContentSlot(slot *streamOutputItemSlot, cIdx 
 		seqKey: -1,
 		kind:   kind,
 		partID: slot.itemID,
+		phase:  slot.phase,
 	}
 	slot.contentSlots[cIdx] = cs
 	slot.contentOrder = append(slot.contentOrder, cIdx)
@@ -937,8 +941,9 @@ func (d *StreamDecoder) ensureContentSlotStarted(cs *streamContentSlot) []ir.Eve
 	cs.started = true
 	d.sawOutputItem = true
 	skeleton := ir.Part{
-		Kind: cs.kind,
-		ID:   cs.partID,
+		Kind:  cs.kind,
+		ID:    cs.partID,
+		Phase: cs.phase,
 	}
 	out = append(out, d.pushSlot(cs.seqKey, ir.Event{
 		Kind: ir.EventPartStart,
@@ -1061,6 +1066,7 @@ func (d *StreamDecoder) closeContentSlotWithBlock(slot *streamOutputItemSlot, cs
 	if cs.partID == "" {
 		cs.partID = slot.itemID
 	}
+	cs.phase = slot.phase
 	if len(pb.annotations) > 0 {
 		cs.annotations = pb.annotations
 	}
@@ -1103,6 +1109,7 @@ func (d *StreamDecoder) closeContentSlotWithBlock(slot *streamOutputItemSlot, cs
 		Kind:  cs.kind,
 		ID:    cs.partID,
 		Text:  finalText,
+		Phase: cs.phase,
 		Extra: cs.extra,
 	}
 	if cs.kind == ir.PartText {
@@ -1317,6 +1324,9 @@ func (d *StreamDecoder) completeSlotFromSnapshot(slot *streamOutputItemSlot, out
 		}
 		d.bindSlotID(slot, item.ID)
 		out := d.ensureStarted()
+		if item.Phase != "" {
+			slot.phase = item.Phase
+		}
 		if slot.msgExtra.IsZero() {
 			slot.msgExtra = extractResponseMessageExtra(item.Unknown)
 		}
@@ -1693,6 +1703,7 @@ func (d *StreamDecoder) closeDanglingSlots(abnormal bool) []ir.Event {
 					Kind:  cs.kind,
 					ID:    cs.partID,
 					Text:  cs.emittedText.String(),
+					Phase: cs.phase,
 					Extra: cs.extra,
 				}
 				if cs.kind == ir.PartText {

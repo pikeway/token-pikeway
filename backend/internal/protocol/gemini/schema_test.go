@@ -243,4 +243,9 @@ func TestCleanJSONSchema_KeepsLiteralsTuplesAndContainers(t *testing.T) {
 	require.NotContains(t, clean(`{"type":"array","items":{"type":"string"},"enum":["x"]}`), "enum")
 	require.Equal(t, "array", clean(`{"items":{"type":"string"}}`)["type"])
 	require.Equal(t, "string", clean(`{"enum":["x"]}`)["type"])
+
+	// true means any value; Gemini accepts no boolean in place of a schema.
+	anyValue := clean(`{"type":"object","properties":{"v":true,"list":{"type":"array","items":true}}}`)["properties"].(map[string]any)
+	require.IsType(t, map[string]any{}, anyValue["v"])
+	require.IsType(t, map[string]any{}, anyValue["list"].(map[string]any)["items"])
 }

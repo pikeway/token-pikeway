@@ -814,6 +814,7 @@ func TestNativeGeminiAttemptBridge_ConvertedGenerateAndCountTokens(t *testing.T)
 			apiKey:       &apikey.APIKey{ID: 42, GroupID: &groupID},
 			reqModel:     "gemini-2.5-pro",
 			sessionHash:  "gemini:" + cliHash,
+			directoryKey: "gemini:" + cliHash,
 			body:         cliBody,
 			provider:     anthropicProv,
 			reqLog:       zap.NewNop(),

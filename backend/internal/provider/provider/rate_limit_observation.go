@@ -28,6 +28,9 @@ import (
 // window. Missing or malformed reset signals use configured fallback handling,
 // so durable cooldown and local session timing remain separate observations.
 
+// maxRetryAfterCooldown accepts one day beyond a weekly quota window.
+const maxRetryAfterCooldown = 8 * 24 * time.Hour
+
 // RateLimitObserver translates upstream quota and retry signals into provider
 // health observations.
 type RateLimitObserver struct {
@@ -51,7 +54,8 @@ type RateLimitObserver struct {
 // Kimi, Zhipu, and DeepSeek-specific quota handling wins first, then OpenAI
 // plan/snapshot writes and Codex header reset selection. Anthropic unified and
 // Retry-After headers come next, with platform body parsing used only when no
-// unified reset is present. Missing or invalid reset text delegates to
+// unified reset is present. Every other platform then follows Retry-After.
+// Missing or invalid reset text delegates to
 // configured fallback cooldown rules.
 func (s *RateLimitObserver) Observe429(ctx context.Context, provider *providercore.Record, headers http.Header, responseBody []byte) {
 	if provider.Platform == capability.PlatformOpenAI && provider.IsOpenAIOAuthLike() {
@@ -116,6 +120,13 @@ func (s *RateLimitObserver) Observe429(ctx context.Context, provider *providerco
 			slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", resetTime, "reset_in", time.Until(resetTime).Truncate(time.Second))
 			return
 		}
+	}
+
+	if reset := boundedRetryAfter(headers, time.Now()); reset != nil {
+		if s.Health.ApplyObservedRateLimit(ctx, provider, *reset) {
+			slog.Info("provider_rate_limited", "provider_id", provider.ID, "platform", provider.Platform, "reset_at", *reset, "reset_in", time.Until(*reset).Truncate(time.Second))
+		}
+		return
 	}
 
 	// No header or platform body supplied a reset. Delegate the remaining
@@ -190,4 +201,14 @@ func (s *RateLimitObserver) observeAPIKeyQuota(ctx context.Context, value *provi
 		}
 	}
 	return s.Health.ApplyCodingPlanQuotaCooldown(ctx, value)
+}
+
+// boundedRetryAfter returns the Retry-After deadline unless it exceeds the
+// longest quota window, which no rate limit lasts.
+func boundedRetryAfter(headers http.Header, now time.Time) *time.Time {
+	reset := upstream.RetryAfterResetTime(headers, now)
+	if reset == nil || reset.After(now.Add(maxRetryAfterCooldown)) {
+		return nil
+	}
+	return reset
 }

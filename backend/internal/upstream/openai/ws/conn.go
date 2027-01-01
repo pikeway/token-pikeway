@@ -69,12 +69,13 @@ type WSAcquireRequest struct {
 
 // openAIWSHandshakeCompatibilityKey stores comparable beta and fingerprint
 // identity values for socket reuse.
-// betaFeatures always participates in compatibility. codexInstallationID joins
+// betaFeatures and streamExclusions always participate in compatibility. codexInstallationID joins
 // in device/full modes; sessionIDHyphen, sessionIDUnderscore, threadID,
 // clientRequestID, and codexWindowID join for other non-off/non-device modes.
 // Missing selected values remain empty and still compare as tuple members.
 type openAIWSHandshakeCompatibilityKey struct {
 	betaFeatures        string // normalized beta feature set
+	streamExclusions    string // response fields omitted from events
 	codexInstallationID string // selected installation identity value
 	sessionIDHyphen     string // hyphenated session header value
 	sessionIDUnderscore string // underscored session header value
@@ -252,7 +253,7 @@ func normalizeOpenAIWSBetaFeatures(headers http.Header) string {
 }
 
 // normalizeOpenAIWSHandshakeCompatibility builds a selected identity tuple from
-// beta features and fingerprint mode. Off uses beta alone; device additionally
+// beta features, stream exclusions and fingerprint mode. Off uses these alone; device additionally
 // uses installation identity; all other non-off modes include
 // session/thread/request/window headers.
 //
@@ -263,7 +264,8 @@ func normalizeOpenAIWSBetaFeatures(headers http.Header) string {
 // hint and refreshed authentication supplied at dial time.
 func normalizeOpenAIWSHandshakeCompatibility(provider *WSPoolProvider, headers http.Header) openAIWSHandshakeCompatibilityKey {
 	key := openAIWSHandshakeCompatibilityKey{
-		betaFeatures: normalizeOpenAIWSBetaFeatures(headers),
+		betaFeatures:     normalizeOpenAIWSBetaFeatures(headers),
+		streamExclusions: openai.StreamExclusionKey(headers),
 	}
 	mode := activeCodexFingerprintMode(provider)
 	if mode == protocolopenai.CodexFingerprintOff {

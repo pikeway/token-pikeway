@@ -163,7 +163,7 @@ func decodeResponseMessageParts(m wireInboundMessage) ([]ir.Part, bool, error) {
 }
 
 // decodeBufferedAssistantContent parses scalar or array content on a buffered
-// response message. Empty text blocks without annotations or Extra fields are
+// response message. Empty text and thinking blocks without other data are
 // skipped, while message-level annotations attach to the first surviving text part.
 func decodeBufferedAssistantContent(raw jsontext.Value, msgAnns []wireAnnotation) ([]ir.Part, error) {
 	trimmed := bytes.TrimSpace(raw)
@@ -195,6 +195,9 @@ func decodeBufferedAssistantContent(raw jsontext.Value, msgAnns []wireAnnotation
 	filtered := make([]ir.Part, 0, len(parsed))
 	for _, p := range parsed {
 		if p.Kind == ir.PartText && p.Text == "" && len(p.Annotations) == 0 && p.Extra.IsZero() {
+			continue
+		}
+		if p.Kind == ir.PartReasoning && len(p.Reasoning.Segments) == 0 {
 			continue
 		}
 		filtered = append(filtered, p)
@@ -347,6 +350,11 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 			Kind: ir.LossPartsReordered,
 			Path: "",
 		})
+	}
+
+	if !sawRefusal && resp.Finish.Refusal.Explanation != "" {
+		sawRefusal = true
+		_, _ = refusalBuf.WriteString(resp.Finish.Refusal.Explanation)
 	}
 
 	var contentVal jsontext.Value

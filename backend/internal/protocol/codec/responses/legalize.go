@@ -708,9 +708,9 @@ func encodeInputMessagePart(p ir.Part, role ir.Role, path string, losses *[]ir.L
 }
 
 // buildWireMediaPart converts an ir.Media attachment into a Responses input_image,
-// input_file, or input_audio content block while preserving unknown vendor members.
-// Unsupported video attachments and non-base64 audio sources return supported=false
-// without error so callers can record LossMediaUnsupported.
+// input_file, input_video, or input_audio content block while preserving unknown
+// vendor members. Non-base64 audio sources return supported=false without error so
+// callers can record LossMediaUnsupported.
 func buildWireMediaPart(m ir.Media, unknown map[string]jsontext.Value) (wireContentPart, bool, error) {
 	switch m.Type {
 	case ir.MediaImage:
@@ -758,6 +758,23 @@ func buildWireMediaPart(m ir.Media, unknown map[string]jsontext.Value) (wireCont
 		}
 		return wp, true, nil
 
+	case ir.MediaVideo:
+		wp := wireContentPart{Type: "input_video", Unknown: unknown}
+		if m.Source == ir.MediaSourceFileID {
+			wp.FileID = m.Data
+			return wp, true, nil
+		}
+		address := m.Data
+		if m.Source == ir.MediaSourceBase64 {
+			address = formatBase64DataURI(m.MIME, "video/mp4", m.Data)
+		}
+		encoded, err := marshalDeterministic(address)
+		if err != nil {
+			return wireContentPart{}, false, err
+		}
+		wp.VideoURL = jsontext.Value(encoded)
+		return wp, true, nil
+
 	case ir.MediaAudio:
 		if m.Source != ir.MediaSourceBase64 {
 			return wireContentPart{}, false, nil
@@ -782,8 +799,8 @@ func buildWireMediaPart(m ir.Media, unknown map[string]jsontext.Value) (wireCont
 // preceding reasoning followers remain intact.
 //
 // Consecutive PartText and PartRefusal blocks coalesce into a single assistant
-// message item only while their Part.ID values match, flushing a separate
-// message item whenever Part.ID changes so multi-message turns round-trip losslessly.
+// message item only while their Part.ID and Part.Phase values match, flushing a
+// separate message item whenever one changes so multi-message turns round-trip losslessly.
 func encodeAssistantTurnItems(mIdx int, msg ir.Message, dialect ir.Dialect, plan callPairingPlan, losses *[]ir.Loss) ([]stagedInputItem, error) {
 	mPath := fmt.Sprintf("messages[%d]", mIdx)
 	msgUnknown := restoreOrDropExtra(msg.Extra, mPath, losses)
@@ -822,7 +839,7 @@ func encodeAssistantTurnItems(mIdx int, msg ir.Message, dialect ir.Dialect, plan
 
 	var out []stagedInputItem
 	var pendingBlocks []jsontext.Value
-	var pendingMsgID string
+	var pendingMsgID, pendingPhase string
 	var pendingPartPaths []string
 	usedMsgUnknown := false
 
@@ -854,6 +871,7 @@ func encodeAssistantTurnItems(mIdx int, msg ir.Message, dialect ir.Dialect, plan
 			ID:      itemID,
 			Type:    "message",
 			Role:    "assistant",
+			Phase:   pendingPhase,
 			Content: jsontext.Value(contentBytes),
 			Unknown: itemUnk,
 		})
@@ -877,7 +895,7 @@ func encodeAssistantTurnItems(mIdx int, msg ir.Message, dialect ir.Dialect, plan
 		pPath := fmt.Sprintf("%s.parts[%d]", mPath, pIdx)
 		switch p.Kind {
 		case ir.PartText, ir.PartRefusal:
-			if len(pendingBlocks) > 0 && p.ID != pendingMsgID {
+			if len(pendingBlocks) > 0 && (p.ID != pendingMsgID || p.Phase != pendingPhase) {
 				if err := flushMessage(); err != nil {
 					return nil, err
 				}
@@ -890,7 +908,7 @@ func encodeAssistantTurnItems(mIdx int, msg ir.Message, dialect ir.Dialect, plan
 				continue
 			}
 			if len(pendingBlocks) == 0 {
-				pendingMsgID = p.ID
+				pendingMsgID, pendingPhase = p.ID, p.Phase
 			}
 			pendingBlocks = append(pendingBlocks, block)
 			pendingPartPaths = append(pendingPartPaths, pPath)
@@ -1139,6 +1157,9 @@ func encodePlannedToolOutputItem(p ir.Part, pr plannedResult, path string, losse
 	}
 	outUnknown := restoreOrDropExtra(p.Extra, path, losses)
 	res := p.Result
+	if res.Incomplete {
+		outUnknown = insertRawMember(outUnknown, "status", jsontext.Value(`"incomplete"`))
+	}
 
 	if pr.wireType == "tool_search_output" && !hasMapKey(outUnknown, "tools") && !res.IsError &&
 		len(res.Content) == 1 && isPlainMetadataFreeText(res.Content[0]) {

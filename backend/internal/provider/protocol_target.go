@@ -101,7 +101,7 @@ func (a ProtocolTarget) BaseURL() string {
 			return a.GetTextAPIKeyProtocolBaseURL(APIProtocolChatCompletions)
 		}
 		return a.GetJevBaseURL()
-	case protocolcore.ProtocolGeminiGenerateContent:
+	case protocolcore.ProtocolGeminiGenerateContent, protocolcore.ProtocolGeminiInteractions:
 		return a.GetGeminiBaseURL("https://generativelanguage.googleapis.com")
 	case protocolcore.ProtocolAnthropicMessages:
 		if a.HasProtocolEndpointDefaults() {

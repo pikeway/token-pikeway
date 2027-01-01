@@ -52,7 +52,8 @@ type textSession struct {
 	reqModel, forwardModel, sessionHash, previousResponseID, requestPlatform string
 
 	reqStream, nativeCompactionV2, requireCompact bool
-	grokAffinity                                  bool // sessionHash was qualified for Grok
+	grokAffinity                                  bool   // sessionHash was qualified for Grok
+	directoryKey                                  string // affinity key of the Gemini CLI directory, or empty
 	streamStarted                                 *bool
 
 	responsesCodexClient, responsesImageIntent bool

@@ -18,6 +18,24 @@
 
 ## 未发布与近期升级
 
+### 重新授权核对账号与协议转换调整
+
+- 重新授权 OAuth 提供商时，登录另一个上游账号会返回 `409`，以前会直接替换凭据。要换账号请新建提供商，规则见[重新授权的账号核对](provider_maintenance.md#reauthorization_identity)。
+- 其他 WebSocket 客户端不再收到 Codex 私有事件，Codex 客户端不受影响。Responses WebSocket 空闲时会收到 Ping，间隔沿用现有的心跳配置，设为 `0` 可关闭。
+- 转换后的请求会避开新型号拒绝的写法，例如强制调用工具，见[型号拒绝的请求](../architecture/protocol_conversion.md#model_request_limits)。
+- 没有数据库迁移和新配置。
+
+### Pikeway 声明会话选号与线程续接
+
+- Roo、Cline、Hermes、Cursor、Gemini CLI 和 Antigravity 按自己声明的会话选号，见[一次解析与按用途取值](../architecture/gateway_request_lifecycle.md#session_resolution)。升级后，这些客户端的现有会话会重选一次提供商，并损失一次提示缓存。没有数据库迁移和新配置。
+- Messages `thread` 续接需要转成其他协议时，由忽略续接改为返回 404 `thread_not_found`。客户端随后重发完整历史。
+
+### Gemini Interactions 入口
+
+- 新增 `POST /v1beta/interactions` 与协议 `gemini_interactions`，无数据库迁移。分组默认不开放，需要管理员在分组协议中勾选。
+- 只有 Gemini API Key 提供商支持。已保存明确原生协议集合的提供商需另行勾选，范围与限制见[无状态子集](../interfaces/gemini_upstream.md#gemini_interactions_review)。
+- 旧程序不认识该协议标识。回退前从分组 `allowed_protocols` 和提供商 `upstream_protocols` 中移除 `gemini_interactions`，否则旧程序保存这些记录时会报告未知协议。
+
 ### Pikeway 历史引用归属检查
 
 - 引用上游已存历史的请求必须能确认归属，否则在本地拒绝，见[历史引用归属](../architecture/gateway_request_lifecycle.md#history_reference_ownership)。没有数据库迁移和新配置。

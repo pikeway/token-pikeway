@@ -316,8 +316,8 @@ func (a *geminiExecutionAdapter) Observe(n conversation.Notice) {
 
 // ShouldFailover recognizes upstream statuses eligible for outer Antigravity
 // provider switching.
-func (a *geminiExecutionAdapter) ShouldFailover(status int) bool {
-	return a.s.shouldFailoverUpstreamError(status)
+func (a *geminiExecutionAdapter) ShouldFailover(status int, body []byte) bool {
+	return a.s.shouldFailoverUpstreamError(status, body)
 }
 
 // TruncateBytes delegates bounded one-line diagnostics for supplied upstream
@@ -400,7 +400,7 @@ func (a *geminiExecutionAdapter) Execute(ctx context.Context, in conversation.Ge
 		})
 		// Existing provider policy can retry only before real output. Once bytes
 		// have reached the client, preserve the failed attempt and end its native stream.
-		if !committed && a.ShouldFailover(streamError.Status) {
+		if !committed && a.ShouldFailover(streamError.Status, body) {
 			return result, a.Failover(streamError.Status, body, false)
 		}
 		err = errors.Join(err, a.c.GoogleError(streamError.Status, streamError.Message))
@@ -424,6 +424,12 @@ func antigravityFailure(target *gatewayprovider.ExecutionProvider, status int, h
 			f.SameProviderRetryDelay = d.WaitDuration
 			f.RequestScopedTransient = true
 		}
+	}
+	if antigravity.IsTransientNotFound(status, body) {
+		f.StatusCode = http.StatusNotFound
+		f.RetryableOnSameProvider = true
+		f.SameProviderRetryDelay = antigravity.TransientNotFoundRetryDelay
+		f.SameProviderRetryMax = antigravity.TransientNotFoundRetries
 	}
 	return health.PoolFailure(target, f)
 }

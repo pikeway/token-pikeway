@@ -25,7 +25,8 @@ func InspectUsage(value gjson.Result) UsageState {
 		case "promptTokenCount", "candidatesTokenCount", "totalTokenCount", "cachedContentTokenCount", "thoughtsTokenCount",
 			"input_tokens", "output_tokens", "total_tokens", "prompt_tokens", "completion_tokens",
 			"cache_creation_input_tokens", "cache_read_input_tokens", "cached_tokens",
-			"prompt_cache_hit_tokens", "prompt_cache_miss_tokens":
+			"prompt_cache_hit_tokens", "prompt_cache_miss_tokens",
+			"total_input_tokens", "total_output_tokens", "total_cached_tokens", "total_thought_tokens", "total_tool_use_tokens":
 			state = counterState(v)
 		case "cache_creation", "input_tokens_details", "output_tokens_details", "prompt_tokens_details", "completion_tokens_details":
 			if v.Type == gjson.Null {

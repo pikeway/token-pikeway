@@ -77,6 +77,11 @@ func (r executionRoute) executeHTTP(t *testing.T) {
 func (r executionRoute) httpSpec(t *testing.T) matrixHTTP {
 	spec := matrixHTTP{method: http.MethodPost, contentType: "application/json", replyType: "application/json", marker: "matrix-proof"}
 	switch r.Operation {
+	case capability.Conversation:
+		spec.model = "gemini-2.5-pro"
+		spec.path, spec.target = interactionsPath, interactionsPath
+		spec.body = `{"model":"gemini-2.5-pro","input":"hello"}`
+		spec.reply = strings.ReplaceAll(interactionsReply, "v1_a", spec.marker)
 	case capability.GenerateImage, capability.EditImage:
 		r.imageSpec(&spec)
 	case capability.GenerateVideo, capability.EditVideo, capability.ExtendVideo:
@@ -85,6 +90,10 @@ func (r executionRoute) httpSpec(t *testing.T) matrixHTTP {
 		spec.path = "/v1/videos/" + suffix
 		spec.body = `{"model":"grok-imagine-video","prompt":"draw waves","video":{"url":"https://example.invalid/clip.mp4"}}`
 		spec.reply = `{"request_id":"matrix-proof"}`
+		if r.UpstreamProtocol == protocol.ProtocolArkVideoTasks {
+			spec.model, spec.path, spec.body = arkModel, "/api/v3/contents/generations/tasks", arkCreate
+			spec.reply = `{"id":"matrix-proof"}`
+		}
 	case capability.VoiceResource:
 		spec.path = "/v1/custom-voices"
 		spec.method = http.MethodGet

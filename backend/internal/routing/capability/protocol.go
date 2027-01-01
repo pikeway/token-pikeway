@@ -53,6 +53,7 @@ func buildProtocolCatalog() []Protocol {
 		{ID: protocol.ProtocolOpenAIChatCompletions, Name: "Chat Completions", Platforms: all},
 		{ID: protocol.ProtocolOpenAICompletions, Name: "Completions (legacy)", Platforms: all},
 		{ID: protocol.ProtocolGeminiGenerateContent, Name: "Gemini GenerateContent", Platforms: all},
+		{ID: protocol.ProtocolGeminiInteractions, Name: "Gemini Interactions", Platforms: []string{PlatformGemini}},
 		{ID: protocol.ProtocolSystemOne, Name: "SystemOne", Platforms: []string{PlatformJev, PlatformOpenCode, PlatformOllamaCloud}},
 		{ID: protocol.ProtocolEmbeddings, Name: "Embeddings", Platforms: openai},
 		{ID: protocol.ProtocolImagesGenerations, Name: "Images Generations", Platforms: images},
@@ -60,6 +61,7 @@ func buildProtocolCatalog() []Protocol {
 		{ID: protocol.ProtocolVideosGenerations, Name: "Video Generations", Platforms: grok},
 		{ID: protocol.ProtocolVideosEdits, Name: "Video Edits", Platforms: grok},
 		{ID: protocol.ProtocolVideosExtensions, Name: "Video Extensions", Platforms: grok},
+		{ID: protocol.ProtocolArkVideoTasks, Name: "Ark Video Tasks", Platforms: openai},
 		{ID: protocol.ProtocolTTS, Name: "TTS", Platforms: grok},
 		{ID: protocol.ProtocolSTT, Name: "STT", Platforms: grok},
 		{ID: protocol.ProtocolCustomVoices, Name: "Custom Voices", Platforms: grok},
@@ -111,7 +113,7 @@ func NativeProtocolOptions(platform, providerType, authMode string) []protocol.P
 	case PlatformOpenAI:
 		switch providerType {
 		case ProviderTypeAPIKey:
-			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolEmbeddings, protocol.ProtocolImagesGenerations, protocol.ProtocolImagesEdits, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact, protocol.ProtocolAlphaSearch}
+			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolEmbeddings, protocol.ProtocolImagesGenerations, protocol.ProtocolImagesEdits, protocol.ProtocolArkVideoTasks, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact, protocol.ProtocolAlphaSearch}
 		case ProviderTypeOAuth:
 			selected = []protocol.ProtocolID{protocol.ProtocolOpenAIResponses, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact}
 			if authMode != "personalAccessToken" {
@@ -149,7 +151,11 @@ func NativeProtocolOptions(platform, providerType, authMode string) []protocol.P
 			selected = []protocol.ProtocolID{protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIChatCompletions}
 		}
 	case PlatformGemini:
-		if slices.Contains([]string{ProviderTypeOAuth, ProviderTypeAPIKey, ProviderTypeServiceAccount}, providerType) {
+		switch providerType {
+		case ProviderTypeAPIKey:
+			selected = []protocol.ProtocolID{protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions}
+		case ProviderTypeOAuth, ProviderTypeServiceAccount:
+			// Code Assist and Vertex have no compatible stateless Interactions endpoint.
 			selected = []protocol.ProtocolID{protocol.ProtocolGeminiGenerateContent}
 		}
 	case PlatformAntigravity:

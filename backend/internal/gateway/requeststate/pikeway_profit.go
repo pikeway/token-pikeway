@@ -143,7 +143,7 @@ func tokenPriced(ctx context.Context) bool {
 	source, _ := ClientProtocolFromContext(ctx)
 	switch source {
 	case protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolResponsesWebSocket, protocol.ProtocolResponsesCompact,
-		protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolEmbeddings, protocol.ProtocolSystemOne, protocol.ProtocolQoderChat:
+		protocol.ProtocolOpenAIChatCompletions, protocol.ProtocolGeminiGenerateContent, protocol.ProtocolGeminiInteractions, protocol.ProtocolEmbeddings, protocol.ProtocolSystemOne, protocol.ProtocolQoderChat:
 		return true
 	}
 	return false

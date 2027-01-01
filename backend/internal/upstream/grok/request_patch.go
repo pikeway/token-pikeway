@@ -56,6 +56,14 @@ var (
 		"external_web_access": {},
 	}
 
+	// grokUnsupportedWebSearchFields are web_search options of OpenAI that Grok
+	// answers with "Argument not supported".
+	grokUnsupportedWebSearchFields = []string{"search_context_size"}
+
+	// grokHostedChoiceTypes are hosted tools that Grok accepts in tools but not as
+	// an object tool_choice.
+	grokHostedChoiceTypes = []string{"code_execution", "code_interpreter", "collections_search", "file_search", "web_search", "x_search"}
+
 	grokResponsesSupportedToolTypes = map[string]struct{}{
 		"code_execution": {},
 
@@ -986,7 +994,8 @@ func (m BodyCodec) StripExplicitNullsFromGrokObject(node map[string]any) (map[st
 // object replacement for invalid root unions with strict disabled when true.
 // Raw tool_search is excluded from the retained type set; client-tool
 // adaptation lowers it to a function before this sanitizer. Deferred loading
-// flags consequently disappear from all retained declarations. Named function
+// flags consequently disappear from all retained declarations. A choice of a
+// hosted tool becomes "required" with only that tool declared. Named function
 // choice is then checked against remaining declarations, so a removed tool
 // cannot remain selected in the forwarded request.
 func (m BodyCodec) SanitizeGrokResponsesTools(body []byte) ([]byte, error) {
@@ -1033,7 +1042,30 @@ func (m BodyCodec) SanitizeGrokResponsesTools(body []byte) ([]byte, error) {
 				}
 				toolsChanged = true
 			}
+			if toolType == "web_search" {
+				for _, field := range grokUnsupportedWebSearchFields {
+					if !tool.Get(field).Exists() {
+						continue
+					}
+					var err error
+					if raw, err = sjson.DeleteBytes(raw, field); err != nil {
+						return nil, err
+					}
+					toolsChanged = true
+				}
+			}
 			filteredTools = append(filteredTools, raw)
+		}
+	}
+	// Grok cannot name a hosted tool in tool_choice. Requiring a call while offering
+	// only that tool has the same meaning.
+	if choice := strings.TrimSpace(gjson.GetBytes(body, "tool_choice.type").String()); slices.Contains(grokHostedChoiceTypes, choice) && m.GrokRawToolsContainType(filteredTools, choice) {
+		filteredTools = slices.DeleteFunc(filteredTools, func(tool json.RawMessage) bool {
+			return strings.TrimSpace(gjson.GetBytes(tool, "type").String()) != choice
+		})
+		var err error
+		if body, err = sjson.SetBytes(body, "tool_choice", "required"); err != nil {
+			return nil, err
 		}
 	}
 	// Deferred flags depend on a surviving tool_search type. Remove those flags

@@ -11,6 +11,7 @@
 - [Responses 请求体压缩](#responses_request_compression)：API Key 提供商的 zstd 启用条件、参数与重试边界。
 - [Responses 持续推理与音视频](#responses_native_features)：请求格式、分组控制与原生路线限制。
 - [图片与 GIF](#images_url_backfill)：Images 流式/非流式转换、URL 回填、创作台适配与 GIF 计费。
+- [方舟视频任务](#ark_video_tasks)：Seedance 任务的开启条件、归属、换号边界与计费。
 - [Fast 与推理档位](#openai_fast_policy)：Fast/Ultra Fast 策略优先级与推理强度上限。
 - [远程压缩协议](#远程压缩协议)：原生 `remote_compaction_v2` 与旧版 `/responses/compact` 对比。
 - [Responses 请求细节](#responses-请求细节)：WS 长连接与调参、预热续接、路由提示、回合状态、Lite、namespace 与 Chat 降级。
@@ -216,6 +217,38 @@ API Key 提供商设置 `extra.images_url_to_b64_json=true`（默认关闭）后
 - 尺寸同步与计费：所有项同尺寸时同步顶层 `size`，不一致时移除顶层 `size`；按帧计费与文件/帧记录规则见[共享模型价卡与计费设置](../domains/routing_and_billing.md#group_model_pricing)。
 
 <a id="openai_fast_policy"></a>
+<a id="ark_video_tasks"></a>
+## 方舟视频任务
+
+火山方舟的 Seedance 等视频模型用异步任务接口。网关按方舟原格式转发，客户端把方舟 SDK 的地址改成本站的 `/api/v3` 即可。此功能只用模拟上游测试过，没有用真实方舟账号验证。
+
+| 操作 | 路径 |
+| --- | --- |
+| 创建 | `POST /api/v3/contents/generations/tasks` |
+| 查询 | `GET /api/v3/contents/generations/tasks/{id}` |
+| 取消或删除 | `DELETE /api/v3/contents/generations/tasks/{id}` |
+
+`/v1`、`/v3` 和不带前缀的同名路径等价。不提供任务列表，因为上游列表会包含其他用户的任务。
+
+### 开启条件
+
+- 提供商：类型为 OpenAI API Key，填写方舟地址，并手动勾选“方舟视频任务”。地址可以是域名、转发前缀，或以 `/v3` 结尾的完整地址。新建时默认不勾选，旧提供商也不会自动开启。
+- 分组：在客户端协议中开启 `ark_video_tasks`。
+- 价格：管理员必须为模型设置输出 token 价格或按次价格。内置目录只有按分辨率的视频价格，不适用于方舟的 token 计量；缺少价格时创建请求返回 400，不会发往上游。
+
+### 创建与换号
+
+- 请求体除 `model` 外原样转发。缺少模型、`content` 为空或顶层字段重复时返回 400。提示词和参考图片先经过内容审核。
+- 不接受 `callback_url`。回调会绕过网关直接交付视频，网关就看不到用量，无法计费。
+- 401、403 和 429 可以换号。连接中断、5xx 或回复里没有任务 ID 时，任务可能已经创建，网关返回 502，不会重新提交。其他 4xx 原样返回方舟的错误内容。
+
+### 归属与计费
+
+- 任务归创建它的用户、Key、分组和提供商所有，记录保留 24 小时。查询和删除只访问原提供商；找不到归属时返回 404。
+- 创建不收费。第一次查询到 `succeeded` 时，按方舟返回的 `completion_tokens` 计输出费用，只收一次；失败、过期或取消的任务不收费。
+- 客户端从不查询的任务不会产生扣费。成功后没有用量时写错误日志，留待下次查询。删除任务不退款。
+- 查询结果中的 `model` 会还原成客户端创建时使用的名称。
+
 ## Fast 与推理档位
 
 ### Fast 与 Ultra Fast 策略
@@ -292,11 +325,14 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
 - `x-codex-routing-hint`：由网关生成，所有提供商先剥离入站与覆盖中的该头；仅 OpenAI OAuth 在模型映射与 Fast 策略后写入最终上游模型及有效 tier（`fast` 归一为 `priority`；`default`/未知/空值只带模型）。
 - Compact 与实验头：旧版 Compact 保留 `service_tier` 以防丢失层级；OAuth HTTP 不自动注入或透传旧版 `responses=experimental`。
 - `x-codex-beta-features` 与状态透传：OAuth 普通 HTTP/WS 握手在客户端未声明时补 `remote_compaction_v2`，原生 V2 对所有提供商确保含该项；响应 `x-codex-turn-state` 在 HTTP/SSE、SSE 转 JSON 与 passthrough 透传。
+- 省略字段头：`x-codex-exclude` 与 `x-codex-exclude-stream-fields` 让上游少发内容，原生 HTTP 与 WS 握手都转发。
+  - 只转发 Codex 使用的 `tools`、`usage.attribution`、`delta.sequence_number` 和 `reasoning.added.encrypted_content`，其余值去掉。
+  - 客户端不能借此去掉用量等计费字段。
 - 回合状态防串号：网关按 API Key 与客户端原始 session 记录最近签发 `x-codex-turn-state` 的提供商 ID（不存不透明状态原文，与 WS 缓存分离）。故障转移后，来自其他提供商的回带值会被剥离，同提供商或未知/过期来源继续透传。
 
 ### WebSocket 连接池亲和与排队
 
-- 复用键：上游 WS URL、代理 URL、TLS profile、握手 beta feature 和指纹身份头共同决定连接兼容性；普通复用与预热优先匹配相同 `x-codex-routing-hint`，池满或排队时可复用其他兼容连接；显式续接按连接 ID 查找，路由提示变化仍可续接。
+- 复用键：上游 WS URL、代理 URL、TLS profile、握手 beta feature、省略字段头和指纹身份头共同决定连接兼容性；普通复用与预热优先匹配相同 `x-codex-routing-hint`，池满或排队时可复用其他兼容连接；显式续接按连接 ID 查找，路由提示变化仍可续接。
 - 排队上限：提供商总排队上限为「有效连接上限 × `queue_limit_per_conn`」，强制续接另受单连接排队上限约束。取消、超时或池关闭会释放名额并唤醒等待者，多余空闲连接由后台任务在锁外关闭。
 
 <a id="codex_instructions"></a>
@@ -362,6 +398,8 @@ TokenRouter 同时支持原生 Remote Compaction V2 与旧版 `/responses/compac
   - overload 规则匹配和原因只使用错误字段，排除 output、instructions 与 metadata。规则未命中、未启用或缺少模型时保留默认恢复。已输出或重试耗尽后，客户端副本改写为可重试的 `server_error`，原始事件保留给观测。
   - 结构化 `error` 或 `response.error` 的 `type`/`code=usage_limit_reached` 即使没有 reset 也表示额度耗尽，跳过瞬时同号重试并使用既有有限 429 冷却；普通 burst limit 不变。消息和输出中的同名字样不构成耗尽证据。
   - 共享订阅用量耗尽（`code=subscription_sharing_usage_limit_exceeded`）常以 400 `invalid_request_error` 返回。HTTP、SSE 和 WebSocket 都按 429 额度耗尽处理：未输出前换号，按 `resets_at` 或 `resets_in_seconds` 冷却；没有未来的重置时间时用默认冷却。
+  - 错误事件的 `headers` 或 `error.headers` 带有 `Retry-After` 时，按它冷却。
+  - `response.metadata`、`codex.*` 和 `responsesapi.*` 是 Codex 私有事件，只发给 Codex 官方客户端，其他客户端的严格解析器会拒绝它们。HTTP 流与 WebSocket 规则相同。
   - 仅含心跳字节的流仍允许未提交前重试，最终失败追加 `response.failed`（详见[SSE 保活](../architecture/gateway_request_lifecycle.md#sse_keepalive)）。
   - Responses 流若只收到前导事件和不含 output/usage/error 的空终态且未写出业务内容，按静默拒绝换号，不记 0/0 成功。
 - WS 退出顺序：入站下行写入不继承租约取消信号（仅受写超时限制），确保租约丢失时客户端先收到终态事件再收到 `1013` 关闭帧；上行写入继承控制面取消以快速回收上游连接。

@@ -67,6 +67,7 @@ type StreamDecoder struct {
 	seq                ir.Sequencer             // serializes block slots into single-open-part order
 	usage              streamUsageTracker       // reconciles message_start and sparse message_delta usage
 	sawMessageStart    bool                     // true once message_start was decoded
+	stopDetails        *wireStopDetails         // explanation of a refusal
 	sawStopReason      bool                     // true once message_delta supplied stop_reason
 	sawToolUse         bool                     // true once any tool_use block started
 	sawInvalidToolArgs bool                     // true when a closed block had invalid input JSON
@@ -528,6 +529,9 @@ func (d *StreamDecoder) handleMessageDelta(frameBytes []byte, ev wireStreamEvent
 			seq := *ev.Delta.StopSequence
 			d.stopSequence = &seq
 		}
+		if ev.Delta.StopDetails != nil {
+			d.stopDetails = ev.Delta.StopDetails
+		}
 	}
 
 	var out []ir.Event
@@ -726,6 +730,7 @@ func (d *StreamDecoder) finishNormal() []ir.Event {
 	}
 
 	fin := decodeStopReason(d.stopReason, d.stopSequence, d.sawToolUse)
+	addRefusal(&fin, d.stopDetails)
 	out = append(out, d.seq.Push(ir.Event{
 		Kind:   ir.EventResponseEnd,
 		Finish: &fin,

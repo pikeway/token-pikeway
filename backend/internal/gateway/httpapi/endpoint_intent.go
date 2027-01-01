@@ -13,7 +13,7 @@ import (
 
 // IsAPIKeyNonConsumingRequest identifies routes exempt from member and key request-limit checks.
 // Unknown paths retain those checks. Matching removes trailing slashes; GET
-// model suffixes, usage endpoints, existing video task reads, and POST Messages
+// model suffixes, usage endpoints, existing video task access, and POST Messages
 // count-token suffixes qualify. This classification is separate from the
 // narrower billing-bypass selection.
 func IsAPIKeyNonConsumingRequest(method, path string) bool {
@@ -21,8 +21,11 @@ func IsAPIKeyNonConsumingRequest(method, path string) bool {
 	if IsAPIKeyUsageRequest(method, path) {
 		return true
 	}
+	if IsVideoTaskAccess(method, path) {
+		return true
+	}
 	if method == http.MethodGet {
-		if strings.HasSuffix(path, "/models") || IsGrokVideoTaskRead(method, path) {
+		if strings.HasSuffix(path, "/models") {
 			return true
 		}
 	}

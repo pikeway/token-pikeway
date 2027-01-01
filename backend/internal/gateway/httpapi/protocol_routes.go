@@ -23,6 +23,7 @@ var protocolEndpoints = []ProtocolEndpoint{
 	{ID: protocol.ProtocolOpenAIChatCompletions, Endpoint: "POST /v1/chat/completions"},
 	{ID: protocol.ProtocolOpenAICompletions, Endpoint: "POST /v1/completions"},
 	{ID: protocol.ProtocolGeminiGenerateContent, Endpoint: "POST /v1beta/models/{model}:generateContent / :streamGenerateContent"},
+	{ID: protocol.ProtocolGeminiInteractions, Endpoint: "POST " + EndpointGeminiInteractions},
 	httpProtocol(protocol.ProtocolSystemOne, ProtocolRoute{Method: http.MethodPost, Path: "/systemone"}),
 	httpProtocol(protocol.ProtocolEmbeddings, ProtocolRoute{Method: http.MethodPost, Path: "/embeddings"}),
 	httpProtocol(protocol.ProtocolImagesGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/images/generations"}),
@@ -30,6 +31,7 @@ var protocolEndpoints = []ProtocolEndpoint{
 	httpProtocol(protocol.ProtocolVideosGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/videos/generations"}, ProtocolRoute{Method: http.MethodPost, Path: "/videos"}),
 	httpProtocol(protocol.ProtocolVideosEdits, ProtocolRoute{Method: http.MethodPost, Path: "/videos/edits"}),
 	httpProtocol(protocol.ProtocolVideosExtensions, ProtocolRoute{Method: http.MethodPost, Path: "/videos/extensions"}),
+	arkVideoTasksEndpoint(),
 	httpProtocol(protocol.ProtocolTTS, ProtocolRoute{Method: http.MethodPost, Path: "/tts"}, ProtocolRoute{Method: http.MethodPost, Path: "/audio/speech"}),
 	httpProtocol(protocol.ProtocolSTT, ProtocolRoute{Method: http.MethodPost, Path: "/stt"}),
 	httpProtocol(protocol.ProtocolCustomVoices, ProtocolRoute{Path: "/custom-voices", Prefix: true}),
@@ -81,6 +83,14 @@ func httpProtocol(id protocol.ProtocolID, primary ProtocolRoute, aliases ...Prot
 		endpoint += " (WebSocket)"
 	}
 	return ProtocolEndpoint{ID: id, Endpoint: endpoint, Routes: append([]ProtocolRoute{primary}, aliases...)}
+}
+
+// arkVideoTasksEndpoint shows the address that Ark SDKs append to their base URL.
+// Status reads and deletions are resource requests and need no route here.
+func arkVideoTasksEndpoint() ProtocolEndpoint {
+	endpoint := httpProtocol(protocol.ProtocolArkVideoTasks, ProtocolRoute{Method: http.MethodPost, Path: arkTasksRoot})
+	endpoint.Endpoint = "POST /api/v3" + arkTasksRoot
+	return endpoint
 }
 
 // ProtocolForRoute matches supplied method and normalized path against extended

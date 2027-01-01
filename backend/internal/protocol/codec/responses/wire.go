@@ -168,18 +168,20 @@ type wireMessageItem struct {
 	ID      string                    `json:"id,omitzero"`      // optional message item identifier
 	Type    string                    `json:"type,omitzero"`    // "message" on canonical encoded items
 	Role    string                    `json:"role"`             // user, assistant, system, or developer
+	Phase   string                    `json:"phase,omitzero"`   // commentary or final_answer on assistant items
 	Content jsontext.Value            `json:"content,omitzero"` // string shorthand or content block array
 	Unknown map[string]jsontext.Value `json:",embed"`           // unmodeled message item members
 }
 
 // wireContentPart decodes or encodes one typed block inside a request message content or tool output array.
 type wireContentPart struct {
-	Type        string                    `json:"type"`                 // input_text, output_text, refusal, input_image, input_file, or input_audio
+	Type        string                    `json:"type"`                 // input_text, output_text, refusal, input_image, input_file, input_video, or input_audio
 	Text        string                    `json:"text,omitzero"`        // text payload for input_text and output_text
 	Refusal     string                    `json:"refusal,omitzero"`     // refusal text when type is refusal
 	Annotations []wireAnnotation          `json:"annotations,omitzero"` // structured citations on output_text
 	ImageURL    jsontext.Value            `json:"image_url,omitzero"`   // string URL/data-URI or nested object on input_image
-	FileID      string                    `json:"file_id,omitzero"`     // uploaded file reference on input_image or input_file
+	VideoURL    jsontext.Value            `json:"video_url,omitzero"`   // string URL/data-URI or nested object on input_video
+	FileID      string                    `json:"file_id,omitzero"`     // uploaded file reference on input_image, input_video or input_file
 	Detail      string                    `json:"detail,omitzero"`      // image detail hint such as high or auto
 	Filename    string                    `json:"filename,omitzero"`    // document filename on input_file
 	FileData    string                    `json:"file_data,omitzero"`   // base64 payload or data URI on input_file
@@ -219,7 +221,7 @@ type wireInputAudio struct {
 	Format string `json:"format"` // audio format label such as wav or mp3
 }
 
-// wireImageURLObject decodes compatible object-shaped image_url fields on input_image blocks.
+// wireImageURLObject decodes compatible object-shaped image_url and video_url fields.
 type wireImageURLObject struct {
 	URL    string `json:"url"`             // remote URL or base64 data URI
 	Detail string `json:"detail,omitzero"` // optional detail hint
@@ -443,6 +445,7 @@ type wireResponseOutputItem struct {
 	Type             string                    `json:"type"`                       // message, reasoning, function_call, custom_tool_call, or tool_search_call
 	Status           string                    `json:"status,omitzero"`            // in_progress, completed, or incomplete
 	Role             string                    `json:"role,omitzero"`              // "assistant" on message items
+	Phase            string                    `json:"phase,omitzero"`             // commentary or final_answer on message items
 	Content          []jsontext.Value          `json:"content,omitzero"`           // raw message content blocks or reasoning_text blocks
 	Summary          []wireSummaryText         `json:"summary,omitzero"`           // summary_text segments on reasoning items
 	EncryptedContent string                    `json:"encrypted_content,omitzero"` // encrypted continuity token on reasoning items
@@ -457,12 +460,13 @@ type wireResponseOutputItem struct {
 
 // wireResponseMessageWrite serializes a completed or in-progress assistant message output item.
 type wireResponseMessageWrite struct {
-	ID      string                    `json:"id"`      // message item identifier
-	Type    string                    `json:"type"`    // literal "message" discriminator
-	Status  string                    `json:"status"`  // "in_progress" or "completed"
-	Role    string                    `json:"role"`    // literal "assistant" speaker role
-	Content []jsontext.Value          `json:"content"` // non-nil serialized content part slice
-	Unknown map[string]jsontext.Value `json:",embed"`  // optional preserved message Extra members
+	ID      string                    `json:"id"`             // message item identifier
+	Type    string                    `json:"type"`           // literal "message" discriminator
+	Status  string                    `json:"status"`         // "in_progress" or "completed"
+	Role    string                    `json:"role"`           // literal "assistant" speaker role
+	Phase   string                    `json:"phase,omitzero"` // commentary or final_answer
+	Content []jsontext.Value          `json:"content"`        // non-nil serialized content part slice
+	Unknown map[string]jsontext.Value `json:",embed"`         // optional preserved message Extra members
 }
 
 // wireResponseFunctionCallWrite serializes a function_call output item on responses and SSE events.

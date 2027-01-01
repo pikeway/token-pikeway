@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	egressadapter "github.com/TokenFlux/TokenRouter/internal/egress/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/clientmeta"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/failover"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/moderationflow"
@@ -139,6 +140,13 @@ func (p *OpenAIResponseOutput) StreamOptions(ctx context.Context, c *gin.Context
 	return options
 }
 
+// HidesPrivateEvents reports whether the client of c is not Codex, so events that
+// only the Codex backend sends stay out of its HTTP or WebSocket stream.
+func HidesPrivateEvents(c *gin.Context) bool {
+	return c != nil && c.Request != nil &&
+		!clientmeta.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator"))
+}
+
 // sharedStreamOptions binds the same stream failure policy and model restoration
 // for both readers. The path marker controls provider diagnostics only.
 func (p *OpenAIResponseOutput) sharedStreamOptions(ctx context.Context, c *gin.Context, provider *gatewayprovider.ExecutionProvider, passthrough bool) openai.StreamOptions {
@@ -147,8 +155,9 @@ func (p *OpenAIResponseOutput) sharedStreamOptions(ctx context.Context, c *gin.C
 		channel = "passthrough_sse"
 	}
 	options := openai.StreamOptions{
-		NativeOpenAI: provider != nil && provider.Record.Platform == capability.PlatformOpenAI,
-		MaxLineSize:  gatewayhttp.OpenAIResponseDefaultMaxLineSize,
+		NativeOpenAI:      provider != nil && provider.Record.Platform == capability.PlatformOpenAI,
+		HidePrivateEvents: HidesPrivateEvents(c),
+		MaxLineSize:       gatewayhttp.OpenAIResponseDefaultMaxLineSize,
 		Logf: func(format string, values ...any) {
 			logging.LegacyPrintf("service.openai_gateway", format, values...)
 		},

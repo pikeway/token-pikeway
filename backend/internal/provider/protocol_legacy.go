@@ -53,6 +53,8 @@ func (r *Record) LegacyUpstreamProtocols(legacyMode string) []protocol.ProtocolI
 		}
 	}
 	if r.IsOpenAIApiKey() {
+		// Settings saved before Ark tasks existed never selected them.
+		options = slices.DeleteFunc(options, func(p protocol.ProtocolID) bool { return p == protocol.ProtocolArkVideoTasks })
 		workloads, found := r.OpenAIWorkloadCapabilitySet()
 		// Legacy text workload removal also removes WebSocket, Compact, and search
 		// options, while image protocols and independently controlled embeddings remain available.

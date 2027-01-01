@@ -69,3 +69,27 @@ func TestBuildGeminiAIStudioModelActionURLRejectsNonConformingModel(t *testing.T
 	_, err = BuildGeminiAIStudioModelActionURL("", "gemini-2.5-pro", "generateContent", false)
 	require.Error(t, err)
 }
+
+// TestBuildGeminiInteractionsURL accepts a host root and a relay root that ends
+// in the version segment, and rejects a missing base.
+func TestBuildGeminiInteractionsURL(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://generativelanguage.googleapis.com/": "https://generativelanguage.googleapis.com/v1beta/interactions",
+		" https://relay.example/google/v1beta/ ":     "https://relay.example/google/v1beta/interactions",
+	} {
+		got, err := BuildGeminiInteractionsURL(base)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+	_, err := BuildGeminiInteractionsURL(" ")
+	require.Error(t, err)
+}
+
+// TestInteractionsRequireAPIKey refuses the two credential modes whose endpoints
+// store interactions or do not offer them.
+func TestInteractionsRequireAPIKey(t *testing.T) {
+	for _, mode := range []CredentialMode{OAuthCredential, ServiceAccountCredential} {
+		_, _, err := buildRequest(t.Context(), []byte(`{}`), RequestPlan{Mode: mode, Native: true, Action: InteractionsAction})
+		require.ErrorContains(t, err, "API key")
+	}
+}

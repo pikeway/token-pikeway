@@ -5,7 +5,7 @@
 <a id="protocol_catalog"></a>
 ## 能力目录
 
-27 项协议能力目录由后端单一数据源维护。管理员接口 `GET /api/v1/admin/protocol-capabilities` 返回 `protocols`、`providers`、`groups` 和 `auxiliary_operations`：
+29 项协议能力目录由后端单一数据源维护。管理员接口 `GET /api/v1/admin/protocol-capabilities` 返回 `protocols`、`providers`、`groups` 和 `auxiliary_operations`：
 
 - `providers`：按平台、类型和认证方式列出原生协议选项。
 - `groups`：单元素数组，包含一个不带 `platform` 的通用 profile，列出所有分组可用入口、默认集合、转换目标和默认映射。`defaults` 只含 Messages、Responses、Chat 三个文本入口，`default_fallbacks` 为 `{}`。
@@ -17,7 +17,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 - 契约稳定性：提供商与分组共用协议 ID；路由门禁与目录展示复用同一份 HTTP 方法、路径、别名与 WebSocket 声明。内部路由元数据不对外返回，协议 ID、JSON 字段与持久化格式保持稳定。
 - 路由校验与表单默认值：路由层仅规范化别名前缀，文本入口按原生错误格式校验（Compact 在 Responses 子路径后检查）。新建分组按目录初始化默认准入与转换，编辑保留显式空集合，目录不可用时禁止提交分组。
 
-### 客户端协议控制项（26 项）
+### 客户端协议控制项（28 项）
 
 | ID | 界面名称 | 主要入口 | 候选提供商的适配器范围 |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 | `openai_chat_completions` | Chat Completions | `POST /v1/chat/completions` | 现有的十四个文本平台 |
 | `openai_completions` | Completions (legacy) | `POST /v1/completions` | 与 Chat 相同，见[旧版文本补全](#legacy_completions) |
 | `gemini_generate_content` | Gemini GenerateContent | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | 现有的十四个文本平台 |
+| `gemini_interactions` | Gemini Interactions | `POST /v1beta/interactions` | Gemini API Key，仅原生，见[无状态子集](gemini_upstream.md#gemini_interactions_review) |
 | `systemone` | SystemOne | `POST /v1/systemone` | Jev、OpenCode、Ollama Cloud |
 | `openai_embeddings` | Embeddings | `POST /v1/embeddings` | OpenAI |
 | `openai_images_generations` | Images 图片生成 | `POST /v1/images/generations` | OpenAI、Grok、Gemini |
@@ -33,6 +34,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 | `grok_videos_generations` | 视频生成 | `POST /v1/videos/generations` | Grok |
 | `grok_videos_edits` | 视频编辑 | `POST /v1/videos/edits` | Grok |
 | `grok_videos_extensions` | 视频扩展 | `POST /v1/videos/extensions` | Grok |
+| `ark_video_tasks` | 方舟视频任务 | `POST /api/v3/contents/generations/tasks` | OpenAI API Key，须填自己的地址，默认关闭 |
 | `grok_tts` | 语音合成 TTS | `POST /v1/tts`，兼容入口 `POST /v1/audio/speech` | Grok |
 | `grok_stt` | 语音识别 STT | `POST /v1/stt` | Grok |
 | `grok_custom_voices` | 自定义声音 | `/v1/custom-voices` 和它的子资源 | Grok |
@@ -54,7 +56,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 
 ### 上游专用协议（1 项）
 
-以下一项仅出现在提供商原生支持集合中，无公共客户端 URL，与上述 26 项合计组成 27 项能力目录：
+以下一项仅出现在提供商原生支持集合中，无公共客户端 URL，与上述 28 项合计组成 29 项能力目录：
 
 | ID | 界面名称 | 实际的上游接口 | 适用的提供商 |
 | --- | --- | --- | --- |
@@ -136,6 +138,7 @@ OpenAI API Key 图片流模式：
 | Responses 图片工具 | 使用上文 `responses_image_policy` |
 | `/models`、`/usage` | 本地模型和用量接口，按现有认证权限处理 |
 | 视频状态和内容查询 | 按已创建任务归属和供应商绑定处理 |
+| 方舟视频任务的查询和删除 | 归属方舟视频任务，按创建时的用户、Key、分组和提供商处理 |
 | 自定义声音读取、修改、删除、音频下载 | 归属自定义声音协议及其资源权限 |
 
 <a id="legacy_completions"></a>

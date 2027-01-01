@@ -60,7 +60,7 @@ func isGenerationRequest(req *http.Request) bool {
 	}
 	for _, suffix := range []string{
 		"/messages", "/responses", "/responses/compact", "/completions", "/embeddings", "/interactions",
-		"/images/generations", "/images/edits", "/videos/generations", "/alpha/search",
+		"/images/generations", "/images/edits", "/videos/generations", "/contents/generations/tasks", "/alpha/search",
 		":generateContent", ":streamGenerateContent", ":embedContent", ":batchEmbedContents",
 		":predict", ":predictLongRunning", ":rawPredict", ":streamRawPredict",
 		"/invoke", "/invoke-with-response-stream",

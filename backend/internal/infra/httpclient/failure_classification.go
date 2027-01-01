@@ -37,11 +37,6 @@ type TransportFailure struct {
 	Cooldown time.Duration
 }
 
-const (
-	reachabilityCooldown = 30 * time.Second
-	proxyAuthCooldown    = 10 * time.Minute
-)
-
 // ClassifyTransportFailure reports whether err matches refused or unreachable
 // connections, missing DNS names, or selected proxy-authentication text. Nil
 // and unrecognized errors return an unset classification; string markers are
@@ -103,7 +98,7 @@ func ConnectionReset(err error) bool {
 	}
 	for _, marker := range []string{
 		"connection reset by peer", "connection was forcibly closed", "unexpected eof", "broken pipe",
-		"http2: client connection lost", "server sent goaway", "stream error: stream id",
+		"http2: client connection lost", "http2: client connection force closed", "http2: client conn is closed", "server sent goaway", "stream error: stream id",
 	} {
 		if strings.Contains(message, marker) {
 			return true

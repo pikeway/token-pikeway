@@ -763,6 +763,7 @@ func (e *StreamEncoder) handleResponseEnd(ev ir.Event, frames *[]sse.Frame) erro
 		Delta: wireMessageDeltaBodyWrite{
 			StopReason:   stopReason,
 			StopSequence: stopSeq,
+			StopDetails:  encodeRefusal(fin.Refusal),
 		},
 		Usage: encodeMessagesUsage(e.usage),
 	})

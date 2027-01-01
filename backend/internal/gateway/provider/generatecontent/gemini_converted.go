@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/tidwall/sjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/conversation"
@@ -21,6 +24,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/session"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
+	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
@@ -57,7 +61,8 @@ import (
 // ForwardConverted converts one Anthropic Messages, OpenAI Responses, or OpenAI
 // Chat Completions request into a selected-provider Gemini attempt via
 // convert.Exchange and reads streaming or buffered client output through
-// ReadConvertedStreaming or ReadConvertedBuffered.
+// ReadConvertedStreaming or ReadConvertedBuffered. A Gemini Interactions request
+// passes through the same steps but goes to the Interactions endpoint.
 //
 // Client syntax, missing-model, and unsupported capability failures write a
 // client-protocol HTTP 400 response (promoting to an untimed terminal SSE error
@@ -75,8 +80,13 @@ func (s *Gemini) ForwardConverted(
 	source protocol.ProtocolID,
 	body []byte,
 ) (*gatewayexecution.NativeResult, error) {
+	upstreamProtocol, action, native := protocol.ProtocolGeminiGenerateContent, "", false
 	switch source {
 	case protocol.ProtocolAnthropicMessages, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIChatCompletions:
+	case protocol.ProtocolGeminiInteractions:
+		// Interactions requests keep their protocol, because only that endpoint
+		// returns the steps and signatures the client has to send back.
+		upstreamProtocol, action, native = source, gemini.InteractionsAction, true
 	default:
 		return nil, fmt.Errorf("unsupported gemini converted source protocol %q", source)
 	}
@@ -130,15 +140,22 @@ func (s *Gemini) ForwardConverted(
 		Model:      mappedModel,
 	}
 
-	attributes, err := gatewayprovider.ResolveModelAttributes(ctx, targetProvider, mappedModel, s.Attributes, "gemini_generate_content")
+	attributes, err := gatewayprovider.ResolveModelAttributes(ctx, targetProvider, mappedModel, s.Attributes, string(upstreamProtocol))
 	if err != nil {
 		return nil, err
 	}
 	baseAttrs := attributes
 	targetProvider.Capabilities = &baseAttrs
 
+	if source == protocol.ProtocolGeminiInteractions {
+		if err := checkInteractionsTarget(targetProvider, mappedModel, attributes.Attributes); err != nil {
+			s.writeConvertedClientError(c, source, originalModel, http.StatusBadRequest, "invalid_request_error", "", apperror.Message(err))
+			return nil, err
+		}
+	}
+
 	adjusted := attributes.ForRequest(modelinput.ModelRequestState(body))
-	dialect := modelinput.ConversionDialect(ctx, targetProvider, adjusted, protocol.ProtocolGeminiGenerateContent)
+	dialect := modelinput.ConversionDialect(ctx, targetProvider, adjusted, upstreamProtocol)
 	if !dialect.StripEffort && gatewayprovider.ExecutionModelPolicy(targetProvider).ShouldStripWireEffort(ctx, originalModel) {
 		dialect.StripEffort = true
 	}
@@ -146,7 +163,7 @@ func (s *Gemini) ForwardConverted(
 	exchange, err := convert.NewExchange(body, convert.Options{
 		Route: convert.Route{
 			Client:   source,
-			Upstream: protocol.ProtocolGeminiGenerateContent,
+			Upstream: upstreamProtocol,
 			Dialect:  dialect,
 		},
 		ClientModel: originalModel,
@@ -162,6 +179,12 @@ func (s *Gemini) ForwardConverted(
 	if err != nil {
 		s.writeConvertedClientError(c, source, originalModel, http.StatusBadRequest, "invalid_request_error", "", err.Error())
 		return nil, apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", err.Error()).WithCause(fmt.Errorf("encode converted gemini request: %w", err))
+	}
+	if native {
+		// The model is part of the body here, not of the URL.
+		if geminiReq, err = sjson.SetBytes(geminiReq, "model", mappedModel); err != nil {
+			return nil, fmt.Errorf("set interactions model: %w", err)
+		}
 	}
 	upstream.ObserveExchangeConversion(ctx, exchange)
 
@@ -182,7 +205,7 @@ func (s *Gemini) ForwardConverted(
 
 	exchOpts := s.geminiExchangeOptions(c, targetProvider, mappedModel)
 	exchOpts.Build = func(buildCtx context.Context) (*http.Request, string, error) {
-		plan := s.geminiRequestPlan(buildCtx, targetProvider, mappedModel, "", false, clientStream, useUpstreamStream, false, c.GetHeader)
+		plan := s.geminiRequestPlan(buildCtx, targetProvider, mappedModel, action, native, clientStream, useUpstreamStream, false, c.GetHeader)
 		return gemini.BuildRequest(buildCtx, geminiReq, plan)
 	}
 	exchOpts.RequestIDHeader = "x-request-id"
@@ -190,6 +213,9 @@ func (s *Gemini) ForwardConverted(
 		return s.Transport.Do(req, proxyURL, targetProvider.Record.ID, targetProvider.Record.Concurrency)
 	}
 	exchOpts.RepairToolReplay = func() bool {
+		if native {
+			return false
+		}
 		// Rebuild request bytes with ReplayScheme cleared and Calls omitted while
 		// preserving StripEffort and PlaceholderToken so rejected signatures drop
 		// and each step's first call receives skip_thought_signature_validator,
@@ -630,12 +656,34 @@ func extractConvertedGeminiEffort(
 	case protocol.ProtocolOpenAIChatCompletions:
 		eff := conversation.ExtractEffort(body, true, capability.NormalizeRecordedOpenAIEffortForModel, mappedModel, originalModel)
 		return modelinput.ApplyThinkingEnabledFallbackWithResolution(eff, body, resolved, mappedModel)
+	case protocol.ProtocolGeminiInteractions:
+		if effort := requeststate.ExtractRoutingReasoningEffort(body, source); effort != "" {
+			return &effort
+		}
+		return nil
 	default:
 		if stripEffort && preStripEffort != "" {
 			return protocol.NormalizeClaudeOutputEffort(preStripEffort)
 		}
 		return nil
 	}
+}
+
+// checkInteractionsTarget refuses targets outside the stateless text subset. Only
+// AI Studio API keys reach the endpoint. Models with media output report tokens
+// that text prices do not cover, and the catalogue may not know their output, so
+// a name that announces media is refused as well.
+func checkInteractionsTarget(target *gatewayprovider.ExecutionProvider, model string, attributes modelcatalog.Attributes) error {
+	if target.Record.Type != capability.ProviderTypeAPIKey {
+		return apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "Gemini Interactions needs a Gemini API key provider")
+	}
+	media := attributes.OutputModalities == nil && slices.ContainsFunc(strings.Split(model, "-"), func(word string) bool {
+		return slices.Contains([]string{"image", "imagen", "tts", "audio", "live", "veo", "lyria", "omni", "transcribe", "transcription", "video"}, word)
+	})
+	if media || attributes.OutputModalities != nil && !attributes.OutputOnly("text") {
+		return apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "Gemini Interactions supports only models with text output")
+	}
+	return nil
 }
 
 // geminiCompatProtocolForSource maps source onto OpenAICompatResponses for

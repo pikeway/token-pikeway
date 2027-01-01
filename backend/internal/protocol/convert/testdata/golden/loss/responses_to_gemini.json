@@ -939,6 +939,16 @@
           "path": "tools[8]"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "extra_dropped",
           "path": ""
         },
@@ -1081,6 +1091,16 @@
         {
           "kind": "tool_lowered",
           "path": "messages[5].parts[0]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
         },
         {
           "kind": "extra_dropped",
@@ -1235,6 +1255,16 @@
           "path": "tools[8]"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "extra_dropped",
           "path": ""
         },
@@ -1369,6 +1399,21 @@
         {
           "kind": "tool_lowered",
           "path": "tools[8]"
+        },
+        {
+          "kind": "extra_dropped",
+          "path": "messages[5].parts[0]",
+          "detail": "phase"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
         },
         {
           "kind": "extra_dropped",
@@ -1539,6 +1584,16 @@
           "path": "tools[8]"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "extra_dropped",
           "path": ""
         },
@@ -1675,6 +1730,16 @@
           "path": "tools[8]"
         },
         {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
+        },
+        {
           "kind": "extra_dropped",
           "path": ""
         },
@@ -1809,6 +1874,16 @@
         {
           "kind": "tool_lowered",
           "path": "tools[8]"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[0]",
+          "detail": "integer"
+        },
+        {
+          "kind": "schema_approximated",
+          "path": "tools[1]",
+          "detail": "integer"
         },
         {
           "kind": "extra_dropped",

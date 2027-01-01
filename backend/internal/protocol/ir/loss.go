@@ -37,6 +37,8 @@ const (
 	LossAnnotationDropped        LossKind = "annotation_dropped"         // text citation annotations omitted
 	LossOutputFormatApproximated LossKind = "output_format_approximated" // structured output or verbosity approximated
 	LossClientMarkerDropped      LossKind = "client_marker_dropped"      // client-specific system marker stripped
+	LossFinalTurnAdded           LossKind = "final_turn_added"           // user turn added for a target refusing a final assistant turn
+	LossToolNotAllowed           LossKind = "tool_not_allowed"           // declaration outside the allowed tools omitted
 	LossCandidateCountIgnored    LossKind = "candidate_count_ignored"    // candidate count > 1 ignored by target
 	LossIDRewritten              LossKind = "id_rewritten"               // wire item or call identifier deterministically rewritten
 )
@@ -62,7 +64,8 @@ func (k LossKind) IsValid() bool {
 		LossHostedToolDropped, LossSchemaApproximated, LossSystemRelocated,
 		LossPartsReordered, LossToolPairingRepaired, LossSamplingDropped,
 		LossStopDropped, LossAnnotationDropped, LossOutputFormatApproximated,
-		LossClientMarkerDropped, LossCandidateCountIgnored, LossIDRewritten, LossThinkingDropped:
+		LossClientMarkerDropped, LossCandidateCountIgnored, LossIDRewritten, LossThinkingDropped,
+		LossFinalTurnAdded, LossToolNotAllowed:
 		return true
 	default:
 		return false

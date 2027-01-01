@@ -63,6 +63,9 @@ type GeminiStreamOptions struct {
 	// when another protocol is presented: its client would see an empty successful
 	// turn, while a native client reads the finish reason itself.
 	RejectInvalidOutput bool
+	// Interactions selects the event stream of the Interactions endpoint, which
+	// ends with interaction.completed and has no candidates or envelope.
+	Interactions bool
 }
 
 // GeminiStreamEvent carries one normalized generation payload or completion notification.
@@ -119,6 +122,12 @@ type geminiStreamState struct {
 	invalid  string                     // last invalid-output finish reason
 	usage    map[string]json.RawMessage // accumulated usage fields
 	result   GeminiStreamResult         // retained stream outcome
+}
+
+// NewGeminiInvalidOutputError reports a finished response without usable output.
+// It shares the empty-stream kind so the same retry and failover rules apply.
+func NewGeminiInvalidOutputError(reason string) *GeminiStreamError {
+	return newGeminiStreamError("stream_empty", "Upstream returned no usable output (finish reason "+reason+")", nil)
 }
 
 // Error identifies the stream failure while preserving its selected diagnostic message.
@@ -289,6 +298,9 @@ func (s *geminiStreamState) incompleteTail(ctx context.Context, cause error) Gem
 // finish reasons do not create additional terminal notifications, while trailing
 // payloads can still update accounting after the first terminal was delivered.
 func (s *geminiStreamState) accept(frame geminiStreamFrame) (GeminiStreamEvent, bool, error) {
+	if s.options.Interactions {
+		return s.acceptInteraction(frame)
+	}
 	data := bytes.TrimSpace(frame.data)
 	if bytes.Equal(data, []byte("[DONE]")) {
 		if !s.result.Completed && !s.content {
@@ -394,12 +406,6 @@ func GeminiResponseError(data []byte) *GeminiStreamError {
 		message = "Upstream stream failed"
 	}
 	return &GeminiStreamError{Status: status, Kind: "upstream_error", Message: message, Body: bytes.Clone(data)}
-}
-
-// NewGeminiInvalidOutputError reports a finished response without usable output.
-// It shares the empty-stream kind so the same retry and failover rules apply.
-func NewGeminiInvalidOutputError(reason string) *GeminiStreamError {
-	return newGeminiStreamError("stream_empty", "Upstream returned no usable output (finish reason "+reason+")", nil)
 }
 
 // newGeminiStreamError classifies local read and protocol failures as HTTP 502.

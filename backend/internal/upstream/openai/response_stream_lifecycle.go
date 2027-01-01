@@ -31,6 +31,7 @@ type responseStreamLifecycleTracker struct {
 	bareTerminal         bool
 	failure              StreamFailure                    // classification shared by all consumers of the selected event
 	codexFailureTerminal bool                             // whether standalone error frames wait for a terminal resolution
+	hidePrivateEvents    bool                             // whether private Codex events stay out of downstream output
 	normalizer           wire.ResponseLifecycleNormalizer // stateful normalizer for bare objects, legacy done, and duplicate terminals
 
 	// pendingSSEEventType and pendingLifecycleHeader pair an incoming event:
@@ -248,9 +249,13 @@ func (t *responseStreamLifecycleTracker) MarkBareErrorSynthesized() {
 	t.sawFailedEvent = true
 }
 
-// shouldSuppressEvent reports whether an event of eventType must be withheld
-// while Codex bare-error pairing waits for an authoritative failure terminal.
+// shouldSuppressEvent reports whether an event of eventType must be withheld:
+// private events that the client does not know, and events while Codex bare-error
+// pairing waits for an authoritative failure terminal.
 func (t *responseStreamLifecycleTracker) shouldSuppressEvent(eventType string) bool {
+	if t.hidePrivateEvents && IsPrivateResponsesEvent(eventType) {
+		return true
+	}
 	return t.codexFailureTerminal &&
 		(eventType == "error" || (t.sawBareError && !t.sawResponseFailed && eventType != "response.failed"))
 }

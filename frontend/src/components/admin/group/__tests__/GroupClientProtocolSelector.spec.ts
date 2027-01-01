@@ -41,6 +41,16 @@ describe('GroupClientProtocolSelector', () => {
     expect(wrapper.text()).not.toContain('admin.protocols.geminiImageFallbackHint')
   })
 
+  // Interactions covers a subset of the official endpoint and cannot be converted, so the row
+  // states the limits instead of offering a mode selector.
+  it('explains the limits of Interactions', async () => {
+    const wrapper = mount(GroupClientProtocolSelector, { props: { modelValue: [] } })
+    expect(wrapper.text()).not.toContain('admin.protocols.interactionsHint')
+    await wrapper.setProps({ modelValue: ['gemini_interactions'] })
+    expect(wrapper.text()).toContain('admin.protocols.interactionsHint')
+    expect(wrapper.find('.protocol-mode-select').exists()).toBe(false)
+  })
+
   // Legacy Completions has no conversion setting of its own, so the row explains which one
   // applies instead of offering a mode selector.
   it('explains that legacy Completions follows the Chat conversion setting', async () => {

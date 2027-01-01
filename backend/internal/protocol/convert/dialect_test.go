@@ -894,3 +894,23 @@ func TestChatAudioReachesGeminiUpstreams(t *testing.T) {
 		require.Equal(t, "UklGRg==", gjson.GetBytes(body, "contents.0.parts.1.inlineData.data").String())
 	}
 }
+
+// TestIncompleteToolOutputIsError converts the output of an aborted Codex tool.
+func TestIncompleteToolOutputIsError(t *testing.T) {
+	request := func(status string) string {
+		return `{"model":"m","tools":[{"type":"function","name":"run","parameters":{"type":"object"}}],"input":[{"type":"message","role":"user","content":"go"},
+			{"type":"function_call","call_id":"c1","name":"run","arguments":"{}"},
+			{"type":"function_call_output","call_id":"c1","status":"` + status + `","output":"half"}]}`
+	}
+	for status, failed := range map[string]bool{"incomplete": true, "completed": false} {
+		t.Run(status, func(t *testing.T) {
+			out, _ := convertWithLimits(t, protocol.ProtocolOpenAIResponses, protocol.ProtocolAnthropicMessages, ir.Dialect{}, request(status), false)
+			result := gjson.Get(out, "messages.2.content.0")
+			require.Equal(t, failed, result.Get("is_error").Bool(), out)
+
+			out, _ = convertWithLimits(t, protocol.ProtocolOpenAIResponses, protocol.ProtocolOpenAIResponses, ir.Dialect{}, request(status), false)
+			require.Equal(t, status, gjson.Get(out, "input.2.status").String(), out)
+			require.Equal(t, "half", gjson.Get(out, "input.2.output").String(), out)
+		})
+	}
+}

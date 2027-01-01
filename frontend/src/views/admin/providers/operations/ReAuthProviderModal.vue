@@ -404,6 +404,15 @@ watch(
 )
 
 /**
+ * reauthorizationError selects the message shown for a failed reauthorization and translates
+ * the rejection of a login that belongs to another upstream account.
+ */
+const reauthorizationError = (error: unknown, fallback: string) =>
+  extractApiErrorMessage(error, fallback, {
+    OAUTH_ACCOUNT_MISMATCH: t('admin.providers.oauth.accountMismatch'),
+  })
+
+/**
  * resetState restores authentication choices, resets every platform composable, and clears the
  * embedded input form. It runs when the dialog hides; request cancellation behavior remains
  * with the platform composables.
@@ -510,7 +519,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      oauthClient.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
+      oauthClient.error.value = reauthorizationError(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(oauthClient.error.value)
     }
   } else if (isGemini.value) {
@@ -549,7 +558,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      geminiOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
+      geminiOAuth.error.value = reauthorizationError(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(geminiOAuth.error.value)
     }
   } else if (isAntigravity.value) {
@@ -583,7 +592,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      antigravityOAuth.error.value = extractApiErrorMessage(
+      antigravityOAuth.error.value = reauthorizationError(
         error,
         t('admin.providers.oauth.authFailed'),
       )
@@ -619,7 +628,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      grokOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
+      grokOAuth.error.value = reauthorizationError(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(grokOAuth.error.value)
     }
   } else {
@@ -655,7 +664,7 @@ const handleExchangeCode = async () => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      claudeOAuth.error.value = extractApiErrorMessage(error, t('admin.providers.oauth.authFailed'))
+      claudeOAuth.error.value = reauthorizationError(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(claudeOAuth.error.value)
     } finally {
       claudeOAuth.loading.value = false
@@ -704,7 +713,7 @@ const handleCookieAuth = async (sessionKey: string) => {
     emit('reauthorized', updatedProvider)
     handleClose()
   } catch (error: any) {
-    claudeOAuth.error.value = extractApiErrorMessage(
+    claudeOAuth.error.value = reauthorizationError(
       error,
       t('admin.providers.oauth.cookieAuthFailed'),
     )
@@ -774,11 +783,7 @@ const handleValidateRefreshToken = async (refreshTokenInput: string) => {
       emit('reauthorized', updatedProvider)
       handleClose()
     } catch (error: any) {
-      openaiOAuth.error.value =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        error.message ||
-        t('admin.providers.oauth.authFailed')
+      openaiOAuth.error.value = reauthorizationError(error, t('admin.providers.oauth.authFailed'))
       appStore.showError(openaiOAuth.error.value)
     } finally {
       openaiOAuth.loading.value = false
@@ -807,11 +812,10 @@ const handleValidateRefreshToken = async (refreshTokenInput: string) => {
     emit('reauthorized', updatedProvider)
     handleClose()
   } catch (error: any) {
-    antigravityOAuth.error.value =
-      error.response?.data?.detail ||
-      error.response?.data?.message ||
-      error.message ||
-      t('admin.providers.oauth.authFailed')
+    antigravityOAuth.error.value = reauthorizationError(
+      error,
+      t('admin.providers.oauth.authFailed'),
+    )
     appStore.showError(antigravityOAuth.error.value)
   } finally {
     antigravityOAuth.loading.value = false
@@ -838,10 +842,10 @@ const handleGrokImportSSO = async (ssoInput: string) => {
     if (!tokenInfo) return
     await applyGrokReauthTokenInfo(tokenInfo)
   } catch (error: any) {
-    grokOAuth.error.value =
-      error.response?.data?.detail ||
-      error.message ||
-      t('admin.providers.oauth.grok.failedToValidateSSO', 'Failed to validate Grok SSO')
+    grokOAuth.error.value = reauthorizationError(
+      error,
+      t('admin.providers.oauth.grok.failedToValidateSSO', 'Failed to validate Grok SSO'),
+    )
     appStore.showError(grokOAuth.error.value)
   } finally {
     grokOAuth.loading.value = false
@@ -871,10 +875,10 @@ const handleGrokValidateRefreshToken = async (refreshTokenInput: string) => {
     if (!tokenInfo) return
     await applyGrokReauthTokenInfo(tokenInfo)
   } catch (error: any) {
-    grokOAuth.error.value =
-      error.response?.data?.detail ||
-      error.message ||
-      t('admin.providers.oauth.grok.failedToValidateRT')
+    grokOAuth.error.value = reauthorizationError(
+      error,
+      t('admin.providers.oauth.grok.failedToValidateRT'),
+    )
     appStore.showError(grokOAuth.error.value)
   } finally {
     grokOAuth.loading.value = false

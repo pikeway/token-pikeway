@@ -758,6 +758,10 @@ func modelSupportsClientProtocol(target modelrules.Target, attrs modelcatalog.At
 		return modelSupportsVideoProtocol(attrs, "edit")
 	case protocol.ProtocolVideosExtensions:
 		return modelSupportsVideoProtocol(attrs, "extend")
+	case protocol.ProtocolArkVideoTasks:
+		// Ark inference endpoints carry private names such as ep-*, which no
+		// catalog describes, so only known models are checked.
+		return (attrs.Operation == "" && attrs.OutputModalities == nil) || modelSupportsVideoProtocol(attrs, "generate")
 	case protocol.ProtocolTTS:
 		return attrs.Operation == "speech" || (attrs.Operation == "" && attrs.OutputOnly("audio"))
 	case protocol.ProtocolSTT:
@@ -768,6 +772,9 @@ func modelSupportsClientProtocol(target modelrules.Target, attrs modelcatalog.At
 		return modelSupportsTextProtocol(attrs)
 	case protocol.ProtocolOpenAIResponses, protocol.ProtocolResponsesWebSocket:
 		return modelSupportsTextOrHostedImage(target.Platform, attrs)
+	case protocol.ProtocolGeminiInteractions:
+		// Models that also produce media need prices the stateless subset lacks.
+		return modelSupportsTextProtocol(attrs) && (attrs.OutputModalities == nil || attrs.OutputOnly("text"))
 	case protocol.ProtocolSystemOne:
 		return attrs.Operation == "decision" || (attrs.Operation == "" && modelSupportsTextProtocol(attrs))
 	case protocol.ProtocolGeminiGenerateContent:

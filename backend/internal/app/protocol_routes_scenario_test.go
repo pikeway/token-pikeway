@@ -845,10 +845,11 @@ func inScopeTextClientProtocols() []protocol.ProtocolID {
 }
 
 // outOfScopeClientProtocols returns public client protocols that have no route
-// of their own in the IR text protocol conversion.
+// to another protocol in the IR text protocol conversion.
 func outOfScopeClientProtocols() []protocol.ProtocolID {
 	return []protocol.ProtocolID{
-		protocol.ProtocolOpenAICompletions, // becomes Chat before IR conversion
+		protocol.ProtocolOpenAICompletions,  // becomes Chat before IR conversion
+		protocol.ProtocolGeminiInteractions, // native only
 		protocol.ProtocolSystemOne,
 		protocol.ProtocolEmbeddings,
 		protocol.ProtocolImagesGenerations,
@@ -856,6 +857,7 @@ func outOfScopeClientProtocols() []protocol.ProtocolID {
 		protocol.ProtocolVideosGenerations,
 		protocol.ProtocolVideosEdits,
 		protocol.ProtocolVideosExtensions,
+		protocol.ProtocolArkVideoTasks,
 		protocol.ProtocolTTS,
 		protocol.ProtocolSTT,
 		protocol.ProtocolCustomVoices,

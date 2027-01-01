@@ -575,7 +575,7 @@ func (s *Antigravity) classifyAntigravityConvertedStreamFailure(
 				}, false
 			}
 
-			if s.shouldFailoverUpstreamError(streamErr.Status) {
+			if s.shouldFailoverUpstreamError(streamErr.Status, body) {
 				event := ops.OpsUpstreamErrorEvent{
 					RuleBody:           body,
 					Platform:           targetProvider.Record.Platform,
@@ -854,7 +854,7 @@ func (s *Antigravity) handleAntigravityConvertedHTTPError(
 		return antigravityFailure(targetProvider, resp.StatusCode, resp.Header, respBody, true)
 	}
 
-	if s.shouldFailoverUpstreamError(resp.StatusCode) {
+	if s.shouldFailoverUpstreamError(resp.StatusCode, respBody) {
 		event := ops.OpsUpstreamErrorEvent{
 			RuleBody:           respBody,
 			Platform:           targetProvider.Record.Platform,

@@ -12,7 +12,7 @@ import (
 )
 
 func sanitizeToolSchemaPatterns(body []byte) ([]byte, bool, error) {
-	return SanitizeToolSchemas(body, ToolSchemaSanitizeOptions{RemoveUnsupportedPatterns: true})
+	return SanitizeToolSchemas(body, ToolSchemaSanitizeOptions{RemoveUnsupportedConstraints: true})
 }
 
 // TestSanitizeOpenAIResponsesToolParameterTypes_TopLevelFunctionTool supplies
@@ -691,8 +691,8 @@ func TestSanitizeToolSchemasCombinedSinglePassAndLazyMessageProbing(t *testing.T
 		]
 	}`)
 	got, changed, err := SanitizeToolSchemas(combined, ToolSchemaSanitizeOptions{
-		RepairParameterTypes:      true,
-		RemoveUnsupportedPatterns: true,
+		RepairParameterTypes:         true,
+		RemoveUnsupportedConstraints: true,
 	})
 	require.NoError(t, err)
 	require.True(t, changed)
@@ -716,8 +716,8 @@ func TestSanitizeToolSchemasCombinedSinglePassAndLazyMessageProbing(t *testing.T
 // throughput and verify bounded allocations when schemas require no edits.
 func BenchmarkSanitizeToolSchemas_LargeConversation(b *testing.B) {
 	options := ToolSchemaSanitizeOptions{
-		RepairParameterTypes:      true,
-		RemoveUnsupportedPatterns: true,
+		RepairParameterTypes:         true,
+		RemoveUnsupportedConstraints: true,
 	}
 	for _, sizeMiB := range []int{1, 5, 20, 32} {
 		payload := buildLargeResponsesSchemaFixture(sizeMiB << 20)
@@ -815,10 +815,39 @@ func TestSanitizeToolSchemasUnsupportedRegex(t *testing.T) {
 	const want = `{"tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{` +
 		`"a":{"type":"string"},"b":{"type":"string"},"c":{"type":"string"},"d":{"type":"string","pattern":"^\\w+\\\\pipe\\.$"}},` +
 		`"patternProperties":{"^x-":{"type":"object","patternProperties":{"^y":{}},"additionalProperties":false}},"additionalProperties":true}}]}`
-	out, changed, err := SanitizeToolSchemas([]byte(body), ToolSchemaSanitizeOptions{RemoveUnsupportedPatterns: true, RepairParameterTypes: true})
+	out, changed, err := SanitizeToolSchemas([]byte(body), ToolSchemaSanitizeOptions{RemoveUnsupportedConstraints: true, RepairParameterTypes: true})
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.JSONEq(t, want, string(out))
+}
+
+// TestSanitizeToolSchemasUnsupportedBounds drops integer bounds outside int64 and
+// patterns with the octal NUL escape, and keeps values and spellings that work.
+func TestSanitizeToolSchemasUnsupportedBounds(t *testing.T) {
+	clean := func(properties string) string {
+		body := `{"tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":` + properties + `}}]}`
+		out, _, err := SanitizeToolSchemas([]byte(body), ToolSchemaSanitizeOptions{RemoveUnsupportedConstraints: true})
+		require.NoError(t, err)
+		return gjson.GetBytes(out, "tools.0.parameters.properties").Raw
+	}
+	for in, want := range map[string]string{
+		`{"seed":{"type":"integer","minimum":0,"maximum":18446744073709552000}}`:                   `{"seed":{"type":"integer","minimum":0}}`,
+		`{"a":{"exclusiveMinimum":-9223372036854775809,"exclusiveMaximum" : 9223372036854775808}}`: `{"a":{}}`,
+		`{"a":{"maximum":1e100,"minimum":-1.8446744073709552e+19,"type":"number"}}`:                `{"a":{"type":"number"}}`,
+		`{"a":{"maximum":1e999}}`:                       `{"a":{}}`,
+		`{"a":{"type":"string","pattern":"^[^\\0]*$"}}`: `{"a":{"type":"string"}}`,
+	} {
+		require.JSONEq(t, want, clean(in), in)
+	}
+	for _, kept := range []string{
+		`{"a":{"minimum":-9223372036854775808,"maximum":9223372036854775807}}`,
+		`{"a":{"minimum":-0.5,"maximum":1.5e3}}`,
+		`{"a":{"default":{"maximum":18446744073709552000}}}`,
+		`{"maximum":{"type":"integer"}}`,
+		`{"a":{"pattern":"^[^\\x00]*$"},"b":{"pattern":"^\\\\0$"}}`,
+	} {
+		require.Equal(t, kept, clean(kept))
+	}
 }
 
 // TestTypeRepairGate skips the document walk when no repair is possible. The

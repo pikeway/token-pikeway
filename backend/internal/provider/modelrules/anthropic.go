@@ -2,6 +2,7 @@ package modelrules
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
@@ -125,6 +126,60 @@ func ClaudeThinkingOptIn(model string) bool {
 	return slices.ContainsFunc([]string{"claude-3-7-", "claude-opus-4", "claude-sonnet-4", "claude-haiku-4"}, func(prefix string) bool {
 		return strings.HasPrefix(identity, prefix)
 	})
+}
+
+// ClaudeRejectsForcedTools reports whether a Claude model answers 400 when a
+// request forces a tool call. Anthropic documents this for Opus and Sonnet 5.5
+// and 5.6, Fable 5.1 and 5.2, and Mythos 5.1 and 5.2. Opus 5 and Haiku 5.5 accept it.
+func ClaudeRejectsForcedTools(model string) bool {
+	family, major, minor := claudeVersion(model)
+	switch family {
+	case "opus", "sonnet":
+		return major > 5 || major == 5 && minor >= 5
+	case "fable", "mythos":
+		return major > 5 || major == 5 && minor >= 1
+	default:
+		return false
+	}
+}
+
+// ClaudeRejectsPrefill reports whether a Claude model answers 400 when the
+// conversation ends with an assistant message. Opus and Sonnet do so since 4.6,
+// Haiku since 5, and every Fable and Mythos model does.
+func ClaudeRejectsPrefill(model string) bool {
+	family, major, minor := claudeVersion(model)
+	switch family {
+	case "opus", "sonnet":
+		return major > 4 || major == 4 && minor >= 6
+	case "haiku":
+		return major >= 5
+	case "fable", "mythos":
+		return true
+	default:
+		return false
+	}
+}
+
+// claudeVersion splits a name such as claude-opus-4-6 or claude-sonnet-5.5-high
+// into family and version. Snapshot dates are not versions, and names without a
+// version after the family return zeros.
+func claudeVersion(model string) (family string, major, minor int) {
+	name, ok := strings.CutPrefix(canonicalClaudeModelName(model), "claude-")
+	if !ok {
+		return "", 0, 0
+	}
+	fields := strings.Split(strings.ReplaceAll(name, ".", "-"), "-")
+	number := func(i int) int {
+		if i >= len(fields) || len(fields[i]) > 2 {
+			return 0
+		}
+		n, err := strconv.Atoi(fields[i])
+		if err != nil {
+			return 0
+		}
+		return n
+	}
+	return fields[0], number(1), number(2)
 }
 
 // claudeCannotThink reports whether model belongs to a Claude generation older

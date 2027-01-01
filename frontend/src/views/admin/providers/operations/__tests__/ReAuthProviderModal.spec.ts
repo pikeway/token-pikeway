@@ -374,6 +374,32 @@ describe('admin/provider/ReAuthProviderModal', () => {
     expect(updateProviderMock).not.toHaveBeenCalled()
   })
 
+  // A login of another upstream account keeps the dialog open and shows the
+  // translated reason instead of the English backend message.
+  it('登录另一个上游账号时显示已翻译的原因', async () => {
+    applyOAuthCredentialsMock.mockRejectedValue({
+      status: 409,
+      reason: 'OAUTH_ACCOUNT_MISMATCH',
+      message: 'the login belongs to a different upstream account',
+    })
+    const wrapper = mount(ReAuthProviderModal, {
+      props: { show: true, provider: providerFixture('antigravity') },
+      global: {
+        stubs: {
+          BaseDialog: BaseDialogStub,
+          OAuthAuthorizationFlow: OAuthAuthorizationFlowStub,
+          Icon: true,
+        },
+      },
+    })
+    await flushPromises()
+    await wrapper.find('button.btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(showErrorMock).toHaveBeenCalledWith('admin.providers.oauth.accountMismatch')
+    expect(wrapper.emitted('reauthorized')).toBeUndefined()
+  })
+
   // Anthropic OAuth code and cookie reauthorization both persist through
   // applyOAuthCredentials with the selected authorization type and extra info.
   it('Claude 代码与 Cookie 重新授权均通过 applyOAuthCredentials 原子更新', async () => {

@@ -171,6 +171,8 @@ func EncodeResponse(resp *ir.Response, view ir.ClientView) ([]byte, []ir.Loss, e
 	var errBody *wireErrorBodyWrite
 	if status == "failed" {
 		errBody = encodeErrorBody(nil)
+	} else if resp.Finish.Refusal != (ir.Refusal{}) {
+		errBody = encodeRefusal(resp.Finish.Refusal)
 	}
 	echo := buildResponseEchoFields(view.Request)
 
@@ -298,6 +300,7 @@ func decodeResponseMessageOutput(item wireResponseOutputItem, path string) ([]ir
 				Kind:  ir.PartRefusal,
 				ID:    item.ID,
 				Text:  textVal,
+				Phase: item.Phase,
 				Extra: partExtra,
 			})
 			continue
@@ -310,6 +313,7 @@ func decodeResponseMessageOutput(item wireResponseOutputItem, path string) ([]ir
 			Kind:        ir.PartText,
 			ID:          item.ID,
 			Text:        textVal,
+			Phase:       item.Phase,
 			Annotations: anns,
 			Extra:       partExtra,
 		})
@@ -572,7 +576,7 @@ func decodeResponseToolSearchCallOutput(item wireResponseOutputItem, requireVali
 func encodeResponseOutputItems(parts []ir.Part, rt ir.Runtime, losses *[]ir.Loss) ([]jsontext.Value, error) {
 	var out []jsontext.Value
 	var msgContent []jsontext.Value
-	var msgID string
+	var msgID, msgPhase string
 	var msgExplicitID bool
 
 	flushMsg := func() error {
@@ -584,6 +588,7 @@ func encodeResponseOutputItems(parts []ir.Part, rt ir.Runtime, losses *[]ir.Loss
 			Type:    "message",
 			Status:  "completed",
 			Role:    "assistant",
+			Phase:   msgPhase,
 			Content: msgContent,
 		})
 		if err != nil {
@@ -600,12 +605,13 @@ func encodeResponseOutputItems(parts []ir.Part, rt ir.Runtime, losses *[]ir.Loss
 		pPath := fmt.Sprintf("parts[%d]", idx)
 		switch p.Kind {
 		case ir.PartText, ir.PartRefusal:
-			if len(msgContent) > 0 && p.ID != "" && msgExplicitID && p.ID != msgID {
+			if len(msgContent) > 0 && (p.ID != "" && msgExplicitID && p.ID != msgID || p.Phase != msgPhase) {
 				if err := flushMsg(); err != nil {
 					return nil, err
 				}
 			}
 			if len(msgContent) == 0 {
+				msgPhase = p.Phase
 				if p.ID != "" {
 					msgID = p.ID
 					msgExplicitID = true

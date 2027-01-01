@@ -171,7 +171,7 @@ func (s *ResponseAdapter) readConvertedBufferedSSE(
 		return nil
 	})
 
-	billingUsage := ExtractGeminiUsage(observed.UsageJSON)
+	billingUsage := s.usage(observed.UsageJSON)
 	if billingUsage == nil {
 		billingUsage = &protocol.TokenUsage{}
 	}
@@ -226,12 +226,12 @@ func (s *ResponseAdapter) readConvertedBufferedJSON(
 
 	// Classify HTTP 200 inline Google error envelopes through the single-pass
 	// stream failure callback so provider health and failover rules still apply.
-	if inlineErr := extractInlineGeminiStreamError(respBody); inlineErr != nil {
+	if inlineErr := s.inlineError(respBody); inlineErr != nil {
 		return nil, s.handleBufferedStreamFailure(ctx, c, conv, inlineErr)
 	}
 	// A finished response without usable output would become an empty success.
 	if reason := geminiwire.InvalidOutputReason(respBody); reason != "" && !geminiwire.HasVisibleOutput(respBody) {
-		return ExtractGeminiUsage(respBody), s.handleBufferedStreamFailure(ctx, c, conv, upstream.NewGeminiInvalidOutputError(reason))
+		return s.usage(respBody), s.handleBufferedStreamFailure(ctx, c, conv, upstream.NewGeminiInvalidOutputError(reason))
 	}
 
 	s.observeRaw(respBody)
@@ -252,10 +252,10 @@ func (s *ResponseAdapter) readConvertedBufferedJSON(
 	logConvertedExchangeLossesDebug(conv.Exchange, conv.RequestID)
 
 	s.writeBufferedResponseHeaders(c, resp.Header, conv.RequestID)
-	c.NextEvent(geminiwire.ObservePayload(respBody).Semantic, true)
+	c.NextEvent(s.semantic(respBody), true)
 	c.Data(http.StatusOK, "application/json; charset=utf-8", clientJSON)
 
-	if u := ExtractGeminiUsage(respBody); u != nil {
+	if u := s.usage(respBody); u != nil {
 		return u, nil
 	}
 	return &protocol.TokenUsage{}, nil
@@ -359,7 +359,7 @@ func (s *ResponseAdapter) ReadConvertedStreaming(
 		return nil
 	})
 
-	billingUsage := ExtractGeminiUsage(observed.UsageJSON)
+	billingUsage := s.usage(observed.UsageJSON)
 	if billingUsage == nil {
 		billingUsage = &protocol.TokenUsage{}
 	}

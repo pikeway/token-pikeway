@@ -65,6 +65,7 @@ func responsesWSOptions(cfg *config.Config) wshttp.ResponsesWSOptions {
 	if cfg != nil {
 		options.MaxIngressConnectionsPerAPIKey = cfg.Gateway.OpenAI.ResponsesWS.MaxIngressConnectionsPerAPIKey
 		options.ForceCodexCLI = cfg.Gateway.OpenAI.Codex.ForceCLI
+		options.KeepaliveInterval = time.Duration(cfg.Gateway.Streaming.KeepaliveIntervalSeconds) * time.Second
 		if cfg.Gateway.Failover.MaxProviderSwitches > 0 {
 			options.MaxProviderSwitches = cfg.Gateway.Failover.MaxProviderSwitches
 		}
