@@ -250,7 +250,7 @@ func (w *hookWriter) end(cause error) error {
 	}
 	if !w.ResponseWriter.Written() {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.ResponseWriter.WriteHeader(failure.status)
+		w.WriteHeader(failure.status)
 	}
 	_, _ = w.ResponseWriter.Write(failure.body(w.call.Protocol))
 	return w.err

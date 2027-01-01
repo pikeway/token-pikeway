@@ -142,6 +142,11 @@ func (p *sourceRemovalProcesses) Acquire(context.Context, string) (*plugin.Lease
 	return nil, plugin.ErrPluginUnavailable
 }
 
+// AcquireHook rejects unused calls because this test sends no model traffic.
+func (p *sourceRemovalProcesses) AcquireHook(context.Context, string) (*plugin.Lease, error) {
+	return nil, plugin.ErrPluginUnavailable
+}
+
 // Stop records completed synthetic draining without any child process resources.
 func (p *sourceRemovalProcesses) Stop(context.Context, string) error {
 	p.state = plugin.Status{State: plugin.StateStopped}
