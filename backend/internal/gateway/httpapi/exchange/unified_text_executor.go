@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
@@ -24,7 +23,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
 	openaiwire "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
@@ -231,7 +229,7 @@ func lostThread(target *gatewayadapter.ExecutionProvider, body []byte) bool {
 		// Callers without a protocol plan use the only protocol of the platform.
 		converted = target.Record.Platform != capability.PlatformAnthropic
 	}
-	return converted && len(anthropic.ThreadReferences(gjson.ParseBytes(body))) > 0
+	return converted && gatewayhttp.ContinuesThread(body)
 }
 
 // compatibleTextTarget selects a wire adapter before consulting platform

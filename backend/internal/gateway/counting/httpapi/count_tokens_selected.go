@@ -19,7 +19,6 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/tokenestimate"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
-	"github.com/TokenFlux/TokenRouter/internal/protocol/anthropic"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/convert"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/ir"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/wirejson"
@@ -78,7 +77,7 @@ func forwardSelectedCountTokens(ctx context.Context, c *gin.Context, target *gat
 	case platform == "qoder" || platform == "antigravity":
 		gatewayhttp.WriteAnthropicError(c, http.StatusNotFound, "not_found_error", "", "count_tokens endpoint is not supported for this provider")
 		return nil
-	case platform != capability.PlatformAnthropic && len(anthropic.ThreadReferences(gjson.ParseBytes(parsed.Body.Bytes()))) > 0:
+	case platform != capability.PlatformAnthropic && gatewayhttp.ContinuesThread(parsed.Body.Bytes()):
 		// Only Anthropic can read the thread. Counting the newest messages alone
 		// would report far too little.
 		gatewayhttp.WriteThreadNotFound(c)

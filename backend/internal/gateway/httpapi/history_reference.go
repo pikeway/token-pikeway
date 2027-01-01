@@ -48,6 +48,13 @@ func AuthorizeHistory(c *gin.Context, owners *session.HistoryOwners, caller sess
 	return nil, false
 }
 
+// ContinuesThread reports whether a Messages body continues a server-side
+// thread. Such a body holds only the newest messages, so an upstream that cannot
+// read the thread must not receive it.
+func ContinuesThread(body []byte) bool {
+	return len(anthropic.ThreadReferences(gjson.ParseBytes(body))) > 0
+}
+
 // WriteThreadNotFound tells a Messages client to resend its full conversation.
 // An answer that has begun as an event stream ends with the same error object.
 func WriteThreadNotFound(c *gin.Context) {

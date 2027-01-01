@@ -23,25 +23,27 @@ import (
 // in gateway/httpapi/{session_identity,session_resolution}.go and
 // conversation/httpapi/gemini_native.go (capabilities 1 and 2).
 
-// storedRoutingKeys holds the key every fixture had before the ingresses resolved
-// a SessionInfo, computed with the code of commit 6b7111ee25. Provider bindings
-// are stored under these keys, so a changed key moves running conversations to
-// other providers and loses their prompt cache.
-//
-//go:embed testdata/stored_routing_keys.tsv
-var storedRoutingKeys string
+var (
+	// storedRoutingKeys holds the key every fixture had before the ingresses resolved
+	// a SessionInfo, computed with the code of commit 6b7111ee25. Provider bindings
+	// are stored under these keys, so a changed key moves running conversations to
+	// other providers and loses their prompt cache.
+	//
+	//go:embed testdata/stored_routing_keys.tsv
+	storedRoutingKeys string
 
-// routingIngresses are the entry points that derive an affinity key.
-var routingIngresses = []struct {
-	name     string
-	protocol protocol.ProtocolID
-}{
-	{"messages", messagesProtocol},
-	{"chat", chatProtocol},
-	{"responses", responsesProtocol},
-	{"websocket", responsesProtocol},
-	{"gemini", geminiProtocol},
-}
+	// routingIngresses are the entry points that derive an affinity key.
+	routingIngresses = []struct {
+		name     string
+		protocol protocol.ProtocolID
+	}{
+		{"messages", messagesProtocol},
+		{"chat", chatProtocol},
+		{"responses", responsesProtocol},
+		{"websocket", responsesProtocol},
+		{"gemini", geminiProtocol},
+	}
+)
 
 // routingRequest is one request as an ingress receives it.
 type routingRequest struct {
