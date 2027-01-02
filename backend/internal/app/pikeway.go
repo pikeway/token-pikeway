@@ -50,6 +50,8 @@ var pikewayAssemblyProviders = wire.NewSet(
 	providePikewayCodexAutoReset,
 	providePikewayClientVersion,
 	pikewayhttp.NewClientVersionHandler,
+	pikeway.NewLoopGuardService,
+	pikewayhttp.NewLoopGuardHandler,
 	wire.Struct(new(pikewayGatewayHooks), "*"),
 )
 
@@ -59,6 +61,7 @@ type pikewayGatewayHooks struct {
 	AntigravityGate *pikeway.AntigravityGateService
 	CodexAutoReset  *pikeway.CodexAutoReset // no hook; asking for it starts the job
 	Profit          *gatewayhttp.PikewayProfit
+	LoopGuard       *pikeway.LoopGuardService
 }
 
 // providePikewayPoolStatus takes the plan sync because the page shows the plan:
@@ -155,4 +158,12 @@ func providePikewayCodexAutoReset(providers *providerpostgres.ProviderStore, quo
 	job := pikeway.NewCodexAutoReset(providers, quota, provider.NewOpenAIQuotaActions(quota, recovery, admin, slog.Warn))
 	manager.Register(lifecycle.Hook{Name: "PikewayCodexAutoReset", StartOrder: 981, StopOrder: shutdownStageProducers, Start: job.Start, Stop: job.Stop})
 	return job
+}
+
+// stopLoops returns the switch of the gateway's loop checks, or nil without Pikeway.
+func (h *pikewayGatewayHooks) stopLoops() func(context.Context) bool {
+	if h == nil || h.LoopGuard == nil {
+		return nil
+	}
+	return h.LoopGuard.Enabled
 }

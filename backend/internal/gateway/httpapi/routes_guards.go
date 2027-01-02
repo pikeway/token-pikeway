@@ -60,6 +60,8 @@ type RouteMiddleware struct {
 	ModelAttributes gin.HandlerFunc
 	// TrafficHooks finds the extensions of a group; nil serves every request without them.
 	TrafficHooks traffichook.Registry
+	// PikewayStopLoops is the administrator's switch of the loop checks; nil leaves them out. // Pikeway
+	PikewayStopLoops func(context.Context) bool
 	// ClientGroupFallback resolves a permitted replacement key and funding
 	// subscription. A missing resolver is surfaced as ErrClaudeCodeOnly when
 	// client restriction fallback is requested.

@@ -900,9 +900,10 @@ type labProvider struct {
 // newProtocolLabRouter.
 type labOptions struct {
 	// StreamFailures receives final immutable snapshots after relay teardown.
-	StreamFailures func([]gatewayhttp.OpsStreamError)
-	SocketDialer   openai.WSClientDialer
-	TrafficHooks   traffichook.Registry // optional extension host
+	StreamFailures   func([]gatewayhttp.OpsStreamError)
+	SocketDialer     openai.WSClientDialer
+	TrafficHooks     traffichook.Registry       // optional extension host
+	PikewayStopLoops func(context.Context) bool // Pikeway: optional loop check switch
 
 	// LocalTarget forces all HTTP exchanges onto a disposable test server.
 	LocalTarget         string
@@ -5877,6 +5878,7 @@ func newProtocolLabRouter(tb testing.TB, opts labOptions) *protocolLabRouter {
 		c.Next()
 	}
 	middleware.TrafficHooks = opts.TrafficHooks
+	middleware.PikewayStopLoops = opts.PikewayStopLoops // Pikeway
 	if keepaliveInterval > 0 {
 		middleware.DownstreamKeepalive = gatewayhttp.DownstreamSSEKeepalive(keepaliveInterval, stall)
 	}
