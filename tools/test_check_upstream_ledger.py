@@ -9,7 +9,7 @@ import check_upstream_ledger as ledger
 
 # test_check_upstream_ledger.py is a Pikeway addition.
 
-SOURCES = {'sub2api': {}, 'cliproxyapi': {}, 'tokenrouter': {}}
+SOURCES = {'sub2api': {}, 'cliproxyapi': {}, 'tokenrouter': {}, 'magpie': {}}
 
 
 def errors(name='upstream-ledger.tsv', seen=None, **changes):
@@ -43,6 +43,7 @@ class CheckRowsTest(unittest.TestCase):
     def test_one_file_per_source(self):
         self.assertEqual(errors('cliproxyapi-ledger.tsv', source='cliproxyapi'), [])
         self.assertEqual(errors('tokenrouter-ledger.tsv', source='tokenrouter'), [])
+        self.assertEqual(errors('magpie-ledger.tsv', source='magpie', commit='cap-01'), [])
         self.assertIn('belongs in cliproxyapi-ledger.tsv', errors(source='cliproxyapi')[0])
         seen = set()
         self.assertEqual(errors(seen=seen), [])

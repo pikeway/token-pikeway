@@ -12,8 +12,9 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 - Sub2API shares no recent history. Its changes are reviewed one by one and reimplemented, never merged.
   Name the original commit in the commit message.
 - Reviewed upstream commits are recorded only in `docs/pikeway/upstream-ledger.tsv` (Sub2API),
-  `docs/pikeway/cliproxyapi-ledger.tsv` (CLIProxyAPI) and `docs/pikeway/tokenrouter-ledger.tsv` (TokenRouter).
-  Update the row in the same pull request as the code; never start another table. Format: `docs/pikeway/index.md`.
+  `docs/pikeway/cliproxyapi-ledger.tsv` (CLIProxyAPI) and `docs/pikeway/tokenrouter-ledger.tsv` (TokenRouter);
+  features worth taking from Magpie only in `docs/pikeway/magpie-ledger.tsv`. Update the row in the same pull
+  request as the code; never start another table. Format: `docs/pikeway/index.md`.
 - Paused providers keep refreshing their OAuth tokens. Never import an account that still runs in another system
   unless its status here is inactive: both would rotate the same token.
 - Copy code only from projects whose licence allows it, and keep their notices.
@@ -49,7 +50,8 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 
 One row per commit in [`docs/pikeway/upstream-ledger.tsv`](docs/pikeway/upstream-ledger.tsv) (Sub2API),
 [`docs/pikeway/cliproxyapi-ledger.tsv`](docs/pikeway/cliproxyapi-ledger.tsv) (CLIProxyAPI) or
-[`docs/pikeway/tokenrouter-ledger.tsv`](docs/pikeway/tokenrouter-ledger.tsv) (TokenRouter); the reviewed ranges are
+[`docs/pikeway/tokenrouter-ledger.tsv`](docs/pikeway/tokenrouter-ledger.tsv) (TokenRouter), and one row
+per feature in [`docs/pikeway/magpie-ledger.tsv`](docs/pikeway/magpie-ledger.tsv) (Magpie); the reviewed ranges are
 in `docs/pikeway/upstream-sources.tsv`. [`docs/pikeway/index.md`](docs/pikeway/index.md) explains the columns and
 statuses. `make check-docs` checks the form. A `ported` row is in the code, not necessarily deployed:
 `python3 tools/check_upstream_ledger.py --deployed <sha>` lists what a deployed commit lacks. The tables used until

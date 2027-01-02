@@ -1,0 +1,115 @@
+source	commit	date	subject	source_pr	type	status	owner	our_commit	pr	check	remaining	refusal	note
+magpie	cap-01	2027-01-01	单次回复的死循环检测	-	feature	todo	-	-	-	static	检测正文或思考反复输出同样内容，截断并给客户端明确错误；正常重复的代码和数字不能误伤	-	Magpie gateway/loop_guard.go。本库没有
+magpie	cap-02	2027-01-01	重复工具调用检测	-	feature	todo	-	-	-	static	同一调用和结果连续多轮时先提示模型，再重复则停止	-	Magpie gateway/tool_loop.go。本库没有
+magpie	cap-03	2027-01-01	正文里的工具调用还原	-	fix	todo	-	-	-	static	把 DeepSeek、GLM 等写进正文的工具调用还原成真正的调用，并防止重复执行	-	Magpie gateway/textcalls.go。只有 protocol/codec/qoderchat/tool_text.go 处理 Qoder
+magpie	cap-04	2027-01-01	断流后接着续写	-	feature	todo	-	-	-	static	先决定：续写会多一次上游费用，只适用于支持预填的上游	-	Magpie gateway/continuation.go。断流后以错误结束
+magpie	cap-05	2027-01-01	思考后被过滤时换号接着答	-	feature	todo	-	-	-	static	已输出思考、尚无正文时允许换号	-	Magpie gateway/refusal_handover.go。failover/request_filtered.go 只覆盖指定中转，且要求还没有输出
+magpie	cap-06	2027-01-01	识别 200 里的固定拒答文案	-	fix	todo	-	-	-	static	整段等于已知拒答文案时按失败换号	-	Magpie gateway/canned_refusal.go。已有静默拒答处理，没有文案识别
+magpie	cap-07	2027-01-01	只有思考没有正文时加大上限重试	-	fix	todo	-	-	-	static	输出上限全被思考用完时，同一模型加大上限重试一次，不能超过用户和模型上限	-	Magpie gateway/void_more.go。本库没有
+magpie	cap-08	2027-01-01	长时间限额让客户端立即停下	-	fix	doing	magpie-20270102	-	-	static	等待超过 5 分钟时发 X-Should-Retry: false，并按协议写明额度用完，使 Codex、Claude Code 结束本轮	-	Magpie gateway/far_reset.go。gateway/httpapi/selection_error.go 把 Retry-After 限到 5 分钟，客户端仍会反复重试
+magpie	cap-09	2027-01-01	修复工具调用 ID 和缺失的结束事件	-	fix	todo	-	-	-	static	没有名字的调用、重复 ID、上游漏发的 output_item.done；不能补全被截断的调用	-	Magpie gateway/distinct_call_ids.go、nameless_calls.go、unended.go。protocol/convert/tool_call_ids.go 已改写跨协议时不合规的 ID
+magpie	cap-10	2027-01-01	坏图、图片过多过大的处理	-	fix	todo	-	-	-	static	损坏、超数量、超尺寸的历史图片按上游限制处理，保留最新图片	-	Magpie gateway/broken_image.go、image_cap.go、image_shrink.go。本库没有
+magpie	cap-11	2027-01-01	给不支持图片的模型描述图片	-	feature	todo	-	-	-	static	扩展到其他模型，描述要缓存并计费	-	Magpie gateway/vision.go、vision_cache.go。只有 Grok Composer 有 DescribeComposerImage
+magpie	cap-12	2027-01-01	按剩余额度和重置时间选号	-	feature	todo	-	-	-	static	按剩余周额度除以距重置的时间排序，并受 5 小时窗口约束	-	Magpie provider/window_pace.go、gateway/routing.go。高级调度已有窗口重置和额度余量权重
+magpie	cap-13	2027-01-01	接近额度上限时逐个放行	-	feature	todo	-	-	-	static	距上限 5 个百分点内一次只放一个请求，放行前重读用量	-	Magpie gateway/cap_near.go、cap_careful.go。只按上次读到的用量停调
+magpie	cap-14	2027-01-01	用量不得超过时间进度	-	feature	todo	-	-	-	static	可选开关；滚动窗口和重置时间未知时不启用	-	Magpie provider/cap_pace.go。本库没有
+magpie	cap-15	2027-01-01	定时预热 5 小时窗口	-	feature	todo	-	-	-	static	按设定时间或重置后发一次最小请求，默认关闭	-	Magpie provider/claude_warmup.go、codex_warmup.go、warmup_daily.go。本库没有
+magpie	cap-16	2027-01-01	刚限流过的号排后面	-	feature	todo	-	-	-	static	有余额但刚被 429 的号排到其他号之后	-	Magpie gateway/sink.go。高级调度按错误率降级
+magpie	cap-17	2027-01-01	重置卡快过期时自动使用	-	feature	doing	magpie-20270102	-	-	static	过期前约半小时，窗口用过才使用；和现有阈值触发共用防重复机制	-	Magpie provider/codex_expiring.go。pikeway/codex_auto_reset.go 只按用量阈值触发
+magpie	cap-18	2027-01-01	429 没说明范围时先只停该模型	-	fix	todo	-	-	-	static	第二个模型也被拒时再停整个号	-	Magpie gateway/unsaid_limit.go。Claude 短时 429 已按 Retry-After 处理，通用中转未核实
+magpie	cap-19	2027-01-01	记住拒绝过某会话的号	-	feature	todo	-	-	-	static	同一会话后续请求不再发给以内容为由拒绝过它的号	-	Magpie gateway/refused_conv.go。本库没有
+magpie	cap-20	2027-01-01	本机断网时不冷却账号	-	fix	todo	-	-	-	static	多个上游同时连不上时判为本机网络问题	-	Magpie gateway/offline.go。infra/httpclient/failure_classification.go 能分类网络错误，没有跨上游判断
+magpie	cap-21	2027-01-01	冷却期间后台探测恢复	-	feature	todo	-	-	-	static	5xx 或连不上的号用模型列表探测，恢复即放回；额度类冷却不探测	-	Magpie gateway/rest_probe.go。定时测试计划可恢复账号，没有针对冷却的探测
+magpie	cap-22	2027-01-01	任意时长的请求数上限	-	feature	todo	-	-	-	static	每个账号 N 分钟或 N 小时最多 M 次	-	Magpie gateway/request_window.go。已有 RPM
+magpie	cap-23	2027-01-01	成本最低优先	-	feature	todo	-	-	-	static	先决定：provider_scheduling_and_cache.md 规定倍率和成本不参与排序，要做先改这条规则	-	Magpie gateway/routing.go、provider/peak.go。有分组利润控制，没有成本排序
+magpie	cap-24	2027-01-01	识别 ChatGPT 实际运行的模型	-	feature	todo	-	-	-	static	读取 openai-model、x-openai-model 响应头和流事件中的同名字段，与请求不同就记录	-	Magpie gateway/served_check.go、served_events.go。只记录响应体 model，它总是等于请求的模型
+magpie	cap-25	2027-01-01	每个请求的候选和排除原因	-	feature	todo	-	-	-	static	记录候选名单、排序依据和每个账号的排除原因	-	Magpie gateway/trace.go、route_seats.go。用量记录有选中原因（9052），PR #45 有逐次出站尝试
+magpie	cap-26	2027-01-01	中转站体检	-	feature	todo	-	-	-	static	模型名、token 计数、固定题、工具调用和速度各测一次，只列结果不下结论	-	Magpie gateway/relay_check.go。已有提供商测试
+magpie	cap-27	2027-01-01	用真实请求试算新规则	-	feature	todo	-	-	-	static	用最近的请求重算选号结果，不发送、不改变轮转状态	-	Magpie gateway/replay.go、group_plan.go。已有单次评分模拟
+magpie	cap-28	2027-01-01	额度历史曲线	-	feature	todo	-	-	-	static	保存每次读到的窗口用量并画图，写库要合并	-	Magpie provider/quota_history.go。本库没有
+magpie	cap-29	2027-01-01	推算一个窗口值多少钱	-	feature	todo	-	-	-	static	用窗口内费用除以用量占比估算，数据不足时说明原因	-	Magpie provider/window_holds.go。本库没有
+magpie	cap-30	2027-01-01	账号需重新登录时提醒	-	feature	todo	-	-	-	static	刷新确认失效后通知管理员，同一账号不重复	-	Magpie provider/signin_alert.go。有额度提醒和健康报告，没有单独提醒
+magpie	cap-31	2027-01-01	上下文占用拆分	-	feature	todo	-	-	-	static	拆成系统提示、工具、文件、对话，只存数字和名称	-	Magpie gateway/prompt.go。本库没有
+magpie	cap-32	2027-01-01	导出到 OpenTelemetry 或 Langfuse	-	feature	todo	-	-	-	static	默认关闭，队列满时丢弃，正文默认不导出	-	Magpie otlp/otel.go。本库没有
+magpie	cap-33	2027-01-01	敏感信息打码和还原	-	security	todo	-	-	-	static	先写方案：占位符稳定以保住缓存，图片地址不还原，打码失败时拒绝请求，按租户隔离	-	Magpie redact/、masking/。本库没有
+magpie	cap-34	2027-01-01	短期子 Key	-	feature	todo	-	-	-	static	由 Key 签发，不能超过父 Key 的权限和额度，父 Key 更换时一起失效	-	Magpie gateway/issue_keys.go。Key 可设有效期，不能签发子 Key
+magpie	cap-35	2027-01-01	CI 用 OIDC 换短期 Key	-	feature	todo	-	-	-	static	依赖 cap-34	-	Magpie gateway/oidc_keys.go。本库没有
+magpie	cap-36	2027-01-01	单 Key 限制思考档位	-	feature	todo	-	-	-	static	在分组规则之外增加 Key 级上下限	-	Magpie gateway/key_levels.go。只有分组级上限
+magpie	cap-37	2027-01-01	单 Key 限制活跃会话数	-	feature	todo	-	-	-	static	Key 级会话数上限	-	Magpie gateway/session_cap.go。只有账号级 max_sessions
+magpie	cap-38	2027-01-01	限制在途请求总内存	-	security	todo	-	-	-	static	限制所有请求体合计和 JSON 值数量；Magpie 实测 32 MB 的小值 JSON 占用 12.5 GB	-	Magpie gateway/body_room.go、request_values.go。只有单请求大小上限
+magpie	cap-39	2027-01-01	按难度自动选模型	-	feature	todo	-	-	-	static	先决定是否提供自动分组和计费方式	-	Magpie gateway/dynamic_route.go、dynamic_classify.go。本库没有
+magpie	cap-40	2027-01-01	按规则或意图选模型	-	feature	todo	-	-	-	static	先决定同 cap-39	-	Magpie gateway/rules.go、classify.go。本库没有
+magpie	cap-41	2027-01-01	压缩和起标题走便宜模型	-	feature	todo	-	-	-	static	识别后转到指定模型；Codex 加密压缩绑定账号，不能转	-	Magpie gateway/compacting.go、titling.go。有 compact_model_mapping 和转换上游的压缩，没有标题识别
+magpie	cap-42	2027-01-01	卡住时升级或由强模型审核	-	feature	todo	-	-	-	static	先决定同 cap-39；卡住检测源自 NVIDIA Switchyard（Apache-2.0），要保留声明	-	Magpie gateway/stepsignals.go、review.go。本库没有
+magpie	cap-43	2027-01-01	Ollama 接口和 advisor 工具	-	feature	todo	-	-	-	static	Ollama 的模型和对话接口；advisor 要单独计费	-	Magpie gateway/ollama.go、ollama_chat.go、advisor.go。Gemini Interactions 已由 PR #29、#34 提供
+magpie	cap-44	2027-01-01	搜索合并、读网页和搜索 MCP	-	feature	todo	-	-	-	static	多家结果合并、网页读取、面向客户的 MCP 入口	-	Magpie gateway/search_mcp.go、search_fetch.go。已有 Brave、Tavily、Exa、SearchApi
+magpie	cap-45	2027-01-01	请求和回复的插件钩子	-	feature	have	-	-	#39	static	-	-	Magpie internal/middleware、gateway/middleware.go。PR #39 提供请求、回复和流钩子，默认关闭
+magpie	cap-46	2027-01-01	更新时不断开在途请求	-	feature	todo	-	-	-	static	先查清 Magpie 停机排空的实际行为，其文档前后矛盾；限流计数不随端口移交	-	Magpie gateway/handover.go。部署时替换容器
+magpie	cap-47	2027-01-01	学习上游不认的字段并重试	-	fix	todo	-	-	-	static	按提供商和接口记住被拒绝的 beta、思考档位和采样参数，只认明确指名的拒绝	-	Magpie gateway/betas.go、effort_clamp.go、only_sampling.go。upstream/openai/rejected_field_retry.go 只有固定清单
+magpie	cap-48	2027-01-01	Vertex Claude token 计数	-	fix	doing	magpie-20270102	-	-	static	调用 publishers/anthropic/models/count-tokens:rawPredict，模型放正文	-	Magpie gateway/vertex.go、provider/vertex.go。gateway/provider/messages/count_tokens.go 对 service_account 返回 404
+magpie	cap-49	2027-01-01	智谱 200 里包着的失败	-	fix	todo	-	-	-	static	对话响应中 success:false 按 401 或 429 处理	-	Magpie provider/zhipu_envelope.go。upstream/zhipu/usage.go 只处理用量查询
+magpie	cap-50	2027-01-01	修正中转重复计算的缓存 token	-	fix	todo	-	-	-	static	识别把缓存计入 input_tokens 的中转，只改记账	-	Magpie gateway/cache_in_input.go。protocol/codec/messages/usage.go 按不重叠处理
+magpie	cap-51	2027-01-01	补回客户端丢掉的思考内容	-	fix	todo	-	-	-	static	按用户和会话隔离并限制容量	-	Magpie gateway/reasoning_recall.go。本库没有
+magpie	cap-52	2027-01-01	延迟加载工具时保住提示缓存	-	perf	todo	-	-	-	static	新工具放在加载结果之后，不改动请求前缀	-	Magpie gateway/toolsearch.go。protocol/convert/tools_responses.go 提升到顶层工具
+magpie	cap-53	2027-01-01	转换后遵守 allowed_tools	-	fix	have	-	-	-	static	-	-	Magpie gateway/allowed_tools.go。protocol/convert/model_limits.go omitDisallowedTools
+magpie	cap-54	2027-01-01	自定义工具参数边生成边传	-	perf	todo	-	-	-	static	流式去掉外层 JSON 后逐段输出	-	Magpie gateway/custom_tool.go。protocol/convert/tools_raise.go 缓冲到结束
+magpie	cap-55	2027-01-01	Cursor 在 Chat 接口的自定义工具	-	fix	todo	-	-	-	static	接受 custom 声明并返回原始参数	-	Magpie gateway/chat_custom_tool.go。protocol/codec/chat/request_decode.go 当作托管工具保留
+magpie	cap-56	2027-01-01	工具参数格式修复	-	fix	todo	-	-	-	static	xAI 递归补 required、Gemini 任意对象参数	-	Magpie gateway/xai_body.go、gemini_free_objects.go、required_null.go。已有 gemini_schema.go、integer_parameters.go 和 Grok 根结构修复
+magpie	cap-57	2027-01-01	输出上限按模型取默认值	-	fix	todo	-	-	-	static	客户端没给上限时用模型上限，并学习上游返回的上限	-	Magpie gateway/maxoutput.go、token_field.go。转 Messages 时固定 8192
+magpie	cap-58	2027-01-01	识别附件真实类型	-	fix	todo	-	-	-	static	文本附件转文字、图片附件转图片、非 PDF 不作为文档发给 Anthropic	-	Magpie gateway/text_file.go、image_file.go。protocol/codec/messages/legalize.go 沿用客户端声明的类型
+magpie	cap-59	2027-01-01	超字节上限时去掉最旧图片	-	fix	todo	-	-	-	static	上游明确拒绝大小后重试一次，文字和最新图片不动	-	Magpie gateway/body_cap.go。只有错误分类
+magpie	cap-60	2027-01-01	换号后还原 HTTP 续接历史	-	feature	todo	-	-	-	static	按用户保存并在换号时还原完整历史	-	Magpie gateway/prev_response.go。已检查历史归属，续接只能在原账号
+magpie	cap-61	2027-01-01	跳过上下文装不下的账号	-	feature	todo	-	-	-	static	按请求大小排除已知过小的候选，大小未知的保留	-	Magpie gateway/fallback.go。本库没有
+magpie	cap-62	2027-01-01	套餐用完后的付费额度开关	-	feature	todo	-	-	-	static	Claude 额外用量和 Codex 积分分别控制是否使用、最后使用	-	Magpie provider/claude_extra.go、codex_credits.go。只有 Antigravity allow_overages
+magpie	cap-63	2027-01-01	选号加入输出速度	-	feature	todo	-	-	-	static	首字延迟加预计生成时间，并偶尔试探没有数据的号	-	Magpie gateway/speed.go。高级调度只有 TTFT
+magpie	cap-64	2027-01-01	Codex 会重试时网关不重复重试	-	fix	todo	-	-	-	static	识别 Codex 自带重试，避免两层相乘	-	Magpie gateway/codex_retries.go。有通用重试预算
+magpie	cap-65	2027-01-01	两个号报同样的错时不冷却	-	fix	todo	-	-	-	static	判为请求问题，撤销第一个号的冷却	-	Magpie gateway/fallback.go。有部分按范围排除的规则
+magpie	cap-66	2027-01-01	余额耗尽和无权限分别冷却	-	fix	todo	-	-	-	static	余额逐级延长，无模型权限单独记忆	-	Magpie gateway/lacks.go、rest_store.go。只有短暂失败的逐级冷却
+magpie	cap-67	2027-01-01	冷却结束后只放一个请求试探	-	feature	todo	-	-	-	static	其余请求走其他号或短暂等待	-	Magpie gateway/back_ask.go。有降级隔离池，没有试探租约
+magpie	cap-68	2027-01-01	供应商预算计入在途请求	-	fix	todo	-	-	-	static	预留在途费用，费用未知时按配置拒绝	-	Magpie gateway/provider_budget.go。billing/window_cost_guard.go 只看历史花费
+magpie	cap-69	2027-01-01	模型按时段设 token 上限	-	feature	todo	-	-	-	static	时段内用满后停用该模型，含在途估算	-	Magpie gateway/pause_amount.go。本库没有
+magpie	cap-70	2027-01-01	按缓存价值决定是否换号	-	feature	todo	-	-	-	static	按缓存量和有效期决定是否保留粘性	-	Magpie gateway/affinity.go。粘性按健康状态，子会话可跟随父会话
+magpie	cap-71	2027-01-01	共用钱包只算一次余额	-	feature	todo	-	-	-	static	按账号身份或历史判断，不能只看余额相等	-	Magpie provider/balance_shared.go。本库没有
+magpie	cap-72	2027-01-01	额度查询限并发并错开时间	-	perf	todo	-	-	-	static	按厂商域名限并发，排队时间不计入超时	-	Magpie provider/usage_slots.go、usage_pace.go。有批次并发和全局槽位
+magpie	cap-73	2027-01-01	账号定时停用和恢复	-	feature	todo	-	-	-	static	管理员设截止时间，到期自动启用	-	Magpie provider/login_off_until.go。只有自动冷却
+magpie	cap-74	2027-01-01	重定向时不外泄凭据	-	security	doing	magpie-20270102	-	-	static	普通上游的重定向只允许同源或同主机升级到 HTTPS；Go 只在跨域时移除 Authorization 和 Cookie，x-api-key 会带走	-	Magpie redirect/redirect.go。gateway/provider/transport/http.go 普通策略不检查
+magpie	cap-75	2027-01-01	下载时固定已校验的 IP	-	security	todo	-	-	-	static	连接校验过的地址，防止 DNS 重绑定	-	Magpie gateway/image_fetch_guard.go。moderation/provider/media.go 已固定，其他下载没有
+magpie	cap-76	2027-01-01	大请求分流和上传卡死检测	-	perf	todo	-	-	-	static	大上传独立连接，写入停滞时放弃该流	-	Magpie gateway/upstream_stall.go、netproxy/lanes.go。共享 HTTP/2 连接，有 PING
+magpie	cap-77	2027-01-01	代理连不上时自动换备用	-	feature	todo	-	-	-	static	只在建立连接失败时切换，已发出的请求不重发	-	Magpie netproxy/group.go。egress/proxy_fallback.go 只在到期时切换
+magpie	cap-78	2027-01-01	网关套网关防回环	-	feature	todo	-	-	-	static	用标识链和跳数上限拒绝回环	-	Magpie gateway/remote_loop.go。本库没有
+magpie	cap-79	2027-01-01	发布包签名和来源校验	-	security	todo	-	-	-	static	校验签名和构建来源	-	Magpie update/signed.go、attest.go。有校验和
+magpie	cap-80	2027-01-01	续期后保存失败时保留新令牌	-	fix	doing	magpie-20270102	-	-	static	保留已换到的令牌并重试保存，不再用旧令牌刷新	-	Magpie plugin/renew_unsaved_test.go。provider/refresh.go persistRefreshedCredentials 写库出错即丢弃
+magpie	cap-81	2027-01-01	所有日志统一脱敏	-	security	todo	-	-	-	static	统一出口去除密钥、签名地址和控制字符	-	Magpie applog/applog.go。pkg/logredact 只在部分位置使用
+magpie	cap-82	2027-01-01	内存上限按容器自动算	-	perf	todo	-	-	-	static	未显式设置时按 cgroup 计算	-	Magpie cli/softlimit.go。deploy/docker-compose.yml 固定 8GiB
+magpie	cap-83	2027-01-01	在线查看内存、CPU 和协程	-	feature	todo	-	-	-	static	仅管理员，CPU 采样一次一个且可取消	-	Magpie gateway/heap.go、cpu.go、goroutines.go。本库没有
+magpie	cap-84	2027-01-01	停用恶意或有漏洞的插件	-	security	todo	-	-	-	static	对已安装版本生效	-	Magpie plugin/advisory.go、unsafe.go。签名索引只拦截新安装
+magpie	cap-85	2027-01-01	单 Key 按模型设额度	-	feature	todo	-	-	-	static	与整 Key 额度叠加	-	Magpie gateway/key_limit.go。只有整 Key 额度
+magpie	cap-86	2027-01-01	Key 额度跟随上游重置时间	-	feature	todo	-	-	-	static	读数过期时不得提前重置	-	Magpie provider/account_window.go。固定周期
+magpie	cap-87	2027-01-01	备用和子代理模型也查权限	-	security	todo	-	-	-	static	检查请求里的备用、顾问和工具指定的模型	-	Magpie gateway/key_model_fields.go。只检查主模型，工具模型可重定向
+magpie	cap-88	2027-01-01	用量变更流	-	feature	todo	-	-	-	static	稳定编号、更正和删除标记、按 Key 的游标	-	Magpie usage/feed.go。有分页和导出
+magpie	cap-89	2027-01-01	导入外部用量只做统计	-	feature	todo	-	-	-	static	幂等，不影响扣费、限额和选号	-	Magpie gateway/usage_ingest.go。本库没有
+magpie	cap-90	2027-01-01	缓存数据未知时不计入命中率	-	fix	todo	-	-	-	static	区分未报告和零	-	Magpie gateway/usage_marks.go。本库没有
+magpie	cap-91	2027-01-01	失败尝试的成本对账	-	feature	todo	-	-	-	static	把失败尝试的上游费用单独记录，不向用户收费	-	Magpie usage/log_index.go。PR #45 记录尝试，没有成本
+magpie	cap-92	2027-01-01	记录请求、发出和实际的加速档位	-	feature	todo	-	-	-	static	每次尝试保存三个值	-	Magpie gateway/tier_record.go。gateway/completion/record_types.go 有发出和观测值
+magpie	cap-93	2027-01-01	会话标签统计	-	feature	todo	-	-	-	static	客户端声明标签，报表可筛选	-	Magpie labels/labels.go。本库没有
+magpie	cap-94	2027-01-01	Codex 配置带压缩阈值	-	feature	todo	-	-	-	static	区分窗口和压缩阈值，输出已核实的工具模式	-	Magpie codexcat/codexcat.go。gateway/modeldisplay/httpapi/models_codex.go 没有这些字段
+magpie	cap-95	2027-01-01	OpenCode v2 配置	-	feature	todo	-	-	-	static	支持 v2 格式和动态模型列表	-	Magpie agent/opencode_v2.go。frontend clientConfig.ts 只有旧格式
+magpie	cap-96	2027-01-01	Claude Code 压缩窗口设置	-	feature	todo	-	-	-	static	按模型输出压缩窗口和思考能力	-	Magpie agent/claude_budget.go。clientConfig.ts 只有基本环境变量
+magpie	cap-97	2027-01-01	更多客户端模板	-	feature	todo	-	-	-	static	Copilot CLI、Kimi、Pi、Hermes 等	-	Magpie agent/。clientConfig.ts 支持 5 种
+magpie	cap-98	2027-01-01	告警发到 Telegram、钉钉等	-	feature	todo	-	-	-	static	复用现有告警和报告，凭据只写不读，提供测试按钮	-	Magpie chatpush/chatpush.go。只有邮件
+magpie	cap-99	2027-01-01	设置只保存改过的项	-	fix	todo	-	-	-	static	避免两名管理员互相覆盖	-	Magpie settings/over.go。frontend generalSettingsPayload.ts 提交整份草稿
+magpie	cap-100	2027-01-01	分组配置历史和回滚	-	feature	todo	-	-	-	static	保留有限版本，还原时未设置的字段仍为未设置	-	Magpie provider/grouphistory.go。本库没有
+magpie	cap-101	2027-01-01	删除前列出引用它的设置	-	feature	todo	-	-	-	static	删除分组或提供商前提示仍在使用的位置	-	Magpie provider/job_models.go。事务内级联清理
+magpie	cap-102	2027-01-01	路由省了多少钱	-	feature	todo	-	-	-	static	与可用的贵模型比较，缺价不计	-	Magpie gui/group_savings.go。本库没有
+magpie	cap-103	2027-01-01	一键体检	-	feature	todo	-	-	-	static	合并连通性、失效引用、磁盘和配置指纹	-	Magpie gateway/doctor.go。诊断分散
+magpie	cap-104	2027-01-01	批量测试账号能用哪些模型	-	feature	todo	-	-	-	static	只在明确无权限时建议收窄白名单	-	Magpie provider/test.go、key_lacks_model.go。只能逐个测试
+magpie	cap-105	2027-01-01	接入向导	-	feature	todo	-	-	-	static	识别协议并修正缺少 /v1 等地址错误	-	Magpie provider/detect.go。手动填写
+magpie	cap-106	2027-01-01	对话记录按会话分组和搜索	-	feature	todo	-	-	-	static	按声明的会话分组，搜索只匹配用户输入	-	Magpie gateway/conversations.go、sessions/search_typed.go。pikeway/postgres/conversation_store.go 按 Key 和首条消息分组
+magpie	cap-107	2027-01-01	重型统计查询排队	-	perf	todo	-	-	-	static	限制不同条件的重查询并发	-	Magpie usage/query_gate.go。pkg/querycache 只合并相同查询
+magpie	cap-108	2027-01-01	更多余额和套餐查询	-	feature	todo	-	-	-	static	MiniMax 国内版、火山方舟、Fireworks 等	-	Magpie provider/balance.go、planquota.go。已有国产平台、Ollama Cloud、Command Code、Cline
+magpie	cap-109	2027-01-01	录屏时隐藏账号	-	feature	todo	-	-	-	static	统一开关遮住账号和自定义地址	-	Magpie gui/provider_hide.go。只遮用量页邮箱
+magpie	cap-110	2027-01-01	聚合外部 MCP	-	feature	todo	-	-	-	static	先决定是否提供；按 Key 授权工具	-	Magpie library/mcp_hub.go。现有 MCP 只用于管理
+magpie	cap-111	2027-01-01	插件接入新模型平台	-	feature	skip	-	-	-	static	-	-	Magpie provider/plugins.go。PR #39 已决定不做：会绕过账号归属、计费和分组权限，见 CLIProxyAPI 的 cap-18
+magpie	cap-112	2027-01-01	重排序和更多媒体厂商	-	feature	todo	-	-	-	static	重排序、Google 转写、DashScope 向量等，接入厂商时再做	-	Magpie gateway/embeddings.go、transcribe.go。已有方舟视频和 OpenAI 格式的 Grok 语音
+magpie	cap-113	2027-01-01	跨客户端共享记忆	-	feature	todo	-	-	-	static	先决定是否提供	-	Magpie memory/store.go。本库没有
+magpie	cap-114	2027-01-01	插件和技能安全扫描	-	security	todo	-	-	-	static	安装前检查可执行内容，说明未扫描的文件	-	Magpie skillscan/scan.go。人工审核
