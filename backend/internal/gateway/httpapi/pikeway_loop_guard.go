@@ -53,6 +53,7 @@ type pikewayLoopState struct {
 // pikewayLoopWriter watches a streamed reply on its way to the client.
 type pikewayLoopWriter struct {
 	gin.ResponseWriter
+	calls   pikewayTextCalls // restores calls that the model wrote as text, before the reply is watched
 	c       *gin.Context
 	source  protocol.ProtocolID // client protocol; empty while the reply is not watched
 	model   string              // model named by the client
@@ -101,6 +102,7 @@ func PikewayLoopGuard(enabled func(context.Context) bool) gin.HandlerFunc {
 			}
 		}()
 		c.Next()
+		state.writer.finish()
 	}
 }
 
@@ -111,7 +113,11 @@ func pikewayLoopRequest(c *gin.Context, in HookedRequest) []byte {
 	value, _ := c.Get(pikewayLoopKey)
 	state, _ := value.(*pikewayLoopState)
 	if state == nil || state.writer == nil || in.Operation != traffichook.OperationGenerate ||
-		IsOpenAIResponsesCompactPath(c) || !isJSONObject(in.Body) || !state.enabled(c.Request.Context()) {
+		IsOpenAIResponsesCompactPath(c) || !isJSONObject(in.Body) {
+		return in.Body
+	}
+	state.writer.calls.arm(in)
+	if !state.enabled(c.Request.Context()) {
 		return in.Body
 	}
 	if in.Model == "" {
@@ -161,6 +167,21 @@ func (w *pikewayLoopWriter) Write(p []byte) (int, error) {
 	if w.err != nil {
 		return 0, w.err
 	}
+	if w.calls.active(w.ResponseWriter) {
+		out := w.calls.rewrite(w.ResponseWriter, p)
+		if len(out) == 0 {
+			return len(p), nil
+		}
+		if _, err := w.deliver(out); err != nil {
+			return 0, err
+		}
+		return len(p), nil
+	}
+	return w.deliver(p)
+}
+
+// deliver sends bytes to the client and watches them.
+func (w *pikewayLoopWriter) deliver(p []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(p)
 	if err != nil || w.source == "" || !strings.Contains(strings.ToLower(w.Header().Get("Content-Type")), "text/event-stream") {
 		return n, err
@@ -201,6 +222,26 @@ func (w *pikewayLoopWriter) WriteString(s string) (int, error) { return w.Write(
 
 // Unwrap exposes the inner writer to http.ResponseController deadlines.
 func (w *pikewayLoopWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Size counts bytes that are still held back or were left out. The handler sees
+// them as written, because a retry after them would repeat the reply.
+func (w *pikewayLoopWriter) Size() int {
+	if size := w.ResponseWriter.Size(); w.calls.withheld == 0 {
+		return size
+	} else {
+		return max(size, 0) + w.calls.withheld
+	}
+}
+
+// Written reports whether the handler can no longer replace its response.
+func (w *pikewayLoopWriter) Written() bool { return w.Size() >= 0 }
+
+// finish delivers what is held back when the handler is done.
+func (w *pikewayLoopWriter) finish() {
+	if rest := w.calls.flush(); len(rest) > 0 && w.err == nil {
+		_, _ = w.ResponseWriter.Write(rest)
+	}
+}
 
 // end sends the error and makes the handler treat the client as gone.
 func (w *pikewayLoopWriter) end() error {

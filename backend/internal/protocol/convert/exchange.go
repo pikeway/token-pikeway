@@ -86,14 +86,15 @@ type Exchange struct {
 	// reqOnce initializes upstreamBytes, upstreamErr, and toolMap at most once
 	// during ensureUpstreamPrepared, while mu guards requestLosses and
 	// responseLosses across retry replacement and response completion stages.
-	reqOnce        sync.Once  // ensures UpstreamRequest encodes at most once
-	upstreamBytes  []byte     // cached deterministic upstream request JSON bytes
-	upstreamErr    error      // cached error from upstream request preparation
-	toolMap        *ToolMap   // lowered ToolMap produced during request preparation
-	nativeSearch   bool       // whether the client's ToolSearch became a native tool_search
-	mu             sync.Mutex // guards both IR slices and wire retry counts
-	requestLosses  []ir.Loss  // request-stage Loss records in original coordinates
-	responseLosses []ir.Loss  // cumulative response-stage Loss records
+	reqOnce        sync.Once       // ensures UpstreamRequest encodes at most once
+	upstreamBytes  []byte          // cached deterministic upstream request JSON bytes
+	upstreamErr    error           // cached error from upstream request preparation
+	toolMap        *ToolMap        // lowered ToolMap produced during request preparation
+	pikewayTools   map[string]bool // Pikeway: functions offered upstream, for calls written as text
+	nativeSearch   bool            // whether the client's ToolSearch became a native tool_search
+	mu             sync.Mutex      // guards both IR slices and wire retry counts
+	requestLosses  []ir.Loss       // request-stage Loss records in original coordinates
+	responseLosses []ir.Loss       // cumulative response-stage Loss records
 	// retryTokensDropped and retryReasoningDropped count removals from the
 	// encoded payload after the IR pass. A replacement IR request clears both
 	// counters before another wire retry can contribute its own observations.
@@ -586,6 +587,7 @@ func (x *Exchange) Response(upstreamBody []byte) ([]byte, error) {
 		return nil, err
 	}
 	filterServerSearchCalls(resp, x.route)
+	newTextCallStage(x).response(resp) // Pikeway
 	tagUpstreamResponseTokens(resp, x.route.Dialect)
 	var respLosses []ir.Loss
 	newMessageStage(x.route, x.origReq).response(resp, &respLosses)
@@ -669,6 +671,7 @@ func (x *Exchange) ensureUpstreamPrepared() {
 			return
 		}
 		x.toolMap = tm
+		x.pikewayTools = pikewayOfferedTools(work, x.route) // Pikeway
 		pipelineLosses = append(pipelineLosses, toolLosses...)
 
 		tokenLosses := selectReplayTokens(work, coords, x.route, recalledSlots)

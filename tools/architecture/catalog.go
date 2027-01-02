@@ -192,13 +192,14 @@ internal/protocol/openai internal/protocol/sse internal/protocol/wirejson`, Test
 		"internal/protocol/codec/search": {Production: "internal/protocol internal/protocol/codec/search internal/protocol/ir", Tests: "internal/protocol/testkit"},
 		"internal/protocol/convert": {Production: `internal/protocol internal/protocol/codec/chat internal/protocol/codec/generatecontent
 internal/protocol/codec/images internal/protocol/codec/interactions internal/protocol/codec/messages internal/protocol/codec/qoderchat internal/protocol/codec/responses
-internal/protocol/codec/search internal/protocol/convert internal/protocol/ir internal/protocol/qoder internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"},
+internal/protocol/codec/search internal/protocol/convert internal/protocol/ir internal/protocol/pikewaycalls internal/protocol/qoder internal/protocol/sse internal/protocol/wirejson`, Tests: "internal/protocol/testkit"}, // Pikeway: pikewaycalls
 		"internal/protocol/systemone":            {Production: "internal/protocol internal/protocol/systemone internal/protocol/wirejson"},
 		"internal/protocol/gemini":               {Production: "internal/protocol internal/protocol/gemini"},
 		"internal/protocol/google":               {Production: "internal/protocol/google"},
 		"internal/protocol/grok":                 {Production: "internal/protocol/grok"},
 		"internal/protocol/ir":                   {Production: "internal/protocol internal/protocol/ir", Tests: "internal/protocol/testkit"},
 		"internal/protocol/openai":               {Production: "internal/protocol internal/protocol/ir internal/protocol/openai internal/protocol/wirejson"},
+		"internal/protocol/pikewaycalls":         {Production: "internal/protocol/pikewaycalls"}, // Pikeway
 		"internal/protocol/qoder":                {Production: "internal/protocol internal/protocol/qoder", Tests: "internal/protocol/testkit"},
 		"internal/protocol/sse":                  {Production: "internal/protocol/sse"},
 		"internal/protocol/testkit":              {Production: "internal/protocol internal/protocol/ir internal/protocol/sse internal/protocol/testkit"},
