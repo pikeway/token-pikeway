@@ -60,6 +60,7 @@ func provideGatewayRouteMiddleware(
 			c.Next()
 		},
 		TrafficHooks:          provideTrafficHooks(plugins),
+		PikewayStopLoops:      pikewayHooks.stopLoops(), // Pikeway
 		ClientGroupFallback:   clientFallback,
 		APIKeyAuth:            gin.HandlerFunc(apiKeyAuth),
 		GoogleAPIKeyAuth:      newGatewayAuthorization(apiKeyService, subscriptionService, cfg, true),

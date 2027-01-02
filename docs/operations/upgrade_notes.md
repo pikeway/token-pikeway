@@ -18,6 +18,12 @@
 
 ## 未发布与近期升级
 
+### Pikeway 借鉴 Magpie 的第二批改动
+
+- 新开关「停止循环的回复」默认开启。反复输出同样内容的流式回复会以错误 `reply_loop` 结束，同一个工具调用连续 9 次结果相同时由网关直接结束这一轮。误伤时在管理后台「网关」设置里关闭，最多 30 秒生效，见[停止模型循环](../architecture/gateway_request_lifecycle.md#pikeway_model_loops)。
+- 模型写进正文的工具调用会还原成真正的调用，客户端可能因此执行以前只显示为文字的命令，见[还原条件](../architecture/gateway_request_lifecycle.md#pikeway_text_calls)。没有开关。
+- 用量明细的响应模型现在包含 ChatGPT 实际运行的模型，不一致的记录可能增加。没有数据库迁移和新的配置文件项。
+
 ### Pikeway 联网搜索计费与停机等待
 
 - 分组已设置大于零的 `search_price_per_1k` 时，升级后 OpenAI 与 Anthropic 提供商的托管联网搜索也按该价收费，见[搜索计费](../domains/routing_and_billing.md#grok-媒体搜索和语音)。没有设置的分组不变，历史账单不重算。升级前检查混用平台的分组是否设了搜索价。

@@ -112,6 +112,7 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	}
 	// The hook writer must be the innermost gateway writer, so it precedes timing and heartbeats.
 	r.Use(TrafficHooks(options.TrafficHooks))
+	r.Use(PikewayLoopGuard(options.PikewayStopLoops)) // Pikeway
 	downstreamKeepalive := options.DownstreamKeepalive
 	if downstreamKeepalive == nil {
 		downstreamKeepalive = func(c *gin.Context) { c.Next() }

@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -28,6 +29,8 @@ type ResponseModelObserver struct {
 	// otherwise it returns first, and a fresh observer leaves both empty.
 	first    string // first nonterminal model
 	terminal string // latest preferred model
+
+	pikewayServed string // Pikeway: model that an event's headers say ran the turn.
 }
 
 // Observe records a normalized, nonempty upstream model declaration. Nil
@@ -79,6 +82,7 @@ func NormalizeResponseModel(model string) string {
 // leave the observer unchanged; reuse the observer only within the same attempt
 // or WebSocket turn.
 func (o *ResponseModelObserver) ObserveOpenAI(payload []byte, event string) {
+	o.PikewayObserveServed(payload) // Pikeway: ChatGPT names the real model in event headers.
 	terminal := IsResponseModelTerminalEvent(event) && !gjson.GetBytes(payload, "choices").IsArray()
 	o.Observe(ResponseModelString(payload, "response.model", "model"), terminal)
 }
@@ -105,6 +109,9 @@ func (o *ResponseModelObserver) ObserveGemini(payload []byte) {
 func (o *ResponseModelObserver) Model() string {
 	if o == nil {
 		return ""
+	}
+	if declared := cmp.Or(o.terminal, o.first); PikewayOtherModel(declared, o.pikewayServed) {
+		return o.pikewayServed // Pikeway: the reply's model field repeats the requested name.
 	}
 	if o.terminal != "" {
 		return o.terminal

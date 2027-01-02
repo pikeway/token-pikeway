@@ -204,7 +204,7 @@ func ProjectOpenAICompletionResult(v *gatewayexecution.Observation, a *provider.
 		UpstreamRequestID:           usageUpstreamRequestIDPtr(a, v.UpstreamHeaders, v.OpenAIWSMode),
 		ServiceTier:                 v.ServiceTier,
 		UpstreamResponseServiceTier: v.UpstreamResponseServiceTier,
-		UpstreamResponseModel:       v.UpstreamResponseModel,
+		UpstreamResponseModel:       pikewayUpstreamResponseModel(v, a), // Pikeway: ChatGPT names the real model in a header.
 		ReasoningEffort:             v.ReasoningEffort,
 		RequestedReasoningEffort:    v.RequestedReasoningEffort,
 		Stream:                      v.Stream,

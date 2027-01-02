@@ -175,7 +175,7 @@ var (
 		// independent permissions. A codec needed for one path stays local.
 		"gateway/httpapi": {
 			Production: `apikey apikey/httpapi billing egress egress/provider infra/httpclient moderation ops protocol protocol/anthropic
-				protocol/convert protocol/gemini protocol/grok protocol/openai protocol/systemone protocol/wirejson provider routing
+				protocol/convert protocol/gemini protocol/grok protocol/openai protocol/pikewaycalls protocol/systemone protocol/wirejson provider routing
 				scheduler upstream upstream/anthropic upstream/openai usage`,
 			Tests: "identity protocol/ir server/middleware settings team",
 		},

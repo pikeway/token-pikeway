@@ -517,7 +517,9 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	platformQuotaHandler := httpapi5.NewPlatformQuotaHandler(platformQuotaService)
 	clientVersionService := providePikewayClientVersion(store, cfg, manager)
 	clientVersionHandler := httpapi5.NewClientVersionHandler(clientVersionService)
-	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler3, handler4, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler, platformQuotaHandler, clientVersionHandler)
+	loopGuardService := pikeway.NewLoopGuardService(store)
+	loopGuardHandler := httpapi5.NewLoopGuardHandler(loopGuardService)
+	appAdminRouteMount := provideAdminRouteMount(tlsFingerprintProfileHandler, diagnosticsHandler, tlsFingerprintRouterHandler, codexImportHandler, oAuthUsageHandler, managementHandler, contentModerationHandler, antigravityOAuthHandler, errorPassthroughHandler, codexInviteResetHandler, archiveHandler, userAttributeHandler, upstreamUsageHandler, scheduledTestHandler, ollamaUsageHandler, adminSubscriptionHandler, adminAnnouncementHandler, testHandler, openAIOAuthHandler, geminiOAuthHandler, crsHandler, qoderOAuthHandler, dashboardHandler, affiliateHandler, grokOAuthHandler, auditLogHandler, pricingHandler, modelAttributeHandler, httpapiHandler, preAggregationHandler, settingsHandler, runtimeSettingsHandler, httpapiRuntimeSettingsHandler, panelSettingsHandler, systemHandler, adminRedeemHandler, handler, backupHandler, adminAPIKeyHandler, proxyHandler, groupHandler, claudeOAuthHandler, adminUsageHandler, promoHandler, adminHandler, adminUserHandler, opsHandler, handler3, handler4, poolStatusHandler, conversationHandler, claudeResetHandler, antigravityGateHandler, profitControlHandler, platformQuotaHandler, clientVersionHandler, loopGuardHandler)
 	routePlanner := provider5.NewRoutePlanner(pricingConfigService)
 	messageCredentialSource := provideMessageCredentials(claudeTokenSource)
 	requestFingerprint := anthropic.NewRequestFingerprint(fingerprintCache)
@@ -581,6 +583,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 		AntigravityGate: antigravityGateService,
 		CodexAutoReset:  codexAutoReset,
 		Profit:          pikewayProfit,
+		LoopGuard:       loopGuardService,
 	}
 	routeMiddleware := provideGatewayRouteMiddleware(apiKeyAuthMiddleware, apiKeyService, subscriptionService, opsService, cfg, errorLogQueue, v, modelAttributeService, gatewayRuntimeSettings, appPikewayGatewayHooks, pluginManager)
 	appGatewayRouteMount := provideGatewayRouteMount(countTokensHandler, textHandler, openAITokensHandler, responsesWSHandler, handler5, operationRoutes, publicUsageHandler, routeMiddleware, errorPassthroughService)

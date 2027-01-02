@@ -68,7 +68,7 @@ func HookClientTurns(ctx context.Context, c *gin.Context, key *apikey.APIKey, us
 func ClientFrames(c *gin.Context, conn *coderws.Conn) WSClientFrames {
 	value, _ := c.Get(trafficHookTurnsKey)
 	turns, _ := value.(*clientTurns)
-	return WSClientFrames{Conn: conn, turns: turns}
+	return WSClientFrames{Conn: conn, turns: turns, loops: pikewayLoopFramesOf(c)} // Pikeway: loops
 }
 
 // receive passes one client frame through the request hooks. Frames that are

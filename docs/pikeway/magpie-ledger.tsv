@@ -1,7 +1,7 @@
 source	commit	date	subject	source_pr	type	status	owner	our_commit	pr	check	remaining	refusal	note
-magpie	cap-01	2027-01-01	单次回复的死循环检测	-	feature	todo	-	-	-	static	检测正文或思考反复输出同样内容，截断并给客户端明确错误；正常重复的代码和数字不能误伤	-	Magpie gateway/loop_guard.go。本库没有
-magpie	cap-02	2027-01-01	重复工具调用检测	-	feature	todo	-	-	-	static	同一调用和结果连续多轮时先提示模型，再重复则停止	-	Magpie gateway/tool_loop.go。本库没有
-magpie	cap-03	2027-01-01	正文里的工具调用还原	-	fix	todo	-	-	-	static	把 DeepSeek、GLM 等写进正文的工具调用还原成真正的调用，并防止重复执行	-	Magpie gateway/textcalls.go。只有 protocol/codec/qoderchat/tool_text.go 处理 Qoder
+magpie	cap-01	2027-01-01	单次回复的死循环检测	-	feature	ported	-	286144a9f1	#52	local	用真实 DeepSeek 或 GLM 验证。推理循环后原地重试一次未做	-	Magpie gateway/loop_guard.go。gateway/pikewayloop、gateway/httpapi/pikeway_loop_guard.go，开关 pikeway_loop_guard_enabled 默认开启；测试 TestReply_*、TestPikewayReplyLoop*。除 Gemini 外仍读完上游并按完整用量结算
+magpie	cap-02	2027-01-01	重复工具调用检测	-	feature	ported	-	286144a9f1	#52	local	用真实 Claude Code 和 Codex 验证	-	Magpie gateway/tool_loop.go。gateway/pikewayloop/calls.go，与 cap-01 同一开关；测试 TestFindLoop_*、TestPikewayToolLoop*。WebSocket 只提醒不代答
+magpie	cap-03	2027-01-01	正文里的工具调用还原	-	fix	ported	-	0ea3cd40cd	#52	local	用真实 DeepSeek 或 GLM 验证。Responses 原生路线未做	-	Magpie gateway/textcalls.go。protocol/pikewaycalls、protocol/convert/pikeway_text_calls.go、gateway/httpapi/pikeway_text_calls.go；测试 TestPikewayTextCalls*。比 Magpie 严格：调用后还有正文、在代码块里或因长度中断时不还原
 magpie	cap-04	2027-01-01	断流后接着续写	-	feature	todo	-	-	-	static	先决定：续写会多一次上游费用，只适用于支持预填的上游	-	Magpie gateway/continuation.go。断流后以错误结束
 magpie	cap-05	2027-01-01	思考后被过滤时换号接着答	-	feature	todo	-	-	-	static	已输出思考、尚无正文时允许换号	-	Magpie gateway/refusal_handover.go。failover/request_filtered.go 只覆盖指定中转，且要求还没有输出
 magpie	cap-06	2027-01-01	识别 200 里的固定拒答文案	-	fix	todo	-	-	-	static	整段等于已知拒答文案时按失败换号	-	Magpie gateway/canned_refusal.go。已有静默拒答处理，没有文案识别
@@ -22,7 +22,7 @@ magpie	cap-20	2027-01-01	本机断网时不冷却账号	-	fix	todo	-	-	-	static	
 magpie	cap-21	2027-01-01	冷却期间后台探测恢复	-	feature	todo	-	-	-	static	5xx 或连不上的号用模型列表探测，恢复即放回；额度类冷却不探测	-	Magpie gateway/rest_probe.go。定时测试计划可恢复账号，没有针对冷却的探测
 magpie	cap-22	2027-01-01	任意时长的请求数上限	-	feature	todo	-	-	-	static	每个账号 N 分钟或 N 小时最多 M 次	-	Magpie gateway/request_window.go。已有 RPM
 magpie	cap-23	2027-01-01	成本最低优先	-	feature	todo	-	-	-	static	先决定：provider_scheduling_and_cache.md 规定倍率和成本不参与排序，要做先改这条规则	-	Magpie gateway/routing.go、provider/peak.go。有分组利润控制，没有成本排序
-magpie	cap-24	2027-01-01	识别 ChatGPT 实际运行的模型	-	feature	todo	-	-	-	static	读取 openai-model、x-openai-model 响应头和流事件中的同名字段，与请求不同就记录	-	Magpie gateway/served_check.go、served_events.go。只记录响应体 model，它总是等于请求的模型
+magpie	cap-24	2027-01-01	识别 ChatGPT 实际运行的模型	-	feature	ported	-	a352d0b2be	#52	local	用真实 ChatGPT 账号验证	-	Magpie gateway/served_check.go、served_events.go。protocol/pikeway_served_model.go、gateway/provider/capture/pikeway_served_model.go；测试 TestPikewayServedModel*、TestProjectOpenAICompletionResult_ServedModelHeader。不用 WebSocket 握手头
 magpie	cap-25	2027-01-01	每个请求的候选和排除原因	-	feature	todo	-	-	-	static	记录候选名单、排序依据和每个账号的排除原因	-	Magpie gateway/trace.go、route_seats.go。用量记录有选中原因（9052），PR #45 有逐次出站尝试
 magpie	cap-26	2027-01-01	中转站体检	-	feature	todo	-	-	-	static	模型名、token 计数、固定题、工具调用和速度各测一次，只列结果不下结论	-	Magpie gateway/relay_check.go。已有提供商测试
 magpie	cap-27	2027-01-01	用真实请求试算新规则	-	feature	todo	-	-	-	static	用最近的请求重算选号结果，不发送、不改变轮转状态	-	Magpie gateway/replay.go、group_plan.go。已有单次评分模拟

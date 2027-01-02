@@ -26,8 +26,9 @@ var (
 // WSClientFrames adapts coder/websocket frame and close enums to gateway integers.
 // ClientFrames also connects it to the extension hooks of the connection.
 type WSClientFrames struct {
-	Conn  *coderws.Conn // required bound WebSocket connection
-	turns *clientTurns  // extension hooks, nil when the entry has none
+	Conn  *coderws.Conn      // required bound WebSocket connection
+	turns *clientTurns       // extension hooks, nil when the entry has none
+	loops *pikewayLoopFrames // Pikeway
 }
 
 // wsUpstreamFrames adapts WSClientFrames to upstream.FrameConn for bidirectional
@@ -45,6 +46,9 @@ func (c WSClientFrames) Read(ctx context.Context) (int, []byte, error) {
 	if err == nil && c.turns != nil {
 		body, err = c.turns.receive(c.Conn, body)
 	}
+	if err == nil {
+		body = c.loops.receive(ctx, body) // Pikeway
+	}
 	return int(typ), body, err
 }
 
@@ -60,7 +64,13 @@ func (c WSClientFrames) Write(ctx context.Context, typ int, body []byte) error {
 		}
 		body = delivered
 	}
-	return c.Conn.Write(ctx, coderws.MessageType(typ), body)
+	if err := c.loops.blocked(); err != nil { // Pikeway
+		return err
+	}
+	if err := c.Conn.Write(ctx, coderws.MessageType(typ), body); err != nil {
+		return err
+	}
+	return c.loops.sent(ctx, c.Conn, body) // Pikeway
 }
 
 // Close delegates the close handshake with the supplied gateway status and

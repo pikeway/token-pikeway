@@ -91,6 +91,9 @@ func TrafficHooks(registry traffichook.Registry) gin.HandlerFunc {
 // extension refuses the request or a required extension fails. A body that is
 // not a JSON object stays unchanged for the entry's own rejection.
 func HookRequest(c *gin.Context, in HookedRequest) ([]byte, bool) {
+	if in.Body = pikewayLoopRequest(c, in); in.Body == nil { // Pikeway: a repeated tool call was answered here.
+		return nil, false
+	}
 	value, _ := c.Get(trafficHookWriterKey)
 	w, _ := value.(*hookWriter)
 	if w == nil || in.Key == nil || in.Key.GroupID == nil || !isJSONObject(in.Body) {

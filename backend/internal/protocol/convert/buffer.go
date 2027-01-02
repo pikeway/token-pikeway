@@ -23,6 +23,7 @@ type Buffer struct {
 	raiser   *toolStreamRaiser    // stateful lowered tool identity restorer
 	sealer   *streamCarrierSealer // stateful trc1 continuity envelope sealer
 	searches serverSearchFilter   // upstream-run search calls of the attempt
+	written  *textCallStage       // Pikeway: calls that the model wrote as text
 	messages *messageStage        // separators and phases of answer messages
 	joiner   *reasoningJoiner     // blank lines between reasoning summary parts
 	compact  *compactionStage     // compaction item in place of a summary turn
@@ -38,6 +39,7 @@ func newBuffer(ex *Exchange) *Buffer {
 	return &Buffer{
 		exchange: ex,
 		decoder:  ex.upCodec.NewStreamDecoder(),
+		written:  newTextCallStage(ex), // Pikeway
 		messages: newMessageStage(ex.route, ex.origReq),
 		joiner:   newReasoningJoiner(ex.route),
 		compact:  newCompactionStage(ex),
@@ -130,6 +132,7 @@ func (b *Buffer) foldEvents(events []ir.Event) (bool, error) {
 		return false, nil
 	}
 	b.searches.filter(events, b.exchange.route)
+	events = b.written.events(events) // Pikeway
 	tagUpstreamEventTokens(events, b.exchange.route.Dialect)
 	events = b.compact.events(b.joiner.events(b.messages.events(events, &b.losses)))
 	mapped := mapUpstreamEventToolNames(events, b.exchange.mapUpstreamToolName)
