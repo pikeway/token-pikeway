@@ -60,6 +60,9 @@ func (o *ResponseObserver) ObserveOpenAI(payload []byte, eventType string) {
 	// billing evidence. Require a usable model in the same payload before retaining
 	// either OpenAI observation here.
 	if model == "" {
+		if o != nil {
+			o.model.PikewayObserveServed(payload) // Pikeway: metadata events have headers but no model.
+		}
 		return
 	}
 	o.model.ObserveOpenAI(payload, eventType)
