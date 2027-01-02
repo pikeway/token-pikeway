@@ -14,6 +14,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/dto"
+	"github.com/TokenFlux/TokenRouter/internal/server/adminapi"
 	response "github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
@@ -65,10 +66,8 @@ type UserAdministration interface {
 	// selected accounts and returns an affected count. HTTP callers gather
 	// all-user IDs before delegation when the request selects that mode.
 	BatchUpdateConcurrency(ctx context.Context, userIDs []int64, value int, mode string) (int, error)
-	// BatchUpdateLimits replaces the supplied optional concurrency and RPM limits
-	// and returns an affected count. HTTP callers require at least one nonnil
-	// limit and preserve zero as a requested value.
-	BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error)
+	// BatchUpdateLimits applies the validated fields to the selected accounts.
+	BatchUpdateLimits(ctx context.Context, userIDs []int64, patch identity.UserLimitPatch) (int, error)
 	// UpdateUserBalance applies the selected amount operation and returns the
 	// account result. HTTP callers validate a positive amount, include notes, and
 	// invoke this operation inside their administrator idempotency executor.
@@ -100,7 +99,10 @@ type UserAdministration interface {
 type AdminUserHandler[K any] struct {
 	idempotencyhttp.Executor // administrator idempotent JSON writer
 
-	adminService UserAdministration // administrator account operation service
+	Invalidator  identity.AdminInvalidator    // publishes changed built-in role projections
+	Roles        identity.AdminRoleStore      // role and credential mutation boundary
+	Operations   func() []*adminapi.Operation // mounted catalogue after router construction
+	adminService UserAdministration           // administrator account operation service
 	// listKeys supplies the requested account key page and is required when
 	// GetUserAPIKeys is exposed. The handler forwards its pagination and order
 	// inputs unchanged.
@@ -114,11 +116,12 @@ type AdminUserHandler[K any] struct {
 	stepUp func(*gin.Context) bool // requested administrator-role verification callback
 }
 
-// UserWithConcurrency adds the current observed request concurrency to
-// administrator account data.
+// UserWithConcurrency extends the user list with live concurrency and
+// optional custom role labels alongside the built-in role projection.
 type UserWithConcurrency[K any] struct {
-	dto.AdminUser[K]       // administrator account response data
-	CurrentConcurrency int `json:"current_concurrency"` // observed occupied request count
+	dto.AdminUser[K]            // administrator account response data
+	CurrentConcurrency int      `json:"current_concurrency"`        // observed occupied request count
+	AdminRoleNames     []string `json:"admin_role_names,omitempty"` // explicitly assigned staff roles
 }
 
 // CreateUserRequest carries administrator-created account credentials, limits,
@@ -229,19 +232,16 @@ type ReplaceGroupRequest struct {
 	NewGroupID int64 `json:"new_group_id" binding:"required,gt=0"` // destination exclusive group identifier
 }
 
-// BatchUpdateLimitsRequest selects accounts and optional replacement
-// concurrency and RPM limits.
+// BatchUpdateLimitsRequest selects accounts and a sparse set of changes.
+// All ignores the explicit IDs and their size cap. The recharge field uses
+// raw JSON to distinguish an omitted override from a reset to the global rate.
 type BatchUpdateLimitsRequest struct {
-	// All selects server enumeration and ignores UserIDs, including its explicit
-	// selection cap. A false All value requires nonempty UserIDs within that cap
-	// before limits can reach the service.
-	UserIDs []int64 `json:"user_ids"` // selected account row identifiers
-	All     bool    `json:"all"`      // all listed accounts selected
-	// Concurrency and RPMLimit distinguish omitted limits from requested zero.
-	// At least one needs to be present; the handler passes each supplied value
-	// through to the batch service operation.
-	Concurrency *int `json:"concurrency" binding:"omitempty,min=0"` // account concurrent request allowance
-	RPMLimit    *int `json:"rpm_limit" binding:"omitempty,min=0"`   // account requests-per-minute allowance
+	UserIDs                   []int64         `json:"user_ids"`                    // Selected account identifiers.
+	All                       bool            `json:"all"`                         // Enumerate all current accounts.
+	Concurrency               *int            `json:"concurrency"`                 // Concurrent request allowance.
+	RPMLimit                  *int            `json:"rpm_limit"`                   // Requests per minute.
+	APIKeyLimit               *int            `json:"api_key_limit"`               // Key creation allowance.
+	BalanceRechargeMultiplier json.RawMessage `json:"balance_recharge_multiplier"` // Personal balance recharge override.
 }
 
 // NewAdminUserHandler retains account operations and caller callbacks for
@@ -274,6 +274,16 @@ func adminID(c *gin.Context) int64 {
 // unsupported API-key group IDs are ignored, and failed concurrency reads
 // leave the account page available.
 func (h *AdminUserHandler[K]) List(c *gin.Context) {
+	// A users.list grant alone must not expose other staff members' assignments.
+	includeRoles := response.ParseBoolQueryWithDefault(c.Query("include_admin_roles"), false)
+	sortBy := strings.ToLower(strings.TrimSpace(c.DefaultQuery("sort_by", "created_at")))
+	if includeRoles || c.Query("role_id") != "" || sortBy == "admin_roles" {
+		actor, ok := authctx.GetPrincipal(c)
+		if !ok || actor.Role != identity.RoleAdmin || actor.CredentialKind != "jwt" {
+			response.Forbidden(c, "Only super administrator sessions can list role assignments")
+			return
+		}
+	}
 	page, pageSize := response.ParsePagination(c)
 
 	search := c.Query("search")
@@ -295,7 +305,14 @@ func (h *AdminUserHandler[K]) List(c *gin.Context) {
 			filters.APIKeyGroupID = id
 		}
 	}
-	sortBy := c.DefaultQuery("sort_by", "created_at")
+	if raw := c.Query("role_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 || filters.Role != "" {
+			response.BadRequest(c, "Expected one positive role ID")
+			return
+		}
+		filters.RoleID = id
+	}
 	sortOrder := c.DefaultQuery("sort_order", "desc")
 	if raw, ok := c.GetQuery("include_subscriptions"); ok {
 		includeSubscriptions := response.ParseBoolQueryWithDefault(raw, true)
@@ -316,12 +333,26 @@ func (h *AdminUserHandler[K]) List(c *gin.Context) {
 		loadInfo, _ = h.concurrency(c.Request.Context(), users)
 	}
 
+	var roleNames map[int64][]string
+	if includeRoles && len(users) > 0 {
+		ids := make([]int64, len(users))
+		for i := range users {
+			ids[i] = users[i].ID
+		}
+		roleNames, err = h.Roles.AdminRoleNames(c.Request.Context(), ids)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+	}
+
 	out := make([]UserWithConcurrency[K], len(users))
 	for i := range users {
 		out[i] = UserWithConcurrency[K]{
-			AdminUser: *h.userResponse(&users[i]),
+			AdminUser:          *h.userResponse(&users[i]),
+			AdminRoleNames:     roleNames[users[i].ID],
+			CurrentConcurrency: loadInfo[users[i].ID],
 		}
-		out[i].CurrentConcurrency = loadInfo[users[i].ID]
 	}
 
 	response.Paginated(c, out, total, page, pageSize)
@@ -431,11 +462,19 @@ func (h *AdminUserHandler[K]) Create(c *gin.Context) {
 
 	// Creating an administrator requires the configured step-up check.
 	if req.Role == identity.RoleAdmin {
+		if _, delegated := authctx.DelegatedAccess(c.Request.Context()); delegated {
+			response.Forbidden(c, "Only a super administrator can change account roles")
+			return
+		}
 		if !h.stepUp(c) {
 			return
 		}
 	}
 
+	if _, delegated := authctx.DelegatedAccess(c.Request.Context()); delegated && req.Balance != nil && *req.Balance != 0 && !authctx.Allowed(c, "users.balance.create") {
+		response.Forbidden(c, "Setting initial funds requires balance access")
+		return
+	}
 	user, err := h.adminService.CreateUser(c.Request.Context(), &identity.CreateUserInput{
 		Email:                req.Email,
 		Password:             req.Password,
@@ -476,7 +515,19 @@ func (h *AdminUserHandler[K]) Update(c *gin.Context) {
 	}
 
 	var req UpdateUserRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if _, delegated := authctx.DelegatedAccess(c.Request.Context()); delegated {
+		if response.BindJSONStrict(c, &req) != nil {
+			response.BadRequest(c, "Invalid user changes")
+			return
+		}
+		if req.Role != "" || req.Password != "" || req.Email != "" || req.Balance != nil || req.Notes != nil && !authctx.Allowed(c, "users.notes.update") {
+			response.Forbidden(c, "Account login, balance and permission changes require separate authorization")
+			return
+		}
+		if req.Status != "" && !h.allowAccountMutation(c, userID) {
+			return
+		}
+	} else if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
@@ -492,17 +543,19 @@ func (h *AdminUserHandler[K]) Update(c *gin.Context) {
 	// Reading the current role first would permit a concurrent demotion and
 	// unchecked re-promotion.
 	if req.Role == identity.RoleAdmin {
+		if _, delegated := authctx.DelegatedAccess(c.Request.Context()); delegated {
+			response.Forbidden(c, "Only a super administrator can change account roles")
+			return
+		}
 		if !h.stepUp(c) {
 			return
 		}
 	}
 
-	var balanceRechargeMultiplier *float64
-	if len(req.BalanceRechargeMultiplier) > 0 {
-		if err := json.Unmarshal(req.BalanceRechargeMultiplier, &balanceRechargeMultiplier); err != nil {
-			response.ErrorFrom(c, identity.ErrBalanceRechargeMultiplierInvalid)
-			return
-		}
+	balanceRechargeMultiplier, err := decodeRechargeMultiplier(req.BalanceRechargeMultiplier)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
 	}
 
 	// Preserve raw member presence separately so clearing the recharge override
@@ -543,6 +596,9 @@ func (h *AdminUserHandler[K]) Delete(c *gin.Context) {
 		return
 	}
 
+	if !h.allowAccountMutation(c, userID) {
+		return
+	}
 	err = h.adminService.DeleteUser(c.Request.Context(), userID)
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -774,18 +830,45 @@ func (h *AdminUserHandler[K]) GetUserRPMStatus(c *gin.Context) {
 	response.Success(c, status)
 }
 
-// BatchUpdateLimits replaces at least one supplied concurrency or RPM limit
-// for selected accounts. Nil fields are omitted and zero remains a requested
-// limit; all mode ignores submitted IDs and enumerates accounts before the
-// service mutation.
+// decodeRechargeMultiplier maps a JSON number to an override. Callers check
+// presence independently to distinguish a reset (null) from an omitted field.
+func decodeRechargeMultiplier(raw json.RawMessage) (*float64, error) {
+	var value *float64
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return nil, identity.ErrBalanceRechargeMultiplierInvalid
+		}
+	}
+	return value, nil
+}
+
+// BatchUpdateLimits checks the entire patch before resolving its targets.
+// A delegation for rate limits alone cannot change account payment terms.
+// @project-doc docs/interfaces/http_api.md#batch_user_limits
 func (h *AdminUserHandler[K]) BatchUpdateLimits(c *gin.Context) {
 	var req BatchUpdateLimitsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if req.Concurrency == nil && req.RPMLimit == nil {
-		response.BadRequest(c, "at least one of concurrency or rpm_limit is required")
+	if len(req.BalanceRechargeMultiplier) > 0 && !authctx.Allowed(c, "users.update") {
+		response.Forbidden(c, "Changing the recharge multiplier requires user update permission")
+		return
+	}
+	multiplier, err := decodeRechargeMultiplier(req.BalanceRechargeMultiplier)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	patch := identity.UserLimitPatch{
+		Concurrency:                    req.Concurrency,
+		RPMLimit:                       req.RPMLimit,
+		APIKeyLimit:                    req.APIKeyLimit,
+		BalanceRechargeMultiplier:      multiplier,
+		ClearBalanceRechargeMultiplier: len(req.BalanceRechargeMultiplier) > 0 && multiplier == nil,
+	}
+	if err := patch.Validate(); err != nil {
+		response.ErrorFrom(c, err)
 		return
 	}
 	if !req.All && len(req.UserIDs) == 0 {
@@ -828,12 +911,7 @@ func (h *AdminUserHandler[K]) BatchUpdateLimits(c *gin.Context) {
 		return
 	}
 
-	affected, err := h.adminService.BatchUpdateLimits(
-		c.Request.Context(),
-		userIDs,
-		req.Concurrency,
-		req.RPMLimit,
-	)
+	affected, err := h.adminService.BatchUpdateLimits(c.Request.Context(), userIDs, patch)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

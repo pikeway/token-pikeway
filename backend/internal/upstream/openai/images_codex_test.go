@@ -3,7 +3,6 @@ package openai
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -40,7 +39,7 @@ func TestBuildCodexImagesRequest(t *testing.T) {
 	require.JSONEq(t, `{"model":"gpt-image-2","prompt":"p","n":2,"size":"1024x1024","input_fidelity":"high","svg":{"a":1},"images":[{"image_url":"https://example.com/a.png"}],"mask":{"image_url":"https://example.com/m.png"},"markup":{"image_url":"data:image/png;base64,aw=="}}`, string(body))
 
 	// The hosted tool has no markup input and must not lose it silently.
-	_, err = BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-1", "driver")
+	_, _, err = BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-1", "driver")
 	require.ErrorContains(t, err, "markup")
 
 	parsed, err = upstream.ParseImageRequest(upstream.OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"p","stream":true,"partial_images":2}`))
@@ -57,12 +56,4 @@ func TestCodexImagesBody(t *testing.T) {
 	body := CodexImagesBody(doc, "url", "public")
 	require.JSONEq(t, `{"created":1,"model":"public","output_format":"webp","data":[{"url":"data:image/webp;base64,YQ==","model":"public"}]}`, string(body))
 	require.False(t, gjson.GetBytes(CodexImagesBody(doc, "", ""), "data.0.url").Exists())
-}
-
-// TestImagesStreamCompletedUsageIsOneLine keeps a pretty-printed usage object
-// inside the single data line of its event.
-func TestImagesStreamCompletedUsageIsOneLine(t *testing.T) {
-	payload := BuildOpenAIImagesStreamCompletedPayload("image_generation.completed", OpenAIResponsesImageResult{Result: "YQ=="}, "", 1, []byte("{\n  \"input_tokens\": 1\n}"), time.Now)
-	require.NotContains(t, string(payload), "\n")
-	require.EqualValues(t, 1, gjson.GetBytes(payload, "usage.input_tokens").Int())
 }

@@ -762,6 +762,8 @@
             >
               <ProviderModelMappingEditor
                 v-model="openAICompactModelMappings"
+                wildcard-validation
+                data-provider-field="compact-model-mapping"
                 :hint="''"
                 :source-placeholder="t('admin.providers.fromModel')"
                 :target-placeholder="t('admin.providers.toModel')"
@@ -899,7 +901,7 @@ import SettingsTabs from '@/components/common/settings/SettingsTabs.vue'
 import { readResponsesZstd, responsesZstdLevels } from '@/components/provider/form/responsesZstd'
 import ImageSizeTiersField from '@/components/provider/form/ImageSizeTiersField.vue'
 import type { ImageSizeTier } from '@/components/provider/form/imageSizeTiers'
-import BulkApplyField from '@/components/provider/form/BulkApplyField.vue'
+import BulkApplyField from '@/components/common/settings/BulkApplyField.vue'
 import CustomErrorCodesFields from '@/components/provider/form/CustomErrorCodesFields.vue'
 import RpmLimitPanel from '@/components/provider/form/RpmLimitPanel.vue'
 import {
@@ -2162,6 +2164,17 @@ const handleSubmit = async () => {
     }
   }
 
+  if (
+    enableOpenAICompactModelMapping.value &&
+    enableOpenAICompactMode.value &&
+    openAICompactMode.value !== 'force_off'
+  ) {
+    const issue = firstModelMappingRowError(openAICompactModelMappings.value)
+    if (issue) {
+      appStore.showError(t(`admin.providers.${issue}`))
+      return
+    }
+  }
   if (enableModelRestriction.value) {
     const mappingError = firstModelMappingRowError(modelMappings.value)
     if (mappingError) {

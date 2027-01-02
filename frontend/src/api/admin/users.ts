@@ -17,27 +17,16 @@ import type { ApiKey } from '@/api/keys.types'
  */
 
 /**
- * BatchUpdateUserLimitsRequest selects users and the limit fields to change. A
- * supplied zero remains a requested limit value, while omitted concurrency or
- * RPM fields stay absent from the submitted payload.
+ * BatchUpdateUserLimitsRequest applies only supplied fields to selected users.
+ * Zero disables a limit. A null recharge override restores the global rate.
  */
 export interface BatchUpdateUserLimitsRequest {
   user_ids: number[] // Requested user ids.
-  /**
-   * This selection flag accompanies user_ids in the submitted request; the
-   * server determines the selected user set for the batch operation.
-   */
-  all?: boolean // All-users selection flag.
-  /**
-   * When present this is submitted as the requested concurrency limit; omission
-   * keeps the field out of the batch payload.
-   */
+  all?: boolean // True replaces explicit IDs with all accounts.
   concurrency?: number // Concurrent request limit.
-  /**
-   * When present this is submitted as the requested RPM limit, including zero;
-   * omission keeps it out of the batch payload.
-   */
   rpm_limit?: number // Configured requests-per-minute limit.
+  api_key_limit?: number // Account-owned key limit.
+  balance_recharge_multiplier?: number | null // Personal rate for future recharges.
 }
 
 /**
@@ -59,7 +48,8 @@ export async function list(
   pageSize: number = 20,
   filters?: {
     status?: 'active' | 'disabled' // Current server-reported status.
-    role?: UserRole // Selected account role.
+    role?: UserRole // Legacy built-in role filter.
+    role_id?: number // Exact membership, or base role only.
     search?: string // Free-text search query.
     group_name?: string // fuzzy filter by allowed group name
     api_key_group_id?: number /**
@@ -67,6 +57,7 @@ export async function list(
      */
     attributes?: Record<number, string> // attributeId -> value
     include_subscriptions?: boolean // Recorded include subscriptions.
+    include_admin_roles?: boolean // Request staff labels for the management table.
     sort_by?: string // Requested sort column.
     sort_order?: 'asc' | 'desc' // Requested ordering direction.
   },
@@ -80,6 +71,7 @@ export async function list(
     page_size: pageSize,
     status: filters?.status,
     role: filters?.role,
+    role_id: filters?.role_id,
     search: filters?.search,
     group_name: filters?.group_name,
     api_key_group_id: filters?.api_key_group_id,
@@ -87,6 +79,8 @@ export async function list(
     sort_by: filters?.sort_by,
     sort_order: filters?.sort_order,
   }
+
+  if (filters?.include_admin_roles) params.include_admin_roles = true
 
   // Add attribute filters as attr[id]=value
   if (filters?.attributes) {
@@ -186,7 +180,7 @@ export async function updateBalance(
 }
 
 /**
- * batchUpdateLimits submits concurrency and RPM limit edits for multiple users
+ * batchUpdateLimits submits limit and recharge rate edits for multiple users
  * in one request.
  */
 export async function batchUpdateLimits(

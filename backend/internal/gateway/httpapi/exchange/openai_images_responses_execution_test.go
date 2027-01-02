@@ -171,7 +171,7 @@ func TestBuildOpenAIImagesResponsesRequest_PassesThroughNForMultiImageModels(t *
 	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"draw a cat","model":"gpt-image-2","n":2}`))
 	require.NoError(t, err)
 
-	body, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
+	body, _, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
 	require.NoError(t, err)
 	require.NotNil(t, body)
 	require.Equal(t, int64(2), gjson.GetBytes(body, "tools.0.n").Int())
@@ -187,7 +187,7 @@ func TestBuildOpenAIImagesResponsesRequest_ForcesImageToolChoice(t *testing.T) {
 	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"draw a cat","model":"gpt-image-2"}`))
 	require.NoError(t, err)
 
-	body, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
+	body, _, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
 	require.NoError(t, err)
 	require.NotNil(t, body)
 	require.Equal(t, "image_generation", gjson.GetBytes(body, "tool_choice.type").String())
@@ -202,7 +202,7 @@ func TestBuildOpenAIImagesResponsesRequest_DoesNotPassNForDallE3(t *testing.T) {
 	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesGenerationsEndpoint, "application/json", []byte(`{"prompt":"draw a cat","model":"dall-e-3","n":2}`))
 	require.NoError(t, err)
 
-	body, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "dall-e-3", upstreamopenai.ImagesResponsesMainModel)
+	body, _, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "dall-e-3", upstreamopenai.ImagesResponsesMainModel)
 	require.NoError(t, err)
 	require.NotNil(t, body)
 	require.False(t, gjson.GetBytes(body, "tools.0.n").Exists())
@@ -216,7 +216,7 @@ func TestBuildOpenAIImagesResponsesRequest_StripsInputFidelity(t *testing.T) {
 	parsed, err := upstreamcore.ParseImageRequest(upstreamcore.OpenAIImagesEditsEndpoint, "application/json", []byte(`{"prompt":"replace background","model":"gpt-image-2","input_fidelity":"high","images":[{"image_url":"https://example.com/source.png"}]}`))
 	require.NoError(t, err)
 
-	body, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
+	body, _, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed.Request, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
 	require.NoError(t, err)
 	require.NotNil(t, body)
 	require.False(t, gjson.GetBytes(body, "tools.0.input_fidelity").Exists())
@@ -234,7 +234,7 @@ func TestBuildOpenAIImagesResponsesRequest_RequiresVerbatimUserPrompt(t *testing
 		Messages: []ir.Message{{Role: ir.RoleUser, Parts: []ir.Part{{Kind: ir.PartText, Text: prompt}}}},
 	}
 
-	body, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
+	body, _, err := upstreamopenai.BuildOpenAIImagesResponsesRequest(parsed, "gpt-image-2", upstreamopenai.ImagesResponsesMainModel)
 	require.NoError(t, err)
 	require.Equal(t, protocolopenai.ImagesVerbatimPromptInstructions, gjson.GetBytes(body, "instructions").String())
 	require.Equal(t, prompt, gjson.GetBytes(body, "input.0.content.0.text").String())

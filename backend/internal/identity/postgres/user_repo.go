@@ -84,7 +84,7 @@ const (
 	u.deleted_at,
 	u.email,
 	u.password_hash,
-	u.role,
+	account_role(u.id),
 	u.balance,
 	u.frozen_balance,
 	u.balance_recharge_multiplier,
@@ -562,9 +562,6 @@ func queryCurrentUserByIDSQL(
 	if passwordHash.Valid {
 		entUser.PasswordHash = passwordHash.String
 	}
-	if role.Valid {
-		entUser.Role = role.String
-	}
 	if balance.Valid {
 		entUser.Balance = balance.Float64
 	}
@@ -637,6 +634,9 @@ func queryCurrentUserByIDSQL(
 	}
 
 	out := UserFromEntity(&entUser)
+	if role.Valid {
+		out.Role = role.String
+	}
 	// Keep empty group subqueries as nil slices rather than allocated empty
 	// slices so /api/v1/auth/me and user DTOs continue marshaling null.
 	if len(allowedGroups) > 0 {
@@ -852,7 +852,7 @@ func (r *UserStore) IdentityUpdateWithNormalizationGuard(ctx context.Context, us
 		return translatePersistenceError(err, billing.ErrUserNotFound, identitycore.ErrEmailExists)
 	}
 
-	if err := r.pikewayRevokeChangedUserMCP(txCtx, existing, updated, fields); err != nil {
+	if err := r.pikewayRevokeChangedUserMCP(txCtx, updated, fields); err != nil {
 		return err
 	} // Pikeway
 
@@ -1136,7 +1136,20 @@ func (r *UserStore) ListWithFilters(ctx context.Context, params pagination.Pagin
 		q = q.Where(dbuser.StatusEQ(filters.Status))
 	}
 	if filters.Role != "" {
-		q = q.Where(dbuser.RoleEQ(filters.Role))
+		q = q.Where(builtinRoleFilter(filters.Role))
+	}
+	if filters.RoleID > 0 {
+		q = q.Where(func(s *entsql.Selector) {
+			b := entsql.Table("user_admin_roles")
+			r := entsql.Table("admin_roles")
+			matches := entsql.Select(b.C("user_id")).From(b).Join(r).On(b.C("role_id"), r.C("id")).
+				Where(entsql.EQ(b.C("role_id"), filters.RoleID))
+			extra := entsql.Table("user_admin_roles").As("extra")
+			matches.Where(entsql.Or(entsql.NEQ(r.C("builtin"), identitycore.RoleUser), entsql.IsNull(r.C("builtin")),
+				entsql.NotExists(entsql.Select(extra.C("user_id")).From(extra).Where(entsql.And(
+					entsql.ColumnsEQ(extra.C("user_id"), b.C("user_id")), entsql.ColumnsNEQ(extra.C("role_id"), b.C("role_id")))))))
+			s.Where(entsql.In(s.C(dbuser.FieldID), matches))
+		})
 	}
 	if filters.Search != "" {
 		q = q.Where(identityUserSearch(filters.Search))
@@ -1297,6 +1310,15 @@ func parseIdentityUserSearchID(search string) (int64, bool) {
 	return id, true
 }
 
+// builtinRoleFilter preserves the binary filter of older API clients.
+func builtinRoleFilter(role string) predicate.User {
+	return func(s *entsql.Selector) {
+		s.Where(entsql.P(func(b *entsql.Builder) {
+			b.WriteString("account_role(").Ident(s.C(dbuser.FieldID)).WriteString(") = ").Arg(role)
+		}))
+	}
+}
+
 // IdentityUserListOrder returns the selected field order with an ID tie break
 // in the same direction. Unknown fields select ID; last_active_at and personal
 // recharge rates place nulls last in either direction. Last_used_at and the
@@ -1322,9 +1344,19 @@ func IdentityUserListOrder(params pagination.PaginationParams) []func(*entsql.Se
 	case "username":
 		field = dbuser.FieldUsername
 		defaultField = false
-	case "role":
-		field = dbuser.FieldRole
-		defaultField = false
+	case "role", "admin_roles":
+		return []func(*entsql.Selector){func(s *entsql.Selector) {
+			id := s.C(dbuser.FieldID)
+			expr := "account_role(" + id + ")"
+			if sortBy == "admin_roles" {
+				expr = "(SELECT string_agg(lower(r.name), ',' ORDER BY r.builtin NULLS LAST,lower(r.name)) FROM user_admin_roles b JOIN admin_roles r ON r.id=b.role_id WHERE b.user_id=" + id + " AND r.builtin IS DISTINCT FROM 'user')"
+			}
+			if sortOrder == pagination.SortOrderAsc {
+				s.OrderExpr(entsql.Raw(expr + " ASC NULLS LAST")).OrderBy(id)
+			} else {
+				s.OrderExpr(entsql.Raw(expr + " DESC NULLS LAST")).OrderBy(entsql.Desc(id))
+			}
+		}}
 	case "balance_recharge_multiplier":
 		field = dbuser.FieldBalanceRechargeMultiplier
 		defaultField = false
@@ -1576,12 +1608,10 @@ func (r *UserStore) BatchAddConcurrency(ctx context.Context, userIDs []int64, de
 	return int(affected), nil
 }
 
-// BatchUpdateLimits replaces supplied concurrency and RPM fields in one
-// current-account SQL update. Nil limit pointers leave their columns
-// unchanged, negative supplied limits floor to zero, and absent IDs or both
-// limits skip persistence.
-func (r *UserStore) BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error) {
-	if len(userIDs) == 0 || (concurrency == nil && rpmLimit == nil) {
+// BatchUpdateLimits writes only the selected columns so a concurrent edit to
+// another field cannot be lost. A cleared recharge override is stored as NULL.
+func (r *UserStore) BatchUpdateLimits(ctx context.Context, userIDs []int64, patch identitycore.UserLimitPatch) (int, error) {
+	if len(userIDs) == 0 || patch == (identitycore.UserLimitPatch{}) {
 		return 0, nil
 	}
 	sqlq := r.IdentitySqlExecutorFromContext(ctx)
@@ -1589,17 +1619,25 @@ func (r *UserStore) BatchUpdateLimits(ctx context.Context, userIDs []int64, conc
 		return 0, fmt.Errorf("sql executor is not configured")
 	}
 
-	setClauses := make([]string, 0, 3)
-	args := make([]any, 0, 3)
-	if concurrency != nil {
-		value := max(*concurrency, 0)
+	setClauses := make([]string, 0, 5)
+	args := make([]any, 0, 5)
+	set := func(column string, value any) {
 		args = append(args, value)
-		setClauses = append(setClauses, fmt.Sprintf("concurrency = $%d", len(args)))
+		setClauses = append(setClauses, fmt.Sprintf("%s = $%d", column, len(args)))
 	}
-	if rpmLimit != nil {
-		value := max(*rpmLimit, 0)
-		args = append(args, value)
-		setClauses = append(setClauses, fmt.Sprintf("rpm_limit = $%d", len(args)))
+	if patch.Concurrency != nil {
+		set("concurrency", *patch.Concurrency)
+	}
+	if patch.RPMLimit != nil {
+		set("rpm_limit", *patch.RPMLimit)
+	}
+	if patch.APIKeyLimit != nil {
+		set("api_key_limit", *patch.APIKeyLimit)
+	}
+	if patch.ClearBalanceRechargeMultiplier {
+		set("balance_recharge_multiplier", nil)
+	} else if patch.BalanceRechargeMultiplier != nil {
+		set("balance_recharge_multiplier", *patch.BalanceRechargeMultiplier)
 	}
 	setClauses = append(setClauses, "updated_at = NOW()")
 	args = append(args, pq.Array(userIDs))
@@ -2036,7 +2074,7 @@ func (r *UserStore) RemoveGroupFromUserAllowedGroups(ctx context.Context, userID
 func (r *UserStore) GetFirstAdmin(ctx context.Context) (*identitycore.User, error) {
 	m, err := r.client.User.Query().
 		Where(
-			dbuser.RoleEQ(identitycore.RoleAdmin),
+			builtinRoleFilter(identitycore.RoleAdmin),
 			dbuser.StatusEQ(identitycore.StatusActive),
 		).
 		Order(dbent.Asc(dbuser.FieldID)).
@@ -2325,9 +2363,6 @@ func (r *UserStore) IdentityUpdateWithClient(ctx context.Context, client *dbent.
 	if fields.PasswordHash {
 		updateOp = updateOp.SetPasswordHash(userIn.PasswordHash)
 	}
-	if fields.Role {
-		updateOp = updateOp.SetRole(userIn.Role)
-	}
 	if fields.Concurrency {
 		updateOp = updateOp.SetConcurrency(userIn.Concurrency)
 	}
@@ -2377,6 +2412,11 @@ func (r *UserStore) IdentityUpdateWithClient(ctx context.Context, client *dbent.
 	if fields.BalanceNotifyExtraEmails {
 		updateOp = updateOp.SetBalanceNotifyExtraEmails(contact.MarshalNotifyEmails(userIn.BalanceNotifyExtraEmails))
 	}
+	if fields.Role {
+		if _, err := client.ExecContext(ctx, "SELECT set_super_admin($1,$2)", userIn.ID, userIn.IsAdmin()); err != nil {
+			return nil, err
+		}
+	}
 	return updateOp.Save(ctx)
 }
 
@@ -2390,7 +2430,6 @@ func (r *UserStore) IdentityCreateWithClient(ctx context.Context, client *dbent.
 		SetUsername(userIn.Username).
 		SetNotes(userIn.Notes).
 		SetPasswordHash(userIn.PasswordHash).
-		SetRole(userIn.Role).
 		SetConcurrency(userIn.Concurrency).
 		SetStatus(userIn.Status).
 		SetSignupSource(IdentityUserSignupSourceOrDefault(userIn.SignupSource)).
@@ -2400,7 +2439,11 @@ func (r *UserStore) IdentityCreateWithClient(ctx context.Context, client *dbent.
 		SetNillableBalanceRechargeMultiplier(userIn.BalanceRechargeMultiplier).
 		SetAPIKeyLimit(userIn.APIKeyLimit)
 	billingpostgres.ApplyInitialUserFunds(createOp, billing.InitialUserFunds{Balance: userIn.Balance})
-	return createOp.Save(ctx)
+	created, err := createOp.Save(ctx)
+	if err == nil && userIn.IsAdmin() {
+		_, err = client.ExecContext(ctx, "SELECT set_super_admin($1,true)", created.ID)
+	}
+	return created, err
 }
 
 // IdentityUserSignupSourceOrDefault returns a supported trimmed lowercase

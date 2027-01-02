@@ -1,3 +1,4 @@
+import roles from './roles'
 import mcp from './mcp'
 import modelAttributes from './modelAttributes'
 import overview from './overview'
@@ -17,6 +18,7 @@ import pikewayGrokDiagnostics from './pikewayGrokDiagnostics' // Pikeway
 
 export default {
   pikewayGrokDiagnostics, // Pikeway
+  roles,
   plugins,
   protocols: {
     imageModes: {

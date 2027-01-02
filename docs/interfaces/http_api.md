@@ -10,7 +10,7 @@
 - [路由族与模块归属](#路由族与模块归属)：URL 前缀、认证要求、模块边界和通用兼容约定。
 - [认证与安全机制](#认证与安全机制)：各类凭据的授权范围与外部支付管理集成。
 - [关键业务接口约定](#关键业务接口约定)：
-  - [身份登录与 One Tap](#身份登录与-one-tap)、[API Key 结算策略](#api-key-结算策略)、[API Key 凭据轮换](#api_key_rotation)。
+  - [身份登录与 One Tap](#身份登录与-one-tap)、[批量编辑用户限制与充值倍率](#batch_user_limits)、[API Key 结算策略](#api-key-结算策略)、[API Key 凭据轮换](#api_key_rotation)。
   - [Codex 模型发现](#codex_model_discovery)、[DeepSeek 搜索](#deepseek_search)、[分组协议、价格与路由策略](#分组协议价格与路由策略)、[提供商管理、测试与调度诊断](#提供商管理测试与调度诊断)、[创作台接口与管理设置](#创作台接口与管理设置)。
   - [支付管理恢复](#payment_admin_recovery)、[用户专属充值倍率与下单校验](#personal_recharge_multiplier_api)、[自动汇率与报价确认](#payment_quote_confirmation)、[订阅自助撤销](#subscription_self_revoke_api)、[使用记录后台导出与统计筛选](#usage_export_tasks_api)、[用户仪表盘趋势](#user_dashboard_trend)。
   - [公告接口](#announcement_api)、[站点图标](#site_favicon)、[社交分享封面](#social_share_image)、[站点页面](#site_pages)、[备份与系统维护](#备份与系统维护)、[SystemOne 与 MCP OAuth 入口](#systemone-与-mcp-oauth-入口)。
@@ -56,7 +56,7 @@ RequestLogger
 | `/api/v1/marketplace/models/available`、`/api/v1/marketplace/available/groups/:group_id/models/metrics` | 用户 JWT | `routing`：当前用户可用的公开分组（排除 `DisabledPublicGroups`）与获授权的专属分组目录及按需运行指标，返回私有、不缓存响应 |
 | `/api/v1/admin/plugins*`、`/api/v1/admin/plugin-catalog*`、`/api/v1/admin/plugin-indexes*` | 管理员（执行代码与来源变更另需 step-up） | `plugin`：安装、更新回滚、市场与索引来源，见[安装管理](plugin_contracts.md#administration) |
 | `/api/v1/plugins/*` | UI 描述需用户 JWT；静态资源公开；API 按 manifest 决定 | `plugin`：插件页面描述、版本化静态资源和非流式 HTTP 代理，见[插件契约](plugin_contracts.md#http_contributions) |
-| `/api/v1/admin/*` | 管理员 JWT（部分操作另需 step-up） | 各领域管理入口：用户、分组、提供商、价格配置、设置、运维、备份、支付和安全管理 |
+| `/api/v1/admin/*` | [后台权限](../domains/identity_and_tenancy.md#admin_authorization)与 JWT（部分操作另需 step-up） | 各领域管理入口：用户、分组、提供商、价格配置、设置、运维、备份、支付和安全管理 |
 | `/mcp` | 专用 MCP Bearer 令牌或 OAuth access token | MCP 管理入口：四个通用管理工具，按操作授权，MCP JSON-RPC 协议，见 [MCP 管理接口](mcp_management.md) |
 | `/api/v1/admin/mcp/oauth/*` | 管理员 JWT | MCP OAuth 浏览器授权与应用管理，见 [MCP OAuth 应用授权](mcp_management.md#oauth_authorization) |
 | `/api/v1/payment/*` | 用户 JWT | `payment`：配置和套餐查询、下单、查单、取消、invoice 和申请退款 |
@@ -94,7 +94,7 @@ RequestLogger
 
 | 凭据 | 传递位置 | 授权范围 |
 | --- | --- | --- |
-| JWT access token | 面板 `Authorization: Bearer`，少数 WebSocket 用子协议 | 校验用户状态、token version 及可选会话绑定；管理员路由另校验角色 |
+| JWT access token | 面板 `Authorization: Bearer`，少数 WebSocket 用子协议 | 校验用户状态、token version 及可选会话绑定；管理路由另校验操作和数据权限 |
 | Refresh token | `/api/v1/auth/refresh` 及 logout 的 JSON 请求体（不读 cookie） | 仅用于令牌轮换和撤销，不可直接访问业务资源 |
 | TokenRouter API Key | 网关 `Authorization: Bearer`、`x-api-key`，Gemini 入口另支持 `x-goog-api-key` | 校验 Key、用户与团队、分组、IP、额度、订阅和资源归属；通用网关拒绝 query 参数传 Key |
 | OAuth 与 pending 补全状态 | auth callback 与补全接口 | 由 provider state、浏览器会话、一次性完成码和过期时间共同约束 |
@@ -106,7 +106,7 @@ RequestLogger
 
 ### 外部支付管理集成
 
-支付相关的管理操作要求管理员登录并携带有效的 Bearer JWT。管理 REST 接口不提供服务间访问凭据。购买页收到的用户身份仅供用户侧操作。
+支付相关的管理操作要求具备对应权限的后台人员登录并携带有效的 Bearer JWT。管理 REST 接口不提供服务间访问凭据。购买页收到的用户身份仅供用户侧操作。
 
 - 余额发放：优先调用 `POST /api/v1/admin/redeem-codes/create-and-redeem`，原子创建并兑换余额兑换码。调用方须提供稳定的业务 `code` 和 `Idempotency-Key`，重试复用这两个值，并按 200、409 和业务错误区分重放、冲突和失败。
 - 查询与手工调账：前置查询使用 `GET /api/v1/admin/users/:id`；`POST /api/v1/admin/users/:id/balance` 仅用于明确的人工增减或补偿，同样要求幂等键。
@@ -125,6 +125,13 @@ RequestLogger
 - One Tap 响应：老用户返回 `status=authenticated` 及 `access_token`、`refresh_token`、`expires_in`、`token_type`。
 - One Tap 新用户：返回 `status=registration_required` 与本地 `redirect`，经 HttpOnly pending cookie 接续 `/auth/oauth/callback`。
 - One Tap 拒绝条件：One Tap 设置或 Google OAuth 配置无效、backend mode、启用腾讯或阿里云验证码、注册关闭、token 无效或用户不可登录时拒绝请求；仅开启 Turnstile 时校验范围不变。
+
+<a id="batch_user_limits"></a>
+### 批量编辑用户限制与充值倍率
+
+- `POST /api/v1/admin/users/batch-limits` 与 MCP `users.batch_limits.create` 接收最多 500 个 `user_ids`。`all=true` 忽略所传 ID 并枚举全部用户。面板仅提交勾选的 ID。
+- 至少提供一个变更项。`concurrency`、`rpm_limit`、`api_key_limit` 取 0 至 2,147,483,647 的整数，0 取消该项限制。设置或清除 `balance_recharge_multiplier` 还需 `users.update`，省略保留、正数覆盖、`null` 恢复全局倍率，详见[充值倍率规则](../domains/payments_and_entitlements.md#personal_recharge_multiplier)。
+- 先对整份请求校验权限和值，再对未删除用户执行单条更新。成功返回 `affected` 并通知认证缓存失效，失败不分项写入。
 
 ### API Key 结算策略
 
@@ -302,6 +309,8 @@ RequestLogger
 <a id="usage_export_tasks_api"></a>
 ### 使用记录后台导出与统计筛选
 
+岗位账号的后台任务按创建者隔离，生成 CSV 时按提交时的授权隐藏 IP、上游费用及诊断信息。下载须仍拥有文件涉及的数据权限。签发的浏览器票据绑定授权版本，权限变化后须重新申请。个人导出不受影响。
+
 用户和管理员的使用记录导出统一通过后台任务生成带 UTF-8 BOM 的 `.csv` 文件：
 
 - 用户路由：`/api/v1/usage/export-tasks` 提供 `GET` 列表、`POST` 创建、`POST /:id/cancel`、`POST /:id/download-ticket` 与 `GET /:id/download`；创建、轮询和换票不占重查询限流配额。
@@ -355,6 +364,15 @@ RequestLogger
 - 访问控制：Markdown 正文需用户 JWT 且菜单可见；管理员页面仅对管理员开放；页面列表需管理员权限。图片接口公开无需 JWT，仅接受普通可见页面的 PNG、JPEG、GIF、WebP、SVG、AVIF、ICO 和 BMP 文件，Markdown 正文与图片响应格式相互独立。
 - 路径与句柄安全：图片路径及符号链接目标均校验扩展名；正文符号链接越出页面根目录返回 404，目录内上限 1 MiB，校验与限量读取在同一文件句柄上完成。
 - 语言回退：正文依次查找 `pages/<slug>/<locale>.md`、`pages/<slug>.md` 并经 `Content-Language` 报告实际语言；语言专属图片缺失时回退公共目录。
+
+### 管理角色与授权
+
+- `GET /api/v1/auth/me` 在非超级管理员资料的 `admin_access` 中返回当前 `role_ids`、`permissions` 和 `version`。管理页面按操作 ID 判断入口，无授权记录的账号省略该字段，客户端视为空集合。
+- 超级管理员的 JWT 会话可向 `GET /api/v1/admin/users` 传入 `include_admin_roles=true`，批量返回该页账号的自定义角色名称 `admin_role_names`。未分配时省略。传入 `role_id` 按实际角色筛选，普通用户选项只匹配没有其他角色的账号。`sort_by=admin_roles` 按角色名排序。岗位账号和 MCP 凭据使用这些选项返回 403。
+- 兼容字段 `role` 和旧筛选、排序仍使用内置角色推导的 `admin` 或 `user`。`role_id` 与 `role` 不可同时筛选。旧创建和更新接口的 `role` 只设置超级管理员资格，保留自定义角色。
+- 超级管理员访问 `GET /api/v1/admin/roles` 查看五套模板、权限目录和角色。内置角色带 `builtin=user|admin`，权限由系统定义。`POST` 新建自定义角色，`PUT /:id` 更新，`DELETE /:id?version=…` 删除无成员的自定义角色。保留操作拒绝写入岗位。
+- `GET /api/v1/admin/users/:id/roles` 返回授权版本、`super_admin` 标志（为真时）、自定义权限并集和可分配的 `role_ids`。后者包含已选的超级管理员及自定义角色，不含固定的普通用户。`PUT` 用 `role_ids` 与 `version` 整体替换，空数组仅保留基础角色。版本过期返回 409。
+- 写备注单独使用 `PUT /api/v1/admin/users/:id/notes`，只接受 `notes`。
 
 ### 备份与系统维护
 
@@ -477,6 +495,7 @@ RequestLogger
 | `/api/v1/admin/pricing/defaults/models`（批量补入目录模型） | `404` | 在价格配置中手动添加模型规则 |
 | `GET /api/v1/admin/groups/:id/stats`（管理员已认证） | `404` | `/admin/groups/usage-summary` 和 `/capacity-summary` |
 | `GET /api/v1/admin/redeem-codes/stats` | 按兑换码 ID 路由处理，返回非法 ID 的 `400` | 列表条目和分页总数 |
+| 综合设置 `api_base_url`、`custom_endpoints` | `400` / `REMOVED_SETTING_FIELD`，包括与新字段混传 | [有序列表 `api_endpoints`](configuration.md#site_link_addresses) |
 | 综合设置 `default_platform_quotas`、`auth_source_default_*_platform_quotas`、`allow_ungrouped_key_scheduling` | `400` / `REMOVED_SETTING_FIELD` | 无 |
 | Key 的 `fallback_to_default_group_when_unavailable`（含 `false` 和 `null`） | `400` | `fallback_when_group_unavailable` |
 | 分组的 `platform`、`is_default` | `400` | `allowed_protocols` 等协议字段 |

@@ -3613,7 +3613,7 @@ func RegisterAdminRoutes(
 
 		registerDashboardRoutes(admin, h)
 
-		registerUserManagementRoutes(admin, h)
+		registerUserManagementRoutes(admin, h, stepUpAuth)
 
 		registerGroupRoutes(admin, h)
 
@@ -3723,8 +3723,8 @@ func registerDashboardRoutes(admin *gin.RouterGroup, h *routeTestHandlers) {
 
 // registerUserManagementRoutes mounts user and user-attribute administration
 // with both fixture receivers.
-func registerUserManagementRoutes(admin *gin.RouterGroup, h *routeTestHandlers) {
-	routeidentity.RegisterUserManagementRoutes(admin, h.Admin.User, h.Admin.UserAttribute)
+func registerUserManagementRoutes(admin *gin.RouterGroup, h *routeTestHandlers, stepUpAuth routeidentity.StepUpAuthMiddleware) {
+	routeidentity.RegisterUserManagementRoutes(admin, h.Admin.User, h.Admin.UserAttribute, gin.HandlerFunc(stepUpAuth))
 }
 
 // registerGroupRoutes mounts routing group administration using the fixture

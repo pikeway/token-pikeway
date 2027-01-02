@@ -4,6 +4,7 @@ package identity_test
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -27,18 +28,32 @@ import (
 // pikewayBlacklistEmail supplies already-verified local challenge proof without sending mail.
 type pikewayBlacklistEmail struct{ identity.AuthEmail }
 
+// allowOrdinaryMCPGrants turns off the role check, so a test can leave an ordinary
+// account with credentials and prove that disabling it still revokes them.
+func allowOrdinaryMCPGrants(t *testing.T, db *sql.DB) {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(), `ALTER TABLE mcp_oauth_grants DISABLE TRIGGER mcp_oauth_role_check;
+ALTER TABLE mcp_access_tokens DISABLE TRIGGER mcp_token_role_check`)
+	require.NoError(t, err)
+}
+
 func TestEmailBlacklistSavePreviewDisableAndCache(t *testing.T) {
 	db, client := identityDatabase(t)
 	ctx := t.Context()
+	allowOrdinaryMCPGrants(t, db)
 	users := identitypostgres.NewUserStore(client, db)
 	store := settings.New(settingspostgres.NewSettingRepository(client))
 	policy := identitytestkit.Settings(store, &config.Config{})
 	ordinary := mustCreateUser(t, client, &identity.User{Email: "a.b+old@googlemail.com"})
 	adminUser := mustCreateUser(t, client, &identity.User{Email: "ab+admin@gmail.com", Role: identity.RoleAdmin})
+	staff := mustCreateUser(t, client, &identity.User{Email: "ab+staff@gmail.com"})
+	_, err := db.ExecContext(ctx, `WITH r AS (INSERT INTO admin_roles(name) VALUES('Support') RETURNING id)
+INSERT INTO user_admin_roles(user_id,role_id) SELECT $1,id FROM r`, staff.ID)
+	require.NoError(t, err)
 	alreadyDisabled := mustCreateUser(t, client, &identity.User{Email: "ab+disabled@gmail.com", Status: identity.StatusDisabled})
 	distinct := mustCreateUser(t, client, &identity.User{Email: "a.b@example.com"})
 	deleted := mustCreateUser(t, client, &identity.User{Email: "ab+deleted@gmail.com"})
-	_, err := db.ExecContext(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1`, deleted.ID)
+	_, err = db.ExecContext(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1`, deleted.ID)
 	require.NoError(t, err)
 	rdb := rediscontainer.New(t)
 	keys := newKeyStoreFixture(client, db)
@@ -59,7 +74,7 @@ func TestEmailBlacklistSavePreviewDisableAndCache(t *testing.T) {
 	require.True(t, stillActive.IsActive(), "saving policy must not disable existing accounts")
 	matches, err := admin.FindActiveUsersByBlacklistedEmails(ctx, []string{"ab@gmail.com", "ab@example.com"})
 	require.NoError(t, err)
-	require.Len(t, matches, 1, "skip administrators, deleted users and non-Gmail dotted mailboxes")
+	require.Len(t, matches, 1, "skip administrators, staff, deleted users and non-Gmail dotted mailboxes")
 	require.Equal(t, ordinary.ID, matches[0].ID)
 	var grantID int64
 	require.NoError(t, db.QueryRowContext(ctx, `INSERT INTO mcp_oauth_grants(user_id,client_id,client_name,resource,name,permissions) VALUES($1,'blacklist-client','client','https://example.invalid/mcp','grant','[]') RETURNING id`, ordinary.ID).Scan(&grantID))
@@ -69,7 +84,7 @@ func TestEmailBlacklistSavePreviewDisableAndCache(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, `DELETE FROM auth_cache_invalidation_outbox`)
 	require.NoError(t, err)
-	affected, err := admin.BatchDisableUsers(ctx, []int64{ordinary.ID, ordinary.ID, adminUser.ID, deleted.ID, alreadyDisabled.ID, -1})
+	affected, err := admin.BatchDisableUsers(ctx, []int64{ordinary.ID, ordinary.ID, adminUser.ID, staff.ID, deleted.ID, alreadyDisabled.ID, -1})
 	require.NoError(t, err)
 	require.Equal(t, 1, affected)
 	loaded, err := keyService.GetByKey(ctx, key.Key)
@@ -97,6 +112,7 @@ func TestEmailBlacklistSavePreviewDisableAndCache(t *testing.T) {
 func TestEmailBlacklistRevocationFailureRollsBackUsers(t *testing.T) {
 	db, client := identityDatabase(t)
 	ctx := t.Context()
+	allowOrdinaryMCPGrants(t, db)
 	user := mustCreateUser(t, client, &identity.User{Email: "rollback@example.com"})
 	_, err := db.ExecContext(ctx, `INSERT INTO mcp_oauth_grants(user_id,client_id,client_name,resource,name,permissions) VALUES($1,'rollback-client','client','https://example.invalid/mcp','grant','[]')`, user.ID)
 	require.NoError(t, err)
@@ -163,6 +179,7 @@ func TestEmailBlacklistDisableWaitsForPriorUserLock(t *testing.T) {
 	db, client := identityDatabase(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
+	allowOrdinaryMCPGrants(t, db)
 	user := mustCreateUser(t, client, &identity.User{Email: "concurrent@example.com"})
 	first, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)

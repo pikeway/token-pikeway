@@ -232,7 +232,6 @@ func TestAuthServiceBindEmailIdentity_UpdatesEmailAndAppliesFirstBindDefaults(t 
 		SetPasswordHash("old-hash").
 		SetBalance(2.5).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -287,7 +286,6 @@ func TestAuthServiceBindEmailIdentity_RejectsExistingEmailOnAnotherUser(t *testi
 		SetPasswordHash("old-hash").
 		SetBalance(1).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -297,7 +295,6 @@ func TestAuthServiceBindEmailIdentity_RejectsExistingEmailOnAnotherUser(t *testi
 		SetPasswordHash("hash").
 		SetBalance(1).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -527,7 +524,6 @@ func TestAuthServiceBindEmailIdentity_RollsBackWhenFirstBindDefaultsFail(t *test
 		SetPasswordHash("old-hash").
 		SetBalance(2.5).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -582,7 +578,6 @@ func TestAuthServiceBindEmailIdentity_RejectsReservedEmail(t *testing.T) {
 		SetPasswordHash("old-hash").
 		SetBalance(1).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -623,7 +618,6 @@ func TestAuthServiceBindEmailIdentity_ReplacesBoundEmailAndSkipsFirstBindDefault
 		SetPasswordHash(hashedPassword).
 		SetBalance(7.5).
 		SetConcurrency(3).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -700,7 +694,6 @@ func TestAuthServiceBindEmailIdentity_RejectsWrongCurrentPasswordForBoundEmail(t
 		SetPasswordHash(hashedPassword).
 		SetBalance(1).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(ctx)
 	require.NoError(t, err)
@@ -953,7 +946,6 @@ func createEmailBindTestUser(t *testing.T, client *dbent.Client, email, username
 		SetPasswordHash(passwordHash).
 		SetBalance(1).
 		SetConcurrency(1).
-		SetRole(identity.RoleUser).
 		SetStatus(identity.StatusActive).
 		Save(context.Background())
 	require.NoError(t, err)
@@ -1528,7 +1520,7 @@ func (s *emailBindUserRepoStub) LockRegistrationEmail(context.Context, string) e
 
 // BatchUpdateLimits reports zero changed users while retaining the seeded
 // fixture account limits.
-func (s *emailBindUserRepoStub) BatchUpdateLimits(context.Context, []int64, *int, *int) (int, error) {
+func (s *emailBindUserRepoStub) BatchUpdateLimits(context.Context, []int64, identity.UserLimitPatch) (int, error) {
 	return 0, nil
 }
 

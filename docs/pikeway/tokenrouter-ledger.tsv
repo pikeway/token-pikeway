@@ -1,30 +1,30 @@
 source	commit	date	subject	source_pr	type	status	owner	our_commit	pr	check	remaining	refusal	note
-tokenrouter	ee8dfe0913	2026-12-31	chore: sync VERSION to 0.11.0 [skip ci]	-	misc	todo	-	-	-	static	合并 0.11.0	-	只改版本号 0.11.0
-tokenrouter	3dd1b1c548	2027-01-01	fix(deps): require ws 8.23.4 for the frontend security scan	-	security	todo	-	-	-	static	合并 0.11.0	-	ws 下限升到 8.23.4，修复 4 个拒绝服务漏洞。本库锁定 8.23.1，由前端 fabric 的可选依赖 jsdom 引入
-tokenrouter	a268f6aaf5	2027-01-01	feat(frontend): redesign the affiliate rebates page	-	feature	todo	-	-	-	static	合并 0.11.0	-	返利页改版，含邀请信息复制和最近邀请表格
-tokenrouter	69725f8aa3	2027-01-01	fix(frontend): improve mobile homepage button sizing and stats readability	-	fix	todo	-	-	-	static	合并 0.11.0	-	手机首页按钮尺寸和统计数字更易读
-tokenrouter	cf60acdd15	2026-12-31	fix(frontend): move the cache hit rate average to the dashboard legend	-	fix	todo	-	-	-	static	合并 0.11.0	-	缓存命中率平均值移到图例
-tokenrouter	8599e8adb0	2026-12-31	feat(frontend): animate the Creative Studio sidebar link in light mode	-	feature	todo	-	-	-	static	合并 0.11.0	-	浅色模式下创作台菜单动画
-tokenrouter	70bf2246e2	2026-12-31	feat(settings)!: unify API endpoints and require explicit route selection	-	feature	todo	-	-	-	static	合并 0.11.0。解决 site_projection.go、ccswitchImport.ts、KeysView.vue 等冲突，检查外部脚本是否提交旧字段	-	不兼容变更：迁移 365 把 api_base_url 和 custom_endpoints 合并为 api_endpoints，提交旧字段返回 400。只靠旧 API 域名访问 MCP 的浏览器请求返回 403
-tokenrouter	583737278a	2026-12-31	docs(readme): refresh console screenshots and add API key previews	-	misc	todo	-	-	-	static	合并 0.11.0	-	只更新 README 截图
-tokenrouter	55b8a43347	2026-12-31	fix(frontend): align sidebar links and the admin navigation toggle	-	fix	todo	-	-	-	static	合并 0.11.0	-	侧边栏链接与后台菜单开关对齐
-tokenrouter	f0a682d582	2026-12-31	refactor(frontend): share role badges across profiles and user management	-	misc	todo	-	-	-	static	合并 0.11.0	-	个人资料与用户管理共用角色徽标
-tokenrouter	ec730cee71	2026-12-31	fix(frontend): show a consistent indicator for automatic refresh	-	fix	todo	-	-	-	static	合并 0.11.0。解决 RiskControlView.vue 冲突	-	自动刷新的提示样式一致
-tokenrouter	56cb5ed077	2026-12-31	feat(frontend): unify cross-page selection and bulk actions in admin tables	-	feature	todo	-	-	-	static	合并 0.11.0。解决 ProvidersView.vue、BulkEditProviderModal.vue 等冲突	-	后台表格统一跨页选择和批量操作
-tokenrouter	7f39a8a117	2026-12-31	fix(frontend): align loading skeletons with rendered lists and dashboards	-	fix	todo	-	-	-	static	合并 0.11.0	-	加载占位与实际列表、仪表盘布局对齐
-tokenrouter	bee68c1fdc	2026-12-31	feat(users): bulk edit API key limits and recharge multipliers	-	feature	todo	-	-	-	static	合并 0.11.0。解决 UsersView.vue 冲突	-	批量修改用户的 API Key 上限和充值倍率
-tokenrouter	453aa67674	2026-12-31	fix(frontend): place admin navigation after personal sidebar links	-	fix	todo	-	-	-	static	合并 0.11.0	-	后台菜单放在个人菜单之后
-tokenrouter	51cf03cc69	2026-12-30	fix(routing): use a consistent ModelAttributeConfig receiver name	-	misc	todo	-	-	-	static	合并 0.11.0	-	只统一 Go 接收者名称，行为不变
-tokenrouter	d594744fad	2026-12-30	fix(frontend): distinguish batch IP geolocation from data refresh	-	fix	todo	-	-	-	static	合并 0.11.0	-	批量查 IP 归属地与刷新数据使用不同图标
-tokenrouter	9c8654cb68	2026-12-30	feat(frontend): group sidebar links and collapse admin navigation by default	-	feature	todo	-	-	-	static	合并 0.11.0。解决 navigationItems.ts 冲突，保留本库菜单项	-	侧边栏分组，后台菜单默认收起
-tokenrouter	fbe4e7a1b5	2026-12-30	fix(search): isolate malformed Grok output items when reading sources	-	fix	todo	-	-	-	static	合并 0.11.0	-	单条损坏的 Grok 输出不再使其他搜索来源丢失。依赖 eea4824245
-tokenrouter	f9f1574cd4	2026-12-30	fix(images): reconcile hosted receipts before retrying or charging	-	fix	todo	-	-	-	static	合并 0.11.0。与 eea4824245 一起解决冲突	-	图片结果去重，先核对再重试或扣费。关系到扣费，优先。依赖 eea4824245
-tokenrouter	eea4824245	2026-12-30	refactor(protocol): unify hosted Responses conversions and preserve image receipts	-	other	todo	-	-	-	static	合并 0.11.0。解决 images_codec.go、grok/compact.go、alpha_search_codec.go 等冲突，保留本库的 Codex 原生图片与转换压缩	-	图片、搜索、压缩改用统一转换，拿到首个完整图片结果后停止恢复。与本库改动重叠最多
-tokenrouter	a49bf966ac	2026-12-30	feat(routing): unify model ID mapping and wildcard precedence	-	feature	todo	-	-	-	static	合并 0.11.0。解决 routing/modelmap/match.go 等冲突，上线前在生产库只读运行 tools/check_model_mappings.sql	-	映射来源忽略大小写，允许一个任意位置的星号，七处规则一致。可能改变现有请求的路由和价格
-tokenrouter	be764cf473	2026-12-30	fix(admin): highlight template links and refine role badges and actions	-	fix	todo	-	-	-	static	合并 0.11.0	-	角色页和用户页的徽标与按钮样式，依赖 77e03e9ef3
-tokenrouter	d6380aaef0	2026-12-30	feat(identity): unify built-in and custom roles under RBAC	-	feature	todo	-	-	-	static	合并 0.11.0。把 pikeway_email_blacklist.go 中 4 处使用 users.role 的 SQL 改为 account_role()，Git 不会报冲突	-	统一内置和自定义角色，迁移 364 删除 users.role，旧版本不能直接回退。Sub2API 镜像的新用户由触发器得到普通角色，之后在 Sub2API 提升的管理员不再同步
-tokenrouter	77e03e9ef3	2026-12-30	feat(identity): add role-based access control for the admin console	-	feature	todo	-	-	-	static	合并 0.11.0。给本库的后台接口（号池、对话记录、利润控制、平台额度等）核对权限和敏感字段	-	后台岗位权限，含迁移 363。高风险：需停机升级，上线前备份
-tokenrouter	f7ffa1e23f	2026-12-29	chore: sync VERSION to 0.10.5 [skip ci]	-	misc	todo	-	-	-	static	合并 0.11.0	-	只改版本号 0.10.5
-tokenrouter	62b1db8b07	2026-12-29	chore(plugin): prepare Go SDK v0.5.0	-	misc	todo	-	-	-	static	合并 0.11.0	-	插件 Go SDK 版本号改为 0.5.0
-tokenrouter	530b98755e	2026-12-29	fix(home): hide the model section when no featured models are configured	-	fix	todo	-	-	-	static	合并 0.11.0	-	没有配置精选模型时，首页隐藏模型板块，原来显示按服务商分类的卡片。合并后先看线上 home_featured_models 是否为空
-tokenrouter	e1869b3b03	2026-12-29	feat(plugin): include paid subscription quotas in caller recharge summaries	-	feature	todo	-	-	-	static	合并 0.11.0	-	插件读取调用者充值汇总时，多给出付费订阅资格和月额度合计，原余额字段不变
+tokenrouter	ee8dfe0913	2026-12-31	chore: sync VERSION to 0.11.0 [skip ci]	-	misc	ported	-	f9182912d2	#51	local	-	-	只改版本号 0.11.0
+tokenrouter	3dd1b1c548	2027-01-01	fix(deps): require ws 8.23.4 for the frontend security scan	-	security	ported	-	f9182912d2	#51	local	-	-	ws 下限升到 8.23.4，修复 4 个拒绝服务漏洞。本库锁定 8.23.1，由前端 fabric 的可选依赖 jsdom 引入
+tokenrouter	a268f6aaf5	2027-01-01	feat(frontend): redesign the affiliate rebates page	-	feature	ported	-	f9182912d2	#51	local	-	-	返利页改版，含邀请信息复制和最近邀请表格
+tokenrouter	69725f8aa3	2027-01-01	fix(frontend): improve mobile homepage button sizing and stats readability	-	fix	ported	-	f9182912d2	#51	local	-	-	手机首页按钮尺寸和统计数字更易读
+tokenrouter	cf60acdd15	2026-12-31	fix(frontend): move the cache hit rate average to the dashboard legend	-	fix	ported	-	f9182912d2	#51	local	-	-	缓存命中率平均值移到图例
+tokenrouter	8599e8adb0	2026-12-31	feat(frontend): animate the Creative Studio sidebar link in light mode	-	feature	ported	-	f9182912d2	#51	local	-	-	浅色模式下创作台菜单动画
+tokenrouter	70bf2246e2	2026-12-31	feat(settings)!: unify API endpoints and require explicit route selection	-	feature	ported	-	f9182912d2	#51	local	-	-	不兼容变更：迁移 365 把 api_base_url 和 custom_endpoints 合并为 api_endpoints，提交旧字段返回 400。只靠旧 API 域名访问 MCP 的浏览器请求返回 403
+tokenrouter	583737278a	2026-12-31	docs(readme): refresh console screenshots and add API key previews	-	misc	ported	-	f9182912d2	#51	local	-	-	只更新 README 截图
+tokenrouter	55b8a43347	2026-12-31	fix(frontend): align sidebar links and the admin navigation toggle	-	fix	ported	-	f9182912d2	#51	local	-	-	侧边栏链接与后台菜单开关对齐
+tokenrouter	f0a682d582	2026-12-31	refactor(frontend): share role badges across profiles and user management	-	misc	ported	-	f9182912d2	#51	local	-	-	个人资料与用户管理共用角色徽标
+tokenrouter	ec730cee71	2026-12-31	fix(frontend): show a consistent indicator for automatic refresh	-	fix	ported	-	f9182912d2	#51	local	-	-	自动刷新的提示样式一致
+tokenrouter	56cb5ed077	2026-12-31	feat(frontend): unify cross-page selection and bulk actions in admin tables	-	feature	ported	-	f9182912d2	#51	local	-	-	后台表格统一跨页选择和批量操作
+tokenrouter	7f39a8a117	2026-12-31	fix(frontend): align loading skeletons with rendered lists and dashboards	-	fix	ported	-	f9182912d2	#51	local	-	-	加载占位与实际列表、仪表盘布局对齐
+tokenrouter	bee68c1fdc	2026-12-31	feat(users): bulk edit API key limits and recharge multipliers	-	feature	ported	-	f9182912d2	#51	local	-	-	批量修改用户的 API Key 上限和充值倍率
+tokenrouter	453aa67674	2026-12-31	fix(frontend): place admin navigation after personal sidebar links	-	fix	ported	-	f9182912d2	#51	local	-	-	后台菜单放在个人菜单之后
+tokenrouter	51cf03cc69	2026-12-30	fix(routing): use a consistent ModelAttributeConfig receiver name	-	misc	ported	-	f9182912d2	#51	local	-	-	只统一 Go 接收者名称，行为不变
+tokenrouter	d594744fad	2026-12-30	fix(frontend): distinguish batch IP geolocation from data refresh	-	fix	ported	-	f9182912d2	#51	local	-	-	批量查 IP 归属地与刷新数据使用不同图标
+tokenrouter	9c8654cb68	2026-12-30	feat(frontend): group sidebar links and collapse admin navigation by default	-	feature	ported	-	f9182912d2	#51	local	-	-	侧边栏分组，后台菜单默认收起
+tokenrouter	fbe4e7a1b5	2026-12-30	fix(search): isolate malformed Grok output items when reading sources	-	fix	ported	-	f9182912d2	#51	local	-	-	单条损坏的 Grok 输出不再使其他搜索来源丢失。依赖 eea4824245
+tokenrouter	f9f1574cd4	2026-12-30	fix(images): reconcile hosted receipts before retrying or charging	-	fix	ported	-	f9182912d2	#51	local	-	-	图片结果去重，先核对再重试或扣费。关系到扣费，优先。依赖 eea4824245
+tokenrouter	eea4824245	2026-12-30	refactor(protocol): unify hosted Responses conversions and preserve image receipts	-	other	ported	-	f9182912d2	#51	local	-	-	图片、搜索、压缩改用统一转换，拿到首个完整图片结果后停止恢复。与本库改动重叠最多
+tokenrouter	a49bf966ac	2026-12-30	feat(routing): unify model ID mapping and wildcard precedence	-	feature	ported	-	f9182912d2	#51	local	上线前在生产库只读运行 tools/check_model_mappings.sql	-	映射来源忽略大小写，允许一个任意位置的星号，七处规则一致。可能改变现有请求的路由和价格
+tokenrouter	be764cf473	2026-12-30	fix(admin): highlight template links and refine role badges and actions	-	fix	ported	-	f9182912d2	#51	local	-	-	角色页和用户页的徽标与按钮样式，依赖 77e03e9ef3
+tokenrouter	d6380aaef0	2026-12-30	feat(identity): unify built-in and custom roles under RBAC	-	feature	ported	-	f9182912d2	#51	local	-	-	统一内置和自定义角色，迁移 364 删除 users.role，旧版本不能直接回退。Sub2API 镜像的新用户由触发器得到普通角色，之后在 Sub2API 提升的管理员不再同步
+tokenrouter	77e03e9ef3	2026-12-30	feat(identity): add role-based access control for the admin console	-	feature	ported	-	f9182912d2	#51	local	-	-	后台岗位权限，含迁移 363。高风险：需停机升级，上线前备份
+tokenrouter	f7ffa1e23f	2026-12-29	chore: sync VERSION to 0.10.5 [skip ci]	-	misc	ported	-	f9182912d2	#51	local	-	-	只改版本号 0.10.5
+tokenrouter	62b1db8b07	2026-12-29	chore(plugin): prepare Go SDK v0.5.0	-	misc	ported	-	f9182912d2	#51	local	-	-	插件 Go SDK 版本号改为 0.5.0
+tokenrouter	530b98755e	2026-12-29	fix(home): hide the model section when no featured models are configured	-	fix	ported	-	f9182912d2	#51	local	-	-	没有配置精选模型时，首页隐藏模型板块，原来显示按服务商分类的卡片。合并后先看线上 home_featured_models 是否为空
+tokenrouter	e1869b3b03	2026-12-29	feat(plugin): include paid subscription quotas in caller recharge summaries	-	feature	ported	-	f9182912d2	#51	local	-	-	插件读取调用者充值汇总时，多给出付费订阅资格和月额度合计，原余额字段不变

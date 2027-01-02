@@ -24,6 +24,8 @@ not affiliated with, authorised or endorsed by TokenFlux. Licence: LGPL-3.0-or-l
 - New packages and imports are registered in `tools/architecture/business.go`, new routes in
   `backend/internal/app/testdata/routes.json`. After changing wire sets, run
   `cd backend && go run github.com/google/wire/cmd/wire ./internal/app`.
+- Our administrator operations set `Access: adminapi.SuperOnly`: staff roles get none of them. Offering one to staff
+  means choosing another access mode and hiding the page control behind `useAdminPermission()`.
 - Migrations of ours use numbers from 9000 so they never collide with upstream's.
 - Nothing merged from another project goes live without a person's approval.
 

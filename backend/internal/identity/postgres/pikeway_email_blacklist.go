@@ -15,16 +15,28 @@ import (
 // pikeway_email_blacklist.go finds alias candidates and atomically disables ordinary
 // accounts with permanent MCP revocation, sharing the single-user revocation path.
 
-const activeEmailAliasCandidatesSQL = `
+const (
+	// ordinaryAccountSQL accepts only accounts holding the base user role. Anyone with the
+	// administrator role or a custom staff role is protected from blacklist actions.
+	ordinaryAccountSQL = `NOT EXISTS (SELECT 1 FROM user_admin_roles b JOIN admin_roles r ON r.id=b.role_id
+ WHERE b.user_id=users.id AND r.builtin IS DISTINCT FROM 'user')`
+
+	// mcpOwnerSQL locks an account allowed to hold MCP credentials: a super administrator
+	// or staff granted mcp.use, matching MCPOAuthStore.IsAdministrator.
+	mcpOwnerSQL = `SELECT id FROM users WHERE id=$1 AND (account_role(id)='admin' OR 'mcp.use'=ANY(admin_grants_for(id)))
+ AND status='active' AND deleted_at IS NULL FOR SHARE`
+
+	activeEmailAliasCandidatesSQL = `
 WITH probes AS (SELECT DISTINCT unnest($1::text[]) AS probe), candidates AS (
- SELECT id,email,username,role,status,
+ SELECT id,email,username,account_role(id) AS role,status,
  split_part(rtrim(lower(btrim(email)),'.'),'@',1) AS local_part,
  split_part(rtrim(lower(btrim(email)),'.'),'@',2) AS domain_part
- FROM users WHERE deleted_at IS NULL AND status='active' AND role='user'
+ FROM users WHERE deleted_at IS NULL AND status='active' AND ` + ordinaryAccountSQL + `
 )
 SELECT c.id,c.email,c.username,c.role,c.status FROM candidates c JOIN probes p ON p.probe=
  replace(CASE WHEN strpos(c.local_part,'+')>1 THEN split_part(c.local_part,'+',1) ELSE c.local_part END,'.','')
  || '@' || replace(c.domain_part,'.','') ORDER BY c.id`
+)
 
 // ListActiveUsersByEmailAliasProbeKeys returns a broad set requiring alias rechecking.
 func (r *UserStore) ListActiveUsersByEmailAliasProbeKeys(ctx context.Context, keys []string) ([]identity.User, error) {
@@ -62,7 +74,7 @@ func (r *UserStore) BatchDisableUsers(ctx context.Context, userIDs []int64) ([]i
 	txCtx := dbent.NewTxContext(ctx, tx)
 	exec := IdentityTxAwareSQLExecutor(txCtx, r.sql, r.client)
 	rows, err := exec.QueryContext(txCtx, `UPDATE users SET status='disabled',updated_at=NOW()
-WHERE id=ANY($1) AND deleted_at IS NULL AND role='user' AND status<>'disabled' RETURNING id`, pq.Array(userIDs))
+WHERE id=ANY($1) AND deleted_at IS NULL AND status<>'disabled' AND `+ordinaryAccountSQL+` RETURNING id`, pq.Array(userIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -121,8 +133,9 @@ func (s *AuthState) pikewayValidateRegistrationEmailBlacklist(ctx context.Contex
 }
 
 // pikewayRevokeChangedUserMCP shares revocation ordering with batch disable.
-func (r *UserStore) pikewayRevokeChangedUserMCP(ctx context.Context, previous, updated *dbent.User, fields identity.UserUpdateFields) error {
-	if (fields.Status && updated.Status != identity.StatusActive) || (fields.Role && previous.Role == identity.RoleAdmin && updated.Role != identity.RoleAdmin) {
+// Role changes need nothing here: reconcile_admin_grants narrows or revokes credentials.
+func (r *UserStore) pikewayRevokeChangedUserMCP(ctx context.Context, updated *dbent.User, fields identity.UserUpdateFields) error {
+	if fields.Status && updated.Status != identity.StatusActive {
 		return r.revokeUserMCPCredentials(ctx, []int64{updated.ID})
 	}
 	return nil
@@ -131,7 +144,7 @@ func (r *UserStore) pikewayRevokeChangedUserMCP(ctx context.Context, previous, u
 // pikewayLockMCPConsentUser prevents consent from committing after account revocation.
 func (s *MCPOAuthStore) pikewayLockMCPConsentUser(ctx context.Context, userID int64) error {
 	var id int64
-	return s.query(ctx).QueryRowContext(ctx, `SELECT id FROM users WHERE id=$1 AND role='admin' AND status='active' AND deleted_at IS NULL FOR SHARE`, userID).Scan(&id)
+	return s.query(ctx).QueryRowContext(ctx, mcpOwnerSQL, userID).Scan(&id)
 }
 
 // pikewayCreateMCPToken retains the owner lock until credential insertion commits.
@@ -146,7 +159,7 @@ func (s *MCPTokenStore) pikewayCreateMCPToken(ctx context.Context, token *identi
 	}
 	defer func() { _ = tx.Rollback() }()
 	var ownerID int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id=$1 AND role='admin' AND status='active' AND deleted_at IS NULL FOR SHARE`, token.UserID).Scan(&ownerID); err != nil {
+	if err := tx.QueryRowContext(ctx, mcpOwnerSQL, token.UserID).Scan(&ownerID); err != nil {
 		return err
 	}
 	stored, err := scanMCPToken(tx.QueryRowContext(ctx, `INSERT INTO mcp_access_tokens (

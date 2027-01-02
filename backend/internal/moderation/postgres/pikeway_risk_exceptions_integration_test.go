@@ -21,8 +21,8 @@ func TestPikewayRiskEvidenceNeverBecomesPenalty(t *testing.T) {
 	db := postgrescontainer.New(t)
 	store := NewContentModerationRepository(db, func(tx *sql.Tx) UserStatusTx { return identitypg.NewRiskStatusParticipant(tx) })
 	var userID int64
-	err := db.QueryRowContext(t.Context(), `INSERT INTO users (email, password_hash, role, status)
-VALUES ('risk-exception@example.test', 'fixture', 'user', 'active') RETURNING id`).Scan(&userID)
+	err := db.QueryRowContext(t.Context(), `INSERT INTO users (email, password_hash, status)
+VALUES ('risk-exception@example.test', 'fixture', 'active') RETURNING id`).Scan(&userID)
 	require.NoError(t, err)
 	since := time.Now().Add(-time.Hour)
 	ordinary := &moderation.ContentModerationLog{UserID: &userID, Mode: moderation.PikewayRiskLogOnly, Action: moderation.ContentModerationActionKeywordBlock, Flagged: true}

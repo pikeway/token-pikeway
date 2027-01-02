@@ -21,6 +21,7 @@ import { resetProtocolCapabilitiesCache } from '@/api/admin/protocolCapabilities
 import { clearRuntimeMetricsCache } from '@/components/marketplace/modelRuntimeMetrics'
 import { sanitizeUrl } from '@/utils/url'
 import { updateFavicon } from '@/utils/branding'
+import { adminStart, canVisitAdmin, hasAdminAccess } from '@/utils/adminAccess'
 import { usePluginsStore } from '@/stores/plugins'
 
 // App.vue renders the routed page and shared progress, toast, announcement, and global
@@ -49,11 +50,47 @@ const adminSettingsStore = useAdminSettingsStore()
 const paymentStore = usePaymentStore()
 const pluginsStore = usePluginsStore()
 
+// A profile refresh with changed authorization remounts restricted views to
+// release old response data and subscriptions before the next request.
+const personalEnabled = computed(() => !appStore.backendModeEnabled || authStore.isAdmin)
+const authorizationKey = computed(
+  () =>
+    authStore.user?.id +
+    '-' +
+    authStore.user?.role +
+    '-' +
+    (authStore.user?.admin_access?.version ?? 0),
+)
+let refreshingGrants = false
+async function refreshGrants() {
+  if (refreshingGrants || !authStore.isAuthenticated) return
+  refreshingGrants = true
+  try {
+    await authStore.refreshUser()
+  } catch {
+    // Session invalidation belongs to the auth store. Never promote on a failed read.
+  } finally {
+    refreshingGrants = false
+  }
+}
+watch(authorizationKey, () => {
+  if (!route.path.startsWith('/admin/') || !authStore.isAuthenticated) return
+  if (!canVisitAdmin(authStore.user, route.path)) {
+    const destination =
+      appStore.backendModeEnabled && !hasAdminAccess(authStore.user)
+        ? '/login'
+        : adminStart(authStore.user)
+    void router.replace(destination)
+  }
+})
+
 let announcementTimerId: ReturnType<typeof setTimeout> | null = null
 
 // shouldShowAnnouncementPopup gates the global popup surface to console destinations
 // while leaving the root and named Home page without popup rendering.
-const shouldShowAnnouncementPopup = computed(() => route.path !== '/' && route.name !== 'Home')
+const shouldShowAnnouncementPopup = computed(
+  () => personalEnabled.value && route.path !== '/' && route.name !== 'Home',
+)
 
 // onLocaleChanged refreshes public settings after a language-change event and then
 // refreshes authenticated shared data. Announcement and subscription requests settle
@@ -61,7 +98,7 @@ const shouldShowAnnouncementPopup = computed(() => route.path !== '/' && route.n
 // by their mounted pages.
 async function onLocaleChanged() {
   await appStore.fetchPublicSettings(true)
-  if (authStore.isAuthenticated) {
+  if (authStore.isAuthenticated && personalEnabled.value) {
     const tasks: Promise<unknown>[] = [
       announcementStore.fetchAnnouncements(true),
       ...pikewaySubscriptionRefresh(appStore, subscriptionStore), // Pikeway
@@ -110,7 +147,11 @@ watch(
 // visible again. The announcement store controls throttling so repeated visibility
 // events reuse its existing fetch-admission window instead of forcing reads.
 function onVisibilityChange() {
-  if (document.visibilityState === 'visible' && authStore.isAuthenticated) {
+  if (
+    document.visibilityState === 'visible' &&
+    authStore.isAuthenticated &&
+    personalEnabled.value
+  ) {
     announcementStore.fetchAnnouncements()
   }
 }
@@ -136,7 +177,10 @@ function resetAuthenticatedCaches() {
 }
 
 watch(
-  () => (authStore.isAuthenticated ? (authStore.user?.id ?? 'authenticated') : null),
+  () =>
+    authStore.isAuthenticated && personalEnabled.value
+      ? (authStore.user?.id ?? 'authenticated')
+      : null,
   (sessionKey, oldSessionKey) => {
     clearAnnouncementTimer()
     if (sessionKey === null) {
@@ -154,7 +198,7 @@ watch(
       // or unmounting cancels the timer, and the callback rechecks authentication.
       announcementTimerId = setTimeout(() => {
         announcementTimerId = null
-        if (authStore.isAuthenticated) {
+        if (authStore.isAuthenticated && personalEnabled.value) {
           announcementStore.fetchAnnouncements(true)
         }
       }, 3000)
@@ -171,7 +215,7 @@ watch(
 usePikewaySubscriptionPolling(authStore, appStore, subscriptionStore) // Pikeway
 
 router.afterEach(() => {
-  if (authStore.isAuthenticated) {
+  if (authStore.isAuthenticated && personalEnabled.value) {
     announcementStore.fetchAnnouncements()
   }
 })
@@ -181,11 +225,13 @@ onBeforeUnmount(() => {
   // callbacks cannot invoke handlers attached by this component instance.
   clearAnnouncementTimer()
   window.removeEventListener('locale-changed', onLocaleChanged)
+  window.removeEventListener('admin-access-denied', refreshGrants)
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 onMounted(async () => {
   window.addEventListener('locale-changed', onLocaleChanged)
+  window.addEventListener('admin-access-denied', refreshGrants)
   try {
     const status = await getSetupStatus()
     if (status.needs_setup && route.path !== '/setup') {
@@ -203,7 +249,7 @@ onMounted(async () => {
 
 <template>
   <NavigationProgress />
-  <RouterView />
+  <RouterView :key="route.path.startsWith('/admin/') ? authorizationKey : undefined" />
   <GlobalSearchPalette />
   <Toast />
   <AnnouncementPopup v-if="shouldShowAnnouncementPopup" />

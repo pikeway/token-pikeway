@@ -828,11 +828,9 @@ export default {
     bulkActions: {
       selected: '{count} provider(s) selected',
       selectedAll: 'All {count} provider(s) selected',
-      selectCurrentPage: 'Select this page',
       selectAllResults: 'Select all {count} results',
       selectingAll: 'Selecting all results...',
       selectAllFailed: 'Failed to load all providers. The previous selection was kept.',
-      clear: 'Clear selection',
       edit: 'Edit',
       more: 'More',
       delete: 'Delete',
@@ -1090,7 +1088,7 @@ export default {
         'Enable the legacy /responses/compact endpoint, independently of native V2 compaction.',
       compactModelMapping: 'Legacy compact model mapping',
       compactModelMappingDesc:
-        'Only applies to the legacy /responses/compact endpoint when the upstream requires a special compact model. Native remote_compaction_v2 keeps normal Responses model routing.',
+        'Only applies to legacy /responses/compact. Sources ignore case and allow one * anywhere. Exact matches win, then more fixed characters, then a longer prefix.',
       nativeCompactV2Mode: 'Native V2 compact',
       nativeCompactV2ModeDesc: 'Enable native remote_compaction_v2 for this provider.',
       testMode: 'Test mode',
@@ -1192,7 +1190,7 @@ export default {
     selectAllowedModels:
       'Leave empty to allow any model ID. Add IDs or trailing wildcards to restrict the final models.',
     mapRequestModels:
-      'Rewrite the model name received by this provider before sending it to the upstream API. If the group also has a mapping, group mapping runs first, followed by this provider mapping; unmatched names pass through unchanged.',
+      'Rewrite the upstream model after group mapping. Sources ignore case and allow one * anywhere. Exact matches win, then more fixed characters, then a longer prefix.',
     selectedModels: 'Selected {count} model(s)',
     supportsAllModels: 'An empty whitelist allows any model ID',
     requestModel: 'Request model',
@@ -1219,7 +1217,8 @@ export default {
     addMapping: 'Add Mapping',
     modelMappingEmpty: 'No model mappings configured',
     mappingExists: 'Mapping for {model} already exists',
-    wildcardOnlyAtEnd: 'Wildcard * can only be at the end',
+    incompleteMapping: 'Enter both source and target models',
+    sourceWildcardInvalid: 'Use at most one * in the source',
     targetNoWildcard: 'Target model cannot contain wildcard *',
     searchModels: 'Search models...',
     noMatchingModels: 'No matching models',

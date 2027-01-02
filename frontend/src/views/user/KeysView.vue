@@ -87,13 +87,7 @@
               <!-- Pikeway -->
             </template>
           </CredentialListToolbar>
-          <EndpointPopover
-            v-if="
-              publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0
-            "
-            :api-base-url="publicSettings?.api_base_url || ''"
-            :custom-endpoints="publicSettings?.custom_endpoints || []"
-          />
+          <EndpointPopover v-if="endpoints?.length" :endpoints="endpoints" />
         </div>
       </template>
 
@@ -1398,7 +1392,7 @@
     <UseKeyModal
       :show="showUseKeyModal"
       :api-key="selectedKey?.key || ''"
-      :base-url="publicSettings?.api_base_url || ''"
+      :endpoints="endpoints"
       :group="selectedKeyGroup"
       :composite-groups="selectedCompositeGroups"
       @close="closeUseKeyModal"
@@ -1426,7 +1420,8 @@
     <KeyCcSwitchImportModal
       :key-row="pendingCcsRow"
       :groups="groups"
-      :public-settings="publicSettings"
+      :endpoints="endpoints"
+      :site-name="publicSettings?.site_name"
       @close="closeCcsClientSelect"
     />
 
@@ -1459,7 +1454,6 @@ import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { keysAPI } from '@/api/keys'
 import PikewayKeyBulkActions from '@/components/keys/PikewayKeyBulkActions.vue' // Pikeway
 import { usePikewayKeyBulk } from '@/components/keys/pikewayKeyBulk' // Pikeway
-import { authAPI } from '@/api/auth'
 import { usageAPI } from '@/api/usage'
 import { userGroupsAPI } from '@/api/groups'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -1497,7 +1491,6 @@ import type {
   UpdateApiKeyRequest,
 } from '@/api/keys.types'
 import type { Group } from '@/api/groups.types'
-import type { PublicSettings } from '@/api/settings.types'
 import type { Column } from '@/components/common/table/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
@@ -1715,7 +1708,8 @@ const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
 // Public settings control team scope and import visibility; element refs support teleported
 // panels and per-key group-button positioning.
-const publicSettings = ref<PublicSettings | null>(null)
+const publicSettings = computed(() => appStore.cachedPublicSettings)
+const endpoints = computed(() => appStore.apiEndpoints)
 const teamFeatureEnabled = computed(() => publicSettings.value?.team_enabled !== false)
 const groupSelectorDropdownRef = ref<InstanceType<typeof KeyGroupSelectorDropdown> | null>(null)
 const columnDropdownRef = ref<HTMLElement | null>(null)
@@ -2374,19 +2368,15 @@ const loadUserGroupRates = async () => {
   }
 }
 
-// loadPublicSettings retrieves feature and endpoint settings used by key actions. A disabled
-// team feature switches an active team scope to personal; failed settings retrieval leaves
-// current defaults in place.
-const loadPublicSettings = async () => {
-  try {
-    publicSettings.value = await authAPI.getPublicSettings()
-    if (!teamFeatureEnabled.value && scope.value === 'team') scope.value = 'personal'
-  } catch (error) {
-    // Leave settings and derived visibility defaults in place when retrieval
-    // fails, allowing key actions to continue using their current endpoint configuration.
-    console.error('Failed to load public settings:', error)
-  }
-}
+// App.vue refreshes this shared snapshot on locale changes. A failed request
+// leaves key management available and gives both setup dialogs a retry action.
+watch(
+  teamFeatureEnabled,
+  (enabled) => {
+    if (!enabled && scope.value === 'team') scope.value = 'personal'
+  },
+  { immediate: true },
+)
 
 // openUseKeyModal selects the key and opens its generated client setup instructions.
 const openUseKeyModal = (key: ApiKey) => {
@@ -3064,7 +3054,7 @@ onMounted(async () => {
   resetTimer = setInterval(() => {
     now.value = new Date()
   }, 60000)
-  await loadPublicSettings()
+  await appStore.fetchPublicSettings(true)
   await Promise.all([
     loadApiKeys(),
     loadGroups(),
@@ -3083,13 +3073,7 @@ onUnmounted(() => {
   if (resetTimer) clearInterval(resetTimer)
 })
 useLocaleRefresh(() =>
-  Promise.all([
-    loadApiKeys(),
-    loadGroups(),
-    loadFormGroups(),
-    loadBillingOptions(),
-    loadPublicSettings(),
-  ]),
+  Promise.all([loadApiKeys(), loadGroups(), loadFormGroups(), loadBillingOptions()]),
 )
 </script>
 

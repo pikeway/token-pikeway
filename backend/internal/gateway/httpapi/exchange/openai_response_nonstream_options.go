@@ -14,8 +14,10 @@ import (
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/health"
+	"github.com/TokenFlux/TokenRouter/internal/protocol"
 	responseprotocol "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/openai"
 )
@@ -99,7 +101,10 @@ func (p *OpenAIResponseOutput) NonStreamOptions(ctx context.Context, c *gin.Cont
 		ObserveTier: func(body []byte) { gatewayhttp.ObserveOpenAIServiceTierInContext(c, body, "response.completed") },
 		ObserveSSE:  func(body string) { gatewayhttp.ObserveOpenAISSEBody(c, body) },
 		ConvertCompact: func(body []byte) ([]byte, error) {
-			converted, err := (grok.BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact(body)
+			converted, losses, err := (grok.BodyCodec{NewID: uuid.NewString}).ConvertGrokResponseToOpenAICompact(body)
+			if len(losses) > 0 {
+				upstream.ObserveResponsesOperation(ctx, protocol.ProtocolResponsesCompact, capability.PlatformGrok, losses)
+			}
 			if err == nil {
 				gatewayhttp.RecordOpenAICompaction(c, converted)
 			}

@@ -21,7 +21,8 @@ import (
 // administrative lists.
 type UserListFilters struct {
 	Status    string // matching account status text
-	Role      string // matching global role text
+	Role      string // legacy built-in role filter
+	RoleID    int64  // exact role filter, with ordinary users matching only the base role
 	Search    string // ID, email, username, notes or Key search
 	GroupName string // partial authorized group-name match
 	// APIKeyGroupID matches undeleted API Keys through api_keys.group_id. Zero
@@ -57,7 +58,7 @@ type UserUpdateFields struct {
 	Username                  bool // selected account display name
 	Notes                     bool // selected administrator account notes
 	PasswordHash              bool // selected account password hash
-	Role                      bool // selected global account role
+	Role                      bool // selected administrator membership
 	Status                    bool // selected account admission status
 	Concurrency               bool // selected concurrent-request account limit
 	RPMLimit                  bool // selected request-rate account limit
@@ -232,11 +233,9 @@ type UserRepository interface {
 	// the returned count describes affected rows rather than the number of
 	// supplied IDs.
 	BatchAddConcurrency(ctx context.Context, userIDs []int64, delta int) (int, error)
-	// BatchUpdateLimits writes nonnil concurrency/RPM pointers for selected
-	// undeleted accounts in one statement. Negative selected values become zero;
-	// empty IDs or two nil pointers return zero without writing, retaining
-	// unselected limits.
-	BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error)
+	// BatchUpdateLimits applies the selected fields to undeleted accounts in
+	// one statement. Omitted fields retain their current values.
+	BatchUpdateLimits(ctx context.Context, userIDs []int64, patch UserLimitPatch) (int, error)
 	// ExistsByEmail checks current account occupancy using the repository's
 	// email lookup predicate. PostgreSQL normalizes trimmed/lowercased address
 	// text; read failures remain errors, and a successful false preflight still

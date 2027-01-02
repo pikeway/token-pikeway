@@ -148,7 +148,7 @@ func defineEmailBlacklistOperations() map[string]*adminapi.Operation {
 		{"users.batch_disable.create", "Disable Selected Ordinary Users", "POST", "/api/v1/admin/users/batch-disable", false, (*BatchDisableUsersRequest)(nil), (*BatchDisableUsersResponse)(nil)},
 	} {
 		operations[route.id] = adminapi.Define(adminapi.Operation{
-			ID: route.id, Module: "users", Title: route.title,
+			ID: route.id, Access: adminapi.SuperOnly, Module: "users", Title: route.title,
 			Description: "Manage exact registration mailbox policy and separately confirmed ordinary-user disabling. Saving a list never disables accounts. Administrators and deleted accounts are excluded from disabling.",
 			Method:      route.method, Path: route.path, ReadOnly: route.readOnly, Sensitive: !route.readOnly,
 			Response: "json", BrowserPath: "/admin/settings", Input: adminapi.Arguments(route.path, []string{}, route.input), Output: adminapi.JSONResponse(route.output),

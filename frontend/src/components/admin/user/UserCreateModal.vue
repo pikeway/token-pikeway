@@ -42,14 +42,16 @@
           :placeholder="t('admin.users.enterUsername')"
         />
       </div>
-      <div>
-        <label class="input-label">{{ t('admin.users.form.roleLabel') }}</label>
-        <Select v-model="form.role" :options="roleOptions" />
-      </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label class="input-label">{{ t('admin.users.columns.balance') }}</label>
-          <input v-model="form.balance" type="number" step="any" class="input" />
+          <input
+            v-model="form.balance"
+            :disabled="!can('users.balance.create')"
+            type="number"
+            step="any"
+            class="input"
+          />
         </div>
         <div>
           <label class="input-label">{{ t('admin.users.columns.concurrency') }}</label>
@@ -62,7 +64,7 @@
           v-model.number="form.rpm_limit"
           type="number"
           min="0"
-          :max="MAX_USER_API_KEY_LIMIT"
+          :max="MAX_USER_LIMIT"
           step="1"
           class="input"
           :placeholder="t('admin.users.form.rpmLimitPlaceholder')"
@@ -100,16 +102,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { useAdminPermission } from '@/composables/useAdminPermission'
+import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useStepUp, isStepUpBlocked, isStepUpCancelled } from '@/composables/useStepUp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
-import { MAX_USER_API_KEY_LIMIT } from '@/constants/user'
+import { MAX_USER_LIMIT } from '@/constants/user'
 
 // UserCreateModal.vue creates user accounts and delegates sensitive creation to step-up
 // verification. The form represents optional starting balance and API-key limits with
@@ -124,27 +126,17 @@ import { MAX_USER_API_KEY_LIMIT } from '@/constants/user'
 
 // props and emit connect parent-controlled visibility with successful user creation and
 // the request to close the completed form.
+// can checks each administrative operation against the current session.
+const can = useAdminPermission()
+
 const props = defineProps<{
   show: boolean // Parent-controlled dialog visibility.
 }>()
 const emit = defineEmits(['close', 'success'])
-// The translation and notification services supply role labels and creation feedback,
+// The translation and notification services supply creation feedback,
 // including blocked or cancelled step-up verification outcomes.
 const { t } = useI18n()
 const appStore = useAppStore()
-
-// roleOptions supplies the two account roles shown in the administrator's user creation
-// form and translated for the current locale.
-const roleOptions = computed(() => [
-  {
-    value: 'user', // Stored option value.
-    label: t('admin.users.roles.user'), // Displayed option label.
-  },
-  {
-    value: 'admin', // Stored option value.
-    label: t('admin.users.roles.admin'), // Displayed option label.
-  },
-])
 
 // form stores the new user's editable identity and limits; blank balance and API-key
 // limit values request server defaults when submit builds the payload.
@@ -153,7 +145,6 @@ const form = reactive({
   password: '', // Draft account password.
   username: '', // User display name.
   notes: '', // Administrator account notes.
-  role: 'user' as 'user' | 'admin', // Draft account role.
   // balance stays blank to request the server default; explicit zero is converted into
   // an included numeric amount.
   balance: '',
@@ -180,11 +171,7 @@ const submit = async () => {
   const rawAPIKeyLimit = String(form.api_key_limit).trim()
   if (rawAPIKeyLimit !== '') {
     const apiKeyLimit = Number(rawAPIKeyLimit)
-    if (
-      !Number.isSafeInteger(apiKeyLimit) ||
-      apiKeyLimit < 0 ||
-      apiKeyLimit > MAX_USER_API_KEY_LIMIT
-    ) {
+    if (!Number.isSafeInteger(apiKeyLimit) || apiKeyLimit < 0 || apiKeyLimit > MAX_USER_LIMIT) {
       appStore.showError(t('admin.users.form.apiKeyLimitInvalid'))
       return
     }
@@ -236,7 +223,6 @@ watch(
         password: '', // Draft account password.
         username: '', // User display name.
         notes: '', // Administrator account notes.
-        role: 'user', // Draft account role.
         // balance stays blank to request the server default; explicit zero is converted
         // into an included numeric amount.
         balance: '',

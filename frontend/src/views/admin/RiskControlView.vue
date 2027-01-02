@@ -11,14 +11,16 @@
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="btn btn-secondary shrink-0 btn-icon"
+            class="btn btn-secondary btn-icon btn-auto-refresh-active shrink-0"
             :disabled="loading || statusLoading"
+            :aria-description="t('admin.riskControl.autoRefresh')"
             :title="t('admin.riskControl.refreshStatus')"
             @click="loadStatus(false)"
           >
             <Icon name="refresh" size="sm" :class="statusLoading ? 'animate-spin' : ''" />
           </button>
           <button
+            v-if="can('risk_control.config.list')"
             type="button"
             class="btn btn-primary inline-flex items-center gap-2"
             :disabled="loading"
@@ -651,7 +653,7 @@
               <TableSkeletonBody
                 v-if="logsLoading && !logs.length"
                 :columns="10"
-                cell-class="px-5 py-3"
+                cell-class="px-5 py-4"
               />
               <tbody v-else class="divide-y divide-black/6 bg-surface dark:divide-dark-700">
                 <tr v-if="logs.length === 0 && !recordsError">
@@ -832,7 +834,7 @@
               <TableSkeletonBody
                 v-if="logsLoading && !cyberWarnings.length"
                 :columns="8"
-                cell-class="px-5 py-3"
+                cell-class="px-5 py-4"
               />
               <tbody v-else class="divide-y divide-black/6 bg-surface dark:divide-dark-700">
                 <tr v-if="cyberWarnings.length === 0 && !recordsError">
@@ -2191,6 +2193,7 @@
               t('common.cancel')
             }}</button>
             <button
+              v-if="can('risk_control.config.update')"
               type="button"
               class="btn btn-primary inline-flex items-center gap-2"
               :disabled="saving"
@@ -2232,6 +2235,7 @@ import PikewayAuditCoverage from './risk-control/PikewayAuditCoverage.vue' // Pi
 import PikewayEngineSelect from './risk-control/PikewayEngineSelect.vue' // Pikeway
 import PikewayRiskExceptions from './risk-control/PikewayRiskExceptions.vue' // Pikeway
 import { usePikewayEngineDraft } from './risk-control/pikewayEngineDraft' // Pikeway
+import { useAdminPermission } from '@/composables/useAdminPermission'
 import {
   createRiskControlDraft,
   normalizeAPIKeyPriority,
@@ -2364,6 +2368,9 @@ type RiskThresholdRow = {
 
 // Audit image count and byte limits bound local test inputs; credential rows start
 // collapsed to three entries.
+// can checks each administrative operation against the current session.
+const can = useAdminPermission()
+
 const maxModerationTestImages = 1
 const maxModerationTestImageSize = 8 * 1024 * 1024
 const maxVisibleApiKeyRows: number = 3

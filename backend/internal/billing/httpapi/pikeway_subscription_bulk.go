@@ -14,7 +14,7 @@ import (
 // pikeway_subscription_bulk.go exposes confirmed, durable batch maintenance.
 
 var pikewaySubscriptionBulkOperation = adminapi.Define(adminapi.Operation{
-	ID: "subscriptions.bulk_action.create", Module: "subscriptions",
+	ID: "subscriptions.bulk_action.create", Access: adminapi.SuperOnly, Module: "subscriptions",
 	Title: "Apply subscription batch action", TitleZH: "批量管理订阅",
 	Description: "Requires confirm=true and Idempotency-Key. Applies signed additive extend, selected reset_quota windows, revoke, or restore to at most 100 positive subscription IDs. Deduplicates in first occurrence order. Each item commits independently with a durable result; a replay resumes unfinished items and returns saved successes and failures. A new key is required to intentionally retry failed items. Uses plan-grant renewal chains and rejects refund-held mutations.",
 	Method:      "POST", Path: "/api/v1/admin/subscriptions/bulk-action",
