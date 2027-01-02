@@ -3,6 +3,7 @@ package exchange
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 
 	gatewayexecution "github.com/TokenFlux/TokenRouter/internal/gateway/execution"
@@ -90,7 +91,12 @@ func (p *openAIRawChatAdapter) BridgeImages(ctx context.Context, b []byte, key s
 	// A nonrecoverable image-preflight failure needs a client rejection while
 	// the response remains unwritten; typed failover stays available to the provider loop.
 	if err != nil && !errors.As(err, &failover) && p.c != nil && p.c.Writer != nil && !p.c.Writer.Written() {
-		gatewayhttp.WriteForwardChatError(p.c, http.StatusBadGateway, "upstream_error", err.Error())
+		message := err.Error()
+		if _, network := errors.AsType[net.Error](err); network {
+			// Network errors name this server's or its proxy's address.
+			_, message = upstreamopenai.ClassifyUpstreamStreamReadError(err)
+		}
+		gatewayhttp.WriteForwardChatError(p.c, http.StatusBadGateway, "upstream_error", message)
 	}
 	return updated, usage, changed, err
 }

@@ -24,6 +24,12 @@
 - 模型写进正文的工具调用会还原成真正的调用，客户端可能因此执行以前只显示为文字的命令，见[还原条件](../architecture/gateway_request_lifecycle.md#pikeway_text_calls)。没有开关。
 - 用量明细的响应模型现在包含 ChatGPT 实际运行的模型，不一致的记录可能增加。没有数据库迁移和新的配置文件项。
 
+### Pikeway 联网搜索计费与停机等待
+
+- 分组已设置大于零的 `search_price_per_1k` 时，升级后 OpenAI 与 Anthropic 提供商的托管联网搜索也按该价收费，见[搜索计费](../domains/routing_and_billing.md#grok-媒体搜索和语音)。没有设置的分组不变，历史账单不重算。升级前检查混用平台的分组是否设了搜索价。
+- `server.graceful_shutdown_seconds` 缺省值由 5 改为 25，配置文件里写明的值仍然有效。重启时在途回复多等 20 秒，这段时间不接受新连接。自带的 Compose 文件已把 `stop_grace_period` 设为 60 秒，自行编写的部署至少要留 55 秒。
+- Chat 客户端发给 Claude 的 `cache_control` 开始生效，首次写入按缓存写入价计费。
+
 ### Pikeway 借鉴 Magpie 的第一批改动
 
 - 带凭据的请求不再跟随到其他主机的重定向。升级前核对自定义 Base URL：如果它会跳到另一个域名，改填最终地址，否则请求以网络错误结束，见[目标与重定向校验](upstream_transport_security.md#目标与重定向校验)。

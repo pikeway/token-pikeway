@@ -335,6 +335,12 @@ func (e Extra) IsZero() bool {
 	return len(e.Members) == 0
 }
 
+// Has reports whether a member called name was kept.
+func (e Extra) Has(name string) bool {
+	_, ok := e.Members[name]
+	return ok
+}
+
 // Take removes the member called name and returns it. It is for a conversion that
 // gives one known client extension a meaning in another protocol; codecs keep
 // returning unknown members unread.

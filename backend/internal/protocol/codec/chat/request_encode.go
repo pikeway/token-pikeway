@@ -265,9 +265,7 @@ func encodeChatTools(tools []ir.Tool, maxNameBytes int, losses *[]ir.Loss) ([]js
 
 	for i, t := range tools {
 		tPath := fmt.Sprintf("tools[%d]", i)
-		if t.Cache != nil {
-			*losses = append(*losses, ir.Loss{Kind: ir.LossCacheMarkDropped, Path: tPath})
-		}
+		recordCacheMarkLoss(t.Cache, t.Extra, tPath, losses)
 
 		switch t.Kind {
 		case ir.ToolHosted:

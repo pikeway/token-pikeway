@@ -257,3 +257,17 @@ func BenchmarkParseClaudeUsageFromResponseBody(b *testing.B) {
 		_ = ParseClaudeUsageFromResponseBody(body)
 	}
 }
+
+// TestHostedWebSearchRequests follows Anthropic's cumulative search count through
+// the direct stream reader and the converted one.
+func TestHostedWebSearchRequests(t *testing.T) {
+	direct := &protocol.TokenUsage{}
+	ParseSSEUsagePassthrough(`{"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1,"server_tool_use":{"web_search_requests":0}}}}`, direct)
+	ParseSSEUsagePassthrough(`{"type":"message_delta","usage":{"output_tokens":8,"server_tool_use":{"web_search_requests":2}}}`, direct)
+	require.Equal(t, protocol.ServerToolUse{WebSearch: 2}, direct.ServerToolUse)
+
+	converted := &protocol.TokenUsage{}
+	MergeAnthropicUsage(converted, AnthropicUsage{InputTokens: 5, ServerToolUse: &AnthropicServerToolUse{WebSearchRequests: 2}})
+	MergeAnthropicUsage(converted, AnthropicUsage{OutputTokens: 8})
+	require.Equal(t, protocol.ServerToolUse{WebSearch: 2}, converted.ServerToolUse)
+}

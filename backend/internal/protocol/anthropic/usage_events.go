@@ -152,10 +152,9 @@ func mergeEventUsage(parsed, usageNode gjson.Result, kind string, usage *protoco
 	ApplyAnthropicServerToolUse(usageNode, usage)
 }
 
-// ApplyAnthropicServerToolUse reads successful server-side tool counters from a
-// Messages usage node. It updates Search, Fetch, and ImageSearch only when
-// server_tool_use is present as an object, ignoring attempt-only counters that
-// include failed searches or fetches.
+// ApplyAnthropicServerToolUse reads server-side tool counters from a Messages
+// usage node. It updates each counter only when server_tool_use is an object that
+// reports it. Later events repeat cumulative counts, so values replace.
 func ApplyAnthropicServerToolUse(usageNode gjson.Result, usage *protocol.TokenUsage) {
 	if usage == nil || !usageNode.Exists() {
 		return
@@ -172,6 +171,9 @@ func ApplyAnthropicServerToolUse(usageNode gjson.Result, usage *protocol.TokenUs
 	}
 	if v := node.Get("tool_image_search"); v.Exists() {
 		usage.ServerToolUse.ImageSearch = max(int(v.Int()), 0)
+	}
+	if v := node.Get("web_search_requests"); v.Exists() {
+		usage.ServerToolUse.WebSearch = max(int(v.Int()), 0)
 	}
 }
 
