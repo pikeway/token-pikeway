@@ -1538,3 +1538,40 @@ func TestBuildOAuthRequestSanitizesThirdPartyDesktopMarkers(t *testing.T) {
 		require.Contains(t, gjson.GetBytes(wireBody, "system.0.text").String(), "cc_entrypoint=claude-desktop-3p;")
 	})
 }
+
+// TestBuildCountRequest_VertexServiceAccount counts at Vertex's own model, which
+// needs the counted model in the body and refuses generation controls.
+func TestBuildCountRequest_VertexServiceAccount(t *testing.T) {
+	c := &requestBoundaryFixture{}
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", nil)
+	c.Request.Header.Set("x-api-key", "client-key")
+	provider := &gatewayprovider.ExecutionProvider{Record: providercore.Record{
+		LoadLocation: time.LoadLocation, ID: 304, Platform: capability.PlatformAnthropic, Type: capability.ProviderTypeServiceAccount,
+		Credentials: map[string]any{"project_id": "vertex-proj", "location": "us-east5"},
+	}}
+	body := []byte(`{"model":"claude-sonnet-4-6@20260218","max_tokens":9,"stream":true,"speed":"fast","messages":[{"role":"user","content":"hi"}]}`)
+
+	req, wire, err := NewRuntime(Dependencies{}, Options{}).buildCountRequest(
+		context.Background(), c, &AttemptState{}, provider, body, "vertex-token", "service_account", "claude-sonnet-4-6@20260218", false, false,
+	)
+	require.NoError(t, err)
+	require.Equal(t, "https://us-east5-aiplatform.googleapis.com/v1/projects/vertex-proj/locations/us-east5/publishers/anthropic/models/count-tokens:rawPredict", req.URL.String())
+	require.Equal(t, "Bearer vertex-token", anthropic.GetHeaderRaw(req.Header, "authorization"))
+	require.Empty(t, anthropic.GetHeaderRaw(req.Header, "x-api-key"))
+	got := readRequestBodyForTest(t, req)
+	require.JSONEq(t, `{"model":"claude-sonnet-4-6@20260218","anthropic_version":"`+vertex.AnthropicVersion+`","messages":[{"role":"user","content":"hi"}]}`, string(got))
+	require.False(t, gjson.GetBytes(wire, "anthropic_version").Exists(), "the shared body keeps the Messages form")
+}
+
+// TestUnsupportedCount_VertexRefusalLeavesHealthAlone answers refusals of
+// Vertex's separate counting quota and permission with a local estimate.
+func TestUnsupportedCount_VertexRefusalLeavesHealthAlone(t *testing.T) {
+	count := func(kind string) *countAttempt {
+		return &countAttempt{attempt: &attempt{provider: gatewayprovider.NewExecutionProvider(&providercore.Record{ID: 7, Platform: capability.PlatformAnthropic, Type: kind})}}
+	}
+	for _, status := range []int{401, 403, 404, 429} {
+		require.True(t, count(capability.ProviderTypeServiceAccount).UnsupportedCount(status, nil), status)
+		require.False(t, count(capability.ProviderTypeOAuth).UnsupportedCount(status, nil), status)
+	}
+	require.False(t, count(capability.ProviderTypeServiceAccount).UnsupportedCount(400, nil), "the client can correct its request")
+}

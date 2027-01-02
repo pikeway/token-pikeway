@@ -28,6 +28,11 @@ import (
 // retain a specific unavailable response while still allowing a concrete
 // failure to change its classification.
 
+// maxSelectionRetryAfter bounds the hint sent to clients. Account cooldowns can
+// last hours, and a client that sleeps that long misses providers added or
+// recovered in between.
+const maxSelectionRetryAfter = 5 * time.Minute
+
 // SelectionErrorResponse holds the status, category, and message for a selection failure.
 type SelectionErrorResponse struct {
 	Status int // client HTTP status code
@@ -39,17 +44,13 @@ type SelectionErrorResponse struct {
 	RetryAfter time.Duration // recovery hint for temporary failures
 }
 
-// maxSelectionRetryAfter bounds the hint sent to clients. Account cooldowns can
-// last hours, and a client that sleeps that long misses providers added or
-// recovered in between.
-const maxSelectionRetryAfter = 5 * time.Minute
-
 // SetRetryAfter publishes a known recovery time as whole seconds, rounded up.
 // Unknown recovery and a missing Gin context leave the response headers alone.
 func (r SelectionErrorResponse) SetRetryAfter(c *gin.Context) {
 	if c == nil || r.RetryAfter <= 0 {
 		return
 	}
+	pikewayNoteWait(c, r.RetryAfter) // Pikeway
 	wait := min(r.RetryAfter, maxSelectionRetryAfter)
 	c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 }

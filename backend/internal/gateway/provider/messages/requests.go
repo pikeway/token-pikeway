@@ -74,13 +74,13 @@ func (r *Runtime) buildRequest(ctx context.Context, output HTTPBoundary, state *
 			Resolution: &attributes,
 		})
 	}
-	if target.Record.Platform == capability.PlatformAnthropic && target.Record.Type == capability.ProviderTypeServiceAccount {
+	if isVertexClaude(target) {
 		// Vertex preparation removes deferred-tool cache controls
 		// before its builder sanitizes beta-dependent body fields,
 		// keeping this service-account payload compatible with that
 		// platform variant.
 		body = anthropic.StripDeferredToolCacheControl(body)
-		request, err := r.buildVertexRequest(ctx, output, target, body, token, model, stream)
+		request, err := r.buildVertexRequest(ctx, output, target, body, token, model, stream, false)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -91,10 +91,17 @@ func (r *Runtime) buildRequest(ctx context.Context, output HTTPBoundary, state *
 	return anthropic.BuildRequest(ctx, body, token, tokenType, model, stream, mimic, r.requestOptions(ctx, output, state, target, model, tokenType, mimic))
 }
 
-// buildVertexRequest delegates Vertex construction using current headers, beta
-// policy, project, and model location. The selected provider supplies Vertex
-// context, and callers send and close the returned request body.
-func (r *Runtime) buildVertexRequest(ctx context.Context, output HTTPBoundary, target *gatewayadapter.ExecutionProvider, body []byte, token, model string, stream bool) (*http.Request, error) {
+// isVertexClaude reports whether target serves Claude through a Google service
+// account.
+func isVertexClaude(target *gatewayadapter.ExecutionProvider) bool {
+	return target.Record.Platform == capability.PlatformAnthropic && target.Record.Type == capability.ProviderTypeServiceAccount
+}
+
+// buildVertexRequest delegates Vertex construction of an answer or a token count
+// using current headers, beta policy, project, and model location. The selected
+// provider supplies Vertex context, and callers send and close the returned
+// request body.
+func (r *Runtime) buildVertexRequest(ctx context.Context, output HTTPBoundary, target *gatewayadapter.ExecutionProvider, body []byte, token, model string, stream, count bool) (*http.Request, error) {
 	var headers http.Header
 	var beta string
 	if output.RequestPresent() {
@@ -102,7 +109,7 @@ func (r *Runtime) buildVertexRequest(ctx context.Context, output HTTPBoundary, t
 		beta = anthropic.GetHeaderRaw(headers, "anthropic-beta")
 	}
 	return vertex.BuildAnthropicRequest(ctx, body, token, model, stream, vertex.AnthropicRequestOptions{
-		ClientBeta: beta, ClientHeaders: headers, AllowedHeaders: anthropic.AllowedHeaders,
+		ClientBeta: beta, ClientHeaders: headers, AllowedHeaders: anthropic.AllowedHeaders, CountTokens: count,
 		Project: func() string {
 			return gatewayadapter.ExecutionProtocolRecord(target).VertexProjectID(vertex.ServiceAccountProjectID)
 		},
@@ -272,6 +279,12 @@ func (r *Runtime) buildCountRequest(ctx context.Context, output HTTPBoundary, st
 		if state.BetaFilters == nil {
 			state.BetaFilters = map[string]struct{}{}
 		}
+	}
+	if isVertexClaude(target) {
+		body = anthropic.SanitizeCountTokensRequestBody(anthropic.StripDeferredToolCacheControl(body))
+		body = stripTopLevelMessagesMemberBytes(body, "speed")
+		request, err := r.buildVertexRequest(ctx, output, target, body, token, model, false, true)
+		return request, body, err
 	}
 	options := r.countOptions(ctx, output, state, target, model, tokenType, mimic, false)
 	return anthropic.BuildCountTokensRequest(ctx, body, token, tokenType, model, mimic, options)

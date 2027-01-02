@@ -146,8 +146,16 @@ func (a *countAttempt) CountRejection(status int, body []byte, message string) {
 }
 
 // UnsupportedCount recognizes a missing counting route from its status and
-// body.
+// body. On Vertex counting has its own permission, regions and quota, so a
+// refusal there says nothing about the provider's ability to answer: the client
+// estimates locally and the provider's health stays as it is.
 func (a *countAttempt) UnsupportedCount(status int, body []byte) bool {
+	if isVertexClaude(a.provider) {
+		switch status {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests:
+			return true
+		}
+	}
 	return isCountTokensUnsupported404(status, body)
 }
 

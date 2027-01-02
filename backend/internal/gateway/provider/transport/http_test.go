@@ -1143,7 +1143,10 @@ func TestHTTPUpstreamPublicHostsOnlyValidatesEveryRedirectHop(t *testing.T) {
 
 	plain, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://cdn.example.com/a.png", nil)
 	require.NoError(t, err)
-	require.Same(t, base, httpClientForEgressPolicy(upstream, base, upstream.requestPolicy(plain)))
+	ordinary := httpClientForEgressPolicy(upstream, base, upstream.requestPolicy(plain))
+	private, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://10.0.0.8/a.png", nil)
+	require.NoError(t, err)
+	require.NoError(t, ordinary.CheckRedirect(private, []*http.Request{plain}), "only the marker restricts addresses")
 
 	guarded, err := http.NewRequestWithContext(upstreamcore.WithHTTPUpstreamPublicHostsOnly(t.Context()), http.MethodGet, "https://cdn.example.com/a.png", nil)
 	require.NoError(t, err)

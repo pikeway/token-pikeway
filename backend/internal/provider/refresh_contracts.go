@@ -106,6 +106,7 @@ type OAuthRefreshAPI struct {
 	lockTTL      time.Duration     // captured distributed lease duration
 	localLocks   sync.Map          // cache-key process lock table
 	options      RefreshOptions    // defaulted clock and callbacks
+	unsaved      sync.Map          // Pikeway: exchanged credentials by provider ID whose write failed
 }
 
 // NewOAuthRefreshAPI captures the provider reader and optional distributed cache

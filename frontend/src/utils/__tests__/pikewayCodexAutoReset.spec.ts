@@ -16,6 +16,7 @@ describe('pikewayCodexAutoReset', () => {
       enabled: false,
       use5h: false,
       use7d: true,
+      beforeExpiry: false,
       percent5h: 100,
       percent7d: 100,
     })
@@ -31,13 +32,14 @@ describe('pikewayCodexAutoReset', () => {
 
   it('writes a changed rule next to the other settings and reads it back', () => {
     const payload: { extra?: Record<string, unknown> } = { extra: { kept: 1 } }
-    const rule = { ...readCodexAutoReset(), enabled: true, percent7d: 95 }
+    const rule = { ...readCodexAutoReset(), enabled: true, beforeExpiry: true, percent7d: 95 }
     applyCodexAutoReset(payload, provider(), rule)
     expect(payload.extra).toEqual({
       kept: 1,
       auto_reset_credit_enabled: true,
       auto_reset_credit_5h_disabled: true,
       auto_reset_credit_7d_disabled: false,
+      pikeway_auto_reset_credit_before_expiry: true,
       auto_reset_credit_5h_threshold: 1,
       auto_reset_credit_7d_threshold: 0.95,
     })
@@ -48,6 +50,7 @@ describe('pikewayCodexAutoReset', () => {
     const rule = { ...readCodexAutoReset(), enabled: true }
     expect(isCodexAutoResetValid(rule)).toBe(true)
     expect(isCodexAutoResetValid({ ...rule, use7d: false })).toBe(false)
+    expect(isCodexAutoResetValid({ ...rule, use7d: false, beforeExpiry: true })).toBe(true)
     expect(isCodexAutoResetValid({ ...rule, percent7d: 0 })).toBe(false)
     expect(isCodexAutoResetValid({ ...rule, enabled: false, use7d: false })).toBe(true)
   })

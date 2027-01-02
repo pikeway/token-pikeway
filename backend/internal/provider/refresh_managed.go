@@ -59,6 +59,9 @@ func (api *OAuthRefreshAPI) WithManagedRefresh(ctx context.Context, observed *Re
 	}
 	if !held {
 		defer release()
+		if _, err := api.pikewaySaveUnsaved(ctx, observed.ID, key); err != nil { // Pikeway
+			return nil, "", err
+		}
 	}
 	// Use the latest credentials after lock selection so administrative refresh
 	// does not exchange the earlier selected token while a prior owner has

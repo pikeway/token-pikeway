@@ -23,6 +23,10 @@ import (
 // location callbacks resolve endpoint identity for the same chosen model; the
 // caller supplies those callbacks and sends the returned request.
 
+// countTokensModel is the publisher model that counts the tokens of a Messages
+// body for the Claude model the body names.
+const countTokensModel = "count-tokens"
+
 // vertexSupportedBetaTokens is the local forwarding allowlist for Anthropic
 // beta features on Vertex. FilterBetaTokens requires membership after applying
 // configured drops.
@@ -53,6 +57,8 @@ type AnthropicRequestOptions struct {
 	DeleteHeader         func(http.Header, string) // all-spelling header removal
 	// prepared request diagnostic callback
 	Debug func(http.Header, []byte, map[string]string)
+	// CountTokens asks for the token count of the body instead of an answer.
+	CountTokens bool
 }
 
 // FilterBetaTokens parses the client beta header, applies configured drops,
@@ -92,7 +98,13 @@ func FilterBetaTokens(header string, drop map[string]struct{}) string {
 // authentication and beta replacement. A policy, body conversion, endpoint, or
 // request-construction failure returns before any network exchange.
 func BuildAnthropicRequest(ctx context.Context, body []byte, token, modelID string, reqStream bool, options AnthropicRequestOptions) (*http.Request, error) {
-	vertexBody, err := BuildVertexAnthropicRequestBody(body)
+	// A count is addressed to a model of its own, so the counted model stays in
+	// the body.
+	endpointModel, convert := modelID, BuildVertexAnthropicRequestBody
+	if options.CountTokens {
+		endpointModel, reqStream, convert = countTokensModel, false, buildVertexAnthropicCountBody
+	}
+	vertexBody, err := convert(body)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +123,7 @@ func BuildAnthropicRequest(ctx context.Context, body []byte, token, modelID stri
 	if sanitized, changed := options.SanitizeBody(vertexBody, finalBeta); changed {
 		vertexBody = sanitized
 	}
-	fullURL, err := BuildVertexAnthropicURL(options.Project(), options.Location(modelID), modelID, reqStream)
+	fullURL, err := BuildVertexAnthropicURL(options.Project(), options.Location(modelID), endpointModel, reqStream)
 	if err != nil {
 		return nil, err
 	}

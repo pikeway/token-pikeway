@@ -144,9 +144,9 @@ func (h OpenAIErrorOutput) WriteStreamingErrorWithCode(
 		h.WriteError(c, status, errType, message)
 		return
 	}
-	c.JSON(status, gin.H{"error": gin.H{
+	c.JSON(status, pikewayLongWaitError(c, status, gin.H{"error": gin.H{ // Pikeway
 		"type": errType, "code": code, "message": message,
-	}})
+	}}))
 }
 
 // WriteOpenAIGenericErrorSSE encodes an OpenAI-shaped SSE error frame and sends
@@ -255,7 +255,7 @@ func writeOpenAIRequestError(c *gin.Context, status int, kind, message string, s
 			return
 		}
 	}
-	c.JSON(status, OpenAIErrorEnvelope(kind, code, message))
+	c.JSON(status, pikewayLongWaitError(c, status, OpenAIErrorEnvelope(kind, code, message))) // Pikeway
 }
 
 // OpenAIErrorEnvelope returns the JSON body of an OpenAI error. It omits an

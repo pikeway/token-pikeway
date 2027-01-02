@@ -36,6 +36,17 @@
           <p class="input-hint">{{ t(`codexAutoReset.${field.percent}`) }}</p>
         </div>
       </div>
+      <label class="mt-4 flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+        <input
+          type="checkbox"
+          class="h-4 w-4 rounded-compact border-gray-300"
+          :checked="modelValue.beforeExpiry"
+          data-testid="codex-auto-reset-beforeExpiry"
+          @change="change({ beforeExpiry: ($event.target as HTMLInputElement).checked })"
+        />
+        {{ t('codexAutoReset.beforeExpiry') }}
+      </label>
+      <p class="input-hint">{{ t('codexAutoReset.beforeExpiryHint') }}</p>
       <p v-if="!isCodexAutoResetValid(modelValue)" class="input-hint">
         {{ t('codexAutoReset.invalid') }}
       </p>

@@ -18,6 +18,12 @@
 
 ## 未发布与近期升级
 
+### Pikeway 借鉴 Magpie 的第一批改动
+
+- 带凭据的请求不再跟随到其他主机的重定向。升级前核对自定义 Base URL：如果它会跳到另一个域名，改填最终地址，否则请求以网络错误结束，见[目标与重定向校验](upstream_transport_security.md#目标与重定向校验)。
+- 额度要很久才恢复时，客户端会立即结束本轮并提示恢复时间，不再长时间等待，见[终态错误映射](../interfaces/gateway_error_policy.md#终态错误映射)。
+- Vertex 服务账号的 Claude 支持 `count_tokens`。“快过期时自动使用重置卡”默认关闭。没有数据库迁移和新配置。
+
 <a id="api_endpoints"></a>
 ### 365 统一站点 API 端点
 

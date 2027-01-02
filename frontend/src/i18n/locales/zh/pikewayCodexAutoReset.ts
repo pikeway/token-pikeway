@@ -8,7 +8,9 @@ export default {
     use5h: '5 小时额度',
     percent7d: '每周额度用到多少时触发（%）',
     percent5h: '5 小时额度用到多少时触发（%）',
-    invalid: '至少选择一种额度，数值在 1 到 100 之间。',
+    beforeExpiry: '快过期时自动使用',
+    beforeExpiryHint: '过期前约 30 分钟用掉，避免浪费。额度完全没用过时不使用。',
+    invalid: '至少选择一项，数值在 1 到 100 之间。',
     last: '上次检查 {time}：{status}，剩余 {count} 次',
     status: {
       available: '未触发',

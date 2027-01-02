@@ -8,7 +8,9 @@ export default {
     use5h: '5 hour limit',
     percent7d: 'Weekly usage that triggers a reset (%)',
     percent5h: '5 hour usage that triggers a reset (%)',
-    invalid: 'Choose at least one limit, with a value from 1 to 100.',
+    beforeExpiry: 'Use a reset that is about to expire',
+    beforeExpiryHint: 'Used about 30 minutes before it expires, unless no usage would be reset.',
+    invalid: 'Choose at least one option, with values from 1 to 100.',
     last: 'Last check {time}: {status}, {count} left',
     status: {
       available: 'not triggered',
