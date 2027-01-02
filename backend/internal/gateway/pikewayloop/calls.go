@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/maphash"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -143,12 +144,10 @@ func findLoop(source protocol.ProtocolID, items []gjson.Result) (Loop, bool) {
 			if model.kind == assistantItem && !closeTurn() {
 				return loop, loop.Turns >= RemindTurns
 			}
-			if next.kind == noteItem && len(next.other) == 0 {
+			if next.kind == noteItem && next.other == "" {
 				continue
 			}
-			for id, result := range next.results {
-				user.results[id] = result
-			}
+			maps.Copy(user.results, next.results)
 			user.other = next.other + "\x00" + user.other
 		case skipItem:
 		default:
@@ -346,8 +345,8 @@ func resultText(content gjson.Result) string {
 	}
 	var out strings.Builder
 	content.ForEach(func(_, part gjson.Result) bool {
-		out.WriteString(partText(part))
-		out.WriteByte(0)
+		_, _ = out.WriteString(partText(part))
+		_ = out.WriteByte(0)
 		return true
 	})
 	return out.String()

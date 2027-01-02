@@ -107,7 +107,7 @@ func (s *textCallStage) event(out []ir.Event, ev ir.Event) []ir.Event {
 			break
 		}
 		if s.holding {
-			s.held.WriteString(ev.Delta.Text)
+			_, _ = s.held.WriteString(ev.Delta.Text)
 			if s.held.Len() > maxHeldCalls {
 				return s.release(out)
 			}
@@ -117,7 +117,7 @@ func (s *textCallStage) event(out []ir.Event, ev ir.Event) []ir.Event {
 		out = s.text(out, text)
 		if call != "" {
 			s.holding = true
-			s.held.WriteString(call)
+			_, _ = s.held.WriteString(call)
 		}
 		return out
 	case ir.EventPartEnd:
@@ -176,7 +176,7 @@ func (s *textCallStage) text(out []ir.Event, text string) []ir.Event {
 		return out
 	}
 	out = s.begin(out)
-	s.sent.WriteString(text)
+	_, _ = s.sent.WriteString(text)
 	return s.pass(out, ir.Event{Kind: ir.EventPartDelta, Index: s.index, Delta: &ir.Delta{Text: text}})
 }
 

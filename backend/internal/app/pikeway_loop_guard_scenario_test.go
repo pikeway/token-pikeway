@@ -69,7 +69,7 @@ func (u *loopingUpstream) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		text, _ := json.Marshal(loopingWords[i%len(loopingWords)] + "\n\n")
 		send(fmt.Sprintf(delta[0], text))
-		w.(http.Flusher).Flush()
+		_ = http.NewResponseController(w).Flush()
 		if i%50 == 0 {
 			time.Sleep(time.Millisecond) // lets a cancellation arrive
 		}

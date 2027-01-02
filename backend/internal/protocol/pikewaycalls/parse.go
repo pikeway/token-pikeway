@@ -313,8 +313,8 @@ func escapeControls(s string) (out string, added []int) {
 		c := s[i]
 		if kind := strings.IndexByte("\n\r\t", c); kind >= 0 && inside && !escaped {
 			added = append(added, b.Len())
-			b.WriteByte('\\')
-			b.WriteByte("nrt"[kind])
+			_ = b.WriteByte('\\')
+			_ = b.WriteByte("nrt"[kind])
 			continue
 		}
 		switch {
@@ -325,7 +325,7 @@ func escapeControls(s string) (out string, added []int) {
 		case c == '"':
 			inside = !inside
 		}
-		b.WriteByte(c)
+		_ = b.WriteByte(c)
 	}
 	return b.String(), added
 }

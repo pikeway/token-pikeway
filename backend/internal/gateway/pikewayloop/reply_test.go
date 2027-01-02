@@ -79,7 +79,7 @@ func TestReply_LeavesOrdinaryOutputAlone(t *testing.T) {
 	lines := func(n int, line func(int) string) string {
 		var out strings.Builder
 		for i := range n {
-			out.WriteString(line(i) + "\n")
+			_, _ = out.WriteString(line(i) + "\n")
 		}
 		return out.String()
 	}

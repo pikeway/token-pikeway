@@ -38,14 +38,14 @@ func writtenCallUpstream(t *testing.T) *historyUpstream {
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(event string) {
 			_, _ = fmt.Fprintf(w, "data: %s\n\n", event)
-			w.(http.Flusher).Flush()
+			_ = http.NewResponseController(w).Flush()
 		}
 		if messages {
 			send(`{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-sonnet-4-5-20250929","content":[],"usage":{"input_tokens":3,"output_tokens":1}}}`)
 			send(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
 		}
 		for piece := range strings.SplitAfterSeq(text, " ") {
-			for len(piece) > 0 {
+			for piece != "" {
 				n := min(7, len(piece))
 				quoted, _ := json.Marshal(piece[:n])
 				piece = piece[n:]

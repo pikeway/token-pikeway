@@ -85,7 +85,8 @@ func NewChat(request []byte, newID func(prefix string) string) Native {
 // add takes the next text and returns what can be delivered now.
 func (w *written) add(text string) string {
 	if w.holding {
-		if w.held.WriteString(text); w.held.Len() > maxHeld {
+		_, _ = w.held.WriteString(text)
+		if w.held.Len() > maxHeld {
 			return w.rest()
 		}
 		return ""
@@ -93,7 +94,7 @@ func (w *written) add(text string) string {
 	text, call := w.find.Next(text)
 	if call != "" {
 		w.holding = true
-		w.held.WriteString(call)
+		_, _ = w.held.WriteString(call)
 	}
 	return text
 }
@@ -390,7 +391,8 @@ func (m *messages) Reply(body []byte) []byte {
 // set writes values into a JSON object at fixed paths, which cannot fail.
 func set(body []byte, pathsAndValues ...any) []byte {
 	for i := 0; i+1 < len(pathsAndValues); i += 2 {
-		body, _ = sjson.SetBytes(body, pathsAndValues[i].(string), pathsAndValues[i+1])
+		path, _ := pathsAndValues[i].(string)
+		body, _ = sjson.SetBytes(body, path, pathsAndValues[i+1])
 	}
 	return body
 }

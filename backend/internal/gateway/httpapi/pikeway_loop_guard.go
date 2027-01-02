@@ -226,11 +226,11 @@ func (w *pikewayLoopWriter) Unwrap() http.ResponseWriter { return w.ResponseWrit
 // Size counts bytes that are still held back or were left out. The handler sees
 // them as written, because a retry after them would repeat the reply.
 func (w *pikewayLoopWriter) Size() int {
-	if size := w.ResponseWriter.Size(); w.calls.withheld == 0 {
+	size := w.ResponseWriter.Size()
+	if w.calls.withheld == 0 {
 		return size
-	} else {
-		return max(size, 0) + w.calls.withheld
 	}
+	return max(size, 0) + w.calls.withheld
 }
 
 // Written reports whether the handler can no longer replace its response.

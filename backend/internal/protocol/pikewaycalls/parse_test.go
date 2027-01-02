@@ -98,14 +98,14 @@ func TestFinder(t *testing.T) {
 					piece := string(runes[:n])
 					runes = runes[n:]
 					if call.Len() > 0 {
-						call.WriteString(piece)
+						_, _ = call.WriteString(piece)
 						continue
 					}
 					text, found := f.Next(piece)
-					before.WriteString(text)
-					call.WriteString(found)
+					_, _ = before.WriteString(text)
+					_, _ = call.WriteString(found)
 				}
-				before.WriteString(f.Rest())
+				_, _ = before.WriteString(f.Rest())
 				require.Equal(t, tc.before, before.String())
 				require.Equal(t, tc.call, call.String())
 			})

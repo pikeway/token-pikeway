@@ -25,7 +25,7 @@ type Finder struct {
 func (f *Finder) Next(piece string) (text, call string) {
 	s := f.last + piece
 	f.last = ""
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		switch s[i] {
 		case '`':
 			if f.ticks++; f.ticks == 3 {
